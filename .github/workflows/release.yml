@@ -1,0 +1,186 @@
+name: Release
+
+# Modelled on Plugin Modernizer's native.yml: Mandrel 25, four native targets, smoke test, then one GitHub Release
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native:
+    name: native (${{ matrix.platform }})
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-aarch_64
+          - os: macos-latest
+            platform: osx-aarch_64
+          - os: windows-latest
+            platform: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version from the tag
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      # Same Mandrel as the Quarkus native builder image
+      - name: Set up Mandrel
+        if: runner.os != 'macOS'
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
+        with:
+          distribution: mandrel
+          version: mandrel-25.0.5.1-Final
+          java-version: "25"
+          cache: maven
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # setup-graalvm looks for a "darwin" Mandrel archive, Mandrel publishes it as "macos"
+      - name: Set up Mandrel (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MANDREL_VERSION: 25.0.5.1-Final
+          # https://github.com/graalvm/mandrel/releases/download/mandrel-25.0.5.1-Final/mandrel-java25-macos-aarch64-25.0.5.1-Final.tar.gz.sha256
+          CHECKSUM: c6f227e5c08f9726abb6b2e6856e2105139bb3fb002582e70f49e18a67255213
+        run: |
+          archive="mandrel-java25-macos-aarch64-${MANDREL_VERSION}.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/graalvm/mandrel/releases/download/mandrel-${MANDREL_VERSION}/${archive}"
+          echo "$CHECKSUM  $RUNNER_TEMP/$archive" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          home="$RUNNER_TEMP/mandrel-java25-${MANDREL_VERSION}/Contents/Home"
+          echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
+          echo "GRAALVM_HOME=$home" >> "$GITHUB_ENV"
+          echo "$home/bin" >> "$GITHUB_PATH"
+          "$home/bin/native-image" --version
+
+      # Unit tests run on the JVM, then the integration tests (--version, smoke) run against the native executable
+      - name: Build and test the native executable
+        shell: bash
+        run: ./mvnw -B -ntp verify -Dnative -Drevision="$VERSION"
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          mkdir -p dist
+          cli="dist/gh-luna-${VERSION}-${{ matrix.platform }}${ext}"
+          cp "target/gh-luna-${VERSION}${ext}" "$cli"
+          "$cli" --version
+          "$cli" --version | tr -d '\r' | grep -Fx "gh-luna ${VERSION}"
+          "$cli" smoke
+
+      - name: Upload executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  jar:
+    name: runner JAR
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version from the tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Build and test the runner JAR
+        run: ./mvnw -B -ntp verify -Drevision="$VERSION"
+
+      - name: Smoke test
+        run: |
+          mkdir -p dist
+          cp "target/gh-luna-${VERSION}.jar" dist/
+          java -jar "dist/gh-luna-${VERSION}.jar" --version | grep -Fx "gh-luna ${VERSION}"
+          java -jar "dist/gh-luna-${VERSION}.jar" smoke
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jar
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub Release
+    needs: [native, jar]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Version from the tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Download artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Check every platform is present
+        working-directory: dist
+        run: |
+          missing=0
+          for asset in \
+            "gh-luna-${VERSION}-linux-x86_64" \
+            "gh-luna-${VERSION}-linux-aarch_64" \
+            "gh-luna-${VERSION}-osx-aarch_64" \
+            "gh-luna-${VERSION}-windows-x86_64.exe" \
+            "gh-luna-${VERSION}.jar"; do
+            if [ ! -s "$asset" ]; then
+              echo "::error::Missing release asset $asset"
+              missing=1
+            fi
+          done
+          ls -l
+          exit "$missing"
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          chmod +x gh-luna-*-linux-* gh-luna-*-osx-*
+          sha256sum gh-luna-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" gh-luna-* SHA256SUMS
