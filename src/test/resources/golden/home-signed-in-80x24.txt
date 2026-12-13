@@ -1,0 +1,24 @@
+ gh-luna                                                     read-only · v1.2.3
+╭ Account ─────────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  ✓ Signed in as octocat                                                      │
+│    The Octocat                                                               │
+│                                                                              │
+│  Token source  gh auth token                                                 │
+│  Access        read-only, gh-luna makes no changes on GitHub                 │
+│                                                                              │
+│  Pull requests and issues come in the next phase.                            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ r refresh  ? help  q quit                                          ✓ signed in
