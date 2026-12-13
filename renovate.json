@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "enabledManagers": [
+    "maven",
+    "maven-wrapper",
+    "github-actions",
+    "pre-commit"
+  ],
+  "pre-commit": {
+    "enabled": true
+  },
+  "labels": [
+    "dependencies"
+  ],
+  "packageRules": [
+    {
+      "description": "Stay on Quarkus 4.0.x until a minor upgrade is planned",
+      "matchPackageNames": [
+        "io.quarkus.platform:quarkus-bom",
+        "io.quarkus.platform:quarkus-maven-plugin"
+      ],
+      "allowedVersions": "/^4\\.0\\./"
+    },
+    {
+      "description": "Group TamboUI modules",
+      "matchPackageNames": [
+        "dev.tamboui:**"
+      ],
+      "groupName": "TamboUI"
+    }
+  ]
+}
