@@ -829,7 +829,8 @@ public final class AppModel {
 
     /**
      * Tab and Shift+Tab move along the tab strip in the header: the two start pages, or the tabs of the open
-     * repository. Nothing moves while a dialog or the help is open, so a stray Tab never hides what is asked.
+     * repository. On a pull request, they first leave it for those tabs, as Esc does without going home. Nothing moves
+     * while a dialog or the help is open, so a stray Tab never hides what is asked.
      */
     private Effect cycleTab(boolean forward) {
         if (state.helpVisible()) {
@@ -837,8 +838,15 @@ public final class AppModel {
         }
         return switch (state.screen()) {
             case REPOSITORY -> {
-                if (state.open().proposed().isPresent()
-                        || state.open().work().pull().isPresent()) {
+                if (state.open().proposed().isPresent()) {
+                    yield Effect.NONE;
+                }
+                if (state.open().work().pull().isPresent()) {
+                    if (state.open().work().pull().get().proposed().isPresent()) {
+                        yield Effect.NONE;
+                    }
+                    OpenRepo open = state.open();
+                    setOpen(open.withWork(open.work().withPull(Optional.empty())));
                     yield Effect.NONE;
                 }
                 Section section = state.open().work().section();

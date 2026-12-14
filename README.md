@@ -159,7 +159,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request, through its comments; on the overview of a clone, through its files) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
-| `Tab` `Shift+Tab` | Next or previous tab |
+| `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs |
 | `1` `2` `3` | Repository overview, pull requests, issues |
 | `d` | Dashboard |
 | `p` | Repository list |

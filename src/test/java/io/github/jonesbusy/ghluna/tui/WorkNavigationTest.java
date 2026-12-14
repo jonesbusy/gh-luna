@@ -126,6 +126,20 @@ class WorkNavigationTest {
     }
 
     @Test
+    void tabFromAPullRequestOpenedFromTheDashboardGoesBackToTheRepository() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42))));
+        model.update(Command.OPEN);
+
+        model.update(Command.NEXT_TAB);
+
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertTrue(model.state().open().work().pull().isEmpty());
+    }
+
+    @Test
     void tabDoesNothingWhileHelpIsOpen() {
         AppModel model = insideAClone();
         model.start();

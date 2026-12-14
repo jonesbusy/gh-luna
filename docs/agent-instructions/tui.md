@@ -5,7 +5,8 @@
 - Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues).
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, comments, and the proposals `a` and `m`. Esc goes back to the tab, or to the dashboard when
-  the pull request was opened from there.
+  the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
+  contextual and can send you home.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
   pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The bulk proposal sits
   on the status line until Enter confirms it or Esc cancels it. Keep the same confirm-first rule for any new change.

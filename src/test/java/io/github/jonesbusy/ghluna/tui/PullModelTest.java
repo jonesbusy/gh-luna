@@ -172,12 +172,15 @@ class PullModelTest {
     }
 
     @Test
-    void theTabsDoNotMoveWhileAPullRequestIsOpen() {
+    void tabLeavesAPullRequestAndTheNumberKeysDoNothingInIt() {
         AppModel model = openWith(PullFixtures.clean());
-        model.update(Command.NEXT_TAB);
         model.update(Command.TAB_ISSUES);
         assertEquals(Section.PULLS, model.state().open().work().section());
         assertTrue(model.state().open().work().pull().isPresent());
+
+        model.update(Command.NEXT_TAB);
+        assertTrue(model.state().open().work().pull().isEmpty());
+        assertEquals(Section.PULLS, model.state().open().work().section());
     }
 
     @Test
