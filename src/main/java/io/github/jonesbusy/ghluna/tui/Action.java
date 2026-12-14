@@ -27,6 +27,7 @@ public sealed interface Action {
         CHANGE_SCOPE,
         OPEN,
         START_FILTER,
+        TOGGLE_STALE,
         BACKSPACE,
         SHOW_PICKER,
         SHOW_DASHBOARD,

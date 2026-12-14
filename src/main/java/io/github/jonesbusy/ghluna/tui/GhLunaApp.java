@@ -30,6 +30,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -118,13 +119,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
-        if (state.screen() != AppState.Screen.PICKER) {
-            return KeyMap.Mode.BROWSE;
-        }
-        if (state.picker().context().open()) {
+        if (state.screen() == AppState.Screen.PICKER && state.picker().context().open()) {
             return KeyMap.Mode.CONTEXT;
         }
-        return state.picker().filtering() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
+        return state.filtering() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
     }
 
     private void run(AppModel.Effect effect) {
@@ -144,8 +142,7 @@ public final class GhLunaApp extends ToolkitApp {
                     Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load, query));
                 }
             }
-            case AppModel.Effect.LoadPull load ->
-                Thread.ofVirtual().name("gh-luna-pull").start(() -> loadPull(load));
+            case AppModel.Effect.LoadPull load -> loadPull(load);
             case AppModel.Effect.RunPull run ->
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
             case AppModel.Effect.OpenUrl open ->
@@ -178,12 +175,16 @@ public final class GhLunaApp extends ToolkitApp {
     /** Each list is reported on its own, so a failed one does not hide the other. */
     private void loadWork(AppModel.Effect.LoadWork load) {
         long id = load.requestId();
-        showing(
-                report -> work.pullRequests(load.repo(), report),
-                items -> runner().runOnRenderThread(() -> model.onPulls(id, items)));
-        showing(
-                report -> work.issues(load.repo(), report),
-                items -> runner().runOnRenderThread(() -> model.onIssues(id, items)));
+        try {
+            showing(
+                    report -> work.pullRequests(load.repo(), report),
+                    items -> runner().runOnRenderThread(() -> model.onPulls(id, items)));
+            showing(
+                    report -> work.issues(load.repo(), report),
+                    items -> runner().runOnRenderThread(() -> model.onIssues(id, items)));
+        } finally {
+            runner().runOnRenderThread(() -> model.onWorkDone(id));
+        }
     }
 
     private void loadDashboard(AppModel.Effect.LoadDashboard load, WorkClient.Query query) {
@@ -192,9 +193,14 @@ public final class GhLunaApp extends ToolkitApp {
             case REVIEW -> Dashboard.Group.REVIEW;
             case ASSIGNED -> Dashboard.Group.ASSIGNED;
         };
-        showing(
-                report -> work.search(query, load.refresh(), report),
-                items -> runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items)));
+        try {
+            showing(
+                    report -> work.search(query, load.refresh(), report),
+                    items -> runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items)));
+        } finally {
+            // After the last answer, a saved copy or GitHub's: the status bar stops saying it is refreshing
+            runner().runOnRenderThread(() -> model.onDashboardDone(load.requestId(), group));
+        }
     }
 
     /**
@@ -225,6 +231,14 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadRepo(AppModel.Effect.LoadRepo load) {
+        try {
+            readRepo(load);
+        } finally {
+            runner().runOnRenderThread(() -> model.onRepoDone(load.requestId()));
+        }
+    }
+
+    private void readRepo(AppModel.Effect.LoadRepo load) {
         RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
         runner().runOnRenderThread(() -> model.onRepoInfo(load.requestId(), info));
         load.path().ifPresent(path -> {
@@ -294,14 +308,81 @@ public final class GhLunaApp extends ToolkitApp {
         runner().runOnRenderThread(() -> run(model.onOperationDone(done)));
     }
 
+    /**
+     * Each part on its own thread, reported as soon as it arrives: a slow part never holds back the others. The checks
+     * need the head commit, so they follow the head when both are asked for.
+     */
     private void loadPull(AppModel.Effect.LoadPull load) {
-        try {
-            PullDetail detail = pulls.load(load.repo(), load.number());
-            runner().runOnRenderThread(() -> model.onPullDetail(load.requestId(), detail));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onPullFailure(load.requestId(), load.number(), message));
+        long id = load.requestId();
+        int number = load.number();
+        Set<PullScreen.Part> parts = load.parts();
+        if (parts.contains(PullScreen.Part.REVIEWS)) {
+            pullPart(load, PullScreen.Part.REVIEWS, () -> {
+                var reviews = pulls.reviews(load.repo(), number);
+                return () -> model.onPullReviews(id, number, reviews);
+            });
         }
+        if (parts.contains(PullScreen.Part.COMMENTS)) {
+            pullPart(load, PullScreen.Part.COMMENTS, () -> {
+                var comments = pulls.comments(load.repo(), number);
+                return () -> model.onPullComments(id, number, comments);
+            });
+        }
+        if (parts.contains(PullScreen.Part.HEAD)) {
+            Thread.ofVirtual().name("gh-luna-pull").start(() -> {
+                PullRequest head;
+                try {
+                    head = pulls.pull(load.repo(), number);
+                } catch (IOException | RuntimeException failure) {
+                    String message = messageOf(failure);
+                    runner().runOnRenderThread(() -> {
+                        model.onPullFailure(id, number, message);
+                        if (parts.contains(PullScreen.Part.CHECKS)) {
+                            model.onPullFailure(id, number, PullScreen.Part.CHECKS, message);
+                        }
+                    });
+                    return;
+                }
+                runner().runOnRenderThread(() -> model.onPullHead(id, head));
+                if (parts.contains(PullScreen.Part.CHECKS)) {
+                    loadChecks(load, head.headSha());
+                }
+            });
+        } else if (parts.contains(PullScreen.Part.CHECKS)) {
+            Thread.ofVirtual()
+                    .name("gh-luna-pull")
+                    .start(() -> loadChecks(load, load.headSha().orElse("")));
+        }
+    }
+
+    private void loadChecks(AppModel.Effect.LoadPull load, String headSha) {
+        try {
+            PullDetail.Checks checks = pulls.checks(load.repo(), headSha);
+            runner().runOnRenderThread(() -> model.onPullChecks(load.requestId(), load.number(), checks));
+        } catch (RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() ->
+                    model.onPullFailure(load.requestId(), load.number(), PullScreen.Part.CHECKS, message));
+        }
+    }
+
+    /** A read that returns what to apply on the render thread. */
+    @FunctionalInterface
+    private interface PartRead {
+        Runnable read() throws IOException;
+    }
+
+    private void pullPart(AppModel.Effect.LoadPull load, PullScreen.Part part, PartRead read) {
+        Thread.ofVirtual().name("gh-luna-pull").start(() -> {
+            Runnable apply;
+            try {
+                apply = read.read();
+            } catch (IOException | RuntimeException failure) {
+                String message = messageOf(failure);
+                apply = () -> model.onPullFailure(load.requestId(), load.number(), part, message);
+            }
+            runner().runOnRenderThread(apply);
+        });
     }
 
     /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */

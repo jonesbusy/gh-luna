@@ -39,7 +39,8 @@ class AppViewTest {
 
     /** A picker with a scan result, and the given GitHub answer (empty means still loading). */
     private static AppModel picker(Optional<RepoListing> remote) {
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true));
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         long id = ((AppModel.Effect.Load) model.start()).requestId();
         model.onLocals(id, List.of(clone(GH_LUNA)));
         remote.ifPresent(listing -> model.onRemote(id, listing));
@@ -122,7 +123,8 @@ class AppViewTest {
 
     @Test
     void emptyFolderSaysHowToFindClones() {
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true));
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         long id = ((AppModel.Effect.Load) model.start()).requestId();
         model.onLocals(id, List.of());
         model.onRemote(id, new RepoListing.Listed("octocat", "GH_TOKEN", List.of()));
@@ -166,7 +168,8 @@ class AppViewTest {
 
     @Test
     void aSavedDashboardSaysWhenItWasSavedAndWhy() {
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         model.start();
         long id = model.state().dashboard().requestId();
         model.onDashboard(
@@ -187,7 +190,8 @@ class AppViewTest {
     void aSavedRepositoryListSaysWhenItWasSavedAndWhy() {
         Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
         LocalClone clone = new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(remote, GH_LUNA));
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false));
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false), TestClock.FIXED);
         model.start();
         long id = model.state().open().requestId();
         model.onPulls(
@@ -222,7 +226,7 @@ class AppViewTest {
             String statusBar = lines[lines.length - 1];
             assertTrue(statusBar.contains("esc  back to repos"), statusBar);
             assertTrue(statusBar.contains("?  help"), statusBar);
-            assertTrue(statusBar.endsWith("q  quit"), statusBar);
+            assertTrue(statusBar.contains("q  quit"), statusBar);
         }
     }
 

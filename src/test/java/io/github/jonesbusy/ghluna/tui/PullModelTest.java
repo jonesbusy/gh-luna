@@ -25,8 +25,9 @@ class PullModelTest {
 
     /** A repository opened on its pull requests tab, with one pull request (#42) in the list. */
     private static AppModel onThePullsTab() {
-        AppModel model =
-                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
         Effect.LoadRepo load = find(model.start(), Effect.LoadRepo.class);
         model.onPulls(load.requestId(), new Items.Ready(List.of(PullFixtures.item(42))));
         model.onIssues(load.requestId(), new Items.Ready(List.of()));

@@ -21,4 +21,4 @@
 │ open · issue · octocat/gh-luna · by jdoe · 1d ago                            │
 │ https://github.com/octocat/gh-luna/issues/8                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  u  unassign me  enter  open  ?  help  q  quit
+  ↑↓  move  space  mark  u  unassign me  enter  open  ?  help  q  quit  ✓ 13:00

@@ -57,18 +57,18 @@ class WorkNavigationTest {
     }
 
     private static AppModel outsideAClone() {
-        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
     }
 
     /** The repository list, as --pick shows it. */
     private static AppModel picker() {
-        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true));
+        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true), TestClock.FIXED);
     }
 
     private static AppModel insideAClone() {
         Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
         LocalClone clone = new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(remote, GH_LUNA));
-        return new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false));
+        return new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false), TestClock.FIXED);
     }
 
     /** The first effect of the type, searching inside batches (which can be nested). */
@@ -343,6 +343,10 @@ class WorkNavigationTest {
     void aStaleDashboardResultIsDropped() {
         AppModel model = outsideAClone();
         long first = dashboardRequest(model);
+        // The first load has finished, so r reads again; a result of it that arrives late is dropped
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboardDone(first, group);
+        }
         long second =
                 find(model.update(Command.REFRESH), Effect.LoadDashboard.class).requestId();
 
@@ -358,6 +362,8 @@ class WorkNavigationTest {
     void aStaleListResultIsDropped() {
         AppModel model = insideAClone();
         long first = find(model.start(), Effect.LoadWork.class).requestId();
+        model.onRepoDone(first);
+        model.onWorkDone(first);
         long second = find(model.update(Command.REFRESH), Effect.LoadWork.class).requestId();
 
         model.onPulls(first, new Items.Ready(List.of(pull(GH_LUNA, 1))));

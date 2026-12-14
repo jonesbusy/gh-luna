@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  confirm  esc  cancel  q  quit
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

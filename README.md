@@ -127,6 +127,21 @@ gh-luna reuses a search for five minutes after reading it, and asks again when y
 limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
 screen with a notice that gives the time it was saved and the reason.
 
+### Stale items
+
+A pull request or issue is stale when nobody updated it in the month before its list was read. Each dashboard tile,
+and the pull requests and issues tabs of a repository, hide stale items at first. The tile title counts them, for
+example `3 · 2 stale hidden`, and `h` shows or hides them for that tile or tab. Staleness is measured from the moment
+the list was read, so rows do not move while you look at them; `r` reads the list again.
+
+### Pull request screen
+
+The pull request, its reviews, its comments and its checks are read side by side, and each tile fills in as its answer
+arrives: a slow check list does not hold back the rest. The checks wait only for the pull request itself, since they
+need its head commit. The screen shows the pull request's labels. A change reads again only what it changed: the
+assignees after an assignment, the reviews after an approval, and the pull request lists after a merge or a close.
+While a part is read again, the previous answer stays on screen and its tile is marked `⋯`.
+
 ### Requirements
 
 - Java 25 for the runner JAR. The native executable has no dependencies.
@@ -152,12 +167,13 @@ screen with a notice that gives the time it was saved and the reason.
 | `x` | Pull request: propose closing it without merging. Dashboard: propose closing the marked pull requests. `Enter` sends it |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor |
-| `/` | Repository list: filter by name. `Enter` opens, `Esc` clears |
+| `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens, `Esc` clears |
+| `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone |
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request and dashboard: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request, that pull request). Nothing changes on GitHub |
-| `r` | Refresh the current screen |
+| `r` | Refresh the current screen. On a pull request, only that pull request is read again. The right of the status bar shows `⋯ refreshing` until every part has answered, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer. While a refresh runs, `r` does nothing |
 | `?` | Show or hide help |
 | `Esc` | Close help, clear a filter, a proposal or the marks, or go back (from a pull request, back to the pull requests tab, or to the dashboard when it was opened there) |
 | `q`, `Ctrl+C` | Quit |

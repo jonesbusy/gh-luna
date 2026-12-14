@@ -48,7 +48,7 @@ class WorkViewTest {
     }
 
     private static AppModel dashboard() {
-        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
     }
 
     private static long dashboardRequest(AppModel model) {
@@ -64,7 +64,7 @@ class WorkViewTest {
     private static AppModel insideAClone() {
         Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
         LocalClone clone = new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(remote, GH_LUNA));
-        return new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false));
+        return new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false), TestClock.FIXED);
     }
 
     @Test

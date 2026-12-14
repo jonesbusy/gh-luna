@@ -1,9 +1,12 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
@@ -16,8 +19,11 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -63,8 +69,18 @@ public final class AppModel {
         /** {@code refresh} asks GitHub even when the saved searches are recent: set by {@code r}. */
         record LoadDashboard(long requestId, boolean refresh) implements Effect {}
 
-        /** One pull request with its reviews and comments, reported through {@link #onPullDetail} or {@link #onPullFailure}. */
-        record LoadPull(long requestId, RepoRef repo, int number) implements Effect {}
+        /**
+         * Parts of one pull request, each read on its own and reported as it arrives: {@link #onPullHead}, {@link
+         * #onPullReviews}, {@link #onPullComments}, {@link #onPullChecks}, or {@link #onPullFailure}. The checks follow the
+         * head when both are asked for; alone, they read {@code headSha}.
+         */
+        record LoadPull(long requestId, RepoRef repo, int number, Set<PullScreen.Part> parts, Optional<String> headSha)
+                implements Effect {
+
+            public LoadPull {
+                parts = Set.copyOf(parts);
+            }
+        }
 
         /** Runs a confirmed change on a pull request, reported through {@link #onPullActionDone}. */
         record RunPull(long requestId, PullOperation operation, RepoRef repo, int number, String headSha)
@@ -97,7 +113,15 @@ public final class AppModel {
     /** Ids for repository loads and operations. Shared by all of them, so a result never matches a newer request. */
     private long sequence;
 
+    /** When a list is read: staleness is measured from it. Tests pin it; the app uses the system clock. */
+    private final Clock clock;
+
     public AppModel(Startup startup) {
+        this(startup, Clock.systemUTC());
+    }
+
+    public AppModel(Startup startup, Clock clock) {
+        this.clock = clock;
         Optional<RepoRef> current = startup.enclosing().map(LocalClone::repo);
         PickerState picker = PickerState.initial(startup.root(), current, new RepoScope.Personal());
         Screen home = startup.forcePicker() ? Screen.PICKER : Screen.DASHBOARD;
@@ -194,11 +218,9 @@ public final class AppModel {
                 yield pullOpen() ? proposePull(PullOperation.ASSIGN) : Effect.NONE;
             }
             case OPEN_BROWSER -> openInBrowser();
-            case START_FILTER -> {
-                if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
-                    PickerState picker = state.picker();
-                    setPicker(picker.withFilter(picker.filter(), true, 0));
-                }
+            case START_FILTER -> startFilter();
+            case TOGGLE_STALE -> {
+                focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
                 yield Effect.NONE;
             }
             case BACKSPACE -> backspace();
@@ -220,18 +242,77 @@ public final class AppModel {
         };
     }
 
+    /** The key /: the picker, the focused dashboard tile or the open repository tab starts taking a keyword. */
+    private Effect startFilter() {
+        switch (state.screen()) {
+            case PICKER -> {
+                PickerState picker = state.picker();
+                if (!picker.context().open()) {
+                    setPicker(picker.withFilter(picker.filter(), true, 0));
+                }
+            }
+            case DASHBOARD -> {
+                if (state.dashboard().bulk().proposed().isEmpty()) {
+                    focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+                }
+            }
+            case REPOSITORY -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+        }
+        return Effect.NONE;
+    }
+
     private Effect type(int codePoint) {
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
-        if (picker.context().open()) {
+        if (state.screen() == Screen.PICKER && picker.context().open()) {
             if (isLoginCharacter(codePoint)) {
                 Context context = picker.context();
                 setPicker(picker.withContext(new Context(true, context.cursor(), context.slug() + text, "", false)));
             }
-        } else if (picker.filtering()) {
+        } else if (state.screen() == Screen.PICKER && picker.filtering()) {
             setPicker(picker.withFilter(picker.filter() + text, true, 0));
+        } else if (state.filtering()) {
+            ListFilter filter = focusedFilter().orElseThrow();
+            setFocusedFilter(filter.withKeyword(filter.keyword() + text, true));
         }
         return Effect.NONE;
+    }
+
+    /**
+     * The filter of the list the keys act on: the focused dashboard tile, or the pull requests or issues tab of a
+     * repository. Empty on the picker, on the overview, and while a pull request is open.
+     */
+    private Optional<ListFilter> focusedFilter() {
+        return switch (state.screen()) {
+            case PICKER -> Optional.empty();
+            case DASHBOARD ->
+                Optional.of(state.dashboard().filter(state.dashboard().focus()));
+            case REPOSITORY ->
+                state.open().work().pull().isPresent()
+                        ? Optional.empty()
+                        : state.open().work().pane().map(pane -> pane.filter());
+        };
+    }
+
+    private void setFocusedFilter(ListFilter filter) {
+        switch (state.screen()) {
+            case PICKER -> {}
+            case DASHBOARD ->
+                setDashboard(state.dashboard().withFilter(state.dashboard().focus(), filter));
+            case REPOSITORY -> setOpen(state.open().withWork(state.open().work().withFilter(filter)));
+        }
+    }
+
+    /** Enter and a click-through end typing: the keyword stays, and the keys are commands again. */
+    private void stopTyping() {
+        if (state.screen() == Screen.PICKER) {
+            return;
+        }
+        focusedFilter().filter(ListFilter::typing).ifPresent(filter -> setFocusedFilter(filter.withTyping(false)));
+    }
+
+    private Instant now() {
+        return Instant.now(clock);
     }
 
     /** Applies a scan result, unless a newer load replaced it. */
@@ -260,19 +341,40 @@ public final class AppModel {
     /** Applies one dashboard group, unless a newer load replaced the dashboard. */
     public void onDashboard(long requestId, Dashboard.Group group, Items items) {
         if (requestId == state.dashboard().requestId()) {
-            setDashboard(state.dashboard().withItems(group, items));
+            setDashboard(state.dashboard().withItems(group, items, now()));
+        }
+    }
+
+    /** The searches of a dashboard group have given their last answer. */
+    public void onDashboardDone(long requestId, Dashboard.Group group) {
+        if (requestId == state.dashboard().requestId()) {
+            setDashboard(state.dashboard().withDone(group, now()));
+        }
+    }
+
+    /** GitHub's facts and the clone have been read: the details half of a repository load is done. */
+    public void onRepoDone(long requestId) {
+        if (isCurrent(requestId)) {
+            setOpen(state.open().withProgress(state.open().progress().done(OpenRepo.Part.DETAILS, now())));
+        }
+    }
+
+    /** Both lists of the repository have given their last answer. */
+    public void onWorkDone(long requestId) {
+        if (isCurrent(requestId)) {
+            setOpen(state.open().withProgress(state.open().progress().done(OpenRepo.Part.LISTS, now())));
         }
     }
 
     public void onPulls(long requestId, Items items) {
         if (isCurrent(requestId)) {
-            setOpen(state.open().withWork(state.open().work().withPulls(items)));
+            setOpen(state.open().withWork(state.open().work().withPulls(items, now())));
         }
     }
 
     public void onIssues(long requestId, Items items) {
         if (isCurrent(requestId)) {
-            setOpen(state.open().withWork(state.open().work().withIssues(items)));
+            setOpen(state.open().withWork(state.open().work().withIssues(items, now())));
         }
     }
 
@@ -449,6 +551,7 @@ public final class AppModel {
     }
 
     private Effect open() {
+        stopTyping();
         return switch (state.screen()) {
             case REPOSITORY -> openFromRepository();
             case DASHBOARD -> openFromDashboard();
@@ -690,11 +793,27 @@ public final class AppModel {
     }
 
     /** Refresh reloads what is on screen: the scan and GitHub on the picker, the searches on the dashboard. */
+    /**
+     * The key r reads the screen again. While a read of the screen is still running, r does nothing: the status bar
+     * already says it is refreshing, and a second read would only repeat the first.
+     */
     private Effect refresh() {
         return switch (state.screen()) {
+            // The repository list starts over: a long listing of every repository can be cut short this way
             case PICKER -> load();
-            case DASHBOARD -> loadDashboard(true);
-            case REPOSITORY -> isBusy(state.open()) ? Effect.NONE : reloadRepo();
+            case DASHBOARD -> state.dashboard().progress().busy() ? Effect.NONE : loadDashboard(true);
+            case REPOSITORY -> {
+                if (isBusy(state.open())) {
+                    yield Effect.NONE;
+                }
+                // On a pull request, r reads the pull request alone: the repository behind it did not change here
+                if (pullOpen()) {
+                    yield state.open().work().pull().orElseThrow().busy()
+                            ? Effect.NONE
+                            : loadPull(PullScreen.Part.all());
+                }
+                yield state.open().progress().busy() ? Effect.NONE : reloadRepo();
+            }
         };
     }
 
@@ -705,11 +824,33 @@ public final class AppModel {
     private Effect reloadRepo() {
         OpenRepo open = state.open();
         long id = nextId();
-        setOpen(open.withRequest(id));
+        setOpen(open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class))));
         List<Effect> effects = new ArrayList<>(
                 List.of(new Effect.LoadRepo(id, open.repo(), open.path()), new Effect.LoadWork(id, open.repo())));
-        open.work().pull().ifPresent(pull -> effects.add(new Effect.LoadPull(id, open.repo(), pull.number())));
+        if (open.work().pull().isPresent()) {
+            effects.add(loadPull(PullScreen.Part.all(), id));
+        }
         return new Effect.Batch(effects);
+    }
+
+    /** Reads only the given parts of the open pull request: the rest stays on screen as it is. */
+    private Effect loadPull(Set<PullScreen.Part> parts) {
+        return state.open().work().pull().isPresent() ? loadPull(parts, nextId()) : Effect.NONE;
+    }
+
+    private Effect loadPull(Set<PullScreen.Part> parts, long id) {
+        updatePull(pull -> pull.requesting(parts, id));
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        return new Effect.LoadPull(
+                id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha));
+    }
+
+    /** The pull requests and issues of the repository, read again after a merge or a close changed them. */
+    private Effect loadWork() {
+        long id = nextId();
+        OpenRepo open = state.open().withRequest(id);
+        setOpen(open.withProgress(open.progress().started(Set.of(OpenRepo.Part.LISTS))));
+        return new Effect.LoadWork(id, state.open().repo());
     }
 
     /** Enter proposes the plan's update, or runs the proposal already on screen. */
@@ -846,7 +987,7 @@ public final class AppModel {
         }
         int number = selected.get().number();
         setOpen(open.withWork(open.work().withPull(Optional.of(PullScreen.opening(number, false)))));
-        return new Effect.LoadPull(open.requestId(), open.repo(), number);
+        return loadPull(PullScreen.Part.all(), open.requestId());
     }
 
     /**
@@ -921,22 +1062,44 @@ public final class AppModel {
         return new Effect.RunPull(id, operation, open.repo(), pull.number(), headSha);
     }
 
-    /** Applies the details of the open pull request, unless a newer request replaced them or another one is open. */
+    /**
+     * Applies every part of the open pull request at once, unless a newer request replaced them or another one is
+     * open. Each part below does the same for itself.
+     */
     public void onPullDetail(long requestId, PullDetail detail) {
-        if (isCurrent(requestId)) {
-            updatePullNumbered(detail.pull().number(), pull -> pull.withDetail(detail));
-        }
+        updatePullPart(detail.pull().number(), pull -> pull.withDetail(requestId, detail));
     }
 
+    public void onPullHead(long requestId, PullRequest head) {
+        updatePullPart(head.number(), pull -> pull.withHead(requestId, head));
+    }
+
+    public void onPullReviews(long requestId, int number, List<Review> reviews) {
+        updatePullPart(number, pull -> pull.withReviews(requestId, reviews));
+    }
+
+    public void onPullComments(long requestId, int number, List<Comment> comments) {
+        updatePullPart(number, pull -> pull.withComments(requestId, comments));
+    }
+
+    public void onPullChecks(long requestId, int number, PullDetail.Checks checks) {
+        updatePullPart(number, pull -> pull.withChecks(requestId, checks));
+    }
+
+    /** The pull request itself could not be read. */
     public void onPullFailure(long requestId, int number, String message) {
-        if (isCurrent(requestId)) {
-            updatePullNumbered(number, pull -> pull.withFailure(message));
-        }
+        onPullFailure(requestId, number, PullScreen.Part.HEAD, message);
+    }
+
+    public void onPullFailure(long requestId, int number, PullScreen.Part part, String message) {
+        updatePullPart(number, pull -> pull.withFailure(requestId, part, message));
     }
 
     /**
-     * Shows the outcome of a change, then reads the repository again so the state on screen is GitHub's. The dashboard
-     * follows at once: a merged or closed pull request leaves it, and an assigned one moves to the assigned tile.
+     * Shows the outcome of a change, then reads again only what it changed, so the rest stays on screen: the assignees
+     * after an assignment, the reviews after an approval, the pull request lists after a merge or a close. A refused
+     * change reads the head and its checks, since a new commit is the usual reason. The dashboard follows at once: a
+     * merged or closed pull request leaves it, and an assigned one moves to the assigned tile.
      */
     public Effect onPullActionDone(PullActionResult result) {
         if (!isCurrent(result.requestId())) {
@@ -954,12 +1117,28 @@ public final class AppModel {
                     .withoutItems(item ->
                             item.number() == result.number() && item.repo().equals(repo)));
         }
-        return reloadRepo();
+        if (!result.ok()) {
+            return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
+        }
+        return switch (result.operation()) {
+            case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
+            case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
+            case MERGE, ADMIN_MERGE, CLOSE ->
+                new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
+        };
     }
 
     private void updatePull(UnaryOperator<PullScreen> change) {
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPull(open.work().pull().map(change))));
+    }
+
+    /** An answer for the open pull request. When it is the last one awaited, the screen is up to date as of now. */
+    private void updatePullPart(int number, UnaryOperator<PullScreen> change) {
+        updatePullNumbered(number, pull -> {
+            PullScreen next = change.apply(pull);
+            return pull.busy() && !next.busy() ? next.withUpdatedAt(now()) : next;
+        });
     }
 
     private void updatePullNumbered(int number, UnaryOperator<PullScreen> change) {
@@ -997,17 +1176,26 @@ public final class AppModel {
 
     private Effect backspace() {
         PickerState picker = state.picker();
-        if (picker.context().open()) {
+        if (state.screen() == Screen.PICKER && picker.context().open()) {
             Context context = picker.context();
             if (!context.slug().isEmpty()) {
                 String slug = context.slug();
                 slug = slug.substring(0, slug.offsetByCodePoints(slug.length(), -1));
                 setPicker(picker.withContext(new Context(true, context.cursor(), slug, "", false)));
             }
-        } else if (picker.filtering() && !picker.filter().isEmpty()) {
+        } else if (state.screen() == Screen.PICKER
+                && picker.filtering()
+                && !picker.filter().isEmpty()) {
             String filter = picker.filter();
             int last = filter.offsetByCodePoints(filter.length(), -1);
             setPicker(picker.withFilter(filter.substring(0, last), true, 0));
+        } else if (state.filtering()) {
+            ListFilter filter = focusedFilter().orElseThrow();
+            if (!filter.keyword().isEmpty()) {
+                String keyword = filter.keyword();
+                keyword = keyword.substring(0, keyword.offsetByCodePoints(keyword.length(), -1));
+                setFocusedFilter(filter.withKeyword(keyword, true));
+            }
         }
         return Effect.NONE;
     }
@@ -1028,6 +1216,12 @@ public final class AppModel {
         }
         if (state.screen() == Screen.REPOSITORY && state.open().proposed().isPresent()) {
             setOpen(state.open().withProposed(Optional.empty()));
+            return Effect.NONE;
+        }
+        // The filter of the focused list goes before the screen does, as the picker's filter does below
+        Optional<ListFilter> filter = focusedFilter().filter(ListFilter::active);
+        if (filter.isPresent()) {
+            setFocusedFilter(filter.get().withKeyword("", false));
             return Effect.NONE;
         }
         PickerState picker = state.picker();

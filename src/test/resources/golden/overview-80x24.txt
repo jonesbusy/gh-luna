@@ -21,4 +21,4 @@
 
 
 
-  tab  pull requests  esc  back to dashboard  u  update  ?  help  q  quit
+  tab  pull requests  esc  back to dashboard  ?  help  q  quit          ✓ 13:00
