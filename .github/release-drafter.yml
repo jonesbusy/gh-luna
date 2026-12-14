@@ -1,0 +1,35 @@
+# Release Drafter keeps one draft release up to date on main. Its name and tag are the next
+# version without a prefix (0.0.1, not v0.0.1). Pushing that tag makes release.yml build the
+# assets and publish this draft.
+name-template: '$RESOLVED_VERSION'
+tag-template: '$RESOLVED_VERSION'
+
+categories:
+  - title: 'Features'
+    exclusive: true
+    when:
+      label: 'feature'
+  - title: 'Bug fixes'
+    exclusive: true
+    when:
+      label: 'bug'
+  - title: 'Dependencies'
+    exclusive: true
+    when:
+      label: 'dependencies'
+  - title: 'Documentation'
+    exclusive: true
+    when:
+      label: 'documentation'
+  - title: 'Build and CI'
+    exclusive: true
+    when:
+      label: 'ci'
+  - title: 'Other changes'
+
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
+
+template: |
+  ## Changes
+
+  $CHANGES

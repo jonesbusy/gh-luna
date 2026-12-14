@@ -113,8 +113,10 @@ run `reset`.
   `./mvnw test -Dgolden.update=true` and review the diff.
 - Hooks: install [prek](https://github.com/j178/prek) and run `prek install` once per clone. Hooks are listed in
   `.pre-commit-config.yaml`, which pre-commit also reads. CI runs `prek run --all-files`.
-- Releases: push a `vX.Y.Z` tag. `release.yml` builds native executables for Linux x64, Linux arm64, macOS arm64
-  and Windows x64, plus the runner JAR, and publishes them with `SHA256SUMS`.
+- Releases: [Release Drafter](.github/workflows/release-drafter.yml) keeps a draft release for the next version
+  up to date on `main`. Push a bare `X.Y.Z` tag (no `v` prefix, no pre-release suffix). `release.yml` builds native
+  executables for Linux x64, Linux arm64, macOS arm64 and Windows x64, plus the runner JAR, attaches them with
+  `SHA256SUMS` to that draft, and publishes it.
 - Research notes on auth and the feature gaps: [docs/research/auth-and-feature-gaps.md](docs/research/auth-and-feature-gaps.md).
 
 ## License
