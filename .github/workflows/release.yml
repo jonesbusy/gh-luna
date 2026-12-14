@@ -79,7 +79,14 @@ jobs:
           "$home/bin/native-image" --version
 
       # Unit tests run on the JVM, then the integration tests (--version, smoke) run against the native executable
+      # Windows runs the .cmd wrapper: the shell script's SHA-256 check fails under Git Bash (run 49283418138)
+      - name: Build and test the native executable (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: mvnw.cmd -B -ntp verify -Dnative -Drevision=%VERSION%
+
       - name: Build and test the native executable
+        if: runner.os != 'Windows'
         shell: bash
         run: ./mvnw -B -ntp verify -Dnative -Drevision="$VERSION"
 
