@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -15,10 +16,12 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
@@ -58,6 +61,13 @@ public final class AppModel {
         /** The three dashboard searches, reported through {@link #onDashboard}. */
         /** {@code refresh} asks GitHub even when the saved searches are recent: set by {@code r}. */
         record LoadDashboard(long requestId, boolean refresh) implements Effect {}
+
+        /** One pull request with its reviews and comments, reported through {@link #onPullDetail} or {@link #onPullFailure}. */
+        record LoadPull(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /** Runs a confirmed change on a pull request, reported through {@link #onPullActionDone}. */
+        record RunPull(long requestId, PullOperation operation, RepoRef repo, int number, String headSha)
+                implements Effect {}
 
         /** Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when unknown. */
         record Run(
@@ -152,6 +162,8 @@ public final class AppModel {
             case OPEN -> open();
             case UPDATE -> proposeUpdate();
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
+            case APPROVE -> proposePull(PullOperation.APPROVE);
+            case MERGE -> proposeMerge();
             case START_FILTER -> {
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
                     PickerState picker = state.picker();
@@ -325,8 +337,11 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case REPOSITORY -> {
-                if (state.open().work().section() != Section.OVERVIEW) {
-                    setOpen(state.open().withWork(state.open().work().moved(delta)));
+                RepoWork work = state.open().work();
+                if (work.pull().isPresent()) {
+                    updatePull(pull -> pull.moved(delta));
+                } else if (work.section() != Section.OVERVIEW) {
+                    setOpen(state.open().withWork(work.moved(delta)));
                 }
                 yield Effect.NONE;
             }
@@ -383,7 +398,8 @@ public final class AppModel {
         }
         return switch (state.screen()) {
             case REPOSITORY -> {
-                if (state.open().proposed().isPresent()) {
+                if (state.open().proposed().isPresent()
+                        || state.open().work().pull().isPresent()) {
                     yield Effect.NONE;
                 }
                 Section section = state.open().work().section();
@@ -396,7 +412,7 @@ public final class AppModel {
 
     /** The keys 1, 2 and 3: the tabs of the open repository. Elsewhere they do nothing. */
     private Effect selectTab(Section section) {
-        if (state.screen() == Screen.REPOSITORY) {
+        if (state.screen() == Screen.REPOSITORY && state.open().work().pull().isEmpty()) {
             setOpen(state.open().withWork(state.open().work().withSection(section)));
         }
         return Effect.NONE;
@@ -404,9 +420,22 @@ public final class AppModel {
 
     private Effect open() {
         return switch (state.screen()) {
-            case REPOSITORY -> state.open().work().section() == Section.OVERVIEW ? confirm() : Effect.NONE;
+            case REPOSITORY -> openFromRepository();
             case DASHBOARD -> openFromDashboard();
             case PICKER -> openFromPicker();
+        };
+    }
+
+    /** Enter on a repository tab: opens the selected pull request, or confirms what is proposed. Never starts a write. */
+    private Effect openFromRepository() {
+        RepoWork work = state.open().work();
+        if (work.pull().isPresent()) {
+            return confirmPull();
+        }
+        return switch (work.section()) {
+            case OVERVIEW -> confirm();
+            case PULLS -> openPull();
+            case ISSUES -> Effect.NONE;
         };
     }
 
@@ -460,7 +489,7 @@ public final class AppModel {
         return switch (state.screen()) {
             case PICKER -> load();
             case DASHBOARD -> loadDashboard(true);
-            case REPOSITORY -> state.open().running().isPresent() ? Effect.NONE : reloadRepo();
+            case REPOSITORY -> isBusy(state.open()) ? Effect.NONE : reloadRepo();
         };
     }
 
@@ -472,8 +501,10 @@ public final class AppModel {
         OpenRepo open = state.open();
         long id = nextId();
         setOpen(open.withRequest(id));
-        return new Effect.Batch(
+        List<Effect> effects = new ArrayList<>(
                 List.of(new Effect.LoadRepo(id, open.repo(), open.path()), new Effect.LoadWork(id, open.repo())));
+        open.work().pull().ifPresent(pull -> effects.add(new Effect.LoadPull(id, open.repo(), pull.number())));
+        return new Effect.Batch(effects);
     }
 
     /** Enter proposes the plan's update, or runs the proposal already on screen. */
@@ -601,6 +632,122 @@ public final class AppModel {
         return reloadRepo();
     }
 
+    /** Enter on a pull request in the list: opens it and asks GitHub for its details. Nothing changes on GitHub. */
+    private Effect openPull() {
+        OpenRepo open = state.open();
+        Optional<WorkItem> selected = open.work().pulls().selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        int number = selected.get().number();
+        setOpen(open.withWork(open.work().withPull(Optional.of(PullScreen.opening(number)))));
+        return new Effect.LoadPull(open.requestId(), open.repo(), number);
+    }
+
+    /** Esc closes a proposal first, then the pull request: back to the pull requests tab. */
+    private void closePull() {
+        if (state.open().work().pull().orElseThrow().proposed().isPresent()) {
+            updatePull(pull -> pull.withProposed(Optional.empty()));
+        } else {
+            OpenRepo open = state.open();
+            setOpen(open.withWork(open.work().withPull(Optional.empty())));
+        }
+    }
+
+    /** The key m: merges as an admin only where branch protection is what blocks the merge. */
+    private Effect proposeMerge() {
+        PullOperation operation = state.open()
+                .work()
+                .pull()
+                .flatMap(PullScreen::detail)
+                .map(PullPlan::mergeOperation)
+                .orElse(PullOperation.MERGE);
+        return proposePull(operation);
+    }
+
+    /** Waits for Enter. A change GitHub would refuse is refused here, with the reason. */
+    private Effect proposePull(PullOperation operation) {
+        OpenRepo open = state.open();
+        if (open.work().pull().isEmpty()) {
+            return Effect.NONE;
+        }
+        if (isBusy(open)) {
+            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = PullPlan.refusal(open.work().pull().get().detail(), operation);
+        updatePull(pull -> refusal.isPresent()
+                ? pull.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get())))
+                : pull.withProposed(Optional.of(operation)).withNote(Optional.empty()));
+        return Effect.NONE;
+    }
+
+    /** Enter confirms a proposal on the pull request. The change is checked again, since GitHub may have moved on. */
+    private Effect confirmPull() {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        return pull.proposed().isPresent() ? startPull(pull.proposed().get()) : Effect.NONE;
+    }
+
+    private Effect startPull(PullOperation operation) {
+        OpenRepo open = state.open();
+        PullScreen pull = open.work().pull().orElseThrow();
+        Optional<String> refusal = PullPlan.refusal(pull.detail(), operation);
+        if (refusal.isPresent()) {
+            updatePull(current ->
+                    current.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withRequest(id));
+        updatePull(current -> current.withProposed(Optional.empty())
+                .withRunning(Optional.of(operation))
+                .withNote(Optional.empty()));
+        // The head sha the user was shown: GitHub refuses the merge if a newer commit has arrived since
+        String headSha = pull.detail().orElseThrow().pull().headSha();
+        return new Effect.RunPull(id, operation, open.repo(), pull.number(), headSha);
+    }
+
+    /** Applies the details of the open pull request, unless a newer request replaced them or another one is open. */
+    public void onPullDetail(long requestId, PullDetail detail) {
+        if (isCurrent(requestId)) {
+            updatePullNumbered(detail.pull().number(), pull -> pull.withDetail(detail));
+        }
+    }
+
+    public void onPullFailure(long requestId, int number, String message) {
+        if (isCurrent(requestId)) {
+            updatePullNumbered(number, pull -> pull.withFailure(message));
+        }
+    }
+
+    /** Shows the outcome of an approval or a merge, then reads the repository again so the state on screen is GitHub's. */
+    public Effect onPullActionDone(PullActionResult result) {
+        if (!isCurrent(result.requestId())) {
+            return Effect.NONE;
+        }
+        updatePullNumbered(
+                result.number(),
+                pull -> pull.withRunning(Optional.empty())
+                        .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        return reloadRepo();
+    }
+
+    private void updatePull(UnaryOperator<PullScreen> change) {
+        OpenRepo open = state.open();
+        setOpen(open.withWork(open.work().withPull(open.work().pull().map(change))));
+    }
+
+    private void updatePullNumbered(int number, UnaryOperator<PullScreen> change) {
+        if (state.open().work().pull().filter(pull -> pull.number() == number).isPresent()) {
+            updatePull(change);
+        }
+    }
+
+    private static boolean isBusy(OpenRepo open) {
+        return open.running().isPresent()
+                || open.work().pull().flatMap(PullScreen::running).isPresent();
+    }
+
     private boolean isCurrent(long requestId) {
         return state.open() != null && state.open().requestId() == requestId;
     }
@@ -640,6 +787,10 @@ public final class AppModel {
     private Effect closeOverlay() {
         if (state.helpVisible()) {
             state = withHelp(false);
+            return Effect.NONE;
+        }
+        if (state.screen() == Screen.REPOSITORY && state.open().work().pull().isPresent()) {
+            closePull();
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY && state.open().proposed().isPresent()) {

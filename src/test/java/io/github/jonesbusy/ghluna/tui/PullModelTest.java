@@ -1,0 +1,221 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The pull request screen: opened from the pull requests tab, changed only after a proposal is confirmed. */
+class PullModelTest {
+
+    private static final Path ROOT = Path.of("/work");
+
+    /** A repository opened on its pull requests tab, with one pull request (#42) in the list. */
+    private static AppModel onThePullsTab() {
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false));
+        Effect.LoadRepo load = find(model.start(), Effect.LoadRepo.class);
+        model.onPulls(load.requestId(), new Items.Ready(List.of(PullFixtures.item(42))));
+        model.onIssues(load.requestId(), new Items.Ready(List.of()));
+        model.update(Command.TAB_PULLS);
+        return model;
+    }
+
+    /** The first effect of the type, looking inside batches at any depth. */
+    private static <T extends Effect> T find(Effect effect, Class<T> type) {
+        return flatten(effect).stream()
+                .filter(type::isInstance)
+                .map(type::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no " + type.getSimpleName() + " in " + effect));
+    }
+
+    private static List<Effect> flatten(Effect effect) {
+        if (effect instanceof Effect.Batch batch) {
+            return batch.effects().stream()
+                    .flatMap(child -> flatten(child).stream())
+                    .toList();
+        }
+        return List.of(effect);
+    }
+
+    private static PullDetail detail(PullRequest pull) {
+        return PullFixtures.withComments(
+                pull,
+                List.of(
+                        new Comment("dave", Instant.parse("2026-12-04T09:00:00Z"), "Looks good", false),
+                        new Comment("erin", Instant.parse("2026-12-05T09:00:00Z"), "Nit", true)),
+                List.of(PullFixtures.review("carol", "APPROVED")));
+    }
+
+    /** Opens #42 and gives GitHub's answer for it. */
+    private static AppModel openWith(PullRequest pull) {
+        AppModel model = onThePullsTab();
+        Effect effect = model.update(Command.OPEN);
+        long id = find(effect, Effect.LoadPull.class).requestId();
+        model.onPullDetail(id, detail(pull));
+        return model;
+    }
+
+    @Test
+    void enterOnAPullRequestOpensItAndAsksGitHubForIt() {
+        AppModel model = onThePullsTab();
+        Effect effect = model.update(Command.OPEN);
+        Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, effect);
+        assertEquals(42, load.number());
+        assertEquals(model.state().open().requestId(), load.requestId());
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
+    }
+
+    @Test
+    void theDetailOfAnotherPullRequestIsIgnored() {
+        AppModel model = onThePullsTab();
+        long id = find(model.update(Command.OPEN), Effect.LoadPull.class).requestId();
+        model.onPullDetail(
+                id,
+                detail(new PullRequest(
+                        PullFixtures.GH_LUNA,
+                        7,
+                        "Other",
+                        "bob",
+                        WorkItem.State.OPEN,
+                        false,
+                        "main",
+                        "x",
+                        "s",
+                        Optional.of(true),
+                        "clean",
+                        false,
+                        "u")));
+        assertTrue(model.state().open().work().pull().orElseThrow().detail().isEmpty());
+    }
+
+    @Test
+    void aStaleRequestIsIgnored() {
+        AppModel model = onThePullsTab();
+        long id = find(model.update(Command.OPEN), Effect.LoadPull.class).requestId();
+        model.onPullDetail(id - 1, detail(PullFixtures.clean()));
+        assertTrue(model.state().open().work().pull().orElseThrow().detail().isEmpty());
+    }
+
+    @Test
+    void approvalIsProposedThenRunsOnlyOnEnterWithTheHeadItWasShownWith() {
+        AppModel model = openWith(PullFixtures.clean());
+        assertEquals(Effect.NONE, model.update(Command.APPROVE));
+        assertEquals(
+                Optional.of(PullOperation.APPROVE),
+                model.state().open().work().pull().orElseThrow().proposed());
+
+        Effect effect = model.update(Command.OPEN);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, effect);
+        assertEquals(PullOperation.APPROVE, run.operation());
+        assertEquals(42, run.number());
+        assertEquals("abc123", run.headSha());
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertEquals(Optional.of(PullOperation.APPROVE), pull.running());
+        assertTrue(pull.proposed().isEmpty());
+    }
+
+    @Test
+    void mergeOfABlockedPullRequestIsRefusedForAUserWithoutAdminRights() {
+        AppModel model = openWith(PullFixtures.pull(WorkItem.State.OPEN, false, Optional.of(true), "blocked", false));
+        model.update(Command.MERGE);
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertTrue(pull.proposed().isEmpty());
+        assertFalse(pull.note().orElseThrow().ok());
+        assertTrue(pull.note().orElseThrow().text().contains("Blocked by branch protection"));
+    }
+
+    @Test
+    void aBlockedPullRequestForAnAdminIsProposedAsAnAdminMerge() {
+        AppModel model = openWith(PullFixtures.pull(WorkItem.State.OPEN, false, Optional.of(true), "blocked", true));
+        model.update(Command.MERGE);
+        assertEquals(
+                Optional.of(PullOperation.ADMIN_MERGE),
+                model.state().open().work().pull().orElseThrow().proposed());
+    }
+
+    @Test
+    void aMergeWaitsForEnterAndSendsTheHeadThatWasShown() {
+        AppModel model = openWith(PullFixtures.clean());
+        model.update(Command.MERGE);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.MERGE, run.operation());
+        assertEquals("abc123", run.headSha());
+    }
+
+    @Test
+    void escCancelsTheProposalThenGoesBackToThePullsTab() {
+        AppModel model = openWith(PullFixtures.clean());
+        model.update(Command.APPROVE);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().pull().orElseThrow().proposed().isEmpty());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().pull().isEmpty());
+        assertEquals(Section.PULLS, model.state().open().work().section());
+    }
+
+    @Test
+    void theTabsDoNotMoveWhileAPullRequestIsOpen() {
+        AppModel model = openWith(PullFixtures.clean());
+        model.update(Command.NEXT_TAB);
+        model.update(Command.TAB_ISSUES);
+        assertEquals(Section.PULLS, model.state().open().work().section());
+        assertTrue(model.state().open().work().pull().isPresent());
+    }
+
+    @Test
+    void theCursorMovesOverTheCommentsAndStaysInTheList() {
+        AppModel model = openWith(PullFixtures.clean());
+        for (int i = 0; i < 5; i++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        assertEquals(1, model.state().open().work().pull().orElseThrow().clampedCursor());
+        model.update(Command.MOVE_UP);
+        model.update(Command.MOVE_UP);
+        model.update(Command.MOVE_UP);
+        assertEquals(0, model.state().open().work().pull().orElseThrow().clampedCursor());
+    }
+
+    @Test
+    void aFinishedChangeShowsItsOutcomeAndReadsTheRepositoryAgain() {
+        AppModel model = openWith(PullFixtures.clean());
+        model.update(Command.APPROVE);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+
+        Effect after = model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.APPROVE, 42, true, "Approved #42"));
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertTrue(pull.running().isEmpty());
+        assertTrue(pull.note().orElseThrow().ok());
+        assertEquals("Approved #42", pull.note().orElseThrow().text());
+        find(after, Effect.LoadPull.class);
+    }
+
+    @Test
+    void aRefusedChangeShowsGitHubsReasonAndChangesNothing() {
+        AppModel model = openWith(PullFixtures.clean());
+        model.update(Command.APPROVE);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.MERGE, 42, false, "Merge failed: not mergeable"));
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertFalse(pull.note().orElseThrow().ok());
+        assertEquals("Merge failed: not mergeable", pull.note().orElseThrow().text());
+    }
+}

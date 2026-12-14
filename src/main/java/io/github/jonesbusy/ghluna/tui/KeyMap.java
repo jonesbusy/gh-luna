@@ -70,6 +70,26 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /**
+     * Status bar of an open pull request: a key appears only when it would be accepted now. Esc goes back to the
+     * pull requests tab, and the bar keeps help and quit when it is narrow.
+     */
+    public static List<Hint> pullHints(boolean approve, Optional<PullOperation> merge) {
+        // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("esc", "back to pulls"));
+        if (approve) {
+            hints.add(new Hint("a", "approve"));
+        }
+        merge.ifPresent(operation ->
+                hints.add(new Hint("m", operation == PullOperation.ADMIN_MERGE ? "admin merge" : "merge")));
+        hints.add(new Hint("↑↓", "comments"));
+        hints.add(new Hint("r", "refresh"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     public static final List<Hint> FILTER_HINTS =
             List.of(new Hint("type", "to filter"), new Hint("enter", "open"), new Hint("esc", "clear"));
 
@@ -94,6 +114,8 @@ public final class KeyMap {
             new Hint("r", "Refresh what is on screen"),
             new Hint("p", "Repository list"),
             new Hint("s", "Overview: sync the fork from upstream"),
+            new Hint("a", "Pull request: approve"),
+            new Hint("m", "Pull request: merge (admin when blocked)"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("q", "Quit"),
@@ -183,6 +205,12 @@ public final class KeyMap {
         }
         if (event.isChar('s') || event.isChar('S')) {
             return Command.SYNC_FORK;
+        }
+        if (event.isChar('a') || event.isChar('A')) {
+            return Command.APPROVE;
+        }
+        if (event.isChar('m') || event.isChar('M')) {
+            return Command.MERGE;
         }
         if (event.isChar('c') || event.isChar('C')) {
             return Command.CHANGE_SCOPE;

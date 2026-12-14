@@ -18,6 +18,8 @@ public sealed interface Action {
         UNFOLD,
         UPDATE,
         SYNC_FORK,
+        APPROVE,
+        MERGE,
         CHANGE_SCOPE,
         OPEN,
         START_FILTER,
