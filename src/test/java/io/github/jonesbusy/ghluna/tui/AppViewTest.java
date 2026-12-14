@@ -50,8 +50,10 @@ class AppViewTest {
         return new RepoListing.Listed("octocat", "GH_TOKEN", List.of(GH_LUNA, DOTFILES, PLUGIN));
     }
 
+    // Paths print with the platform separator: the golden frames use "/" everywhere
     private static String frame(AppModel model, int width, int height) {
-        return Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height));
+        return Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height))
+                .replace('\\', '/');
     }
 
     @Test

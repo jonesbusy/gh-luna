@@ -36,7 +36,9 @@ class ScreensGoldenTest {
     private static final RepoRef DOTFILES = new RepoRef("octocat", "dotfiles");
 
     static void assertGolden(String name, AppModel model, int width, int height) throws IOException {
-        String actual = Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height));
+        // Paths print with the platform separator: the golden frames use "/" everywhere
+        String actual = Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height))
+                .replace('\\', '/');
         if (Boolean.getBoolean("golden.update")) {
             Files.writeString(Path.of("src/test/resources/golden", name), actual);
         }
