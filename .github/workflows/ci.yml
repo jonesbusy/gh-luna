@@ -60,3 +60,29 @@ jobs:
       # Unit tests, Spotless check, then integration tests (--version, smoke) against the runner JAR
       - name: Build and test
         run: ./mvnw -B -ntp verify
+
+  # Native build of the Linux x64 executable, same Mandrel as release.yml. Only on push to main: it is slow,
+  # and release.yml still builds all four platforms when a version tag is pushed.
+  native:
+    name: native (linux-x86_64)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Mandrel
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
+        with:
+          distribution: mandrel
+          version: mandrel-25.0.5.1-Final
+          java-version: "25"
+          cache: maven
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Unit tests on the JVM, then the integration tests (--version, smoke) against the native executable
+      - name: Build and test the native executable
+        run: ./mvnw -B -ntp verify -Dnative
