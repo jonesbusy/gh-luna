@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -13,26 +15,38 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Runs the client against a local fake API: no network, no real token. */
 class WorkClientTest {
 
     private static final Token TOKEN = new Token("fake-test-token", "GH_TOKEN");
     private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
+    private static final String PULLS = "/repos/octocat/gh-luna/pulls";
+
+    @TempDir
+    Path cacheDir;
 
     private HttpServer server;
-    private final Map<String, String> bodies = new java.util.HashMap<>();
+    private ListCache cache;
+    private final Map<String, String> bodies = new HashMap<>();
+    private final Map<String, String> etags = new HashMap<>();
     private final List<String> queries = new ArrayList<>();
+    private final List<String> ifNoneMatch = new ArrayList<>();
 
     @BeforeEach
     void startServer() throws IOException {
+        cache = new ListCache(cacheDir);
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
@@ -40,17 +54,36 @@ class WorkClientTest {
             if (query != null && path.startsWith("/search/")) {
                 queries.add(query);
             }
-            String body = bodies.getOrDefault(path, "{\"message\":\"Not Found\"}");
-            int status = bodies.containsKey(path) ? 200 : 404;
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(status, bytes.length);
-            try (OutputStream out = exchange.getResponseBody()) {
-                out.write(bytes);
+            String sent = exchange.getRequestHeaders().getFirst("If-None-Match");
+            if (sent != null) {
+                ifNoneMatch.add(sent);
             }
+            if (!bodies.containsKey(path)) {
+                respond(exchange, 404, "{\"message\":\"Not Found\"}");
+                return;
+            }
+            String etag = etags.get(path);
+            if (etag != null) {
+                exchange.getResponseHeaders().add("ETag", etag);
+            }
+            if (etag != null && etag.equals(sent)) {
+                exchange.sendResponseHeaders(304, -1);
+                exchange.close();
+                return;
+            }
+            respond(exchange, 200, bodies.get(path));
         });
         server.start();
         bodies.put("/repos/octocat/gh-luna", repoJson());
+    }
+
+    private static void respond(HttpExchange exchange, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
     }
 
     @AfterEach
@@ -60,7 +93,18 @@ class WorkClientTest {
 
     private WorkClient client(Optional<Token> token) {
         return new WorkClient(
-                () -> token, "http://127.0.0.1:" + server.getAddress().getPort());
+                () -> token, "http://127.0.0.1:" + server.getAddress().getPort(), cache);
+    }
+
+    /** Every report of one pull request list, in the order the client gave them. */
+    private static List<WorkClient.Listed> pulls(WorkClient client) throws IOException {
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client.pullRequests(GH_LUNA, reports::add);
+        return reports;
+    }
+
+    private static WorkClient.Listed last(List<WorkClient.Listed> reports) {
+        return reports.get(reports.size() - 1);
     }
 
     private static String repoJson() {
@@ -105,11 +149,11 @@ class WorkClientTest {
     @Test
     void pullRequestsKeepTheirFactsInGitHubsOrder() throws IOException {
         bodies.put(
-                "/repos/octocat/gh-luna/pulls",
+                PULLS,
                 "[" + pullJson(42, "Add repository picker", true, null) + ","
                         + pullJson(39, "Document prek hooks", false, "2026-12-10T09:00:00Z") + "]");
 
-        List<WorkItem> items = client(Optional.of(TOKEN)).pullRequests(GH_LUNA);
+        List<WorkItem> items = last(pulls(client(Optional.of(TOKEN)))).items();
 
         assertEquals(2, items.size());
         WorkItem draft = items.get(0);
@@ -132,7 +176,9 @@ class WorkClientTest {
                 "/repos/octocat/gh-luna/issues",
                 "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(8, "A pull request", true) + "]");
 
-        List<WorkItem> items = client(Optional.of(TOKEN)).issues(GH_LUNA);
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, reports::add);
+        List<WorkItem> items = last(reports).items();
 
         assertEquals(1, items.size());
         assertEquals(WorkItem.Kind.ISSUE, items.get(0).kind());
@@ -148,12 +194,14 @@ class WorkClientTest {
                         + pullJson(42, "Add repository picker", false, null) + ","
                         + issueJson(7, "Crash on resize", false) + "]}");
 
-        List<WorkItem> mine = client(Optional.of(TOKEN)).search(WorkClient.Query.MINE);
-        List<WorkItem> assigned = client(Optional.of(TOKEN)).search(WorkClient.Query.ASSIGNED);
+        List<WorkClient.Listed> mine = new ArrayList<>();
+        List<WorkClient.Listed> assigned = new ArrayList<>();
+        client(Optional.of(TOKEN)).search(WorkClient.Query.MINE, true, mine::add);
+        client(Optional.of(TOKEN)).search(WorkClient.Query.ASSIGNED, true, assigned::add);
 
-        assertEquals(WorkItem.Kind.PULL_REQUEST, mine.get(0).kind());
-        assertEquals(GH_LUNA, mine.get(0).repo());
-        assertEquals(WorkItem.Kind.ISSUE, assigned.get(1).kind());
+        assertEquals(WorkItem.Kind.PULL_REQUEST, last(mine).items().get(0).kind());
+        assertEquals(GH_LUNA, last(mine).items().get(0).repo());
+        assertEquals(WorkItem.Kind.ISSUE, last(assigned).items().get(1).kind());
         assertTrue(queries.get(0).contains("author%3A%40me") || queries.get(0).contains("author:@me"), queries.get(0));
         assertTrue(queries.get(1).contains("assignee"), queries.get(1));
     }
@@ -162,8 +210,9 @@ class WorkClientTest {
     void withoutATokenNothingIsAskedAndTheCallerIsToldToSignIn() {
         WorkClient signedOut = client(Optional.empty());
 
-        assertThrows(WorkClient.SignInRequired.class, () -> signedOut.pullRequests(GH_LUNA));
-        assertThrows(WorkClient.SignInRequired.class, () -> signedOut.search(WorkClient.Query.REVIEW));
+        assertThrows(WorkClient.SignInRequired.class, () -> signedOut.pullRequests(GH_LUNA, report -> {}));
+        assertThrows(
+                WorkClient.SignInRequired.class, () -> signedOut.search(WorkClient.Query.REVIEW, true, report -> {}));
         assertTrue(queries.isEmpty());
     }
 
@@ -171,10 +220,138 @@ class WorkClientTest {
     void aMissingRepositoryIsAReadableFailureNeverTheToken() {
         bodies.remove("/repos/octocat/gh-luna");
 
-        IOException failure =
-                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).pullRequests(GH_LUNA));
+        IOException failure = assertThrows(IOException.class, () -> pulls(client(Optional.of(TOKEN))));
 
         assertTrue(failure.getMessage().contains("HTTP 404"), failure.getMessage());
         assertFalse(failure.getMessage().contains("fake-test-token"));
+    }
+
+    @Test
+    void aSavedListShowsFirstAndAnUnchangedAnswerIsNotDownloadedAgain() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        etags.put(PULLS, "W/\"v1\"");
+        WorkClient client = client(Optional.of(TOKEN));
+        assertEquals(1, pulls(client).size(), "nothing is saved yet: one answer from GitHub");
+
+        List<WorkClient.Listed> reports = pulls(client);
+
+        assertEquals(2, reports.size());
+        assertTrue(reports.get(0).savedAt().isPresent(), "the saved copy comes first");
+        assertTrue(reports.get(0).failure().isEmpty());
+        assertEquals(reports.get(0).items(), last(reports).items());
+        assertTrue(last(reports).savedAt().isEmpty(), "GitHub's own answer is not a saved copy");
+        assertEquals(List.of("W/\"v1\""), ifNoneMatch, "the saved ETag is sent with the request");
+    }
+
+    @Test
+    void aChangedListReplacesTheSavedOne() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        etags.put(PULLS, "W/\"v1\"");
+        WorkClient client = client(Optional.of(TOKEN));
+        pulls(client);
+
+        bodies.put(PULLS, "[" + pullJson(43, "Add the issue list", false, null) + "]");
+        etags.put(PULLS, "W/\"v2\"");
+        List<WorkClient.Listed> reports = pulls(client);
+
+        assertEquals(42, reports.get(0).items().get(0).number());
+        assertEquals(43, last(reports).items().get(0).number());
+        assertTrue(last(reports).failure().isEmpty());
+    }
+
+    @Test
+    void aFailedRefreshShowsTheSavedListWithItsReason() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        etags.put(PULLS, "W/\"v1\"");
+        WorkClient client = client(Optional.of(TOKEN));
+        pulls(client);
+
+        bodies.remove(PULLS);
+        etags.remove(PULLS);
+        List<WorkClient.Listed> reports = pulls(client);
+
+        WorkClient.Listed shown = last(reports);
+        assertEquals(42, shown.items().get(0).number());
+        assertTrue(shown.savedAt().isPresent());
+        assertTrue(
+                shown.failure().orElseThrow().contains("HTTP 404"),
+                shown.failure().toString());
+        assertFalse(shown.failure().orElseThrow().contains("fake-test-token"));
+    }
+
+    @Test
+    void aSavedSearchShowsWhenTheSearchFails() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":1,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + "]}");
+        WorkClient client = client(Optional.of(TOKEN));
+        client.search(WorkClient.Query.MINE, true, report -> {});
+
+        bodies.remove("/search/issues");
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client.search(WorkClient.Query.MINE, true, reports::add);
+
+        assertEquals(42, last(reports).items().get(0).number());
+        assertTrue(last(reports).failure().isPresent());
+    }
+
+    @Test
+    void savedListsBelongToOneAccount() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        etags.put(PULLS, "W/\"v1\"");
+        pulls(client(Optional.of(TOKEN)));
+
+        List<WorkClient.Listed> other = pulls(client(Optional.of(new Token("other-fake-token", "GH_TOKEN"))));
+
+        assertEquals(1, other.size(), "another account starts with no saved copy");
+        assertTrue(other.get(0).savedAt().isEmpty());
+    }
+
+    private static final String MINE_SEARCH = "/search/issues?q="
+            + java.net.URLEncoder.encode(WorkClient.Query.MINE.terms(), StandardCharsets.UTF_8)
+            + "&sort=updated&order=desc&per_page=" + WorkClient.LIMIT;
+
+    @Test
+    void aRecentSearchIsReusedUntilTheUserRefreshes() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":1,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + "]}");
+        WorkClient client = client(Optional.of(TOKEN));
+        client.search(WorkClient.Query.MINE, false, report -> {});
+        assertEquals(1, queries.size());
+
+        List<WorkClient.Listed> reused = new ArrayList<>();
+        client.search(WorkClient.Query.MINE, false, reused::add);
+
+        assertEquals(1, queries.size(), "a recent search is not asked again");
+        assertEquals(1, reused.size());
+        assertTrue(reused.get(0).savedAt().isPresent());
+        assertEquals(42, reused.get(0).items().get(0).number());
+
+        client.search(WorkClient.Query.MINE, true, report -> {});
+        assertEquals(2, queries.size(), "a refresh always asks GitHub");
+    }
+
+    @Test
+    void anOldSearchIsAskedAgain() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":1,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + "]}");
+        cache.write(
+                TOKEN,
+                MINE_SEARCH,
+                new ListCache.Entry(
+                        Optional.empty(),
+                        Instant.now().minus(WorkClient.SEARCH_WINDOW.plusSeconds(60)),
+                        new ObjectMapper().readTree("{\"items\":[]}")));
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).search(WorkClient.Query.MINE, false, reports::add);
+
+        assertEquals(1, queries.size(), "an expired search is asked again");
+        assertEquals(42, last(reports).items().get(0).number());
     }
 }

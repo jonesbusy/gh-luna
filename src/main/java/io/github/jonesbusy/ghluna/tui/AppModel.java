@@ -56,7 +56,8 @@ public final class AppModel {
         record LoadWork(long requestId, RepoRef repo) implements Effect {}
 
         /** The three dashboard searches, reported through {@link #onDashboard}. */
-        record LoadDashboard(long requestId) implements Effect {}
+        /** {@code refresh} asks GitHub even when the saved searches are recent: set by {@code r}. */
+        record LoadDashboard(long requestId, boolean refresh) implements Effect {}
 
         /** Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when unknown. */
         record Run(
@@ -111,7 +112,7 @@ public final class AppModel {
         Effect picker = load();
         return switch (state.screen()) {
             case REPOSITORY -> new Effect.Batch(List.of(picker, reloadRepo()));
-            case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard()));
+            case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard(false)));
             case PICKER -> picker;
         };
     }
@@ -240,10 +241,10 @@ public final class AppModel {
     }
 
     /** Loads the dashboard. Items already on screen stay until the new results replace them. */
-    private Effect loadDashboard() {
+    private Effect loadDashboard(boolean refresh) {
         long id = nextId();
         setDashboard(state.dashboard().withRequest(id));
-        return new Effect.LoadDashboard(id);
+        return new Effect.LoadDashboard(id, refresh);
     }
 
     /** Changes scope and loads it. Clears the filter: it was typed for the old scope. */
@@ -362,7 +363,7 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.helpVisible());
-        return state.dashboard().loaded() ? Effect.NONE : loadDashboard();
+        return state.dashboard().loaded() ? Effect.NONE : loadDashboard(false);
     }
 
     private Effect showPicker() {
@@ -458,7 +459,7 @@ public final class AppModel {
     private Effect refresh() {
         return switch (state.screen()) {
             case PICKER -> load();
-            case DASHBOARD -> loadDashboard();
+            case DASHBOARD -> loadDashboard(true);
             case REPOSITORY -> state.open().running().isPresent() ? Effect.NONE : reloadRepo();
         };
     }

@@ -23,6 +23,10 @@
 - Repositories arrive 100 per request. Show local clones at once, then add the GitHub list as pages arrive.
 - Lists on a repository screen show the first 30 open items. Do not add paging to a new list without asking for it.
 - Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
+- Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `WorkClient`
+  reports the saved copy first, then GitHub's answer. Pull request and issue lists send `If-None-Match`, because a 304
+  reuses the body. Search has no ETag: a search read within `WorkClient.SEARCH_WINDOW` is reused, and `r` always
+  asks. The account folder is a hash of the token: never write the token, or a URL with a token in it, to the cache.
 
 ## Tests
 

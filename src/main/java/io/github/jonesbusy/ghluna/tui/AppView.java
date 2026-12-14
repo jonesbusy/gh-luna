@@ -408,6 +408,7 @@ public final class AppView {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
         List<Line> lines = new ArrayList<>();
         Optional<WorkItem> selected = Optional.empty();
+        Optional<String> notice = notice(pane.items());
         switch (pane.items()) {
             case Items.Ready ready
             when ready.items().isEmpty() ->
@@ -418,7 +419,7 @@ public final class AppView {
                 for (int index = 0; index < ready.items().size(); index++) {
                     rows.add(listRow(section, ready.items().get(index), index == cursor, inner, now));
                 }
-                int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS);
+                int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS - (notice.isPresent() ? 1 : 0));
                 lines.addAll(window(rows, cursor, room));
                 selected = Optional.of(ready.items().get(cursor));
             }
@@ -431,6 +432,7 @@ public final class AppView {
             }
             case Items.Failed failed -> lines.add(failure(failed.message()));
         }
+        notice.ifPresent(text -> lines.add(0, warning(text)));
         Element list =
                 tile(section.label(), count(pane.items()), true, lines(lines)).fill();
         return (selected.isPresent() ? column(list, detail(selected.get(), now)) : column(list)).fill();
@@ -523,10 +525,24 @@ public final class AppView {
         if (failed.isPresent()) {
             return Line.from(Span.raw(" ")).append(failure(failed.get()));
         }
+        Optional<String> saved =
+                all.stream().map(AppView::notice).flatMap(Optional::stream).findFirst();
+        if (saved.isPresent()) {
+            return Line.from(Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()), Span.raw(saved.get()));
+        }
         if (all.stream().anyMatch(Items.Loading.class::isInstance)) {
             return Line.from(Span.raw(" ")).append(pending("Asking GitHub for your work"));
         }
         return Line.empty();
+    }
+
+    /** The notice of a list that shows a saved copy because GitHub could not answer. */
+    private static Optional<String> notice(Items items) {
+        return items instanceof Items.Ready ready ? ready.notice() : Optional.empty();
+    }
+
+    private Line warning(String text) {
+        return line("! " + text, Style.EMPTY.fg(theme.warning()).bold());
     }
 
     /** What a group shows instead of rows: a load still running, a sign in, a failure, or that nothing is there. */

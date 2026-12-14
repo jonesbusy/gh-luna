@@ -33,6 +33,8 @@ a repository's overview, pull requests and issues without leaving the terminal.
 - **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
   open issues.
+- **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
+  it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, or sync a fork. Each runs
   after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
@@ -89,6 +91,25 @@ repository list shows local clones only.
 > [!WARNING]
 > Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
 > which includes write access to every private repository you can reach. gh-luna never prints the token.
+
+### Saved lists
+
+gh-luna keeps each list it reads (the pull requests and issues of a repository, and the dashboard searches) in one
+file, in these folders:
+
+- Linux: `$XDG_CACHE_HOME/gh-luna`, or `~/.cache/gh-luna` when `XDG_CACHE_HOME` is not set
+- macOS: `~/Library/Caches/gh-luna`
+- Windows: `%LOCALAPPDATA%\gh-luna\cache`
+
+Each signed-in account has its own folder, named after a hash of the token. The token itself is never saved. On Linux
+and macOS each account folder is readable by you only. The files hold the titles and authors of the items you saw, so delete
+the folder to clear them.
+
+When you open a list, the saved copy shows first and GitHub's answer replaces it. GitHub confirms an unchanged pull
+request or issue list without counting it against your rate limit. Dashboard searches have no such confirmation, so
+gh-luna reuses a search for five minutes after reading it, and asks again when you start it or press `r`. The search
+limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
+screen with a notice that gives the time it was saved and the reason.
 
 ### Requirements
 
