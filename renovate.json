@@ -8,13 +8,56 @@
     "maven",
     "maven-wrapper",
     "github-actions",
-    "pre-commit"
+    "pre-commit",
+    "nix",
+    "regex"
   ],
   "pre-commit": {
     "enabled": true
   },
+  "lockFileMaintenance": {
+    "enabled": true
+  },
   "labels": [
     "dependencies"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update the gh-luna release version pinned in flake.nix",
+      "managerFilePatterns": ["/^flake\\.nix$/"],
+      "matchStrings": ["version = \"(?<currentValue>[^\"]+)\";"],
+      "depNameTemplate": "jonesbusy/gh-luna",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the macOS ARM64 release archive hash in flake.nix",
+      "managerFilePatterns": ["/^flake\\.nix$/"],
+      "matchStrings": ["version = \"(?<currentValue>[^\"]+)\";[\\s\\S]*?platform = \"osx-aarch_64\"; hash = \"sha256:(?<currentDigest>[a-f0-9]{64})\";"],
+      "depNameTemplate": "jonesbusy/gh-luna",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the Linux ARM64 release archive hash in flake.nix",
+      "managerFilePatterns": ["/^flake\\.nix$/"],
+      "matchStrings": ["version = \"(?<currentValue>[^\"]+)\";[\\s\\S]*?platform = \"linux-aarch_64\"; hash = \"sha256:(?<currentDigest>[a-f0-9]{64})\";"],
+      "depNameTemplate": "jonesbusy/gh-luna",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the Linux x86_64 release archive hash in flake.nix",
+      "managerFilePatterns": ["/^flake\\.nix$/"],
+      "matchStrings": ["version = \"(?<currentValue>[^\"]+)\";[\\s\\S]*?platform = \"linux-x86_64\"; hash = \"sha256:(?<currentDigest>[a-f0-9]{64})\";"],
+      "depNameTemplate": "jonesbusy/gh-luna",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    }
   ],
   "packageRules": [
     {
