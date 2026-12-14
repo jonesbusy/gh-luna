@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -42,11 +43,20 @@ final class PullFixtures {
     }
 
     static PullDetail detail(PullRequest pull) {
-        return new PullDetail(pull, List.of(), List.of());
+        return new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
     }
 
     static PullDetail withComments(PullRequest pull, List<Comment> comments, List<Review> reviews) {
-        return new PullDetail(pull, reviews, comments);
+        return new PullDetail(pull, reviews, comments, PullDetail.Checks.none());
+    }
+
+    static PullDetail withChecks(PullDetail detail, List<Check> checks, Optional<String> failure) {
+        return new PullDetail(
+                detail.pull(), detail.reviews(), detail.comments(), new PullDetail.Checks(checks, failure));
+    }
+
+    static Check check(String name, Check.Outcome outcome) {
+        return new Check(name, outcome);
     }
 
     static Comment comment(String author, String body, String when) {

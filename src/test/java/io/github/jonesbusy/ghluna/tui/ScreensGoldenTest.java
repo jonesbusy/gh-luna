@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -130,6 +131,44 @@ class ScreensGoldenTest {
         assertTrue(frame.contains("Ready to merge"), frame);
         assertTrue(frame.contains("esc"), frame);
         assertTrue(frame.contains("q"), frame);
+    }
+
+    @Test
+    void pullRequestWithChecks80x24() throws IOException {
+        PullDetail detail = PullFixtures.withChecks(
+                readyPull(),
+                List.of(
+                        PullFixtures.check("build", Check.Outcome.FAILING),
+                        PullFixtures.check("lint", Check.Outcome.PENDING),
+                        PullFixtures.check("unit", Check.Outcome.PASSING),
+                        PullFixtures.check("docs", Check.Outcome.NEUTRAL)),
+                Optional.empty());
+        assertGolden("pull-checks-80x24.txt", PullFixtures.openPull(detail), 80, 24);
+    }
+
+    @Test
+    void dashboardWithAProposedBulkApproval() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.MARK);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        model.update(Command.APPROVE);
+        assertGolden("dashboard-bulk-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void theMergeStatusAndTheChecksStayOnScreenAtTheMinimumSize() {
+        PullDetail detail = PullFixtures.withChecks(
+                readyPull(),
+                List.of(
+                        PullFixtures.check("build", Check.Outcome.FAILING),
+                        PullFixtures.check("lint", Check.Outcome.PASSING)),
+                Optional.empty());
+        AppModel model = PullFixtures.openPull(detail);
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("Ready to merge"), frame);
+        assertTrue(frame.contains("https://github.com/octocat/gh-luna/pull/42"), frame);
+        assertTrue(frame.contains("1 failing"), frame);
     }
 
     @Test

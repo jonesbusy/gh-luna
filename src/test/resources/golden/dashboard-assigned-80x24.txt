@@ -21,4 +21,4 @@
 │ open · issue · octocat/gh-luna · by jdoe · 1d ago                            │
 │ https://github.com/octocat/gh-luna/issues/8                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  pgup/dn  tile  enter  open  tab  repos  ?  help  q  quit
+  ↑↓  move  space  mark  enter  open  o  browser  tab  repos  ?  help  q  quit

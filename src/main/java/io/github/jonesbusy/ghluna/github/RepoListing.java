@@ -27,6 +27,9 @@ public sealed interface RepoListing {
     /** The signed-in user and the organisations they belong to, for choosing a scope. */
     record Owners(String login, String tokenSource, List<String> organisations) implements RepoListing {}
 
+    /** The scope is local only: GitHub was not asked, so there is no list and nothing is loading. */
+    record Skipped() implements RepoListing {}
+
     /** No token was found, so nothing was asked. */
     record NoToken() implements RepoListing {}
 

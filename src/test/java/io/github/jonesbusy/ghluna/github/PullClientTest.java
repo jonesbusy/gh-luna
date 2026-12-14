@@ -28,6 +28,8 @@ class PullClientTest {
     private static final Token TOKEN = new Token("fake-test-token", "test");
     private static final RepoRef REPO = new RepoRef("octocat", "gh-luna");
     private static final String PULL = "/repos/octocat/gh-luna/pulls/42";
+    private static final String CHECK_RUNS = "/repos/octocat/gh-luna/commits/abc123/check-runs";
+    private static final String STATUSES = "/repos/octocat/gh-luna/commits/abc123/status";
 
     private record Reply(int status, String body) {}
 
@@ -116,9 +118,63 @@ class PullClientTest {
                         "GET " + PULL,
                         "GET " + PULL + "/reviews",
                         "GET /repos/octocat/gh-luna/issues/42/comments",
-                        "GET " + PULL + "/comments"),
+                        "GET " + PULL + "/comments",
+                        "GET " + CHECK_RUNS,
+                        "GET " + STATUSES),
                 requests,
-                "exactly four reads");
+                "exactly six reads, the checks last");
+    }
+
+    @Test
+    void checksOfTheHeadCommitAreSortedWithWhatNeedsAttentionFirst() throws IOException {
+        replyWithAFullPull();
+        reply("GET", CHECK_RUNS, 200, """
+                {"total_count":4,"check_runs":[
+                 {"name":"build","status":"completed","conclusion":"failure"},
+                 {"name":"lint","status":"in_progress","conclusion":null},
+                 {"name":"test","status":"completed","conclusion":"success"},
+                 {"name":"docs","status":"completed","conclusion":"skipped"}]}""");
+        reply("GET", STATUSES, 200, """
+                {"state":"failure","statuses":[
+                 {"context":"ci/jenkins","state":"pending"},
+                 {"context":"deploy","state":"error"}]}""");
+
+        PullDetail.Checks checks = client(Optional.of(TOKEN)).load(REPO, 42).checks();
+
+        assertEquals(Optional.empty(), checks.failure());
+        assertEquals(
+                List.of(
+                        new Check("build", Check.Outcome.FAILING),
+                        new Check("deploy", Check.Outcome.FAILING),
+                        new Check("lint", Check.Outcome.PENDING),
+                        new Check("ci/jenkins", Check.Outcome.PENDING),
+                        new Check("test", Check.Outcome.PASSING),
+                        new Check("docs", Check.Outcome.NEUTRAL)),
+                checks.items());
+    }
+
+    @Test
+    void aChecksFailureIsReportedAndTheRestOfThePullRequestStillLoads() throws IOException {
+        replyWithAFullPull();
+        reply("GET", CHECK_RUNS, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
+        reply("GET", STATUSES, 200, "{\"statuses\":[]}");
+
+        PullDetail detail = client(Optional.of(TOKEN)).load(REPO, 42);
+
+        assertEquals(42, detail.pull().number());
+        assertEquals(2, detail.comments().size());
+        assertEquals(
+                Optional.of("Resource not accessible by personal access token"),
+                detail.checks().failure());
+        assertTrue(detail.checks().items().isEmpty());
+    }
+
+    @Test
+    void pullReadsOnlyThePullRequestItself() throws IOException {
+        replyWithAFullPull();
+        PullRequest pull = client(Optional.of(TOKEN)).pull(REPO, 42);
+        assertEquals("abc123", pull.headSha());
+        assertEquals(List.of("GET " + PULL), requests);
     }
 
     @Test
@@ -148,6 +204,14 @@ class PullClientTest {
         IOException failure =
                 assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).approve(REPO, 42));
         assertEquals("Can not approve your own pull request", failure.getMessage());
+    }
+
+    @Test
+    void closeSendsAStateChangeWithoutMerging() throws IOException {
+        reply("PATCH", PULL, 200, "{\"state\":\"closed\"}");
+        client(Optional.of(TOKEN)).close(REPO, 42);
+        assertEquals(List.of("PATCH " + PULL), requests);
+        assertEquals("{\"state\":\"closed\"}", lastBody);
     }
 
     @Test

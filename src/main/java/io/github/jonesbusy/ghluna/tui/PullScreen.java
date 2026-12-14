@@ -5,8 +5,9 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.util.Optional;
 
 /**
- * The pull request open on a repository's pull requests tab: what GitHub said, the comment under the cursor, and the
- * change proposed or running on it. Empty {@code detail} and {@code failure} mean GitHub has not answered yet.
+ * The pull request open on a repository's pull requests tab, or opened from the dashboard: what GitHub said, the comment
+ * under the cursor, and the change proposed or running on it. Empty {@code detail} and {@code failure} mean GitHub has
+ * not answered yet. {@code fromDashboard} is where Esc goes back to.
  */
 public record PullScreen(
         int number,
@@ -15,11 +16,19 @@ public record PullScreen(
         int cursor,
         Optional<PullOperation> proposed,
         Optional<PullOperation> running,
-        Optional<Note> note) {
+        Optional<Note> note,
+        boolean fromDashboard) {
 
-    public static PullScreen opening(int number) {
+    public static PullScreen opening(int number, boolean fromDashboard) {
         return new PullScreen(
-                number, Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty(), Optional.empty());
+                number,
+                Optional.empty(),
+                Optional.empty(),
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                fromDashboard);
     }
 
     /** Moves the cursor over the comments, clamped to the list: the same clamping a list gets. */
@@ -38,26 +47,27 @@ public record PullScreen(
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
     public PullScreen withDetail(PullDetail value) {
-        return new PullScreen(number, Optional.of(value), Optional.empty(), cursor, proposed, running, note);
+        return new PullScreen(
+                number, Optional.of(value), Optional.empty(), cursor, proposed, running, note, fromDashboard);
     }
 
     public PullScreen withFailure(String message) {
-        return new PullScreen(number, detail, Optional.of(message), cursor, proposed, running, note);
+        return new PullScreen(number, detail, Optional.of(message), cursor, proposed, running, note, fromDashboard);
     }
 
     public PullScreen withCursor(int value) {
-        return new PullScreen(number, detail, failure, value, proposed, running, note);
+        return new PullScreen(number, detail, failure, value, proposed, running, note, fromDashboard);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
-        return new PullScreen(number, detail, failure, cursor, value, running, note);
+        return new PullScreen(number, detail, failure, cursor, value, running, note, fromDashboard);
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
-        return new PullScreen(number, detail, failure, cursor, proposed, value, note);
+        return new PullScreen(number, detail, failure, cursor, proposed, value, note, fromDashboard);
     }
 
     public PullScreen withNote(Optional<Note> value) {
-        return new PullScreen(number, detail, failure, cursor, proposed, running, value);
+        return new PullScreen(number, detail, failure, cursor, proposed, running, value, fromDashboard);
     }
 }

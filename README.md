@@ -23,7 +23,7 @@ when you confirm a change.
 │   ● #8     Problem 8                                 octocat/gh-luna      1d │
 │   … 1 more                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  pgup/dn  tile  enter  open  tab  repos  ?  help  q  quit
+  ↑↓  move  space  mark  enter  open  tab  repos  ?  help  q  quit
 ```
 
 <sup>Excerpt of a dashboard snapshot from the test suite (sample data).</sup>
@@ -31,22 +31,29 @@ when you confirm a change.
 ## Features
 
 - **Dashboard:** your open pull requests, pull requests waiting for your review, and issues assigned to you.
-- **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub.
+- **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
+  the `local` scope to see the clones only, which asks GitHub for nothing and works without a token.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
   open issues.
 - **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
-- **Pull request screen:** open a pull request from its tab to see its merge status, who approved or asked for
-  changes, and the first 30 conversation and diff comments of each kind.
+- **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
+  changes, the checks of its head commit (check runs and commit statuses, failing ones first), and the first 30
+  conversation and diff comments of each kind. From the dashboard, Enter opens the pull request directly.
+- **Bulk approve, merge and close:** on the dashboard, mark pull requests with `space`, then approve, merge or close
+  all of them at once. Each one is read again and checked before its change, five at a time, and a merge is never an admin merge.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, sync a fork, approve a
-  pull request, or merge one (as an admin when branch protection blocks it). Each runs after you confirm it.
+  pull request, merge one (as an admin when branch protection blocks it), or close one without merging. Each runs
+  after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
   and `NO_COLOR` gives a monochrome screen.
 
 > [!IMPORTANT]
-> gh-luna only writes what you confirm on a repository screen: clone, update a branch, sync a fork, approve a pull
-> request, and merge a pull request. Admin merge is the same merge, which GitHub accepts only from an admin past
-> branch protection. It never comments, closes, reopens or re-runs anything.
+> gh-luna only writes what you confirm: clone, update a branch, sync a fork, approve a pull request, merge a pull
+> request, and close a pull request without merging it. Approvals, merges and closes can also be done in bulk for the
+> pull requests you marked on the dashboard. A bulk merge never goes past branch protection; admin merge is the same
+> merge, which GitHub accepts only from an admin, and it stays on the pull request screen. It never comments, reopens
+> or re-runs anything.
 
 ## Install
 
@@ -109,7 +116,7 @@ Each signed-in account has its own folder, named after a hash of the token. The 
 and macOS each account folder is readable by you only. The files hold the titles and authors of the items you saw, so delete
 the folder to clear them.
 
-When you open a list, the saved copy shows first and GitHub's answer replaces it. GitHub confirms an unchanged pull
+When you open a list, the saved copy shows first and GitHub's answer replaces it. Pressing `r` on the dashboard keeps what is on screen until GitHub answers, so a pull request you merged does not come back from the saved copy. The three dashboard searches run side by side. GitHub confirms an unchanged pull
 request or issue list without counting it against your rate limit. Dashboard searches have no such confirmation, so
 gh-luna reuses a search for five minutes after reading it, and asks again when you start it or press `r`. The search
 limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
@@ -134,16 +141,19 @@ screen with a notice that gives the time it was saved and the reason.
 | `d` | Dashboard |
 | `p` | Repository list |
 | `Enter` | Open the item or repository, or confirm a proposal. It never starts an operation by itself |
-| `a` | Pull request: propose an approval. `Enter` sends it |
-| `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. `Enter` sends it |
+| `space` | Dashboard: mark or unmark the pull request under the cursor, for a bulk change |
+| `a` | Pull request: propose an approval. Dashboard: propose approving the marked pull requests. `Enter` sends it |
+| `x` | Pull request: propose closing it without merging. Dashboard: propose closing the marked pull requests. `Enter` sends it |
+| `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor |
 | `/` | Repository list: filter by name. `Enter` opens, `Esc` clears |
-| `c` | Repository list: change scope. Overview of a repository not yet cloned: propose the clone |
+| `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone |
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull) |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
+| `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request, that pull request). Nothing changes on GitHub |
 | `r` | Refresh the current screen |
 | `?` | Show or hide help |
-| `Esc` | Close help, clear a filter or proposal, or go back (from a pull request, back to the pull requests tab) |
+| `Esc` | Close help, clear a filter, a proposal or the marks, or go back (from a pull request, back to the pull requests tab, or to the dashboard when it was opened there) |
 | `q`, `Ctrl+C` | Quit |
 
 The terminal is restored on every exit, including errors and `SIGTERM`. If a crash ever leaves it broken, run `reset`.

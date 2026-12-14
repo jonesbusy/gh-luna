@@ -75,7 +75,7 @@ public final class PullPlan {
                             ? name + " is already merged"
                             : name + " is closed: reopen it on GitHub first");
         }
-        if (operation == PullOperation.APPROVE) {
+        if (operation == PullOperation.APPROVE || operation == PullOperation.CLOSE) {
             return Optional.empty();
         }
         if (pull.draft()) {
@@ -107,6 +107,7 @@ public final class PullPlan {
             case MERGE -> "Merge #" + pull.number() + " into " + pull.base() + " with a merge commit?";
             case ADMIN_MERGE ->
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";
+            case CLOSE -> "Close #" + pull.number() + " without merging it?";
         };
     }
 

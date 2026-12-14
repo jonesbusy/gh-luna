@@ -9,6 +9,9 @@ import java.util.Optional;
  */
 public sealed interface RepoScope {
 
+    /** Only the clones found on disk. GitHub is not asked, so it is quick and works without a token. */
+    record Local() implements RepoScope {}
+
     /** The signed-in user's own repositories. The default. */
     record Personal() implements RepoScope {}
 
@@ -32,6 +35,7 @@ public sealed interface RepoScope {
                 login.map(name -> "personal (" + name + ")").orElse("personal");
             case Owner owner -> owner.login();
             case Everything ignored -> "everything";
+            case Local ignored -> "local";
         };
     }
 
@@ -43,6 +47,7 @@ public sealed interface RepoScope {
             case Owner owner ->
                 repo.owner().toLowerCase(Locale.ROOT).equals(owner.login().toLowerCase(Locale.ROOT));
             case Everything ignored -> true;
+            case Local ignored -> true;
         };
     }
 }

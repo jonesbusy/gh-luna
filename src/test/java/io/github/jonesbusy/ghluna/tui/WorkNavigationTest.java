@@ -142,7 +142,7 @@ class WorkNavigationTest {
     }
 
     @Test
-    void aDashboardItemOpensItsRepositoryOnThePullRequestsTab() {
+    void aDashboardPullRequestOpensItsPullRequestScreenDirectly() {
         AppModel model = outsideAClone();
         long id = dashboardRequest(model);
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42))));
@@ -153,8 +153,39 @@ class WorkNavigationTest {
         assertEquals(Screen.REPOSITORY, state.screen());
         assertEquals(Screen.DASHBOARD, state.home());
         assertEquals(GH_LUNA, state.open().repo());
-        assertEquals(Section.PULLS, state.open().work().section());
+        assertEquals(42, state.open().work().pull().orElseThrow().number());
+        Effect.LoadPull load = find(effect, Effect.LoadPull.class);
+        assertEquals(42, load.number());
+        assertEquals(state.open().requestId(), load.requestId());
         find(effect, Effect.LoadWork.class);
+    }
+
+    @Test
+    void escFromAPullRequestOpenedFromTheDashboardGoesBackToTheDashboard() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42))));
+        model.update(Command.OPEN);
+
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertTrue(model.state().open().work().pull().isEmpty());
+    }
+
+    @Test
+    void escFromAPullRequestOpenedOnThePullsTabGoesBackToThatTab() {
+        AppModel model = insideAClone();
+        model.start();
+        model.update(Command.TAB_PULLS);
+        model.onPulls(model.state().open().requestId(), new Items.Ready(List.of(pull(GH_LUNA, 42))));
+        model.update(Command.OPEN);
+
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertTrue(model.state().open().work().pull().isEmpty());
+        assertEquals(Section.PULLS, model.state().open().work().section());
     }
 
     @Test

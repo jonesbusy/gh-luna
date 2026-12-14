@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
+import io.github.jonesbusy.ghluna.github.PullDetail.Checks;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -32,6 +33,9 @@ public class PullClient {
     /** Reviews and comments per request: the first page GitHub returns for each list. */
     public static final int LIMIT = 30;
 
+    /** Check runs and commit statuses per request: one page, so a busy commit shows its first hundred. */
+    public static final int CHECKS_LIMIT = 100;
+
     /** Thrown before any request when there is no token. */
     public static final class SignInRequired extends IOException {
         public SignInRequired() {
@@ -57,7 +61,10 @@ public class PullClient {
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
-    /** Blocking: call it off the UI thread. Four requests; any failure fails the whole read. */
+    /**
+     * Blocking: call it off the UI thread. Six requests. Any failure of the pull request, reviews or comments fails the
+     * whole read; a failure of the checks is reported in the result, so the rest still shows.
+     */
     public PullDetail load(RepoRef repo, int number) throws IOException {
         String base = "/repos/" + repo.fullName();
         JsonNode pull = send("GET", base + "/pulls/" + number, null);
@@ -72,7 +79,70 @@ public class PullClient {
 
         List<Review> list = new ArrayList<>();
         reviews.forEach(node -> list.add(review(node)));
-        return new PullDetail(pullRequest(repo, pull), list, comments);
+        PullRequest request = pullRequest(repo, pull);
+        return new PullDetail(request, list, comments, checks(repo, request.headSha()));
+    }
+
+    /** Blocking. The pull request alone, in one request: what a bulk change reads before it changes anything. */
+    public PullRequest pull(RepoRef repo, int number) throws IOException {
+        return pullRequest(repo, send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null));
+    }
+
+    /**
+     * Check runs and commit statuses of the head commit, sorted by outcome. Each is read on its own: a token without one
+     * of the permissions still gets the other, and the failure is reported in {@link PullDetail.Checks#failure()} rather
+     * than failing the pull request.
+     */
+    private Checks checks(RepoRef repo, String headSha) {
+        String base = "/repos/" + repo.fullName() + "/commits/" + headSha;
+        List<Check> items = new ArrayList<>();
+        List<String> failures = new ArrayList<>();
+        try {
+            send("GET", base + "/check-runs?per_page=" + CHECKS_LIMIT, null)
+                    .path("check_runs")
+                    .forEach(node -> items.add(checkRun(node)));
+        } catch (IOException failure) {
+            failures.add(reasonOf(failure));
+        }
+        try {
+            send("GET", base + "/status?per_page=" + CHECKS_LIMIT, null)
+                    .path("statuses")
+                    .forEach(node -> items.add(commitStatus(node)));
+        } catch (IOException failure) {
+            failures.add(reasonOf(failure));
+        }
+        items.sort(Comparator.comparing(Check::outcome));
+        return new Checks(items, failures.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", failures)));
+    }
+
+    private static String reasonOf(IOException failure) {
+        String message = failure.getMessage();
+        return message == null || message.isBlank() ? "GitHub could not list the checks" : message;
+    }
+
+    /** A check run is still pending until it completes; its conclusion then says whether it passed. */
+    private static Check checkRun(JsonNode node) {
+        String name = text(node, "name");
+        if (!"completed".equals(text(node, "status"))) {
+            return new Check(name, Check.Outcome.PENDING);
+        }
+        Check.Outcome outcome = switch (text(node, "conclusion")) {
+            case "success" -> Check.Outcome.PASSING;
+            case "failure", "timed_out", "cancelled", "action_required", "startup_failure" -> Check.Outcome.FAILING;
+            case "neutral", "skipped", "stale" -> Check.Outcome.NEUTRAL;
+            default -> Check.Outcome.PENDING;
+        };
+        return new Check(name, outcome);
+    }
+
+    private static Check commitStatus(JsonNode node) {
+        Check.Outcome outcome = switch (text(node, "state")) {
+            case "success" -> Check.Outcome.PASSING;
+            case "failure", "error" -> Check.Outcome.FAILING;
+            case "pending" -> Check.Outcome.PENDING;
+            default -> Check.Outcome.NEUTRAL;
+        };
+        return new Check(text(node, "context"), outcome);
     }
 
     /** Blocking. Approves the pull request as the token's user; GitHub refuses an approval of one's own. */
@@ -80,6 +150,13 @@ public class PullClient {
         ObjectNode body = JSON.createObjectNode();
         body.put("event", "APPROVE");
         send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", body.toString());
+    }
+
+    /** Blocking. Closes the pull request without merging it. GitHub refuses it when it is already closed or merged. */
+    public void close(RepoRef repo, int number) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("state", "closed");
+        send("PATCH", "/repos/" + repo.fullName() + "/pulls/" + number, body.toString());
     }
 
     /**

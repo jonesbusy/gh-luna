@@ -2,12 +2,17 @@
 ╭ Pull request ────────────────────────────────────────────────────────────────╮
 │ #42  Add the thing                                                           │
 │ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
 │ Merge     ✓ Ready to merge                                                   │
 │ Reviews   ✓ approved by carol                                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Checks 0 ────────────────────────────────────────────────────────────────────╮
+│ No checks reported for this commit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Next step ───────────────────────────────────────────────────────────────────╮
 │  a      Approve #42 as your review                                           │
 │  m      Merge into main                                                      │
+│  x      Close #42 without merging                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Comments 2 ──────────────────────────────────────────────────────────────────╮
 │ › dave           Looks good to me                                       4h   │
@@ -15,10 +20,5 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to pulls  a  approve  m  merge  ↑↓  comments  ?  help  q  quit
+  esc  back to pulls  a  approve  m  merge  x  close  ?  help  q  quit

@@ -41,6 +41,35 @@ class KeyMapTest {
     }
 
     @Test
+    void oOpensTheSelectedItemOnlyWhileBrowsing() {
+        assertEquals(Command.OPEN_BROWSER, KeyMap.actionFor(KeyEvent.ofChar('o'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('o'), KeyMap.actionFor(KeyEvent.ofChar('o'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void spaceMarksAPullRequestOnlyWhileBrowsing() {
+        assertEquals(Command.MARK, KeyMap.actionFor(KeyEvent.ofChar(' '), KeyMap.Mode.BROWSE));
+        // In the filter a space is part of the text typed
+        assertEquals(new Action.Type(' '), KeyMap.actionFor(KeyEvent.ofChar(' '), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void theDashboardOffersApproveAndMergeOnlyForMarkedPullRequests() {
+        List<String> unmarked = KeyMap.dashboardHints(false, false).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(unmarked.contains("space"));
+        assertFalse(unmarked.contains("a"));
+        assertFalse(unmarked.contains("m"));
+
+        List<String> marked = KeyMap.dashboardHints(true, false).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(marked.containsAll(List.of("a", "m", "esc")));
+        assertEquals(KeyMap.CONFIRM_HINTS, KeyMap.dashboardHints(true, true));
+    }
+
+    @Test
     void pullHintsOnlyOfferWhatWouldBeAccepted() {
         List<String> none = KeyMap.pullHints(false, Optional.empty()).stream()
                 .map(KeyMap.Hint::key)
@@ -81,7 +110,7 @@ class KeyMapTest {
 
     @Test
     void ignoresOtherKeysAndModifiedLetters() {
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('z'), KeyMap.Mode.BROWSE));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('r', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.BROWSE));
     }
@@ -114,7 +143,7 @@ class KeyMapTest {
                         "hint '" + hint.key() + "' must be bound");
             }
         }
-        List<KeyMap.Hint> shown = new ArrayList<>(KeyMap.DASHBOARD_HINTS);
+        List<KeyMap.Hint> shown = new ArrayList<>(KeyMap.dashboardHints(true, false));
         shown.addAll(
                 KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.of(RepoOperation.UPDATE), true, true, "repos"));
         shown.addAll(KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "repos"));

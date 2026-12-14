@@ -88,7 +88,7 @@ class WorkViewTest {
         assertTrue(frame.contains("#42  Change 42"), frame);
         assertTrue(frame.contains("open · pull request · octocat/gh-luna · by octocat · 3h ago"), frame);
         assertTrue(frame.contains("https://github.com/octocat/gh-luna/pull/42"), frame);
-        assertTrue(frame.contains("enter  open  tab  repos"), frame);
+        assertTrue(frame.contains("space  mark  enter  open"), frame);
     }
 
     @Test
