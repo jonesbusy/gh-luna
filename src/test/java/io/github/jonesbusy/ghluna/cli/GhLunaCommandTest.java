@@ -15,7 +15,10 @@ class GhLunaCommandTest {
     @Test
     @Launch("--version")
     void version(LaunchResult result) {
-        assertEquals("gh-luna " + System.getProperty("project.version", "0.0.1-SNAPSHOT"), result.getOutput());
+        // Windows prints CRLF
+        assertEquals(
+                "gh-luna " + System.getProperty("project.version", "0.0.1-SNAPSHOT"),
+                result.getOutput().strip());
     }
 
     @Test

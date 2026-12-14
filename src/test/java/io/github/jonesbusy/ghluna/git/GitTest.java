@@ -89,7 +89,8 @@ class GitTest {
         assertEquals(1, git.status(clone).behind());
         git.pull(clone);
         assertEquals(0, git.status(clone).behind());
-        assertEquals("two\n", Files.readString(clone.resolve("README.md")));
+        // Windows may check the file out with CRLF (core.autocrlf)
+        assertEquals("two\n", Files.readString(clone.resolve("README.md")).replace("\r\n", "\n"));
     }
 
     @Test

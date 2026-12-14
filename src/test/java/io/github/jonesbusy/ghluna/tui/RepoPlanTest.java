@@ -35,7 +35,8 @@ class RepoPlanTest {
     void aMissingCloneIsOfferedACloneIntoTheFolder() {
         RepoPlan plan = RepoPlan.of(AppState.OpenRepo.of(GH_LUNA, Optional.empty(), ROOT));
         assertEquals(RepoOperation.CLONE, plan.cloneOffer().orElseThrow().operation());
-        assertTrue(plan.cloneOffer().orElseThrow().text().endsWith("into /work/gh-luna"));
+        // Path separators differ on Windows, so the expected path is built the same way the code builds it
+        assertTrue(plan.cloneOffer().orElseThrow().text().endsWith("into " + ROOT.resolve("gh-luna")));
         // Enter is for updating a clone: a clone is offered on c only
         assertTrue(plan.update().isEmpty());
     }
