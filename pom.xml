@@ -19,8 +19,7 @@
   </licenses>
 
   <properties>
-    <!-- Release builds pass -Drevision=X.Y.Z from the tag -->
-    <revision>0.0.1-SNAPSHOT</revision>
+    <revision>0.0.2-SNAPSHOT</revision>
 
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -36,9 +35,7 @@
     <surefire-plugin.version>3.6.1</surefire-plugin.version>
     <spotless.version>3.12.0</spotless.version>
 
-    <!-- Runner JAR and native executable names: gh-luna-X.Y.Z.jar and gh-luna-X.Y.Z[.exe] -->
     <quarkus.package.output-name>gh-luna-${project.version}</quarkus.package.output-name>
-    <!-- Integration tests run against the runner JAR, or the native executable with -Dnative -->
     <skipITs>false</skipITs>
   </properties>
 
