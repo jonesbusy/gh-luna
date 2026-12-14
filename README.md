@@ -167,7 +167,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `x` | Pull request: propose closing it without merging. Dashboard: propose closing the marked pull requests. `Enter` sends it |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor |
-| `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens, `Esc` clears |
+| `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone |
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request and dashboard: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |

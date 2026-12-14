@@ -308,6 +308,10 @@ public final class AppModel {
         if (state.screen() == Screen.PICKER) {
             return;
         }
+        if (state.screen() == Screen.DASHBOARD) {
+            setDashboard(state.dashboard().stoppedTyping());
+            return;
+        }
         focusedFilter().filter(ListFilter::typing).ifPresent(filter -> setFocusedFilter(filter.withTyping(false)));
     }
 

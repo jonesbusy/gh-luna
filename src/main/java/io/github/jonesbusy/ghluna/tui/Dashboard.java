@@ -399,7 +399,16 @@ public record Dashboard(
     public Dashboard movedTile(int delta) {
         Group[] all = Group.values();
         int index = Math.min(Math.max(focus.ordinal() + delta, 0), all.length - 1);
-        return new Dashboard(requestId, mine, reviews, assigned, all[index], cursors, true, bulk, filters, progress);
+        Dashboard stopped = stoppedTyping();
+        return new Dashboard(
+                requestId, mine, reviews, assigned, all[index], cursors, true, bulk, stopped.filters, progress);
+    }
+
+    /** No tile takes typed text any more; the keywords stay. A tile left while typing must not capture keys later. */
+    public Dashboard stoppedTyping() {
+        List<ListFilter> next =
+                filters.stream().map(filter -> filter.withTyping(false)).toList();
+        return new Dashboard(requestId, mine, reviews, assigned, focus, cursors, chosen, bulk, next, progress);
     }
 
     private static int clamp(long cursor, int size) {
