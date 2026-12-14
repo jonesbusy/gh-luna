@@ -105,6 +105,20 @@ public final class AppView {
         this.clock = clock;
     }
 
+    /** Columns of comment text in the comment popup: the popup, less its borders and a space each side. */
+    static int readerTextWidth(int width) {
+        return readerWidth(width) - 4;
+    }
+
+    private static int readerWidth(int width) {
+        return Math.min(width - 4, 100);
+    }
+
+    /** Rows of comment text in the comment popup: the popup, less its borders, the author line and the key line. */
+    static int readerRows(int height) {
+        return Math.max(1, height - 2 - 4);
+    }
+
     public static int pageRows(int height) {
         return Math.max(1, height - CHROME_ROWS - PICKER_HEAD_ROWS);
     }
@@ -127,6 +141,9 @@ public final class AppView {
         }
         if (state.upstream().isPresent()) {
             return stack(screen, upstreamDialog(state.upstream().get()));
+        }
+        if (state.reader().isPresent()) {
+            return stack(screen, readerDialog(state.reader().get(), width, height, now));
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
             return stack(screen, scopeDialog(state.picker(), height));
@@ -813,7 +830,8 @@ public final class AppView {
         boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
         boolean unassign =
                 PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
-        return KeyMap.pullHints(approve, merge, close, assign, unassign, pull.fromDashboard());
+        boolean read = pull.comments().filter(list -> !list.isEmpty()).isPresent();
+        return KeyMap.pullHints(approve, merge, close, assign, unassign, pull.fromDashboard(), read);
     }
 
     /** One comment: its author, the first line of its text, and its age. The selected one is highlighted. */
@@ -1332,6 +1350,9 @@ public final class AppView {
         if (state.upstream().isPresent()) {
             return KeyMap.UPSTREAM_HINTS;
         }
+        if (state.reader().isPresent()) {
+            return KeyMap.READER_HINTS;
+        }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             if (dashboard.typing()) {
@@ -1560,6 +1581,40 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(56)
                 .length(rows.size() + 2);
+    }
+
+    /** One comment in full: who wrote it and when, then its text wrapped to the popup, scrolled by the arrows. */
+    private Element readerDialog(AppState.Reader reader, int width, int height, Instant now) {
+        Comment comment = reader.comment();
+        List<CommentText.Row> rows = CommentText.layout(comment.body(), readerTextWidth(width));
+        int visible = readerRows(height);
+        int start = Math.min(Math.max(0, reader.scroll()), Math.max(0, rows.size() - visible));
+        int end = Math.min(rows.size(), start + visible);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(Line.from(
+                Span.raw(" "),
+                Span.styled(comment.author(), Style.EMPTY.bold()),
+                Span.styled(
+                        " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : ""),
+                        theme.label()))));
+        List<Line> text = new ArrayList<>();
+        for (CommentText.Row row : rows.subList(start, end)) {
+            Style style = switch (row.kind()) {
+                case HEADING -> Style.EMPTY.bold().fg(theme.accent());
+                case CODE -> theme.label();
+                case QUOTE -> Style.EMPTY.italic();
+                case TEXT -> Style.EMPTY;
+            };
+            text.add(Line.from(Span.raw(" "), Span.styled(row.text(), style)));
+        }
+        elements.add(lines(text));
+        String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        elements.add(lineElement(line(" ↑↓ scroll · esc close" + position, theme.label())));
+        return dialog(" Comment ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
     }
 
     private static String optionLabel(RepoScope option, PickerState picker) {

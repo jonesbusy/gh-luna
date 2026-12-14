@@ -111,7 +111,7 @@ public final class GhLunaApp extends ToolkitApp {
             Action action = KeyMap.actionFor(key, modeOf(model.state()));
             if (action != Action.Command.NONE) {
                 Size size = runner().tuiRunner().terminal().size();
-                run(model.update(action, AppView.pageRows(size.height())));
+                run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
                 return EventResult.HANDLED;
             }
         }

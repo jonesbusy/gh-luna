@@ -42,7 +42,9 @@ when you confirm a change.
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
 - **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
   changes, the checks of its head commit (check runs and commit statuses, failing ones first), and the first 30
-  conversation and diff comments of each kind. From the dashboard, Enter opens the pull request directly.
+  conversation and diff comments of each kind. Enter on a comment shows it in full in a popup, wrapped to the
+  terminal, with basic Markdown laid out (headings, lists, quotes, code blocks, links as text and address); the arrows
+  scroll it and Esc closes it. From the dashboard, Enter opens the pull request directly.
 - **Bulk approve, merge and close:** on the dashboard, mark pull requests with `space`, then approve, merge or close
   all of them at once. Each one is read again and checked before its change, five at a time, and a merge is never an admin merge.
 - **Assign and unassign yourself:** `i` adds you to the assignees and `u` removes you, on a pull request, or on the
@@ -161,7 +163,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `1` `2` `3` | Repository overview, pull requests, issues |
 | `d` | Dashboard |
 | `p` | Repository list |
-| `Enter` | Open the item or repository, or confirm a proposal. It never starts an operation by itself |
+| `Enter` | Open the item or repository, or confirm a proposal. On a pull request without a proposal, show the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `Esc` or `Enter` closes it). It never starts an operation by itself |
 | `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change |
 | `i` | Pull request: propose assigning it to you. Dashboard: the same for the marked items, or the one under the cursor; it moves to Assigned to you. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard: propose approving the marked pull requests. `Enter` sends it |
@@ -177,7 +179,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request, that pull request). Nothing changes on GitHub |
 | `r` | Refresh the current screen. On a pull request, only that pull request is read again. The right of the status bar shows `⋯ refreshing` until every part has answered, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer. While a refresh runs, `r` does nothing |
 | `?` | Show or hide help |
-| `Esc` | Close help, clear a filter, a proposal or the marks, or go back (from a pull request, back to the pull requests tab, or to the dashboard when it was opened there) |
+| `Esc` | Close help or the comment popup, clear a filter, a proposal or the marks, or go back (from a pull request, back to the pull requests tab, or to the dashboard when it was opened there) |
 | `q`, `Ctrl+C` | Quit |
 
 The terminal is restored on every exit, including errors and `SIGTERM`. If a crash ever leaves it broken, run `reset`.
