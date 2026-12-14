@@ -24,8 +24,9 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * One pull request with its reviews and comments, and the two writes a pull request screen can make: approve and merge.
- * Both writes run only after the user confirms them on the screen. Each list shows the first page GitHub returns.
+ * One pull request with its reviews and comments, and the writes a pull request screen or the dashboard can make:
+ * approve, merge, close, and assign or unassign the signed-in user. Each runs only after the user confirms it on the
+ * screen. Each list shows the first page GitHub returns.
  */
 @Singleton
 public class PullClient {
@@ -48,6 +49,11 @@ public class PullClient {
     private final Supplier<Optional<Token>> tokens;
     private final String endpoint;
     private final HttpClient http;
+
+    /** The login of the token's user, read once per token: a bulk assignment would otherwise ask for it every time. */
+    private volatile Signed signed;
+
+    private record Signed(Token token, String login) {}
 
     @Inject
     public PullClient(TokenSource tokens) {
@@ -152,6 +158,52 @@ public class PullClient {
         send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", body.toString());
     }
 
+    /**
+     * Blocking. Adds the token's user to the assignees of a pull request or an issue; the others stay. GitHub ignores
+     * an assignee it cannot accept without an error, so the answer is checked for the user.
+     */
+    public void assign(RepoRef repo, int number) throws IOException {
+        String login = login();
+        JsonNode reply = send("POST", assigneesPath(repo, number), assigneesBody(login));
+        if (!contains(reply.path("assignees"), login)) {
+            throw new IOException("GitHub did not assign #" + number + " to " + login);
+        }
+    }
+
+    /** Blocking. Removes the token's user from the assignees of a pull request or an issue; the others stay. */
+    public void unassign(RepoRef repo, int number) throws IOException {
+        String login = login();
+        JsonNode reply = send("DELETE", assigneesPath(repo, number), assigneesBody(login));
+        if (contains(reply.path("assignees"), login)) {
+            throw new IOException("GitHub did not remove " + login + " from #" + number);
+        }
+    }
+
+    /** The token's user, asked once per token. */
+    private String login() throws IOException {
+        Token token = tokens.get().orElseThrow(SignInRequired::new);
+        Signed known = signed;
+        if (known != null && known.token().equals(token)) {
+            return known.login();
+        }
+        String login = text(send("GET", "/user", null), "login");
+        if (login.isEmpty()) {
+            throw new IOException("GitHub did not say which user the token belongs to");
+        }
+        signed = new Signed(token, login);
+        return login;
+    }
+
+    private static String assigneesPath(RepoRef repo, int number) {
+        return "/repos/" + repo.fullName() + "/issues/" + number + "/assignees";
+    }
+
+    private static String assigneesBody(String login) {
+        ObjectNode body = JSON.createObjectNode();
+        body.putArray("assignees").add(login);
+        return body.toString();
+    }
+
     /** Blocking. Closes the pull request without merging it. GitHub refuses it when it is already closed or merged. */
     public void close(RepoRef repo, int number) throws IOException {
         ObjectNode body = JSON.createObjectNode();
@@ -235,7 +287,24 @@ public class PullClient {
                 mergeable.isBoolean() ? Optional.of(mergeable.asBoolean()) : Optional.empty(),
                 node.path("mergeable_state").asText("unknown"),
                 node.path("base").path("repo").path("permissions").path("admin").asBoolean(false),
-                node.path("html_url").asText(""));
+                node.path("html_url").asText(""),
+                logins(node.path("assignees")));
+    }
+
+    /** The login of each user in a list of users, such as the assignees of an issue. */
+    private static List<String> logins(JsonNode users) {
+        List<String> logins = new ArrayList<>();
+        users.forEach(user -> {
+            String login = text(user, "login");
+            if (!login.isEmpty()) {
+                logins.add(login);
+            }
+        });
+        return logins;
+    }
+
+    private static boolean contains(JsonNode users, String login) {
+        return logins(users).stream().anyMatch(login::equalsIgnoreCase);
     }
 
     private static Review review(JsonNode node) {

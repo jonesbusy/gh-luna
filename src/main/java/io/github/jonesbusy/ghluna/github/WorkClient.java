@@ -47,7 +47,7 @@ public class WorkClient {
     public enum Query {
         MINE("is:open is:pr author:@me"),
         REVIEW("is:open is:pr review-requested:@me"),
-        ASSIGNED("is:open is:issue assignee:@me");
+        ASSIGNED("is:open assignee:@me");
 
         private final String terms;
 

@@ -82,13 +82,13 @@ class WorkViewTest {
         assertTrue(frame.contains("Your pull requests 1"), frame);
         assertTrue(frame.contains("Review requested 0"), frame);
         assertTrue(frame.contains("None"), frame);
-        assertTrue(frame.contains("Assigned issues 1"), frame);
+        assertTrue(frame.contains("Assigned to you 1"), frame);
         assertTrue(frame.contains("#7"), frame);
         assertTrue(frame.contains("octocat/dotfiles"), frame);
         assertTrue(frame.contains("#42  Change 42"), frame);
         assertTrue(frame.contains("open · pull request · octocat/gh-luna · by octocat · 3h ago"), frame);
         assertTrue(frame.contains("https://github.com/octocat/gh-luna/pull/42"), frame);
-        assertTrue(frame.contains("space  mark  enter  open"), frame);
+        assertTrue(frame.contains("space  mark  i  assign me  enter  open"), frame);
     }
 
     @Test

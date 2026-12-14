@@ -22,6 +22,7 @@ public sealed interface Action {
         MERGE,
         MARK,
         CLOSE,
+        ASSIGN,
         OPEN_BROWSER,
         CHANGE_SCOPE,
         OPEN,

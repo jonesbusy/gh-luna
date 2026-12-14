@@ -6,9 +6,11 @@
   Use it for every new call. Do not build a client elsewhere.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), and on a
   pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`) and close (`PATCH
-  .../pulls/{n}`, state `closed`) in `PullClient`. Each is
-  reached only after the user confirms it on a screen. The dashboard's bulk change calls the same two endpoints,
-  once per marked pull request, after its confirm line. Clone and branch update are local `git` commands, not API
+  .../pulls/{n}`, state `closed`) in `PullClient`, and on a pull request or an issue, adding or removing the signed-in
+  user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token).
+  Each is
+  reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
+  once per marked item, after its confirm line. Clone and branch update are local `git` commands, not API
   writes. A new write needs a user confirmation on a repository screen and an update to the scope in `README.md`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it from an admin past branch
   protection. The screen offers it only when the merge is blocked and the token's user is an admin.

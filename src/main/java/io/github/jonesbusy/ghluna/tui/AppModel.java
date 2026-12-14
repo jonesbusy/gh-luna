@@ -17,6 +17,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -70,7 +71,8 @@ public final class AppModel {
                 implements Effect {}
 
         /**
-         * Runs a confirmed change on each marked pull request, one after another, reported through {@link #onBulkDone}.
+         * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
+         * {@link #onBulkDone}.
          */
         record RunBulk(long requestId, PullOperation operation, List<WorkItem> items) implements Effect {}
 
@@ -168,7 +170,12 @@ public final class AppModel {
             case HOME -> move(-FAR);
             case END -> move(FAR);
             case OPEN -> open();
-            case UPDATE -> proposeUpdate();
+            case UPDATE -> {
+                if (state.screen() == Screen.DASHBOARD) {
+                    yield proposeAssignment(PullOperation.UNASSIGN);
+                }
+                yield pullOpen() ? proposePull(PullOperation.UNASSIGN) : proposeUpdate();
+            }
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
             case APPROVE ->
                 state.screen() == Screen.DASHBOARD
@@ -180,6 +187,12 @@ public final class AppModel {
                 state.screen() == Screen.DASHBOARD
                         ? proposeBulk(PullOperation.CLOSE)
                         : proposePull(PullOperation.CLOSE);
+            case ASSIGN -> {
+                if (state.screen() == Screen.DASHBOARD) {
+                    yield proposeAssignment(PullOperation.ASSIGN);
+                }
+                yield pullOpen() ? proposePull(PullOperation.ASSIGN) : Effect.NONE;
+            }
             case OPEN_BROWSER -> openInBrowser();
             case START_FILTER -> {
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
@@ -551,55 +564,89 @@ public final class AppModel {
         }
     }
 
-    /** Space on the dashboard: marks or unmarks the pull request under the cursor for a bulk change. */
+    /** Space on the dashboard: marks or unmarks the item under the cursor for a bulk change. */
     private Effect toggleMark() {
         if (state.screen() != Screen.DASHBOARD) {
             return Effect.NONE;
         }
         Dashboard dashboard = state.dashboard();
-        Optional<Dashboard.Row> row = dashboard.selected();
-        if (row.isEmpty()) {
-            return Effect.NONE;
-        }
-        WorkItem item = row.get().item();
-        Dashboard.Bulk bulk = dashboard.bulk();
-        if (item.kind() != WorkItem.Kind.PULL_REQUEST) {
-            setDashboard(dashboard.withBulk(
-                    bulk.withNote(Optional.of(new Note(false, "Only pull requests can be marked")))));
-        } else {
-            setDashboard(dashboard.withBulk(bulk.toggled(item)));
-        }
+        dashboard
+                .selected()
+                .ifPresent(
+                        row -> setDashboard(dashboard.withBulk(dashboard.bulk().toggled(row.item()))));
         return Effect.NONE;
     }
 
-    /** a or m on the dashboard: proposes the change on every marked pull request, for Enter to confirm. */
+    /** a, m or x on the dashboard: proposes the change on every marked pull request, for Enter to confirm. */
     private Effect proposeBulk(PullOperation operation) {
+        Dashboard.Bulk bulk = state.dashboard().bulk();
+        if (bulk.running().isPresent()) {
+            return refuseBulk("Wait for the running operation to finish");
+        }
+        if (bulk.marked().isEmpty()) {
+            return refuseBulk("Mark pull requests with space first");
+        }
+        if (bulk.marked().stream().anyMatch(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)) {
+            return refuseBulk(operation.label() + " is for pull requests: unmark the issues first");
+        }
+        return proposeOn(operation, bulk.marked());
+    }
+
+    /**
+     * i or u on the dashboard: assigns or unassigns the signed-in user on the marked items, or on the one under the cursor
+     * when nothing is marked. Pull requests and issues alike. Enter confirms.
+     */
+    private Effect proposeAssignment(PullOperation operation) {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.running().isPresent()) {
-            setDashboard(dashboard.withBulk(
-                    bulk.withNote(Optional.of(new Note(false, "Wait for the running operation to finish")))));
-        } else if (bulk.marked().isEmpty()) {
-            setDashboard(dashboard.withBulk(
-                    bulk.withNote(Optional.of(new Note(false, "Mark pull requests with space first")))));
-        } else {
-            setDashboard(dashboard.withBulk(bulk.proposing(operation).withNote(Optional.empty())));
+            return refuseBulk("Wait for the running operation to finish");
         }
+        if (!bulk.marked().isEmpty()) {
+            return proposeOn(operation, bulk.marked());
+        }
+        Optional<Dashboard.Row> row = dashboard.selected();
+        if (row.isEmpty()) {
+            return refuseBulk("Nothing selected");
+        }
+        WorkItem item = row.get().item();
+        boolean assigned = dashboard.contains(Dashboard.Group.ASSIGNED, item);
+        boolean known = dashboard.items(Dashboard.Group.ASSIGNED) instanceof Items.Ready;
+        if (operation == PullOperation.ASSIGN && assigned) {
+            return refuseBulk("#" + item.number() + " is already assigned to you");
+        }
+        if (operation == PullOperation.UNASSIGN && known && !assigned) {
+            return refuseBulk("You are not assigned to #" + item.number());
+        }
+        return proposeOn(operation, List.of(item));
+    }
+
+    private Effect proposeOn(PullOperation operation, List<WorkItem> items) {
+        Dashboard dashboard = state.dashboard();
+        setDashboard(dashboard.withBulk(dashboard.bulk().proposing(operation, items)));
+        return Effect.NONE;
+    }
+
+    private Effect refuseBulk(String reason) {
+        Dashboard dashboard = state.dashboard();
+        setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(new Note(false, reason)))));
         return Effect.NONE;
     }
 
     private Effect confirmBulk() {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
-        PullOperation operation = bulk.proposed().orElseThrow();
+        Dashboard.Bulk.Proposal proposal = bulk.proposed().orElseThrow();
         long id = nextId();
-        setDashboard(dashboard.withBulk(bulk.started(id, operation)));
-        return new Effect.RunBulk(id, operation, bulk.marked());
+        setDashboard(dashboard.withBulk(bulk.started(id, proposal)));
+        return new Effect.RunBulk(id, proposal.operation(), proposal.items());
     }
 
     /**
      * Applies the outcome of a bulk change. The marks stay, so the selection is still on screen; the note says what changed
-     * and what did not. The searches are read again so the lists show GitHub's state.
+     * and what did not. After a merge or a close the searches are read again so the lists show GitHub's state. An
+     * assignment moves the items here instead: GitHub's search takes a while to see it, and reading it at once would put
+     * them back.
      */
     public Effect onBulkDone(BulkResult result) {
         Dashboard dashboard = state.dashboard();
@@ -609,13 +656,37 @@ public final class AppModel {
                 .isEmpty()) {
             return Effect.NONE;
         }
+        boolean allDone = result.outcomes().stream().allMatch(BulkResult.Outcome::ok);
+        if (isAssignment(result.operation())) {
+            Dashboard changed = dashboard;
+            for (BulkResult.Outcome outcome : result.outcomes()) {
+                if (outcome.ok()) {
+                    changed = moved(changed, outcome.repo(), outcome.number(), result.operation());
+                }
+            }
+            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), new Note(allDone, result.summary()))));
+            return Effect.NONE;
+        }
         // A merged pull request is gone from the lists now, not when GitHub's search catches up
         Dashboard changed = dashboard.withoutItems(
                 item -> result.operation() != PullOperation.APPROVE && result.succeeded(item.repo(), item.number()));
-        boolean allDone = result.outcomes().stream().allMatch(BulkResult.Outcome::ok);
         setDashboard(changed.withBulk(
                 changed.bulk().finished(changed.bulk().marked(), new Note(allDone, result.summary()))));
         return loadDashboard(true);
+    }
+
+    private static boolean isAssignment(PullOperation operation) {
+        return operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN;
+    }
+
+    /** Moves an item the dashboard lists into the assigned tile, or out of it. One it does not list is left to GitHub. */
+    private static Dashboard moved(Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
+        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
+                .flatMap(group -> dashboard.allRows(group).stream())
+                .filter(row -> row.number() == number && row.repo().equals(repo))
+                .findFirst();
+        return item.map(found -> dashboard.withAssigned(found, operation == PullOperation.ASSIGN))
+                .orElse(dashboard);
     }
 
     /** Refresh reloads what is on screen: the scan and GitHub on the picker, the searches on the dashboard. */
@@ -816,7 +887,8 @@ public final class AppModel {
             updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
             return Effect.NONE;
         }
-        Optional<String> refusal = PullPlan.refusal(open.work().pull().get().detail(), operation);
+        Optional<String> refusal = PullPlan.refusal(
+                open.work().pull().get().detail(), operation, state.picker().login());
         updatePull(pull -> refusal.isPresent()
                 ? pull.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get())))
                 : pull.withProposed(Optional.of(operation)).withNote(Optional.empty()));
@@ -832,7 +904,8 @@ public final class AppModel {
     private Effect startPull(PullOperation operation) {
         OpenRepo open = state.open();
         PullScreen pull = open.work().pull().orElseThrow();
-        Optional<String> refusal = PullPlan.refusal(pull.detail(), operation);
+        Optional<String> refusal =
+                PullPlan.refusal(pull.detail(), operation, state.picker().login());
         if (refusal.isPresent()) {
             updatePull(current ->
                     current.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
@@ -861,7 +934,10 @@ public final class AppModel {
         }
     }
 
-    /** Shows the outcome of an approval or a merge, then reads the repository again so the state on screen is GitHub's. */
+    /**
+     * Shows the outcome of a change, then reads the repository again so the state on screen is GitHub's. The dashboard
+     * follows at once: a merged or closed pull request leaves it, and an assigned one moves to the assigned tile.
+     */
     public Effect onPullActionDone(PullActionResult result) {
         if (!isCurrent(result.requestId())) {
             return Effect.NONE;
@@ -870,8 +946,10 @@ public final class AppModel {
                 result.number(),
                 pull -> pull.withRunning(Optional.empty())
                         .withNote(Optional.of(new Note(result.ok(), result.message()))));
-        if (result.ok() && result.operation() != PullOperation.APPROVE) {
-            RepoRef repo = state.open().repo();
+        RepoRef repo = state.open().repo();
+        if (result.ok() && isAssignment(result.operation())) {
+            setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
+        } else if (result.ok() && result.operation() != PullOperation.APPROVE) {
             setDashboard(state.dashboard()
                     .withoutItems(item ->
                             item.number() == result.number() && item.repo().equals(repo)));
@@ -888,6 +966,10 @@ public final class AppModel {
         if (state.open().work().pull().filter(pull -> pull.number() == number).isPresent()) {
             updatePull(change);
         }
+    }
+
+    private boolean pullOpen() {
+        return state.screen() == Screen.REPOSITORY && state.open().work().pull().isPresent();
     }
 
     private static boolean isBusy(OpenRepo open) {

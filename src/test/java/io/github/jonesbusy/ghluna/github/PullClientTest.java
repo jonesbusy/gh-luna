@@ -206,6 +206,46 @@ class PullClientTest {
         assertEquals("Can not approve your own pull request", failure.getMessage());
     }
 
+    private static final String ASSIGNEES = "/repos/octocat/gh-luna/issues/42/assignees";
+
+    @Test
+    void assignAddsTheSignedInUserAndAsksForTheLoginOnce() throws IOException {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("POST", ASSIGNEES, 200, "{\"assignees\":[{\"login\":\"bob\"},{\"login\":\"me\"}]}");
+        PullClient client = client(Optional.of(TOKEN));
+        client.assign(REPO, 42);
+        client.assign(REPO, 42);
+        assertEquals(List.of("GET /user", "POST " + ASSIGNEES, "POST " + ASSIGNEES), requests);
+        assertEquals("{\"assignees\":[\"me\"]}", lastBody);
+    }
+
+    @Test
+    void anAssignmentGitHubDoesNotShowIsReportedAsFailed() {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("POST", ASSIGNEES, 200, "{\"assignees\":[]}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).assign(REPO, 42));
+        assertTrue(failure.getMessage().contains("did not assign"), failure.getMessage());
+    }
+
+    @Test
+    void unassignRemovesOnlyTheSignedInUser() throws IOException {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("DELETE", ASSIGNEES, 200, "{\"assignees\":[{\"login\":\"bob\"}]}");
+        client(Optional.of(TOKEN)).unassign(REPO, 42);
+        assertEquals(List.of("GET /user", "DELETE " + ASSIGNEES), requests);
+        assertEquals("{\"assignees\":[\"me\"]}", lastBody);
+    }
+
+    @Test
+    void anUnassignmentGitHubDoesNotShowIsReportedAsFailed() {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("DELETE", ASSIGNEES, 200, "{\"assignees\":[{\"login\":\"Me\"}]}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).unassign(REPO, 42));
+        assertTrue(failure.getMessage().contains("did not remove"), failure.getMessage());
+    }
+
     @Test
     void closeSendsAStateChangeWithoutMerging() throws IOException {
         reply("PATCH", PULL, 200, "{\"state\":\"closed\"}");

@@ -32,7 +32,7 @@ public record Dashboard(
     public enum Group {
         MINE("Your pull requests"),
         REVIEW("Review requested"),
-        ASSIGNED("Assigned issues");
+        ASSIGNED("Assigned to you");
 
         private final String label;
 
@@ -48,11 +48,19 @@ public record Dashboard(
     public record Row(Group group, WorkItem item) {}
 
     /**
-     * The marked pull requests, the change proposed on them, and the change running. {@code note} is what the last run
-     * reported, or why a key was refused.
+     * The marked items, the change proposed, and the change running. {@code note} is what the last run reported, or why a
+     * key was refused.
      */
     public record Bulk(
-            List<WorkItem> marked, Optional<PullOperation> proposed, Optional<Running> running, Optional<Note> note) {
+            List<WorkItem> marked, Optional<Proposal> proposed, Optional<Running> running, Optional<Note> note) {
+
+        /** A change waiting for Enter, and the items it names: the marked ones, or the one under the cursor. */
+        public record Proposal(PullOperation operation, List<WorkItem> items) {
+
+            public Proposal {
+                items = List.copyOf(items);
+            }
+        }
 
         /** A bulk change in progress: {@code requestId} tells its result apart from any other. */
         public record Running(long requestId, PullOperation operation, int count) {}
@@ -69,10 +77,14 @@ public record Dashboard(
             return marked.stream().anyMatch(other -> sameItem(other, item));
         }
 
-        /** Keeps the marks that pass; a proposal with nothing left to act on goes too. */
+        /** Keeps the marks and proposed items that pass; a proposal with nothing left to act on goes too. */
         public Bulk retaining(Predicate<WorkItem> keep) {
             List<WorkItem> next = marked.stream().filter(keep).toList();
-            return new Bulk(next, next.isEmpty() ? Optional.empty() : proposed, running, note);
+            Optional<Proposal> left = proposed.map(proposal -> new Proposal(
+                            proposal.operation(),
+                            proposal.items().stream().filter(keep).toList()))
+                    .filter(proposal -> !proposal.items().isEmpty());
+            return new Bulk(next, left, running, note);
         }
 
         /** Adds or removes an item. Changing the marks drops a proposal, since it named the old marks. */
@@ -84,19 +96,20 @@ public record Dashboard(
             return new Bulk(next, Optional.empty(), running, Optional.empty());
         }
 
-        public Bulk proposing(PullOperation operation) {
-            return new Bulk(marked, Optional.of(operation), running, Optional.empty());
+        public Bulk proposing(PullOperation operation, List<WorkItem> items) {
+            return new Bulk(marked, Optional.of(new Proposal(operation, items)), running, Optional.empty());
         }
 
         public Bulk withNote(Optional<Note> value) {
             return new Bulk(marked, proposed, running, value);
         }
 
-        public Bulk started(long requestId, PullOperation operation) {
+        public Bulk started(long requestId, Proposal proposal) {
             return new Bulk(
                     marked,
                     Optional.empty(),
-                    Optional.of(new Running(requestId, operation, marked.size())),
+                    Optional.of(new Running(
+                            requestId, proposal.operation(), proposal.items().size())),
                     Optional.empty());
         }
 
@@ -154,8 +167,49 @@ public record Dashboard(
         };
     }
 
-    public List<WorkItem> rows(Group group) {
+    /** Every item GitHub listed for the group. Marks and pruning read this. */
+    public List<WorkItem> allRows(Group group) {
         return items(group) instanceof Items.Ready ready ? ready.items() : List.of();
+    }
+
+    /**
+     * The rows a tile lists. An item shows in one tile only: your own pull requests first, then what is assigned to you,
+     * so assigning a review request to yourself moves it out of the review tile.
+     */
+    public List<WorkItem> rows(Group group) {
+        return switch (group) {
+            case MINE -> allRows(Group.MINE);
+            case ASSIGNED -> without(allRows(Group.ASSIGNED), List.of(Group.MINE));
+            case REVIEW -> without(allRows(Group.REVIEW), List.of(Group.MINE, Group.ASSIGNED));
+        };
+    }
+
+    private List<WorkItem> without(List<WorkItem> items, List<Group> earlier) {
+        return items.stream()
+                .filter(item -> earlier.stream().noneMatch(group -> contains(group, item)))
+                .toList();
+    }
+
+    /** Whether GitHub listed the item in the group. */
+    public boolean contains(Group group, WorkItem item) {
+        return allRows(group).stream().anyMatch(row -> Bulk.sameItem(row, item));
+    }
+
+    /**
+     * After an assignment: the item joins or leaves the assigned list now, not when GitHub's search catches up. A list
+     * still loading is left alone; its answer will say.
+     */
+    public Dashboard withAssigned(WorkItem item, boolean assigned) {
+        if (!(this.assigned instanceof Items.Ready ready)) {
+            return this;
+        }
+        List<WorkItem> next = new ArrayList<>(ready.items());
+        next.removeIf(row -> Bulk.sameItem(row, item));
+        if (assigned) {
+            next.add(0, item);
+        }
+        return new Dashboard(
+                requestId, mine, reviews, new Items.Ready(next, ready.notice()), focus, cursors, chosen, bulk);
     }
 
     public boolean isMarked(WorkItem item) {
@@ -213,8 +267,7 @@ public record Dashboard(
     }
 
     private boolean isListed(WorkItem item) {
-        return Arrays.stream(Group.values())
-                .anyMatch(group -> rows(group).stream().anyMatch(row -> Bulk.sameItem(row, item)));
+        return Arrays.stream(Group.values()).anyMatch(group -> contains(group, item));
     }
 
     public Dashboard withRequest(long id) {

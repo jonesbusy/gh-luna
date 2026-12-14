@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.github;
 
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -20,4 +21,47 @@ public record PullRequest(
         Optional<Boolean> mergeable,
         String mergeState,
         boolean adminAccess,
-        String url) {}
+        String url,
+        List<String> assignees) {
+
+    public PullRequest {
+        assignees = List.copyOf(assignees);
+    }
+
+    /** A pull request nobody is assigned to. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                List.of());
+    }
+
+    /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
+    public boolean assigned(String login) {
+        return assignees.stream().anyMatch(login::equalsIgnoreCase);
+    }
+}

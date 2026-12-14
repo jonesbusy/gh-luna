@@ -7,7 +7,7 @@
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
 │ None                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Assigned issues 4 ───────────────────────────────────────────────────────────╮
+╭ Assigned to you 4 ───────────────────────────────────────────────────────────╮
 │   ● #7     Problem 7                                 octocat/dotfiles     1d │
 │ › ● #8     Problem 8                                 octocat/gh-luna      1d │
 │   ● #9     Problem 9                                 octocat/gh-luna      1d │
@@ -21,4 +21,4 @@
 │ open · issue · octocat/gh-luna · by jdoe · 1d ago                            │
 │ https://github.com/octocat/gh-luna/issues/8                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  enter  open  o  browser  tab  repos  ?  help  q  quit
+  ↑↓  move  space  mark  u  unassign me  enter  open  ?  help  q  quit

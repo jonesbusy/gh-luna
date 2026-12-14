@@ -32,10 +32,16 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a bulk change
-     * on the marked pull requests. a and m appear only once something is marked, and only the keys that would work.
+     * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a change
+     * proposed on the marked items. a, m and x appear only once something is marked; i and u act on the marked items, or
+     * on the one under the cursor, so u shows on the assigned tile and i elsewhere until something is marked.
      */
     public static List<Hint> dashboardHints(boolean marked, boolean proposed) {
+        return dashboardHints(marked, proposed, false);
+    }
+
+    /** {@code assignedTile} is whether the cursor is on the tile of items assigned to the user. */
+    public static List<Hint> dashboardHints(boolean marked, boolean proposed, boolean assignedTile) {
         if (proposed) {
             return CONFIRM_HINTS;
         }
@@ -46,6 +52,14 @@ public final class KeyMap {
             hints.add(new Hint("a", "approve"));
             hints.add(new Hint("m", "merge"));
             hints.add(new Hint("x", "close"));
+        }
+        if (marked || !assignedTile) {
+            hints.add(new Hint("i", "assign me"));
+        }
+        if (marked || assignedTile) {
+            hints.add(new Hint("u", "unassign me"));
+        }
+        if (marked) {
             hints.add(new Hint("esc", "clear"));
         }
         hints.add(new Hint("enter", "open"));
@@ -105,6 +119,17 @@ public final class KeyMap {
      */
     public static List<Hint> pullHints(
             boolean approve, Optional<PullOperation> merge, boolean close, boolean fromDashboard) {
+        return pullHints(approve, merge, close, false, false, fromDashboard);
+    }
+
+    /** Same as above, plus i or u: whichever of assign and unassign would be accepted now. */
+    public static List<Hint> pullHints(
+            boolean approve,
+            Optional<PullOperation> merge,
+            boolean close,
+            boolean assign,
+            boolean unassign,
+            boolean fromDashboard) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -115,6 +140,12 @@ public final class KeyMap {
                 hints.add(new Hint("m", operation == PullOperation.ADMIN_MERGE ? "admin merge" : "merge")));
         if (close) {
             hints.add(new Hint("x", "close"));
+        }
+        if (assign) {
+            hints.add(new Hint("i", "assign me"));
+        }
+        if (unassign) {
+            hints.add(new Hint("u", "unassign me"));
         }
         hints.add(new Hint("↑↓", "comments"));
         hints.add(new Hint("o", "browser"));
@@ -138,7 +169,7 @@ public final class KeyMap {
             new Hint("PgUp PgDn", "Previous or next page, or dashboard tile"),
             new Hint("Home End", "First or last row"),
             new Hint("tab", "Next tab; shift+tab goes back"),
-            new Hint("d", "Dashboard"),
+            new Hint("d p", "Dashboard, or the repository list"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
             new Hint("enter", "Open the selected item, or confirm a proposal"),
             new Hint("o", "Open the selected item on GitHub"),
@@ -147,16 +178,15 @@ public final class KeyMap {
             new Hint("/", "Filter the repo list (esc clears)"),
             new Hint("c", "Repository list: scope; overview: clone"),
             new Hint("r", "Refresh what is on screen"),
-            new Hint("p", "Repository list"),
             new Hint("s", "Overview: sync the fork from upstream"),
-            new Hint("space", "Mark a pull request for a bulk change"),
+            new Hint("space", "Mark an item for a bulk change"),
             new Hint("a", "Approve the pull request, or the marked ones"),
             new Hint("m", "Merge the pull request, or the marked ones"),
             new Hint("x", "Close the pull request, or the marked ones"),
+            new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
-            new Hint("q", "Quit"),
-            new Hint("ctrl+c", "Quit"));
+            new Hint("q ctrl+c", "Quit"));
 
     private KeyMap() {}
 
@@ -237,6 +267,8 @@ public final class KeyMap {
         if (event.isChar('/')) {
             return Command.START_FILTER;
         }
+        // u updates the clone on the overview, and unassigns on a pull request or the dashboard: the model tells them
+        // apart
         if (event.isChar('u') || event.isChar('U')) {
             return Command.UPDATE;
         }
@@ -260,6 +292,9 @@ public final class KeyMap {
         }
         if (event.isChar('x') || event.isChar('X')) {
             return Command.CLOSE;
+        }
+        if (event.isChar('i') || event.isChar('I')) {
+            return Command.ASSIGN;
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;

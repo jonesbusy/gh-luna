@@ -1,0 +1,230 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** Assigning and unassigning the signed-in user, from the dashboard and from a pull request. */
+class AssignmentTest {
+
+    private static final RepoRef GH_LUNA = PullFixtures.GH_LUNA;
+
+    /** No pull requests of the user's own, one review request (#42) and one assigned issue (#7). */
+    private static AppModel dashboard() {
+        AppModel model =
+                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false));
+        Effect start = model.start();
+        long id = ((Effect.Batch) start)
+                .effects().stream()
+                        .filter(Effect.LoadDashboard.class::isInstance)
+                        .map(effect -> ((Effect.LoadDashboard) effect).requestId())
+                        .findFirst()
+                        .orElseThrow();
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(PullFixtures.item(42))));
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 7))));
+        return model;
+    }
+
+    private static List<Integer> numbers(AppModel model, Dashboard.Group group) {
+        return model.state().dashboard().rows(group).stream()
+                .map(WorkItem::number)
+                .toList();
+    }
+
+    private static String note(AppModel model) {
+        return model.state().dashboard().bulk().note().orElseThrow().text();
+    }
+
+    @Test
+    void iOnAReviewRequestAssignsItAndMovesItToTheAssignedTile() {
+        AppModel model = dashboard();
+        assertEquals(Dashboard.Group.REVIEW, model.state().dashboard().focus());
+
+        model.update(Command.ASSIGN);
+        Dashboard.Bulk.Proposal proposal =
+                model.state().dashboard().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.ASSIGN, proposal.operation());
+        assertEquals(
+                List.of(42), proposal.items().stream().map(WorkItem::number).toList());
+
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        assertEquals(List.of(42), run.items().stream().map(WorkItem::number).toList());
+
+        Effect after = model.onBulkDone(new BulkResult(
+                run.requestId(),
+                PullOperation.ASSIGN,
+                List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Assigned #42"))));
+
+        assertEquals(List.of(), numbers(model, Dashboard.Group.REVIEW));
+        assertEquals(List.of(42, 7), numbers(model, Dashboard.Group.ASSIGNED));
+        assertEquals("1 of 1 items assigned to you.", note(model));
+        // GitHub's search lags behind the change: reading it now would put the item back
+        assertEquals(Effect.NONE, after);
+    }
+
+    @Test
+    void aProposalOnTheCursorItemSurvivesAReloadOfTheSearches() {
+        AppModel model = dashboard();
+        model.update(Command.ASSIGN);
+
+        Effect reload = model.update(Command.REFRESH);
+        long id = ((Effect.LoadDashboard) reload).requestId();
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(PullFixtures.item(42))));
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 7))));
+
+        assertEquals(
+                Optional.of(PullOperation.ASSIGN),
+                model.state().dashboard().bulk().proposed().map(Dashboard.Bulk.Proposal::operation));
+    }
+
+    @Test
+    void uOnTheAssignedTileUnassignsTheIssueUnderTheCursor() {
+        AppModel model = dashboard();
+        model.update(Command.PAGE_DOWN);
+        assertEquals(Dashboard.Group.ASSIGNED, model.state().dashboard().focus());
+
+        model.update(Command.UPDATE);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.UNASSIGN, run.operation());
+        assertEquals(List.of(7), run.items().stream().map(WorkItem::number).toList());
+
+        model.onBulkDone(new BulkResult(
+                run.requestId(),
+                PullOperation.UNASSIGN,
+                List.of(new BulkResult.Outcome(GH_LUNA, 7, true, "Unassigned #7"))));
+
+        assertEquals(List.of(), numbers(model, Dashboard.Group.ASSIGNED));
+    }
+
+    @Test
+    void aFailedAssignmentLeavesTheTilesAsTheyWere() {
+        AppModel model = dashboard();
+        model.update(Command.ASSIGN);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+
+        model.onBulkDone(new BulkResult(
+                run.requestId(),
+                PullOperation.ASSIGN,
+                List.of(new BulkResult.Outcome(GH_LUNA, 42, false, "Assign to you failed: Not Found"))));
+
+        assertEquals(List.of(42), numbers(model, Dashboard.Group.REVIEW));
+        assertEquals(List.of(7), numbers(model, Dashboard.Group.ASSIGNED));
+    }
+
+    @Test
+    void whatTheTilesShowAlreadyIsRefusedWithAReason() {
+        AppModel model = dashboard();
+        model.update(Command.UPDATE);
+        assertTrue(model.state().dashboard().bulk().proposed().isEmpty());
+        assertEquals("You are not assigned to #42", note(model));
+
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.ASSIGN);
+        assertTrue(model.state().dashboard().bulk().proposed().isEmpty());
+        assertEquals("#7 is already assigned to you", note(model));
+    }
+
+    @Test
+    void markedItemsAreAssignedTogether() {
+        AppModel model = dashboard();
+        model.update(Command.MARK);
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.MARK);
+
+        model.update(Command.ASSIGN);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+
+        assertEquals(List.of(42, 7), run.items().stream().map(WorkItem::number).toList());
+    }
+
+    @Test
+    void anItemShowsInOneTileOnly() {
+        WorkItem both = PullFixtures.item(42);
+        Dashboard dashboard = Dashboard.initial()
+                .withItems(Dashboard.Group.MINE, new Items.Ready(List.of(both)))
+                .withItems(Dashboard.Group.REVIEW, new Items.Ready(List.of(both, PullFixtures.item(43))))
+                .withItems(Dashboard.Group.ASSIGNED, new Items.Ready(List.of(both, PullFixtures.item(43))));
+
+        assertEquals(List.of(both), dashboard.rows(Dashboard.Group.MINE));
+        assertEquals(List.of(PullFixtures.item(43)), dashboard.rows(Dashboard.Group.ASSIGNED));
+        assertEquals(List.of(), dashboard.rows(Dashboard.Group.REVIEW));
+    }
+
+    @Test
+    void assigningFromThePullRequestScreenMovesItOnTheDashboard() {
+        AppModel model = dashboard();
+        model.update(Command.OPEN);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        model.onPullDetail(model.state().open().requestId(), PullFixtures.detail(PullFixtures.clean()));
+
+        model.update(Command.ASSIGN);
+        assertEquals(
+                Optional.of(PullOperation.ASSIGN),
+                model.state().open().work().pull().orElseThrow().proposed());
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.ASSIGN, run.operation());
+
+        model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.ASSIGN, 42, true, "Assigned"));
+
+        assertEquals(List.of(), numbers(model, Dashboard.Group.REVIEW));
+        assertEquals(List.of(42, 7), numbers(model, Dashboard.Group.ASSIGNED));
+    }
+
+    @Test
+    void uOnAPullRequestProposesUnassignNotAnUpdate() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+
+        model.update(Command.UPDATE);
+
+        assertEquals(
+                Optional.of(PullOperation.UNASSIGN),
+                model.state().open().work().pull().orElseThrow().proposed());
+        assertTrue(model.state().open().proposed().isEmpty());
+    }
+
+    @Test
+    void withTheLoginKnownOnlyTheKeyThatAppliesIsOffered() {
+        PullRequest clean = PullFixtures.clean();
+        PullRequest mine = new PullRequest(
+                clean.repo(),
+                clean.number(),
+                clean.title(),
+                clean.author(),
+                clean.state(),
+                clean.draft(),
+                clean.base(),
+                clean.head(),
+                clean.headSha(),
+                clean.mergeable(),
+                clean.mergeState(),
+                clean.adminAccess(),
+                clean.url(),
+                List.of("bob", "Me"));
+        Optional<String> me = Optional.of("me");
+
+        assertEquals(
+                Optional.of("You are already assigned to #42"),
+                PullPlan.refusal(Optional.of(PullFixtures.detail(mine)), PullOperation.ASSIGN, me));
+        assertTrue(PullPlan.refusal(Optional.of(PullFixtures.detail(mine)), PullOperation.UNASSIGN, me)
+                .isEmpty());
+        assertEquals(
+                Optional.of("You are not assigned to #42"),
+                PullPlan.refusal(Optional.of(PullFixtures.detail(clean)), PullOperation.UNASSIGN, me));
+        // Without the login both are offered: GitHub's answer says what happened
+        assertTrue(PullPlan.refusal(Optional.of(PullFixtures.detail(clean)), PullOperation.UNASSIGN, Optional.empty())
+                .isEmpty());
+    }
+}
