@@ -89,7 +89,8 @@ class AppViewTest {
         assertTrue(frame.contains("octocat/gh-luna"), frame);
         assertTrue(frame.contains("local · API"), frame);
         assertTrue(frame.contains("jenkins-infra/plugin-modernizer"), frame);
-        assertTrue(frame.contains("▾ Personal (2)"), frame);
+        assertTrue(frame.contains("▾ Cloned locally (1)"), frame);
+        assertTrue(frame.contains("▾ Personal (1)"), frame);
         assertTrue(frame.contains("▾ jenkins-infra (1)"), frame);
     }
 
@@ -143,7 +144,7 @@ class AppViewTest {
 
     @Test
     void repositoryScreenWithAndWithoutALocalClone() {
-        // Rows: dotfiles (GitHub only), then gh-luna (cloned)
+        // Rows: Cloned locally heading, gh-luna (cloned), Personal heading, dotfiles (GitHub only)
         AppModel cloned = picker(Optional.of(listed()));
         cloned.update(Action.Command.MOVE_DOWN);
         cloned.update(Action.Command.OPEN);
@@ -152,7 +153,9 @@ class AppViewTest {
         assertTrue(clonedFrame.contains("come in the next phase"), clonedFrame);
 
         AppModel remoteOnly = picker(Optional.of(listed()));
-        // The first row is dotfiles, which is on GitHub only
+        for (int i = 0; i < 3; i++) {
+            remoteOnly.update(Action.Command.MOVE_DOWN);
+        }
         remoteOnly.update(Action.Command.OPEN);
         String remoteFrame = frame(remoteOnly, 80, 24);
         assertTrue(remoteFrame.contains("not cloned under the scanned folder"), remoteFrame);
@@ -162,7 +165,7 @@ class AppViewTest {
     void statusBarShowsKeyHintsOnThePicker() {
         String[] lines = frame(picker(Optional.of(listed())), 80, 24).split("\n");
         String statusBar = lines[lines.length - 1];
-        assertTrue(statusBar.startsWith(" enter open  / filter  c scope  r refresh  ? help  q quit"), statusBar);
+        assertTrue(statusBar.startsWith(" enter open  ←→ fold  / filter  c scope  ? help  q quit"), statusBar);
     }
 
     @Test
@@ -195,7 +198,7 @@ class AppViewTest {
     @Test
     void theCursorStaysOnScreenInAShortTerminal() {
         AppModel model = picker(Optional.of(listed()));
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 5; i++) {
             model.update(Action.Command.MOVE_DOWN);
         }
         String frame = frame(model, 80, 12);

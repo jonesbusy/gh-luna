@@ -29,7 +29,7 @@ public class SmokeCommand implements Callable<Integer> {
 
     static final int WIDTH = 80;
     static final int HEIGHT = 24;
-    static final List<String> EXPECTED = List.of("gh-luna", "signed in as octocat", "Personal", "r refresh", "q quit");
+    static final List<String> EXPECTED = List.of("gh-luna", "signed in as octocat", "Personal", "? help", "q quit");
 
     @CommandLine.Spec
     CommandLine.Model.CommandSpec spec;

@@ -38,6 +38,10 @@ Status: planned. The picker part is implemented on `feat/repo-picker`; the PR vi
 
 Requests carry an id. A result for an older scope or an older refresh is dropped.
 
+### Grouping
+
+Repositories are grouped in this order: **Cloned locally** (every repository with a clone under the scanned folder, so the ones you work on are at the top), **Personal** (your other repositories), then one group per other owner. A repository appears once.
+
 ### Keys
 
 | Key | Action |
@@ -45,7 +49,8 @@ Requests carry an id. A result for an older scope or an older refresh is dropped
 | ↑ ↓ / j k | Move one row |
 | PgUp PgDn | Move one page (the visible list height) |
 | Home End | First / last row |
-| Enter | Open the repository's pull requests (see below) |
+| ← → | Fold / unfold the group under the cursor (folding a repository folds its group and moves to the heading) |
+| Enter | Open the repository's pull requests (see below); on a group heading, fold or unfold it |
 | / | Filter by typing; Esc clears |
 | c | Change scope (the dialog below) |
 | r | Reload the current scope |

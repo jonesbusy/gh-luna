@@ -25,9 +25,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -114,7 +112,7 @@ public final class AppView {
     }
 
     private Element picker(PickerState picker, int bodyRows) {
-        List<Entry> visible = picker.visible();
+        List<PickerState.Row> rows = picker.rows();
         List<Line> head = new ArrayList<>(summary(picker));
         head.add(scopeLine(picker));
         head.add(folder(picker));
@@ -124,35 +122,32 @@ public final class AppView {
         head.add(Line.empty());
 
         int room = Math.max(1, bodyRows - head.size());
-        if (visible.isEmpty()) {
+        if (rows.isEmpty()) {
             head.addAll(emptyList(picker));
             return lines(head.toArray(Line[]::new));
         }
-        return lines(windowed(picker, visible, room, head).toArray(Line[]::new));
+        return lines(windowed(picker, rows, room, head).toArray(Line[]::new));
     }
 
-    /** Group headers and repository rows, scrolled so the cursor row stays on screen. */
-    private List<Line> windowed(PickerState picker, List<Entry> visible, int room, List<Line> head) {
-        List<Line> rows = new ArrayList<>();
-        Map<String, Long> counts = new HashMap<>();
-        visible.forEach(entry -> counts.merge(entry.group(), 1L, Long::sum));
+    /** Group headings and repository rows, scrolled so the cursor row stays on screen. */
+    private List<Line> windowed(PickerState picker, List<PickerState.Row> rows, int room, List<Line> head) {
+        List<Line> lines = new ArrayList<>();
         int cursor = picker.clampedCursor();
-        int cursorRow = 0;
-        String previousGroup = null;
-        for (int index = 0; index < visible.size(); index++) {
-            Entry entry = visible.get(index);
-            if (!entry.group().equals(previousGroup)) {
-                rows.add(groupHeader(entry.group(), counts.get(entry.group())));
-                previousGroup = entry.group();
+        int cursorLine = 0;
+        for (int index = 0; index < rows.size(); index++) {
+            boolean selected = index == cursor;
+            if (selected) {
+                cursorLine = lines.size();
             }
-            if (index == cursor) {
-                cursorRow = rows.size();
-            }
-            rows.add(entryRow(entry, index == cursor));
+            lines.add(
+                    switch (rows.get(index)) {
+                        case PickerState.Row.Header header -> groupHeader(header, selected);
+                        case PickerState.Row.Item item -> entryRow(item.entry(), selected);
+                    });
         }
-        int start = Math.max(0, Math.min(cursorRow - room / 2, rows.size() - room));
+        int start = Math.max(0, Math.min(cursorLine - room / 2, lines.size() - room));
         List<Line> window = new ArrayList<>(head);
-        window.addAll(rows.subList(start, Math.min(rows.size(), start + room)));
+        window.addAll(lines.subList(start, Math.min(lines.size(), start + room)));
         return window;
     }
 
@@ -242,10 +237,13 @@ public final class AppView {
                 line("Press c to choose another scope, or start gh-luna inside a clone.", Style.EMPTY.dim()));
     }
 
-    private Line groupHeader(String group, long count) {
+    private Line groupHeader(PickerState.Row.Header header, boolean selected) {
+        String marker = header.folded() ? "▸ " : "▾ ";
         return Line.from(
-                Span.styled("▾ " + group + " ", Style.EMPTY.bold().fg(theme.accent())),
-                Span.styled("(" + count + ")", Style.EMPTY.dim()));
+                Span.styled(
+                        selected ? "› " : "  ", Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(marker + header.group() + " ", Style.EMPTY.bold().fg(theme.accent())),
+                Span.styled("(" + header.count() + ")", Style.EMPTY.dim()));
     }
 
     private Line entryRow(Entry entry, boolean selected) {

@@ -10,8 +10,10 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
@@ -123,6 +125,8 @@ public final class AppModel {
                 }
                 yield Effect.NONE;
             }
+            case FOLD -> fold(true);
+            case UNFOLD -> fold(false);
             case CHANGE_SCOPE -> {
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
                     PickerState picker = state.picker();
@@ -210,6 +214,39 @@ public final class AppModel {
         return changeScope(chosen);
     }
 
+    /**
+     * Folds or unfolds a group. On a repository, folding moves the cursor to its group heading, so the repository
+     * disappears under a heading that stays put. On a heading, the cursor stays where it is.
+     */
+    private Effect fold(boolean folding) {
+        if (state.screen() != Screen.PICKER || state.picker().context().open()) {
+            return Effect.NONE;
+        }
+        PickerState picker = state.picker();
+        Optional<PickerState.Row> row = picker.cursorRow();
+        if (row.isEmpty()) {
+            return Effect.NONE;
+        }
+        String group = switch (row.get()) {
+            case PickerState.Row.Header header -> header.group();
+            case PickerState.Row.Item item -> item.entry().group();
+        };
+        if (!folding && !(row.get() instanceof PickerState.Row.Header header && header.folded())) {
+            return Effect.NONE;
+        }
+        Set<String> folded = new HashSet<>(picker.folded());
+        if (folding) {
+            folded.add(group);
+        } else {
+            folded.remove(group);
+        }
+        PickerState next = picker.withFolded(folded);
+        int cursor =
+                row.get() instanceof PickerState.Row.Item && folding ? next.headerIndex(group) : picker.clampedCursor();
+        setPicker(next.withCursor(cursor));
+        return Effect.NONE;
+    }
+
     private Effect move(int delta) {
         if (state.screen() != Screen.PICKER) {
             return Effect.NONE;
@@ -222,7 +259,7 @@ public final class AppModel {
             setPicker(picker.withContext(new Context(true, next, context.slug(), "", false)));
             return Effect.NONE;
         }
-        int size = picker.visible().size();
+        int size = picker.rows().size();
         if (size == 0) {
             return Effect.NONE;
         }
@@ -238,6 +275,11 @@ public final class AppModel {
         PickerState picker = state.picker();
         if (picker.context().open()) {
             return chooseInContext();
+        }
+        if (picker.cursorRow().filter(PickerState.Row.Header.class::isInstance).isPresent()) {
+            PickerState.Row.Header header =
+                    (PickerState.Row.Header) picker.cursorRow().get();
+            return fold(!header.folded());
         }
         Optional<Entry> selected = picker.selected();
         if (selected.isEmpty()) {

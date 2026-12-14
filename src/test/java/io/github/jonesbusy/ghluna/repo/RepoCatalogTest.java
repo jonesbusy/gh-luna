@@ -52,11 +52,21 @@ class RepoCatalogTest {
     }
 
     @Test
-    void groupsPersonalFirstThenOwnersThenLocalWhenNoLoginIsKnown() {
+    void aClonedRepositoryAppearsOnceAtTheTop() {
+        List<Entry> entries = RepoCatalog.build(
+                List.of(local(GH_LUNA)), Optional.empty(), Optional.of("octocat"), List.of(GH_LUNA, DOTFILES));
+        assertEquals(GH_LUNA, entries.get(0).repo());
+        assertEquals(RepoCatalog.LOCAL_GROUP, entries.get(0).group());
+        assertEquals(2, entries.size());
+        assertEquals(RepoCatalog.PERSONAL, entries.get(1).group());
+    }
+
+    @Test
+    void groupsClonesFirstThenPersonalThenOwnersWhenLoginIsKnown() {
         List<Entry> entries = RepoCatalog.build(
                 List.of(local(BOT)), Optional.empty(), Optional.of("octocat"), List.of(PLUGIN, DOTFILES, GH_LUNA));
         List<String> groups = entries.stream().map(Entry::group).distinct().toList();
-        assertEquals(List.of(RepoCatalog.PERSONAL, "acme", "jenkins-infra"), groups);
+        assertEquals(List.of(RepoCatalog.LOCAL_GROUP, RepoCatalog.PERSONAL, "jenkins-infra"), groups);
         assertEquals(
                 List.of(DOTFILES, GH_LUNA),
                 entries.stream()

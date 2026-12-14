@@ -8,13 +8,16 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * State of the repository picker. Holds the raw inputs (clones found, the scope, GitHub's answers, filter, cursor,
- * scope dialog). The rows are derived from them, so there is one source of truth.
+ * State of the repository picker. Holds the raw inputs (clones found, the scope, GitHub's answers, filter, folded
+ * groups, cursor, scope dialog). The rows are derived from them, so there is one source of truth.
  *
  * @param root folder that was scanned for clones
  * @param requestId id of the latest load; results of older loads are dropped
@@ -27,7 +30,8 @@ import java.util.Optional;
  * @param context the scope dialog
  * @param filter text typed into the filter
  * @param filtering the filter takes typed text
- * @param cursor index into {@link #visible()}
+ * @param folded names of the groups whose repositories are hidden
+ * @param cursor index into {@link #rows()}
  */
 public record PickerState(
         Path root,
@@ -41,6 +45,7 @@ public record PickerState(
         Context context,
         String filter,
         boolean filtering,
+        Set<String> folded,
         int cursor) {
 
     /**
@@ -59,8 +64,25 @@ public record PickerState(
         }
     }
 
+    /** One line of the list: a group heading, or a repository. */
+    public sealed interface Row {
+
+        /**
+         * A group heading.
+         *
+         * @param group the group name
+         * @param count repositories in the group that match the filter
+         * @param folded the group's repositories are hidden
+         */
+        record Header(String group, long count, boolean folded) implements Row {}
+
+        /** A repository. */
+        record Item(Entry entry) implements Row {}
+    }
+
     public PickerState {
         locals = List.copyOf(locals);
+        folded = Set.copyOf(folded);
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
@@ -76,6 +98,7 @@ public record PickerState(
                 Context.closed(),
                 "",
                 false,
+                Set.of(),
                 0);
     }
 
@@ -92,12 +115,14 @@ public record PickerState(
                 Context.closed(),
                 filter,
                 filtering,
+                folded,
                 0);
     }
 
     public PickerState withLocals(List<LocalClone> found) {
         return new PickerState(
-                root, requestId, true, found, current, scope, remote, owners, context, filter, filtering, cursor);
+                root, requestId, true, found, current, scope, remote, owners, context, filter, filtering, folded,
+                cursor);
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -113,6 +138,7 @@ public record PickerState(
                 context,
                 filter,
                 filtering,
+                folded,
                 cursor);
     }
 
@@ -129,27 +155,37 @@ public record PickerState(
                 context,
                 filter,
                 filtering,
+                folded,
                 cursor);
     }
 
     public PickerState withContext(Context value) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, value, filter, filtering, cursor);
+                root, requestId, scanned, locals, current, scope, remote, owners, value, filter, filtering, folded,
+                cursor);
     }
 
     public PickerState withScope(RepoScope value) {
         return new PickerState(
-                root, requestId, scanned, locals, current, value, remote, owners, context, filter, filtering, 0);
+                root, requestId, scanned, locals, current, value, remote, owners, context, filter, filtering, folded,
+                0);
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, context, value, typing, newCursor);
+                root, requestId, scanned, locals, current, scope, remote, owners, context, value, typing, folded,
+                newCursor);
+    }
+
+    public PickerState withFolded(Set<String> value) {
+        return new PickerState(
+                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, value,
+                cursor);
     }
 
     public PickerState withCursor(int newCursor) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering,
+                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
                 newCursor);
     }
 
@@ -180,7 +216,7 @@ public record PickerState(
         return options;
     }
 
-    /** Every row, grouped, before the filter. Local clones outside the scope are left out. */
+    /** Every repository, grouped, before the filter. Local clones outside the scope are left out. */
     public List<Entry> entries() {
         Optional<String> who = login();
         List<LocalClone> inScope = locals.stream()
@@ -190,7 +226,7 @@ public record PickerState(
         return RepoCatalog.build(inScope, current, who, remoteRepos);
     }
 
-    /** The rows the picker shows: {@link #entries()} narrowed by the filter, case-insensitively, on the full name. */
+    /** The repositories the picker shows: {@link #entries()} narrowed by the filter, case-insensitively, on the full name. */
     public List<Entry> visible() {
         String needle = filter.toLowerCase(Locale.ROOT);
         return entries().stream()
@@ -199,14 +235,51 @@ public record PickerState(
                 .toList();
     }
 
-    /** The cursor, kept inside the visible rows. */
+    /**
+     * The lines of the list in order: each group heading, then its repositories unless the group is folded. Groups
+     * keep the order of {@link #visible()}, so local clones come first.
+     */
+    public List<Row> rows() {
+        Map<String, List<Entry>> groups = new LinkedHashMap<>();
+        for (Entry entry : visible()) {
+            groups.computeIfAbsent(entry.group(), group -> new ArrayList<>()).add(entry);
+        }
+        List<Row> rows = new ArrayList<>();
+        groups.forEach((group, entries) -> {
+            boolean isFolded = folded.contains(group);
+            rows.add(new Row.Header(group, entries.size(), isFolded));
+            if (!isFolded) {
+                entries.forEach(entry -> rows.add(new Row.Item(entry)));
+            }
+        });
+        return List.copyOf(rows);
+    }
+
+    /** The cursor, kept inside the rows. */
     public int clampedCursor() {
-        int size = visible().size();
+        int size = rows().size();
         return size == 0 ? 0 : Math.min(Math.max(cursor, 0), size - 1);
     }
 
-    public Optional<Entry> selected() {
-        List<Entry> rows = visible();
+    /** The row under the cursor. */
+    public Optional<Row> cursorRow() {
+        List<Row> rows = rows();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(clampedCursor()));
+    }
+
+    /** Index of a group's heading in {@link #rows()}, or -1 when the group is not shown. */
+    public int headerIndex(String group) {
+        List<Row> rows = rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index) instanceof Row.Header header && header.group().equals(group)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** The repository under the cursor, if the cursor is on one (not on a group heading). */
+    public Optional<Entry> selected() {
+        return cursorRow().filter(Row.Item.class::isInstance).map(row -> ((Row.Item) row).entry());
     }
 }

@@ -94,4 +94,12 @@ class KeyMapTest {
         assertEquals(Command.CHANGE_SCOPE, KeyMap.actionFor(KeyEvent.ofChar('c'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('c'), KeyMap.actionFor(KeyEvent.ofChar('c'), KeyMap.Mode.FILTER));
     }
+
+    @Test
+    void arrowsFoldAndUnfoldWhileBrowsingAndFiltering() {
+        assertEquals(Command.FOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.BROWSE));
+        assertEquals(Command.UNFOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.RIGHT), KeyMap.Mode.BROWSE));
+        assertEquals(Command.FOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.FILTER));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.CONTEXT));
+    }
 }

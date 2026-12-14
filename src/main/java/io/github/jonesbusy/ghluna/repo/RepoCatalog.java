@@ -12,13 +12,14 @@ import java.util.Optional;
 /**
  * Merges local clones and the repositories from GitHub into one list for the picker. Pure: no I/O.
  *
- * <p>Groups, in order: {@code Personal} (repositories owned by the signed-in user), one group per owner, then
- * {@code Local clones} for clones that cannot be matched to a signed-in user (when GitHub could not be asked).
+ * <p>Groups, in order: {@code Cloned locally} (every repository with a clone under the scanned folder, so the ones
+ * you work on are at the top), then {@code Personal} (the signed-in user's other repositories), then one group per
+ * other owner. A repository appears once, in the first group that matches.
  */
 public final class RepoCatalog {
 
     public static final String PERSONAL = "Personal";
-    public static final String LOCAL_GROUP = "Local clones";
+    public static final String LOCAL_GROUP = "Cloned locally";
 
     /** Where a repository was found. */
     public enum Source {
@@ -73,7 +74,7 @@ public final class RepoCatalog {
                     source.getValue(),
                     Optional.ofNullable(paths.get(repo)),
                     current.filter(repo::equals).isPresent(),
-                    groupOf(repo, login)));
+                    paths.containsKey(repo) ? LOCAL_GROUP : groupOf(repo, login)));
         }
         entries.sort(Comparator.comparing((Entry entry) -> groupRank(entry.group()))
                 .thenComparing(Entry::group, String.CASE_INSENSITIVE_ORDER)
@@ -83,16 +84,16 @@ public final class RepoCatalog {
 
     static String groupOf(RepoRef repo, Optional<String> login) {
         if (login.isEmpty()) {
-            return LOCAL_GROUP;
+            return repo.owner();
         }
         return repo.owner().equalsIgnoreCase(login.get()) ? PERSONAL : repo.owner();
     }
 
-    /** Personal first, local clones last, owners in between. */
+    /** Cloned locally first, personal next, other owners last. */
     private static int groupRank(String group) {
-        if (PERSONAL.equals(group)) {
+        if (LOCAL_GROUP.equals(group)) {
             return 0;
         }
-        return LOCAL_GROUP.equals(group) ? 2 : 1;
+        return PERSONAL.equals(group) ? 1 : 2;
     }
 }

@@ -27,9 +27,9 @@ public final class KeyMap {
     /** Status bar of the repository picker. */
     public static final List<Hint> PICKER_HINTS = List.of(
             new Hint("enter", "open"),
+            new Hint("←→", "fold"),
             new Hint("/", "filter"),
             new Hint("c", "scope"),
-            new Hint("r", "refresh"),
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
@@ -50,7 +50,8 @@ public final class KeyMap {
             new Hint("↑ ↓ j k", "Move the selection"),
             new Hint("PgUp PgDn", "Move a screen at a time"),
             new Hint("Home End", "First or last row"),
-            new Hint("enter", "Open the selected repository"),
+            new Hint("enter", "Open the selected repository, or fold a group"),
+            new Hint("← →", "Fold or unfold the group under the cursor"),
             new Hint("/", "Filter by name (esc clears)"),
             new Hint("c", "Change scope (organisation or login)"),
             new Hint("r", "Scan folders and ask GitHub again"),
@@ -78,6 +79,12 @@ public final class KeyMap {
         }
         if (event.isKey(KeyCode.DOWN)) {
             return Command.MOVE_DOWN;
+        }
+        if (event.isKey(KeyCode.LEFT)) {
+            return mode == Mode.CONTEXT ? Command.NONE : Command.FOLD;
+        }
+        if (event.isKey(KeyCode.RIGHT)) {
+            return mode == Mode.CONTEXT ? Command.NONE : Command.UNFOLD;
         }
         if (mode == Mode.CONTEXT) {
             return textKey(event, true);

@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import io.github.jonesbusy.ghluna.repo.RepoCatalog;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -92,24 +93,29 @@ class AppModelTest {
     }
 
     @Test
-    void groupsOwnRepositoriesFirst() {
+    void clonesComeFirstThenOwnRepositoriesThenOthers() {
         AppState state = loaded(picker()).state();
         List<RepoRef> order =
                 state.picker().visible().stream().map(entry -> entry.repo()).toList();
-        // Personal first, sorted by name inside the group; the organisation after it
-        assertEquals(List.of(DOTFILES, GH_LUNA, PLUGIN), order);
-        assertEquals("Personal", state.picker().visible().get(0).group());
+        // Cloned locally first, then the personal repositories, then the organisation
+        assertEquals(List.of(GH_LUNA, DOTFILES, PLUGIN), order);
+        assertEquals(RepoCatalog.LOCAL_GROUP, state.picker().visible().get(0).group());
     }
 
     @Test
-    void cursorMovesAndStaysInside() {
+    void cursorMovesOverHeadingsAndRepositoriesAndStaysInside() {
         AppModel model = loaded(picker());
+        // Rows: Cloned locally, gh-luna, Personal, dotfiles, jenkins-infra, plugin-modernizer
         model.update(Command.MOVE_UP);
         assertEquals(0, model.state().picker().clampedCursor());
         model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
-        assertEquals(2, model.state().picker().clampedCursor());
+        assertEquals(3, model.state().picker().clampedCursor());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(5, model.state().picker().clampedCursor());
     }
 
     @Test
@@ -287,9 +293,58 @@ class AppModelTest {
         assertEquals(0, model.state().picker().clampedCursor());
         model.update(Command.END);
         assertEquals(
-                model.state().picker().visible().size() - 1,
-                model.state().picker().clampedCursor());
+                model.state().picker().rows().size() - 1, model.state().picker().clampedCursor());
         model.update(Command.HOME);
         assertEquals(0, model.state().picker().clampedCursor());
+    }
+
+    @Test
+    void foldingARepositoryHidesItsGroupAndMovesTheCursorToTheHeading() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN); // gh-luna, in Cloned locally
+        model.update(Command.FOLD);
+        PickerState picker = model.state().picker();
+        assertEquals(0, picker.clampedCursor());
+        assertTrue(picker.folded().contains(RepoCatalog.LOCAL_GROUP));
+        assertEquals(Optional.empty(), picker.selected());
+        assertEquals(5, picker.rows().size(), "the Cloned group keeps only its heading");
+    }
+
+    @Test
+    void unfoldingExpandsAFoldedGroupAgain() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.FOLD);
+        model.update(Command.UNFOLD);
+        assertEquals(6, model.state().picker().rows().size());
+        assertFalse(model.state().picker().folded().contains(RepoCatalog.LOCAL_GROUP));
+    }
+
+    @Test
+    void unfoldDoesNothingOnAnExpandedGroup() {
+        AppModel model = loaded(picker());
+        model.update(Command.UNFOLD);
+        assertEquals(6, model.state().picker().rows().size());
+        assertTrue(model.state().picker().folded().isEmpty());
+    }
+
+    @Test
+    void enterOnAHeadingTogglesItsGroup() {
+        AppModel model = loaded(picker());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(model.state().picker().folded().contains(RepoCatalog.LOCAL_GROUP));
+        assertEquals(Screen.PICKER, model.state().screen());
+        model.update(Command.OPEN);
+        assertFalse(model.state().picker().folded().contains(RepoCatalog.LOCAL_GROUP));
+    }
+
+    @Test
+    void theCursorSkipsRowsHiddenByAFoldedGroup() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN); // gh-luna
+        model.update(Command.FOLD); // cursor on the Cloned heading
+        model.update(Command.MOVE_DOWN); // Personal heading
+        model.update(Command.MOVE_DOWN); // dotfiles
+        assertEquals(DOTFILES, model.state().picker().selected().orElseThrow().repo());
     }
 }

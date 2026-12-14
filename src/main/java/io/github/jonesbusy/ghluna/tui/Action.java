@@ -15,6 +15,8 @@ public sealed interface Action {
         PAGE_DOWN,
         HOME,
         END,
+        FOLD,
+        UNFOLD,
         CHANGE_SCOPE,
         OPEN,
         START_FILTER,

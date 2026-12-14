@@ -5,10 +5,11 @@
 │  Scope   personal (octocat)   c to change                                    │
 │  Folder  /work · depth 3 · 1 clone                                           │
 │                                                                              │
-│  ▾ Personal (2)                                                              │
-│  › ○ octocat/dotfiles                        API                             │
+│  › ▾ Cloned locally (1)                                                      │
 │    ○ octocat/gh-luna                         local · API                     │
-│  ▾ jenkins-infra (1)                                                         │
+│    ▾ Personal (1)                                                            │
+│    ○ octocat/dotfiles                        API                             │
+│    ▾ jenkins-infra (1)                                                       │
 │    ○ jenkins-infra/plugin-modernizer         API                             │
 │                                                                              │
 │                                                                              │
@@ -19,6 +20,5 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- enter open  / filter  c scope  r refresh  ? help  q quit             ✓ 3 repos
+ enter open  ←→ fold  / filter  c scope  ? help  q quit               ✓ 3 repos
