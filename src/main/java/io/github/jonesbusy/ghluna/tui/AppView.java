@@ -28,6 +28,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -43,6 +44,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * A pure function of state, size and theme: no I/O, no mutation.
@@ -140,7 +143,11 @@ public final class AppView {
             return stack(screen, help());
         }
         if (state.upstream().isPresent()) {
-            return stack(screen, upstreamDialog(state.upstream().get()));
+            Set<RepoRef> cloned =
+                    state.picker().locals().stream().map(LocalClone::repo).collect(Collectors.toSet());
+            return stack(
+                    screen,
+                    upstreamDialog(state.upstream().get(), state.picker().login(), cloned));
         }
         if (state.reader().isPresent()) {
             return stack(screen, readerDialog(state.reader().get(), width, height, now));
@@ -1575,18 +1582,29 @@ public final class AppView {
                 .length(rows.size() + 2);
     }
 
-    private Element upstreamDialog(AppState.Upstream upstream) {
+    private static String forkRole(RepoRef fork, Optional<String> login, Set<RepoRef> cloned) {
+        if (login.map(fork.owner()::equalsIgnoreCase).orElse(false)) {
+            return cloned.contains(fork) ? "yours, cloned  " : "yours          ";
+        }
+        return "cloned         ";
+    }
+
+    private Element upstreamDialog(AppState.Upstream upstream, Optional<String> login, Set<RepoRef> cloned) {
         List<Element> rows = new ArrayList<>();
-        rows.add(lineElement(line("Fork " + upstream.fork().fullName(), theme.label())));
+        boolean forks = upstream.kind() == AppState.Upstream.Kind.FORK;
+        rows.add(lineElement(
+                line((forks ? "Forks of " : "Fork ") + upstream.fork().fullName(), theme.label())));
         if (upstream.loading()) {
-            rows.add(lineElement(line("⋯ Asking GitHub for the upstream", theme.label())));
+            rows.add(lineElement(
+                    line(forks ? "⋯ Asking GitHub for the forks" : "⋯ Asking GitHub for the upstream", theme.label())));
         } else if (upstream.note().isPresent()) {
             rows.add(lineElement(failure(upstream.note().get())));
         } else {
             List<RepoRef> options = upstream.options();
             for (int index = 0; index < options.size(); index++) {
                 boolean selected = index == upstream.cursor();
-                String role = index == 0 ? "parent  " : "source  ";
+                String role =
+                        forks ? forkRole(options.get(index), login, cloned) : index == 0 ? "parent  " : "source  ";
                 rows.add(lineElement(selectable(
                         List.of(
                                 marker(selected),
@@ -1598,7 +1616,7 @@ public final class AppView {
         }
         rows.add(lineElement(
                 line(upstream.options().isEmpty() ? "esc close" : "enter open · esc close", theme.label())));
-        return dialog(" Upstream ", rows.toArray(Element[]::new))
+        return dialog(forks ? " Forks " : " Upstream ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(56)

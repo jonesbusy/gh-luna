@@ -246,7 +246,7 @@ public final class KeyMap {
             new Hint("c", "Repository list: scope; overview: clone"),
             new Hint("r", "Refresh what is on screen"),
             new Hint("s", "Overview: sync the fork from upstream"),
-            new Hint("f", "Fork: open its upstream repository"),
+            new Hint("f F", "Open the upstream, or your fork"),
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x", "Approve, merge or close (or the marked)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
@@ -362,8 +362,11 @@ public final class KeyMap {
         if (event.isChar('i') || event.isChar('I')) {
             return Command.ASSIGN;
         }
-        if (event.isChar('f') || event.isChar('F')) {
+        if (event.isChar('f')) {
             return Command.UPSTREAM;
+        }
+        if (event.isChar('F')) {
+            return Command.FORKS;
         }
         if (event.isChar('h') || event.isChar('H')) {
             return Command.TOGGLE_STALE;

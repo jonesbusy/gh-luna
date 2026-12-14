@@ -37,7 +37,7 @@ when you confirm a change.
   the `local` scope to see the clones only, which asks GitHub for nothing and works without a token.
   Each row marks a fork with `fork` and an archived repository with `archived`, in words so they show without colour.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
-  open issues.
+  open issues. `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it.
 - **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
 - **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
@@ -176,6 +176,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request and dashboard: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
+| `F` | Repository list or overview: open your fork of the repository. gh-luna looks up your fork under your login, then the first 300 forks GitHub lists, and keeps yours and the ones cloned under the folder. One opens at once, with its local clone when there is one; several go to a popup, yours first. Read-only |
 | `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request, that pull request). Nothing changes on GitHub |
 | `r` | Refresh the current screen. On a pull request, only that pull request is read again. The right of the status bar shows `⋯ refreshing` until every part has answered, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer. While a refresh runs, `r` does nothing |
 | `?` | Show or hide help |

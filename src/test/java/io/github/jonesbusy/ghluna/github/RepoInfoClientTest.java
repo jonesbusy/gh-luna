@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
@@ -40,6 +41,10 @@ class RepoInfoClientTest {
             String body;
             if (path.equals("/repos/octocat/dotfiles")) {
                 body = forkJson();
+            } else if (path.equals("/repos/someone/dotfiles")) {
+                body = repoJson("someone", false);
+            } else if (path.equals("/repos/someone/dotfiles/forks")) {
+                body = "[" + repoJson("other", true) + "," + repoJson("octocat", true) + "]";
             } else if (path.equals("/repos/octocat/gh-luna/merge-upstream")) {
                 merges.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 status = mergeStatus;
@@ -68,6 +73,13 @@ class RepoInfoClientTest {
                 () -> token, "http://127.0.0.1:" + server.getAddress().getPort());
     }
 
+    private static String repoJson(String owner, boolean fork) {
+        return """
+                {"id":3,"name":"dotfiles","full_name":"%1$s/dotfiles","private":false,"fork":%2$s,
+                 "owner":{"login":"%1$s","id":3,"type":"User"},
+                 "url":"https://api.github.com/repos/%1$s/dotfiles","default_branch":"main"}""".formatted(owner, fork);
+    }
+
     private static String forkJson() {
         return """
                 {"id":1,"name":"dotfiles","full_name":"octocat/dotfiles","private":false,"fork":true,
@@ -85,6 +97,27 @@ class RepoInfoClientTest {
         assertEquals(true, details.fork());
         assertEquals(Optional.of(new RepoRef("someone", "dotfiles")), details.parent());
         assertEquals("main", details.defaultBranch());
+    }
+
+    @Test
+    void forksListTheUsersOwnFirstWithoutDuplicates() {
+        RepoForks forks = client(Optional.of(TOKEN)).forks(new RepoRef("someone", "dotfiles"), Optional.of("octocat"));
+        assertEquals(Optional.empty(), forks.failure());
+        assertEquals(List.of(FORK, new RepoRef("other", "dotfiles")), forks.forks());
+    }
+
+    @Test
+    void forksOfAMissingRepositoryIsAReadableFailure() {
+        RepoForks forks = client(Optional.of(TOKEN)).forks(new RepoRef("nobody", "nothing"), Optional.of("octocat"));
+        assertTrue(forks.failure().isPresent());
+        assertFalse(forks.failure().get().contains("fake-test-token"));
+    }
+
+    @Test
+    void forksNeedAToken() {
+        assertEquals(
+                Optional.of("Sign in to look for forks"),
+                client(Optional.empty()).forks(FORK, Optional.empty()).failure());
     }
 
     @Test

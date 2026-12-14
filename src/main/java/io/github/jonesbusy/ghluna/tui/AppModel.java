@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
@@ -97,6 +99,9 @@ public final class AppModel {
 
         /** Asks GitHub where a fork comes from, reported through {@link #onUpstream}. Read-only. */
         record FindUpstream(long requestId, RepoRef fork) implements Effect {}
+
+        /** Asks GitHub for the forks of a repository, reported through {@link #onForks}. Read-only. */
+        record FindForks(long requestId, RepoRef repo, Optional<String> login) implements Effect {}
 
         /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
         record OpenUrl(String url) implements Effect {}
@@ -286,6 +291,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             case UPSTREAM -> upstream();
+            case FORKS -> forks();
             case START_FILTER -> startFilter();
             case TOGGLE_STALE -> {
                 focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
@@ -410,6 +416,72 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /**
+     * The key F: opens the user's fork of the repository selected in the list or open on the overview. Several forks go
+     * to a popup, the user's own first. Nothing changes on GitHub.
+     */
+    private Effect forks() {
+        if (state.helpVisible()) {
+            return Effect.NONE;
+        }
+        Optional<RepoRef> repo = switch (state.screen()) {
+            case PICKER ->
+                state.picker().context().open()
+                        ? Optional.empty()
+                        : state.picker().selected().map(Entry::repo);
+            case REPOSITORY -> {
+                OpenRepo open = state.open();
+                yield open.work().pull().isPresent()
+                                || open.work().section() != Section.OVERVIEW
+                                || open.proposed().isPresent()
+                        ? Optional.empty()
+                        : Optional.of(open.repo());
+            }
+            case DASHBOARD -> Optional.empty();
+        };
+        if (repo.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setUpstream(Optional.of(AppState.Upstream.loading(id, repo.get(), AppState.Upstream.Kind.FORK)));
+        return new Effect.FindForks(id, repo.get(), state.picker().login());
+    }
+
+    /**
+     * GitHub's forks of the repository the popup asked about. Only the user's own forks and the forks cloned here
+     * count, the user's first: one opens at once, several go to the popup.
+     */
+    public Effect onForks(long requestId, RepoForks found) {
+        Optional<AppState.Upstream> popup = state.upstream();
+        if (popup.isEmpty() || popup.get().requestId() != requestId) {
+            return Effect.NONE;
+        }
+        RepoRef repo = popup.get().fork();
+        if (found.failure().isPresent()) {
+            return setUpstream(Optional.of(new AppState.Upstream(
+                    requestId, repo, List.of(), 0, found.failure(), AppState.Upstream.Kind.FORK)));
+        }
+        Optional<String> login = state.picker().login();
+        Set<RepoRef> cloned =
+                state.picker().locals().stream().map(LocalClone::repo).collect(Collectors.toSet());
+        List<RepoRef> options = new ArrayList<>();
+        found.forks().stream()
+                .filter(fork -> login.map(fork.owner()::equalsIgnoreCase).orElse(false))
+                .forEach(options::add);
+        found.forks().stream()
+                .filter(fork -> cloned.contains(fork) && !options.contains(fork))
+                .forEach(options::add);
+        if (options.size() == 1) {
+            return openUpstream(options.getFirst());
+        }
+        Optional<String> note = options.isEmpty()
+                ? Optional.of("No fork of " + repo.fullName()
+                        + login.map(who -> " under " + who).orElse("") + " or cloned here")
+                : Optional.empty();
+        return setUpstream(
+                Optional.of(new AppState.Upstream(requestId, repo, options, 0, note, AppState.Upstream.Kind.FORK)));
+    }
+
     /** GitHub's answer for the repository whose upstream the popup asked for. */
     public Effect onUpstream(long requestId, RepoInfo info) {
         Optional<AppState.Upstream> upstream = state.upstream();
@@ -436,7 +508,7 @@ public final class AppModel {
         return setUpstream(Optional.of(new AppState.Upstream(requestId, details.repo(), options, 0, note)));
     }
 
-    /** Opens the repository screen of an upstream, with its local clone when one was found. Esc goes home. */
+    /** Opens the repository screen of an upstream or a fork, with its local clone when one was found. Esc goes home. */
     private Effect openUpstream(RepoRef repo) {
         PickerState picker = state.picker();
         Optional<Path> path = picker.locals().stream()

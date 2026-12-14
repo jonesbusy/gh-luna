@@ -11,15 +11,19 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.kohsuke.github.GHFileNotFoundException;
 import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.HttpException;
 
-/** Repository facts, and fork sync: the write here needs a token that can write the fork's contents. */
+/** Repository facts, forks, and fork sync: the write here needs a token that can write the fork's contents. */
 @Singleton
 public class RepoInfoClient {
 
@@ -71,6 +75,61 @@ public class RepoInfoClient {
         }
     }
 
+    /** At most this many forks are read from the list: a popular repository has thousands. */
+    static final int FORK_LIMIT = 300;
+
+    /**
+     * Forks of {@code repo}, read-only: the user's fork under {@code login} first, then the first {@link #FORK_LIMIT}
+     * forks GitHub lists. Blocking: call it off the UI thread.
+     */
+    public RepoForks forks(RepoRef repo, Optional<String> login) {
+        Optional<Token> token = tokens.get();
+        if (token.isEmpty()) {
+            return RepoForks.failed("Sign in to look for forks");
+        }
+        Token value = token.get();
+        try {
+            GitHub github = GitHubConnection.open(endpoint, value);
+            Set<RepoRef> found = new LinkedHashSet<>();
+            if (login.isPresent()) {
+                ownFork(github, repo, new RepoRef(login.get(), repo.name())).ifPresent(found::add);
+            }
+            int read = 0;
+            for (GHRepository fork :
+                    github.getRepository(repo.fullName()).listForks().withPageSize(100)) {
+                RepoRef.parse(fork.getFullName()).ifPresent(found::add);
+                if (++read >= FORK_LIMIT) {
+                    break;
+                }
+            }
+            return RepoForks.of(List.copyOf(found));
+        } catch (HttpException e) {
+            return RepoForks.failed(reason(GitHubConnection.failure(e, value), value));
+        } catch (IOException | RuntimeException e) {
+            return RepoForks.failed(reason(e, value));
+        }
+    }
+
+    /** The repository with the same name under the user, when it is a fork of {@code repo}. */
+    private static Optional<RepoRef> ownFork(GitHub github, RepoRef repo, RepoRef candidate) throws IOException {
+        if (candidate.equals(repo)) {
+            return Optional.empty();
+        }
+        try {
+            GHRepository found = github.getRepository(candidate.fullName());
+            if (!found.isFork()) {
+                return Optional.empty();
+            }
+            boolean parent = found.getParent() != null
+                    && repo.fullName().equalsIgnoreCase(found.getParent().getFullName());
+            boolean source = found.getSource() != null
+                    && repo.fullName().equalsIgnoreCase(found.getSource().getFullName());
+            return parent || source ? RepoRef.parse(found.getFullName()) : Optional.empty();
+        } catch (GHFileNotFoundException e) {
+            return Optional.empty();
+        }
+    }
+
     /** Returns GitHub's message on success. Throws with a readable reason otherwise. */
     public String syncFork(RepoRef fork, String branch) throws IOException {
         Token token = tokens.get().orElseThrow(() -> new IOException("Sign in to sync the fork"));
@@ -102,9 +161,12 @@ public class RepoInfoClient {
     }
 
     private static RepoInfo unavailable(Exception e, Token token) {
+        return new RepoInfo.Unavailable(reason(e, token));
+    }
+
+    private static String reason(Exception e, Token token) {
         String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return new RepoInfo.Unavailable(
-                message.replace(token.value(), "***").lines().findFirst().orElse(message));
+        return message.replace(token.value(), "***").lines().findFirst().orElse(message);
     }
 
     private static String message(String body) {
