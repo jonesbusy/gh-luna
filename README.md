@@ -1,124 +1,157 @@
 # gh-luna
 
-A read-only terminal UI for GitHub pull requests and issues.
+[![CI](https://github.com/jonesbusy/gh-luna/actions/workflows/ci.yml/badge.svg)](https://github.com/jonesbusy/gh-luna/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Status: dashboard, repository tabs and pull request / issue lists (read-only).** The dashboard shows your own work
-across GitHub. A repository has tabs for its overview (clone, branch, fork), its pull requests and its issues.
+A read-only terminal UI for GitHub pull requests and issues. See your own work across every repository, then open
+a repository's overview, pull requests and issues without leaving the terminal.
 
-## V0 scope: read-only
-
-- V0 reads GitHub. It writes only what the user confirms on a repository screen: clone, update a branch (no merge
-  commits) and sync a fork. No comments, merges, approvals, closes or re-runs.
-- Auth: the `GH_TOKEN` environment variable, then `gh auth token` (the GitHub CLI login). Both give the token's full
-  access, not read-only access. A read-only GitHub App login is postponed: an app only reaches repositories in the
-  accounts and organisations where it is installed.
-- No client secret exists in this project, and none should ever be added.
-
-## Requirements
-
-- To run the JAR: Java 25. To run the native executable: nothing.
-- A terminal with UTF-8, at least 60×16 (designed for 80×24; from 100 columns the overview puts its tiles side by
-  side). Colours follow the terminal: 24-bit when `COLORTERM` is `truecolor` or `24bit`, 256 colours when `TERM`
-  contains `256color`, the 16 ANSI colours otherwise. `NO_COLOR` or `TERM=dumb` gives a monochrome screen, where key
-  chips and the selection are reversed, and every status also shows a symbol (`✓`, `!`, `✗`).
-- A GitHub token for the repository list: run `gh auth login`, or set `GH_TOKEN`. Without one, the list shows your
-  local clones only.
-- `git` on the PATH to read the remotes of local clones.
-
-## Build
-
-```sh
-./mvnw verify                 # unit tests, formatting check, integration tests on the JAR
-./mvnw verify -Dnative        # native executable (needs GraalVM or Mandrel 25 in GRAALVM_HOME)
-./mvnw spotless:apply         # format Java and the pom
-prek run --all-files          # every pre-commit hook, the same ones CI runs
+```text
+ ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
+│ › ● #42    Change 42                                 octocat/gh-luna      3h │
+│   ● #43    Change 43                                 octocat/gh-luna      3h │
+│   ● #5     Change 5                                  octocat/dotfiles     3h │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Review requested 0 ──────────────────────────────────────────────────────────╮
+│ None                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Assigned issues 4 ───────────────────────────────────────────────────────────╮
+│   ● #7     Problem 7                                 octocat/dotfiles     1d │
+│   ● #8     Problem 8                                 octocat/gh-luna      1d │
+│   … 1 more                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move  pgup/dn  tile  enter  open  tab  repos  ?  help  q  quit
 ```
 
-Outputs: `target/gh-luna-<version>.jar` (runner JAR) and, with `-Dnative`, `target/gh-luna-<version>`.
+<sup>Excerpt of a dashboard snapshot from the test suite (sample data).</sup>
 
-## Run
+## Features
+
+- **Dashboard:** your open pull requests, pull requests waiting for your review, and issues assigned to you.
+- **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub.
+- **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
+  open issues.
+- **Confirmed actions only:** clone a repository, update a branch without merge commits, or sync a fork. Each runs
+  after you confirm it.
+- **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
+  and `NO_COLOR` gives a monochrome screen.
+
+> [!IMPORTANT]
+> gh-luna only reads GitHub. The only writes are the ones you confirm on a repository screen: clone, update a
+> branch, and sync a fork. It never comments, merges, approves, closes or re-runs anything.
+
+## Install
+
+**Homebrew** (macOS and Linux):
 
 ```sh
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar                 # inside a clone: that repository; elsewhere: the dashboard
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --pick          # the repository list instead of the start page
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --root ~/git    # scan this folder for clones (default: current folder)
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --repo owner/name  # open one repository
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --version
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar whoami          # prints your login, plain text
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar smoke           # renders the screen offline, for CI
+brew install jonesbusy/tap/gh-luna
 ```
 
-Without a terminal (pipes, CI), `gh-luna` prints a hint and exits with code 2. `whoami` exits 1 when no token
-works. `smoke` needs no terminal, network or token.
+**Nix** (flake):
 
-## Start page and repository tabs
+```sh
+nix run github:jonesbusy/gh-luna
+```
 
-The header band holds the tab strip: `Tab` moves to the next tab and `Shift+Tab` to the previous one. Each screen is
-made of tiles; the tile that holds the selection has the accent border, and the selected item is shown in full in the
-tile underneath. The status bar lists the keys that work on the screen, as chips; inside a repository it always
-shows `esc` and where it goes back to. On a narrow terminal the least useful hints give way, never `? help` or `q quit`.
+**Release archives:** download the zip for your platform from the
+[latest release](https://github.com/jonesbusy/gh-luna/releases/latest), unzip it, and run `bin/gh-luna`
+(`bin/gh-luna.exe` on Windows). The runner JAR, `gh-luna-X.Y.Z.jar`, needs Java 25.
 
-- **Dashboard** (outside a clone, or `d` from anywhere): three tiles of yours, newest first, up to 30 each. Your open
-  pull requests, pull requests waiting for your review, and issues assigned to you. `↑` `↓` move inside the focused tile
-  only; `PgUp` `PgDn` move the focus to the previous or next tile, and each tile keeps its own selection. The focused
-  tile takes the room; the others show their first three items. Enter opens that item's repository on its pull request or issue
-  tab. `Tab` switches to the repository list.
-- **Repository:** `Tab` or `1` overview (a local clone tile, a GitHub tile, and the one next step), `2` pull requests,
-  `3` issues.
-  The pull request and issue lists are the first 30 open items of the repository, with the selected one in full below.
-  Lists are read-only: Enter does nothing there.
-- **Esc** goes back to the start page the repository was opened from.
+## Quick start
 
-## The repository list
+```sh
+gh auth login              # or: export GH_TOKEN=<token>
+gh-luna                    # inside a clone: that repository; elsewhere: the dashboard
+```
 
-- **Local clones:** every folder with a `.git` entry, up to 3 levels below the scanned folder, whose remote points to
-  GitHub. Hidden folders, `node_modules`, `target` and `build` are skipped. A worktree counts once, with its main
-  clone. The remote is picked in this order: `upstream`, `github`, `origin`, then any other GitHub remote.
-- **GitHub:** every repository the token can reach (your own, collaborator and organisation repositories). The list
-  arrives page by page, 100 repositories per request, so a large account takes a while to load. Local clones show
-  at once.
-- **Groups:** `Personal` (owned by you), one group per owner, and `Local clones` when GitHub was not asked.
-- **Badges:** `local` (cloned), `API` (GitHub only), `local · API` (both). `●` marks the clone gh-luna was started in.
+## Usage
+
+| Command | What it does |
+| --- | --- |
+| `gh-luna` | Start the TUI: the repository inside a clone, the dashboard elsewhere |
+| `gh-luna --pick` | Start on the repository list, even inside a clone |
+| `gh-luna --root ~/git` | Scan this folder for clones (default: the current folder) |
+| `gh-luna --repo owner/name` | Open one repository |
+| `gh-luna whoami` | Print your GitHub login as plain text (exit code 1 when no token works) |
+| `gh-luna smoke` | Render the first screen offline, for CI (no terminal, network or token needed) |
+| `gh-luna --version` | Print the version |
+
+Without a terminal (pipes, CI), `gh-luna` prints a hint and exits with code 2.
+
+### Authentication
+
+gh-luna reads a token from `GH_TOKEN`, then from `gh auth token` (the GitHub CLI login). Without a token, the
+repository list shows local clones only.
+
+> [!WARNING]
+> Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
+> which includes write access to every private repository you can reach. gh-luna never prints the token.
+
+### Requirements
+
+- Java 25 for the runner JAR. The native executable has no dependencies.
+- `git` on the `PATH`, to read the remotes of local clones.
+- A UTF-8 terminal of at least 60×16. The layout is designed for 80×24, and from 100 columns the overview places its
+  tiles side by side.
 
 ## Keys
 
 | Key | Action |
 | --- | --- |
-| `↑` `↓` or `j` `k` | Move the selection on the current list; on the dashboard, inside the focused tile |
-| `PgUp` `PgDn` | Move a screen at a time. Dashboard: focus the previous or next tile |
-| `Home` `End` | First or last row (of the focused tile on the dashboard) |
-| `Enter` | Dashboard: open the item's repository. Repository list: open the repository, or fold a group. Repository overview: confirm the proposal. Enter never starts an operation by itself |
-| `u` | Repository overview: propose the update (a pull, or a switch to the default branch and a pull), then `Enter` confirms |
-| `Tab` `Shift+Tab` | Next or previous tab: Dashboard and Repositories at home, the repository's tabs inside one |
+| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile) |
+| `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
+| `Home` `End` | First or last row |
+| `Tab` `Shift+Tab` | Next or previous tab |
+| `1` `2` `3` | Repository overview, pull requests, issues |
 | `d` | Dashboard |
 | `p` | Repository list |
-| `1` `2` `3` | Repository: overview, pull requests, issues |
+| `Enter` | Open the item or repository, or confirm a proposal. It never starts an operation by itself |
 | `←` `→` | Repository list: fold or unfold the group under the cursor |
-| `/` | Repository list: filter by name. Type, `Enter` to open, `Esc` to clear |
-| `c` | Repository list: change scope (an organisation, a login, or everything). Repository overview, not cloned yet: propose the clone, then `Enter` confirms |
-| `s` | Repository overview, on a fork: propose updating the fork's default branch from its upstream on GitHub (needs a token that can write) |
-| `r` | Refresh what is on screen |
+| `/` | Repository list: filter by name. `Enter` opens, `Esc` clears |
+| `c` | Repository list: change scope. Overview of a repository not yet cloned: propose the clone |
+| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull) |
+| `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
+| `r` | Refresh the current screen |
 | `?` | Show or hide help |
-| `Esc` | Close help, clear the filter or the proposal, or go back to the start page |
+| `Esc` | Close help, clear a filter or proposal, or go back |
 | `q`, `Ctrl+C` | Quit |
 
-The terminal is restored on every exit: `q`, `Ctrl+C`, errors and `SIGTERM`. If a crash ever leaves it broken,
-run `reset`.
+The terminal is restored on every exit, including errors and `SIGTERM`. If a crash ever leaves it broken, run `reset`.
+
+## Building from source
+
+```sh
+./mvnw verify                 # unit tests, formatting check, integration tests on the runner JAR
+./mvnw verify -Dnative        # native executable
+./mvnw spotless:apply         # format Java and pom.xml
+prek run --all-files          # every pre-commit hook, the same ones CI runs
+```
+
+Outputs go to `target/`: `gh-luna-<version>.jar`, and `gh-luna-<version>` with `-Dnative`.
+
+> [!NOTE]
+> The native build needs GraalVM or Mandrel 25, with `GRAALVM_HOME` pointing at it.
 
 ## Development
 
-- Code layout: `auth` (token lookup), `github` (read-only API calls), `repo` (remotes, clone scan, repository
-  catalog), `tui` (state, key map, pure view, app loop), `cli` (picocli commands).
-- TUI tests run headless: the view renders into an in-memory buffer. Update the golden frame with
-  `./mvnw test -Dgolden.update=true` and review the diff.
-- Hooks: install [prek](https://github.com/j178/prek) and run `prek install` once per clone. Hooks are listed in
-  `.pre-commit-config.yaml`, which pre-commit also reads. CI runs `prek run --all-files`.
-- Releases: [Release Drafter](.github/workflows/release-drafter.yml) keeps a draft release for the next version
-  up to date on `main`. Push a bare `X.Y.Z` tag (no `v` prefix, no pre-release suffix). `release.yml` builds native
-  executables for Linux x64, Linux arm64, macOS arm64 and Windows x64, plus the runner JAR, attaches them with
-  `SHA256SUMS` to that draft, and publishes it.
-- Research notes on auth and the feature gaps: [docs/research/auth-and-feature-gaps.md](docs/research/auth-and-feature-gaps.md).
+| Package | Role |
+| --- | --- |
+| `auth` | Token lookup from `GH_TOKEN` and `gh auth token` |
+| `github` | Read-only GitHub calls |
+| `repo` | Remotes, the clone scan and the repository catalog |
+| `git` | Local git status |
+| `tui` | State, key map, pure views and the application loop |
+| `cli` | picocli commands |
 
-## License
+The TUI tests run headless. To update the golden frames after a deliberate change, run
+`./mvnw test -Dgolden.update=true` and review the diff.
 
-MIT, see [LICENSE](LICENSE).
+Releases: [Release Drafter](.github/workflows/release-drafter.yml) keeps a draft for the next version on `main`.
+Push a bare `X.Y.Z` tag (no `v` prefix). [`release.yml`](.github/workflows/release.yml) builds the native executables
+and the JAR, attaches them with `SHA256SUMS`, and publishes the release. JReleaser then updates the Homebrew formula.
+
+For coding agents and contributors, see [AGENTS.md](AGENTS.md). The decision record on authentication is in
+[auth and feature gaps](docs/research/auth-and-feature-gaps.md).
