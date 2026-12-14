@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -256,5 +257,19 @@ class ScreensGoldenTest {
                         Optional.of(new RepoRef("origin", "fork")),
                         false));
         assertGolden("upstream-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void forkChoiceWithTheUsersOwnFirst80x24() throws IOException {
+        AppModel model = pickerWithFlags();
+        model.update(Command.MOVE_DOWN);
+        Effect.FindForks find = (Effect.FindForks) model.update(Command.FORKS);
+        model.onForks(
+                find.requestId(),
+                RepoForks.of(List.of(
+                        new RepoRef("stranger", "gh-luna"),
+                        new RepoRef("octocat", "gh-luna-fork"),
+                        new RepoRef("OctoCat", "gh-luna-2"))));
+        assertGolden("forks-80x24.txt", model, 80, 24);
     }
 }

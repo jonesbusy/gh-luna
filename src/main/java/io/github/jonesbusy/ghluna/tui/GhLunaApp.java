@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
@@ -147,6 +148,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
             case AppModel.Effect.FindUpstream find ->
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
+            case AppModel.Effect.FindForks find ->
+                Thread.ofVirtual().name("gh-luna-forks").start(() -> findForks(find));
             case AppModel.Effect.OpenUrl open ->
                 Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
             case AppModel.Effect.RunBulk bulk ->
@@ -235,6 +238,17 @@ public final class GhLunaApp extends ToolkitApp {
     private void findUpstream(AppModel.Effect.FindUpstream find) {
         RepoInfo info = safelyInfo(() -> infos.details(find.fork()));
         runner().runOnRenderThread(() -> run(model.onUpstream(find.requestId(), info)));
+    }
+
+    private void findForks(AppModel.Effect.FindForks find) {
+        RepoForks found;
+        try {
+            found = infos.forks(find.repo(), find.login());
+        } catch (RuntimeException failure) {
+            found = RepoForks.failed(messageOf(failure));
+        }
+        RepoForks result = found;
+        runner().runOnRenderThread(() -> run(model.onForks(find.requestId(), result)));
     }
 
     private void loadRepo(AppModel.Effect.LoadRepo load) {

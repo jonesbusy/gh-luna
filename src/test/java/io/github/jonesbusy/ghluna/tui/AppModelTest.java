@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -636,5 +637,63 @@ class AppModelTest {
         model.update(Command.OPEN);
         assertTrue(model.state().upstream().isEmpty());
         assertEquals(Screen.PICKER, model.state().screen());
+    }
+
+    private static final RepoRef MINE = new RepoRef("octocat", "gh-luna-fork");
+    private static final RepoRef CLONED = new RepoRef("someone", "gh-luna");
+    private static final RepoRef STRANGER = new RepoRef("stranger", "gh-luna");
+
+    @Test
+    void forksOpensTheUsersOnlyForkAtOnce() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        Effect.FindForks find = assertInstanceOf(Effect.FindForks.class, model.update(Command.FORKS));
+        assertEquals(Optional.of("octocat"), find.login());
+        assertTrue(model.state().upstream().orElseThrow().loading());
+        assertEquals(Effect.NONE, model.onForks(find.requestId() + 1, RepoForks.of(List.of(MINE))));
+        Effect open = model.onForks(find.requestId(), RepoForks.of(List.of(STRANGER, MINE)));
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(MINE, find(open, Effect.LoadRepo.class).repo());
+        assertTrue(model.state().upstream().isEmpty());
+    }
+
+    @Test
+    void severalForksGoToAPopupWithTheUsersOwnFirst() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        long id = assertInstanceOf(Effect.FindForks.class, model.update(Command.FORKS))
+                .requestId();
+        long scan = model.state().picker().requestId();
+        model.onLocals(scan, List.of(clone(GH_LUNA, "/work/gh-luna"), clone(CLONED, "/work/someone")));
+        assertEquals(Effect.NONE, model.onForks(id, RepoForks.of(List.of(CLONED, STRANGER, MINE))));
+        AppState.Upstream popup = model.state().upstream().orElseThrow();
+        assertEquals(AppState.Upstream.Kind.FORK, popup.kind());
+        assertEquals(List.of(MINE, CLONED), popup.options());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(CLONED, model.state().open().repo());
+        assertEquals(Optional.of(Path.of("/work/someone")), model.state().open().path());
+    }
+
+    @Test
+    void noRelevantForkLeavesANoteInThePopup() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        long id = ((Effect.FindForks) model.update(Command.FORKS)).requestId();
+        model.onForks(id, RepoForks.of(List.of(STRANGER)));
+        assertTrue(model.state().upstream().orElseThrow().note().orElseThrow().contains("under octocat"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().upstream().isEmpty());
+        assertEquals(Screen.PICKER, model.state().screen());
+    }
+
+    @Test
+    void forksFromTheOverviewAskAboutTheOpenRepository() {
+        AppModel model = overviewOf(new RepoInfo.Details(GH_LUNA, false, Optional.empty(), "main"));
+        Effect.FindForks find = assertInstanceOf(Effect.FindForks.class, model.update(Command.FORKS));
+        assertEquals(GH_LUNA, find.repo());
+        model.onForks(find.requestId(), RepoForks.failed("offline"));
+        assertEquals(
+                Optional.of("offline"), model.state().upstream().orElseThrow().note());
     }
 }
