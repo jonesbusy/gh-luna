@@ -1,6 +1,5 @@
 package io.github.jonesbusy.ghluna.cli;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.junit.main.Launch;
@@ -15,10 +14,10 @@ class GhLunaCommandTest {
     @Test
     @Launch("--version")
     void version(LaunchResult result) {
-        // Windows prints CRLF
-        assertEquals(
-                "gh-luna " + System.getProperty("project.version", "0.0.1-SNAPSHOT"),
-                result.getOutput().strip());
+        // Windows prints CRLF. The native executable can also log a Quarkus config warning before the version line,
+        // so look for the version line instead of the whole output.
+        String expected = "gh-luna " + System.getProperty("project.version", "0.0.1-SNAPSHOT");
+        assertTrue(result.getOutput().lines().map(String::strip).anyMatch(expected::equals), result.getOutput());
     }
 
     @Test
