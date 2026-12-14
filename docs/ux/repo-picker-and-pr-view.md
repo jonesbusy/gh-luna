@@ -8,7 +8,7 @@ Status: planned. The picker part is implemented on `feat/repo-picker`; the PR vi
 - **Personal by default.** GitHub is asked only for the signed-in user's own repositories. Other owners are loaded on request.
 - **Nothing heavy without a warning.** Loading every repository the token can reach is behind an explicit choice and a confirmation.
 - **Enter goes somewhere useful.** Choosing a repository opens its pull requests, not a placeholder.
-- **Read-only in V0.** Nothing in this flow writes to GitHub.
+- **Writes only on confirm.** The pull request flow is read-only. The repository screen clones, pulls and syncs forks, each after a second Enter.
 
 ## Picker
 
@@ -81,6 +81,52 @@ Repositories are grouped in this order: **Cloned locally** (every repository wit
 - No token: local clones still show, with how to sign in (`gh auth login` or `GH_TOKEN`).
 - Rejected token: say which source was rejected and how to refresh it.
 - Unknown login or network error: show the message in the list header; the scope stays selected so `c` can change it.
+
+## Repository screen: clone, update, fork sync
+
+Implemented in `feat/repo-actions`. The screen shows what the local clone and GitHub say, then one next step.
+
+```
+ octocat/gh-luna
+ Clone        /home/me/git/gh-luna
+ Branch       main, 2 behind origin/main
+ Changes      1 untracked file, not committed
+ Fork         not a fork
+
+ ✗ 1 untracked file: commit, stash or discard them before updating
+```
+
+Facts:
+
+- **Clone:** the path, or "not cloned yet".
+- **Branch:** the branch, and how it compares with its upstream. "Not on a branch" for a detached HEAD.
+- **Changes:** "none", or the counts of changed and untracked files.
+- **Fork:** "fork of owner/name, default branch main", "not a fork", or why GitHub could not say.
+
+Next step: the rules live in `RepoPlan`, a pure function of the facts, so they are tested without git or the network.
+
+| State | Offered on Enter | Shown instead |
+| --- | --- | --- |
+| Not cloned | Clone into the scanned folder | |
+| Local changes | nothing | "commit, stash or discard them before updating" |
+| Clean, on the default branch, behind upstream | Update the branch from its upstream | |
+| Clean, on another branch | Switch to the default branch and update it | |
+| Clean, ahead of upstream | nothing | "N commits not pushed" |
+| Clean, diverged | nothing | "resolve it in a terminal" |
+| Clean, up to date | nothing | "up to date" |
+| No upstream | nothing | "no upstream branch" |
+| Detached HEAD, default branch unknown | nothing | "sign in to see the default branch" |
+
+Rules:
+
+- **Local changes block every update.** gh-luna never discards work. The plugin-modernizer tool resets and cleans the clone before it updates; this screen does not.
+- **Update is fast-forward only.** A branch that would need a merge commit is reported as diverged, not merged.
+- **Sync is offered only for a fork.** `s` is shown and works only when GitHub says the repository is a fork. It updates the fork's default branch on GitHub (`merge-upstream`) and needs a token that can write the fork's contents. The clone is not changed; update it afterwards.
+- **Every operation needs a second Enter.** Esc cancels the proposal, and the plan is checked again before the operation runs.
+- **Reading** fetches first, so "behind" counts against GitHub now. A failed fetch (offline) is shown, and the local state is still read.
+- **Git never prompts** (`GIT_TERMINAL_PROMPT=0`, `BatchMode` for ssh). A clone or update that needs a password fails with git's message instead of freezing the screen.
+- **Git is run through the git CLI,** not JGit, so it uses the user's SSH agent and credential helpers as they are.
+- `r` reads the repository again, and is refused while an operation runs.
 
 ## Enter opens the pull request view
 

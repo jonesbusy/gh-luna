@@ -1,4 +1,4 @@
- gh-luna                                                     read-only · v1.2.3
+ gh-luna                                                                 v1.2.3
 ╭ Repositories ────────────────────────────────────────────────────────────────╮
 │                                                                              │
 │  ✓ signed in as octocat, 3 repositories in this scope, token from GH_TOKEN   │

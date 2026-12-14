@@ -3,7 +3,6 @@ package io.github.jonesbusy.ghluna.tui;
 /** User intents. Input maps to these; the model only sees actions, never raw keys. */
 public sealed interface Action {
 
-    /** Intents without data. */
     enum Command implements Action {
         QUIT,
         REFRESH,
@@ -17,6 +16,7 @@ public sealed interface Action {
         END,
         FOLD,
         UNFOLD,
+        SYNC_FORK,
         CHANGE_SCOPE,
         OPEN,
         START_FILTER,

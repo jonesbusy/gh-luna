@@ -16,9 +16,12 @@ import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.TextElement;
+import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
@@ -28,23 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Renders the screen. A pure function of state, size and theme: no I/O, no mutation.
- *
- * <pre>
- *  gh-luna                                           read-only · v0.0.1
- * ╭ Repositories ──────────────────────────────────────────────────────────╮
- * │  ✓ signed in as octocat, 14 on GitHub, token from gh auth token       │
- * │  Scope    personal (octocat)  · c to change                           │
- * │  Folder   /home/me/git · depth 3 · 5 clones                           │
- * │                                                                        │
- * │ ▾ Personal (14)                                                        │
- * │ › ● octocat/gh-luna                        local · API                 │
- * │   ○ octocat/dotfiles                       API                         │
- * ╰────────────────────────────────────────────────────────────────────────╯
- *  enter open  / filter  c scope  r refresh  ? help  q quit      ✓ 14 repos
- * </pre>
- */
+/** A pure function of state, size and theme: no I/O, no mutation. */
 public final class AppView {
 
     /** Below this size the screen shows a "too small" message instead of a broken layout. */
@@ -71,7 +58,6 @@ public final class AppView {
         this.version = version;
     }
 
-    /** Rows that Page Up and Page Down move by at this terminal height. */
     public static int pageRows(int height) {
         return Math.max(1, height - CHROME_ROWS - PICKER_HEAD_ROWS);
     }
@@ -107,7 +93,7 @@ public final class AppView {
     private Element header() {
         return row(
                         text(" gh-luna").bold().fg(theme.accent()).fill(),
-                        text("read-only · v" + version + " ").dim().right().fill())
+                        text("v" + version + " ").dim().right().fill())
                 .length(1);
     }
 
@@ -129,7 +115,6 @@ public final class AppView {
         return lines(windowed(picker, rows, room, head).toArray(Line[]::new));
     }
 
-    /** Group headings and repository rows, scrolled so the cursor row stays on screen. */
     private List<Line> windowed(PickerState picker, List<PickerState.Row> rows, int room, List<Line> head) {
         List<Line> lines = new ArrayList<>();
         int cursor = picker.clampedCursor();
@@ -259,14 +244,104 @@ public final class AppView {
 
     private Element repository(AppState.OpenRepo open) {
         RepoRef repo = open.repo();
-        return lines(
-                line(repo.fullName(), Style.EMPTY.bold().fg(theme.accent())),
-                Line.empty(),
-                field("Local clone", open.path().map(Path::toString).orElse("not cloned under the scanned folder")),
-                field("Access", "read-only, gh-luna makes no changes on GitHub"),
-                Line.empty(),
-                line("Pull requests and issues come in the next phase.", Style.EMPTY.dim()),
-                line("Press p to choose another repository.", Style.EMPTY.dim()));
+        RepoPlan plan = RepoPlan.of(open);
+        List<Line> lines = new ArrayList<>();
+        lines.add(line(repo.fullName(), Style.EMPTY.bold().fg(theme.accent())));
+        lines.add(Line.empty());
+        lines.add(field("Clone", open.path().map(Path::toString).orElse("not cloned yet")));
+        lines.add(field("Branch", branchText(open)));
+        lines.add(field("Changes", changesText(open)));
+        lines.add(field("Fork", forkText(open)));
+        lines.add(Line.empty());
+        lines.addAll(nextStepLines(open, plan));
+        return lines(lines.toArray(Line[]::new));
+    }
+
+    private String branchText(AppState.OpenRepo open) {
+        if (open.path().isEmpty() || open.git().isEmpty()) {
+            return open.path().isEmpty() ? "no clone" : "reading";
+        }
+        GitStatus git = open.git().get();
+        if (git.detached()) {
+            return "not on a branch (detached HEAD)";
+        }
+        if (git.upstream().isEmpty()) {
+            return git.branch() + ", no upstream branch";
+        }
+        String upstream = git.upstream().get();
+        if (git.ahead() == 0 && git.behind() == 0) {
+            return git.branch() + ", up to date with " + upstream;
+        }
+        return git.branch() + ", " + (git.ahead() > 0 ? git.ahead() + " ahead" : "")
+                + (git.ahead() > 0 && git.behind() > 0 ? ", " : "")
+                + (git.behind() > 0 ? git.behind() + " behind" : "") + " " + upstream;
+    }
+
+    private String changesText(AppState.OpenRepo open) {
+        if (open.git().isEmpty()) {
+            return "";
+        }
+        GitStatus git = open.git().get();
+        if (git.clean()) {
+            return "none";
+        }
+        return RepoPlan.changesWords(git) + ", not committed";
+    }
+
+    private String forkText(AppState.OpenRepo open) {
+        if (open.info().isEmpty()) {
+            return "asking GitHub";
+        }
+        return switch (open.info().get()) {
+            case RepoInfo.Details details
+            when details.fork() ->
+                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream") + ", default branch "
+                        + details.defaultBranch();
+            case RepoInfo.Details ignored -> "not a fork";
+            case RepoInfo.Unavailable unavailable -> unavailable.reason();
+        };
+    }
+
+    /** The one thing to do next: the running operation, the proposal awaiting Enter, or the offers and why. */
+    private List<Line> nextStepLines(AppState.OpenRepo open, RepoPlan plan) {
+        List<Line> lines = new ArrayList<>();
+        if (open.running().isPresent()) {
+            lines.add(line("⋯ " + open.running().get().label() + " running", Style.EMPTY.dim()));
+        } else if (open.proposed().isPresent()) {
+            lines.add(line(proposal(open, plan, open.proposed().get()), Style.EMPTY.bold()));
+            lines.add(line("enter confirms · esc cancels", Style.EMPTY.dim()));
+        } else {
+            plan.update().ifPresent(offer -> lines.add(offerLine("enter", offer.text())));
+            plan.syncFork().ifPresent(offer -> lines.add(offerLine("s", offer.text())));
+            if (plan.update().isEmpty()) {
+                plan.blocked().ifPresent(reason -> lines.add(line(reason, Style.EMPTY.dim())));
+            }
+        }
+        open.note()
+                .ifPresent(note -> lines.add(Line.from(
+                        Span.styled(
+                                note.ok() ? "✓ " : "✗ ",
+                                Style.EMPTY
+                                        .fg(note.ok() ? theme.success() : theme.error())
+                                        .bold()),
+                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        return lines;
+    }
+
+    private Line offerLine(String key, String text) {
+        return Line.from(Span.styled(pad(key, 7), Style.EMPTY.bold().fg(theme.accent())), Span.raw(text));
+    }
+
+    /** Names the operation's outcome in plain words, and the exact change it will make. */
+    private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
+        return plan.update()
+                        .filter(offer -> offer.operation() == operation)
+                        .map(RepoPlan.Offer::text)
+                        .or(() -> plan.syncFork()
+                                .filter(offer -> offer.operation() == operation)
+                                .map(RepoPlan.Offer::text))
+                        .orElse(operation.label() + " " + open.repo().fullName() + "?")
+                + "?";
     }
 
     private Element statusBar(AppState state) {
@@ -283,7 +358,14 @@ public final class AppView {
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
         if (state.screen() == Screen.REPOSITORY) {
-            return KeyMap.REPO_HINTS;
+            AppState.OpenRepo open = state.open();
+            if (open.proposed().isPresent()) {
+                return KeyMap.CONFIRM_HINTS;
+            }
+            RepoPlan plan = RepoPlan.of(open);
+            return KeyMap.repositoryHints(
+                    plan.update().map(RepoPlan.Offer::operation),
+                    plan.syncFork().isPresent());
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -315,7 +397,6 @@ public final class AppView {
         return label.right().length(20);
     }
 
-    /** The scope dialog: a login field, then the options, windowed to the screen height. */
     private Element scopeDialog(PickerState picker, int height) {
         Context context = picker.context();
         List<Element> rows = new ArrayList<>();

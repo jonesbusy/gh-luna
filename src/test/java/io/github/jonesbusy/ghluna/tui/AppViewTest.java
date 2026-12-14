@@ -71,7 +71,6 @@ class AppViewTest {
         String frame = frame(picker(Optional.empty()), 80, 24);
         assertTrue(frame.contains("Asking GitHub for the repositories of this scope"), frame);
         assertTrue(frame.contains("⋯ loading"), frame);
-        // The local scan is already in, so its rows show while GitHub answers
         assertTrue(frame.contains("octocat/gh-luna"), frame);
     }
 
@@ -149,8 +148,9 @@ class AppViewTest {
         cloned.update(Action.Command.MOVE_DOWN);
         cloned.update(Action.Command.OPEN);
         String clonedFrame = frame(cloned, 80, 24);
-        assertTrue(clonedFrame.contains("Local clone") && clonedFrame.contains("/work/gh-luna"), clonedFrame);
-        assertTrue(clonedFrame.contains("come in the next phase"), clonedFrame);
+        assertTrue(clonedFrame.contains("Clone") && clonedFrame.contains("/work/gh-luna"), clonedFrame);
+        assertTrue(clonedFrame.contains("Reading the clone"), clonedFrame);
+        assertTrue(clonedFrame.contains("Changes"), clonedFrame);
 
         AppModel remoteOnly = picker(Optional.of(listed()));
         for (int i = 0; i < 3; i++) {
@@ -158,7 +158,8 @@ class AppViewTest {
         }
         remoteOnly.update(Action.Command.OPEN);
         String remoteFrame = frame(remoteOnly, 80, 24);
-        assertTrue(remoteFrame.contains("not cloned under the scanned folder"), remoteFrame);
+        assertTrue(remoteFrame.contains("not cloned yet"), remoteFrame);
+        assertTrue(remoteFrame.contains("Clone octocat/dotfiles into /work/dotfiles"), remoteFrame);
     }
 
     @Test

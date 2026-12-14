@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -40,7 +43,6 @@ class AppModelTest {
         return model(Optional.empty(), Optional.empty(), false);
     }
 
-    /** Starts a load and answers it, so the picker has rows to move through. */
     private static AppModel loaded(AppModel model) {
         long id = ((AppModel.Effect.Load) model.start()).requestId();
         model.onLocals(id, List.of(clone(GH_LUNA, "/work/gh-luna")));
@@ -97,7 +99,6 @@ class AppModelTest {
         AppState state = loaded(picker()).state();
         List<RepoRef> order =
                 state.picker().visible().stream().map(entry -> entry.repo()).toList();
-        // Cloned locally first, then the personal repositories, then the organisation
         assertEquals(List.of(GH_LUNA, DOTFILES, PLUGIN), order);
         assertEquals(RepoCatalog.LOCAL_GROUP, state.picker().visible().get(0).group());
     }
@@ -346,5 +347,165 @@ class AppModelTest {
         model.update(Command.MOVE_DOWN); // Personal heading
         model.update(Command.MOVE_DOWN); // dotfiles
         assertEquals(DOTFILES, model.state().picker().selected().orElseThrow().repo());
+    }
+
+    private static AppModel openRow(int row) {
+        AppModel model = loaded(picker());
+        for (int i = 0; i < row; i++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        model.update(Command.OPEN);
+        return model;
+    }
+
+    private static RepoInfo.Details details(RepoRef repo, boolean fork) {
+        return new RepoInfo.Details(repo, fork, fork ? Optional.of(PLUGIN) : Optional.empty(), "main");
+    }
+
+    @Test
+    void openingARepositoryReadsGitHubAndTheClone() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN); // gh-luna, cloned
+        Effect effect = model.update(Command.OPEN);
+        AppModel.Effect.LoadRepo load = assertInstanceOf(AppModel.Effect.LoadRepo.class, effect);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(Optional.of(Path.of("/work/gh-luna")), load.path());
+        assertEquals(load.requestId(), model.state().open().requestId());
+    }
+
+    @Test
+    void enterProposesCloneForARepositoryThatIsNotCloned() {
+        AppModel model = openRow(3); // dotfiles, GitHub only
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Optional.of(RepoOperation.CLONE), model.state().open().proposed());
+        assertTrue(model.state().open().running().isEmpty());
+    }
+
+    @Test
+    void enterOnAProposalRunsIt() {
+        AppModel model = openRow(3);
+        model.update(Command.OPEN);
+        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        assertEquals(RepoOperation.CLONE, run.operation());
+        assertEquals(DOTFILES, run.repo());
+        assertEquals(Path.of("/work"), run.root());
+        assertEquals(Optional.of(RepoOperation.CLONE), model.state().open().running());
+        assertTrue(model.state().open().proposed().isEmpty());
+    }
+
+    /** A clean clone of the default branch, behind its upstream by {@code behind} commits. */
+    private static GitStatus behind(int behind) {
+        return new GitStatus("main", Optional.of("origin/main"), 0, behind, 0, 0);
+    }
+
+    @Test
+    void enterProposesAnUpdateForACloneThatIsBehindAndEscCancelsIt() {
+        AppModel model = openRow(1);
+        model.onGitStatus(model.state().open().requestId(), behind(2));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Optional.of(RepoOperation.UPDATE), model.state().open().proposed());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().proposed().isEmpty());
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+    }
+
+    @Test
+    void aCloneWithLocalChangesIsNeverUpdated() {
+        AppModel model = openRow(1);
+        model.onGitStatus(
+                model.state().open().requestId(), new GitStatus("main", Optional.of("origin/main"), 0, 2, 1, 0));
+        model.update(Command.OPEN);
+        assertTrue(model.state().open().proposed().isEmpty());
+        assertFalse(model.state().open().note().orElseThrow().ok());
+        assertTrue(model.state().open().note().orElseThrow().text().contains("before updating"));
+    }
+
+    @Test
+    void aFeatureBranchIsOfferedAnSwitchToTheDefaultBranch() {
+        AppModel model = openRow(1);
+        model.onRepoInfo(model.state().open().requestId(), details(GH_LUNA, false));
+        model.onGitStatus(
+                model.state().open().requestId(), new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 0, 0));
+        model.update(Command.OPEN);
+        assertEquals(
+                Optional.of(RepoOperation.SWITCH_AND_UPDATE),
+                model.state().open().proposed());
+        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        assertEquals("main", run.defaultBranch());
+    }
+
+    @Test
+    void syncIsRefusedForARepositoryThatIsNotAFork() {
+        AppModel model = openRow(1);
+        model.onRepoInfo(model.state().open().requestId(), details(GH_LUNA, false));
+        model.update(Command.SYNC_FORK);
+        assertTrue(model.state().open().proposed().isEmpty());
+        assertEquals(
+                "This is not a fork: there is nothing to sync",
+                model.state().open().note().orElseThrow().text());
+    }
+
+    @Test
+    void syncIsProposedForAFork() {
+        AppModel model = openRow(1);
+        model.onRepoInfo(model.state().open().requestId(), details(GH_LUNA, true));
+        model.update(Command.SYNC_FORK);
+        assertEquals(Optional.of(RepoOperation.SYNC_FORK), model.state().open().proposed());
+    }
+
+    @Test
+    void syncSaysWhyForkStatusIsUnknown() {
+        AppModel model = openRow(1);
+        model.onRepoInfo(model.state().open().requestId(), new RepoInfo.Unavailable("Sign in to see forks"));
+        model.update(Command.SYNC_FORK);
+        assertTrue(model.state().open().note().orElseThrow().text().contains("Sign in to see forks"));
+    }
+
+    @Test
+    void aFinishedOperationShowsItsOutcomeAndReadsTheRepositoryAgain() {
+        AppModel model = openRow(1);
+        model.onGitStatus(model.state().open().requestId(), behind(1));
+        model.update(Command.OPEN);
+        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        Effect next = model.onOperationDone(new OperationResult(
+                run.requestId(), RepoOperation.UPDATE, true, "Already up to date.", Optional.empty()));
+        assertInstanceOf(AppModel.Effect.LoadRepo.class, next);
+        assertTrue(model.state().open().running().isEmpty());
+        assertEquals(
+                "Already up to date.", model.state().open().note().orElseThrow().text());
+    }
+
+    @Test
+    void aCloneThatFinishesGivesTheRepositoryItsPath() {
+        AppModel model = openRow(3);
+        model.update(Command.OPEN);
+        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        model.onOperationDone(new OperationResult(
+                run.requestId(), RepoOperation.CLONE, true, "Cloned", Optional.of(Path.of("/work/dotfiles"))));
+        assertEquals(
+                Optional.of(Path.of("/work/dotfiles")), model.state().open().path());
+    }
+
+    @Test
+    void resultsForAnOlderRequestAreDropped() {
+        AppModel model = openRow(1);
+        model.onGitStatus(-1, new GitStatus("old", Optional.empty(), 0, 0, 0, 0));
+        model.onRepoInfo(-1, new RepoInfo.Unavailable("late"));
+        assertTrue(model.state().open().git().isEmpty());
+        assertTrue(model.state().open().info().isEmpty());
+    }
+
+    @Test
+    void refreshOnTheRepositoryScreenReadsItAgain() {
+        AppModel model = openRow(1);
+        assertInstanceOf(AppModel.Effect.LoadRepo.class, model.update(Command.REFRESH));
+    }
+
+    @Test
+    void startingOnARepositoryLoadsThePickerAndTheRepository() {
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.of(GH_LUNA), false));
+        AppModel.Effect.Batch batch = assertInstanceOf(AppModel.Effect.Batch.class, model.start());
+        assertInstanceOf(AppModel.Effect.Load.class, batch.effects().get(0));
+        assertInstanceOf(AppModel.Effect.LoadRepo.class, batch.effects().get(1));
     }
 }

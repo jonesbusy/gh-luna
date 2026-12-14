@@ -1,5 +1,7 @@
 package io.github.jonesbusy.ghluna.cli;
 
+import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -27,7 +29,7 @@ import picocli.CommandLine;
         name = "gh-luna",
         mixinStandardHelpOptions = true,
         versionProvider = VersionProvider.class,
-        description = "Read-only GitHub TUI for pull requests and issues.",
+        description = "Terminal UI for GitHub pull requests and issues, with local clones.",
         subcommands = {SmokeCommand.class, WhoamiCommand.class})
 public class GhLunaCommand implements Callable<Integer> {
 
@@ -39,6 +41,12 @@ public class GhLunaCommand implements Callable<Integer> {
 
     @Inject
     CloneFinder finder;
+
+    @Inject
+    RepoInfoClient infos;
+
+    @Inject
+    Git git;
 
     @CommandLine.Spec
     CommandLine.Model.CommandSpec spec;
@@ -77,7 +85,13 @@ public class GhLunaCommand implements Callable<Integer> {
         Path start = Path.of("").toAbsolutePath();
         Path scanRoot = root == null ? start : root.toAbsolutePath().normalize();
         AppModel model = new AppModel(new AppModel.Startup(scanRoot, finder.enclosing(start), requested, pick));
-        new GhLunaApp(model, finder, lister, new AppView(Theme.detect(System::getenv), VersionProvider.version()))
+        new GhLunaApp(
+                        model,
+                        finder,
+                        lister,
+                        infos,
+                        git,
+                        new AppView(Theme.detect(System::getenv), VersionProvider.version()))
                 .run();
         return 0;
     }
