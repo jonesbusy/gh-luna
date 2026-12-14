@@ -31,23 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Renders the screen. A pure function of state, size and theme: no I/O, no mutation.
- *
- * <pre>
- *  gh-luna                                           read-only · v0.0.1
- * ╭ Repositories ──────────────────────────────────────────────────────────╮
- * │  ✓ signed in as octocat, 14 on GitHub, token from gh auth token       │
- * │  Scope    personal (octocat)  · c to change                           │
- * │  Folder   /home/me/git · depth 3 · 5 clones                           │
- * │                                                                        │
- * │ ▾ Personal (14)                                                        │
- * │ › ● octocat/gh-luna                        local · API                 │
- * │   ○ octocat/dotfiles                       API                         │
- * ╰────────────────────────────────────────────────────────────────────────╯
- *  enter open  / filter  c scope  r refresh  ? help  q quit      ✓ 14 repos
- * </pre>
- */
+/** A pure function of state, size and theme: no I/O, no mutation. */
 public final class AppView {
 
     /** Below this size the screen shows a "too small" message instead of a broken layout. */
@@ -74,7 +58,6 @@ public final class AppView {
         this.version = version;
     }
 
-    /** Rows that Page Up and Page Down move by at this terminal height. */
     public static int pageRows(int height) {
         return Math.max(1, height - CHROME_ROWS - PICKER_HEAD_ROWS);
     }
@@ -132,7 +115,6 @@ public final class AppView {
         return lines(windowed(picker, rows, room, head).toArray(Line[]::new));
     }
 
-    /** Group headings and repository rows, scrolled so the cursor row stays on screen. */
     private List<Line> windowed(PickerState picker, List<PickerState.Row> rows, int room, List<Line> head) {
         List<Line> lines = new ArrayList<>();
         int cursor = picker.clampedCursor();
@@ -260,7 +242,6 @@ public final class AppView {
                 Span.styled(entry.source().label(), Style.EMPTY.dim()));
     }
 
-    /** The repository screen: where the clone is, its git state, its fork status, and the operations on offer. */
     private Element repository(AppState.OpenRepo open) {
         RepoRef repo = open.repo();
         List<Line> lines = new ArrayList<>();
@@ -313,7 +294,6 @@ public final class AppView {
         };
     }
 
-    /** What is happening, what is proposed and waiting for Enter, and the outcome of the last operation. */
     private List<Line> operationLines(AppState.OpenRepo open) {
         List<Line> lines = new ArrayList<>();
         if (open.running().isPresent()) {
@@ -400,7 +380,6 @@ public final class AppView {
         return label.right().length(20);
     }
 
-    /** The scope dialog: a login field, then the options, windowed to the screen height. */
     private Element scopeDialog(PickerState picker, int height) {
         Context context = picker.context();
         List<Element> rows = new ArrayList<>();

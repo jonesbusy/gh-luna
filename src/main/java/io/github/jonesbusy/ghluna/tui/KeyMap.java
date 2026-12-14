@@ -11,20 +11,15 @@ import java.util.List;
  */
 public final class KeyMap {
 
-    /** A key hint shown in the status bar and the help overlay. */
     public record Hint(String key, String label) {}
 
     /** Which input the keys go to. Letters mean commands in {@link #BROWSE}, text in the other two modes. */
     public enum Mode {
-        /** Normal browsing: letters are commands. */
         BROWSE,
-        /** The name filter is open: letters are typed into it. */
         FILTER,
-        /** The scope dialog is open: letters are typed into the login field. */
         CONTEXT
     }
 
-    /** Status bar of the repository picker. */
     public static final List<Hint> PICKER_HINTS = List.of(
             new Hint("enter", "open"),
             new Hint("←→", "fold"),
@@ -33,15 +28,12 @@ public final class KeyMap {
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
-    /** Status bar while the filter is open. */
     public static final List<Hint> FILTER_HINTS =
             List.of(new Hint("type", "to filter"), new Hint("enter", "open"), new Hint("esc", "clear"));
 
-    /** Status bar while the scope dialog is open. */
     public static final List<Hint> CONTEXT_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
 
-    /** Status bar of a repository screen. */
     public static final List<Hint> REPO_HINTS = List.of(
             new Hint("enter", "clone or pull"),
             new Hint("u", "pull"),
@@ -51,11 +43,9 @@ public final class KeyMap {
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
-    /** Status bar while an operation waits for Enter. */
     public static final List<Hint> CONFIRM_HINTS =
             List.of(new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
-    /** Every binding, for the help overlay. */
     public static final List<Hint> ALL_HINTS = List.of(
             new Hint("↑ ↓ j k", "Move the selection"),
             new Hint("PgUp PgDn", "Move a screen at a time"),
@@ -75,7 +65,6 @@ public final class KeyMap {
 
     private KeyMap() {}
 
-    /** The action for a key in the given mode. */
     public static Action actionFor(KeyEvent event, Mode mode) {
         if (event.isCtrlC()) {
             return Command.QUIT;
@@ -152,7 +141,7 @@ public final class KeyMap {
         return Command.NONE;
     }
 
-    /** Keys for a text field: backspace deletes, printable characters are typed, everything else is ignored. */
+    /** Backspace deletes; printable characters are typed; other keys are ignored. */
     private static Action textKey(KeyEvent event, boolean dialog) {
         if (event.isKey(KeyCode.BACKSPACE)) {
             return Command.BACKSPACE;

@@ -28,7 +28,6 @@ public final class AppModel {
     /** Rows moved by Page Up and Page Down when the caller does not say how many fit on screen. */
     public static final int DEFAULT_PAGE_ROWS = 10;
 
-    /** Where the screen starts. */
     public record Startup(
             Path root, Optional<LocalClone> enclosing, Optional<RepoRef> requested, boolean forcePicker) {}
 
@@ -47,13 +46,9 @@ public final class AppModel {
          */
         record Load(long requestId, Path root, RepoScope scope) implements Effect {}
 
-        /** Read the repository's facts from GitHub and, when there is a clone, its git status. */
         record LoadRepo(long requestId, RepoRef repo, Optional<Path> path) implements Effect {}
 
-        /**
-         * Run a confirmed operation off the UI thread and report it with {@link #onOperationDone}. {@code defaultBranch}
-         * is empty when GitHub has not said.
-         */
+        /** Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when unknown. */
         record Run(
                 long requestId,
                 RepoOperation operation,
@@ -63,7 +58,6 @@ public final class AppModel {
                 String defaultBranch)
                 implements Effect {}
 
-        /** Several effects, run in order. */
         record Batch(List<Effect> effects) implements Effect {}
     }
 
@@ -97,7 +91,7 @@ public final class AppModel {
         return state;
     }
 
-    /** First load when the screen opens. */
+    /** Loads the picker, and the repository too when the screen starts on one. */
     public Effect start() {
         Effect picker = load();
         if (state.screen() == Screen.REPOSITORY) {
@@ -110,7 +104,6 @@ public final class AppModel {
         return update(action, DEFAULT_PAGE_ROWS);
     }
 
-    /** @param pageRows rows that fit on one screen page, for Page Up and Page Down */
     public Effect update(Action action, int pageRows) {
         return switch (action) {
             case Command command -> command(command, Math.max(1, pageRows));
@@ -204,7 +197,6 @@ public final class AppModel {
         }
     }
 
-    /** Applies GitHub's answer, unless a newer load replaced it. */
     public void onRemote(long requestId, RepoListing listing) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
@@ -218,14 +210,13 @@ public final class AppModel {
         return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
     }
 
-    /** Changes the scope and loads it. The filter is cleared: it was typed for the old scope. */
+    /** Changes scope and loads it. Clears the filter: it was typed for the old scope. */
     private Effect changeScope(RepoScope scope) {
         PickerState picker = state.picker().withScope(scope).withContext(Context.closed());
         setPicker(picker.withFilter("", false, 0));
         return load();
     }
 
-    /** Enter in the scope dialog: confirm the warning, load a typed login, or load the highlighted option. */
     private Effect chooseInContext() {
         PickerState picker = state.picker();
         Context context = picker.context();
@@ -249,10 +240,7 @@ public final class AppModel {
         return changeScope(chosen);
     }
 
-    /**
-     * Folds or unfolds a group. On a repository, folding moves the cursor to its group heading, so the repository
-     * disappears under a heading that stays put. On a heading, the cursor stays where it is.
-     */
+    /** Folding from a repository moves the cursor to its heading, which stays where it is. */
     private Effect fold(boolean folding) {
         if (state.screen() != Screen.PICKER || state.picker().context().open()) {
             return Effect.NONE;
@@ -338,7 +326,6 @@ public final class AppModel {
         return reloadRepo();
     }
 
-    /** Asks GitHub and reads the clone again for the repository on screen. */
     private Effect reloadRepo() {
         OpenRepo open = state.open();
         long id = nextId();
@@ -346,7 +333,6 @@ public final class AppModel {
         return new Effect.LoadRepo(id, open.repo(), open.path());
     }
 
-    /** Enter on the repository screen: proposes the main operation, or runs the one already proposed. */
     private Effect proposeOrRun() {
         OpenRepo open = state.open();
         if (open.proposed().isPresent()) {
@@ -355,12 +341,10 @@ public final class AppModel {
         return propose(open.path().isPresent() ? RepoOperation.PULL : RepoOperation.CLONE);
     }
 
-    /** The keys u and s on the repository screen: propose that operation. */
     private Effect repositoryCommand(RepoOperation operation) {
         return state.screen() == Screen.REPOSITORY ? propose(operation) : Effect.NONE;
     }
 
-    /** Shows what the operation will do and waits for Enter. A refused operation says why instead. */
     private Effect propose(RepoOperation operation) {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
@@ -376,7 +360,7 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** Confirmed: the operation starts. The proposal is checked again, since the clone may have changed since. */
+    /** Checks the proposal again: the clone may have changed since it was made. */
     private Effect start(RepoOperation operation) {
         OpenRepo open = state.open();
         Optional<String> refusal = refusal(open, operation);
@@ -417,31 +401,24 @@ public final class AppModel {
         };
     }
 
-    /** The facts from GitHub, for the repository on screen. Dropped when a newer load replaced it. */
     public void onRepoInfo(long requestId, RepoInfo info) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withInfo(info));
         }
     }
 
-    /** The clone's git status, for the repository on screen. */
     public void onGitStatus(long requestId, GitStatus status) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withGit(Optional.of(status)));
         }
     }
 
-    /** Reading the repository or its clone failed: say so on the screen. */
     public void onRepoFailure(long requestId, String message) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withNote(Optional.of(new Note(false, message))));
         }
     }
 
-    /**
-     * An operation finished. Its outcome becomes the note, and the repository is read again so the screen shows the
-     * new state.
-     */
     public Effect onOperationDone(OperationResult result) {
         if (!isCurrent(result.requestId())) {
             return Effect.NONE;
@@ -513,7 +490,6 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** Logins contain letters, digits, dots, dashes and underscores. */
     static boolean isLoginCharacter(int codePoint) {
         return (codePoint >= 'a' && codePoint <= 'z')
                 || (codePoint >= 'A' && codePoint <= 'Z')

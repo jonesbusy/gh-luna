@@ -19,10 +19,7 @@ import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.HttpException;
 
-/**
- * The repository screen's GitHub calls: the repository's facts (read) and fork sync (the one write, which needs a
- * token that can write the contents of the fork).
- */
+/** Fork sync is the only write, and needs a token that can write the fork's contents. */
 @Singleton
 public class RepoInfoClient {
 
@@ -44,7 +41,7 @@ public class RepoInfoClient {
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
-    /** The repository's facts. Blocking: call it off the UI thread. */
+    /** Blocking: call it off the UI thread. */
     public RepoInfo details(RepoRef repo) {
         Optional<Token> token = tokens.get();
         if (token.isEmpty()) {
@@ -69,10 +66,7 @@ public class RepoInfoClient {
         }
     }
 
-    /**
-     * Merges the upstream's {@code branch} into the fork's branch, on GitHub. Returns GitHub's message on success;
-     * throws with a readable reason otherwise.
-     */
+    /** Returns GitHub's message on success. Throws with a readable reason otherwise. */
     public String syncFork(RepoRef fork, String branch) throws IOException {
         Token token = tokens.get().orElseThrow(() -> new IOException("Sign in to sync the fork"));
         HttpRequest request = HttpRequest.newBuilder(

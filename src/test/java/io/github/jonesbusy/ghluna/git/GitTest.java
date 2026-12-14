@@ -12,7 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Runs the real git against throwaway repositories: a bare source, and clones of it. */
+/** Runs the real git against a throwaway source repository and clones of it. */
 class GitTest {
 
     @TempDir
@@ -40,7 +40,6 @@ class GitTest {
         assertEquals(0, process.waitFor(), "git " + List.of(arguments));
     }
 
-    /** A repository with one commit, to clone from. */
     private Path source() throws Exception {
         Path source = dir.resolve("source");
         Files.createDirectories(source);

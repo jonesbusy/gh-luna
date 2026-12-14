@@ -7,14 +7,6 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/**
- * Immutable state of the whole screen.
- *
- * @param screen the picker, or the repository screen
- * @param open the repository on the repository screen, null before one is opened
- * @param picker state of the picker, kept while another screen is shown
- * @param helpVisible the help overlay is open
- */
 public record AppState(Screen screen, OpenRepo open, PickerState picker, boolean helpVisible) {
 
     public enum Screen {
@@ -22,19 +14,7 @@ public record AppState(Screen screen, OpenRepo open, PickerState picker, boolean
         REPOSITORY
     }
 
-    /**
-     * A repository on the repository screen.
-     *
-     * @param repo the repository
-     * @param path its local clone, when there is one
-     * @param root the folder clones are kept in, where a clone goes
-     * @param requestId id of the latest load or operation; older results are dropped
-     * @param info what GitHub says, empty while it is asked
-     * @param git the clone's state, empty when there is no clone or it is not read yet
-     * @param note the outcome of the last operation or read
-     * @param proposed the operation waiting for Enter to confirm
-     * @param running the operation in progress
-     */
+    /** @param requestId id of the latest load or operation: results with another id are dropped */
     public record OpenRepo(
             RepoRef repo,
             Optional<Path> path,
@@ -46,10 +26,8 @@ public record AppState(Screen screen, OpenRepo open, PickerState picker, boolean
             Optional<RepoOperation> proposed,
             Optional<RepoOperation> running) {
 
-        /** A line of feedback: what happened, and whether it went well. */
         public record Note(boolean ok, String text) {}
 
-        /** The repository, with nothing loaded yet. */
         public static OpenRepo of(RepoRef repo, Optional<Path> path, Path root) {
             return new OpenRepo(
                     repo,

@@ -24,7 +24,6 @@ import java.util.concurrent.TimeoutException;
 @Singleton
 public class Git {
 
-    /** Longest a single git command may run before it is stopped. */
     static final Duration TIMEOUT = Duration.ofMinutes(2);
 
     private static final Executor READERS = Executors.newVirtualThreadPerTaskExecutor();
@@ -40,25 +39,20 @@ public class Git {
         this.executable = executable;
     }
 
-    /** The state of the clone at {@code repository}. */
     public GitStatus status(Path repository) throws IOException {
         return GitStatus.parse(run(repository, List.of("status", "--porcelain=v2", "--branch")));
     }
 
-    /**
-     * Fetches the remotes, so {@link #status} counts commits against what is on GitHub now. Without it, "behind"
-     * only reflects the last fetch.
-     */
+    /** Without a fetch, {@link #status} counts "behind" against the last fetch only. */
     public void fetch(Path repository) throws IOException {
         run(repository, List.of("fetch", "--quiet"));
     }
 
-    /** Fast-forwards the checked-out branch from its upstream. Refuses anything that is not a fast-forward. */
     public String pull(Path repository) throws IOException {
         return lastLine(run(repository, List.of("pull", "--ff-only")), "Pulled.");
     }
 
-    /** Clones {@code url} into {@code destination}, which must not exist yet. */
+    /** The destination must not exist yet. */
     public void clone(String url, Path destination) throws IOException {
         Path parent = destination.toAbsolutePath().getParent();
         run(

@@ -114,13 +114,12 @@ public final class GhLunaApp extends ToolkitApp {
         runner().runOnRenderThread(() -> model.onRemote(load.requestId(), listing));
     }
 
-    /** GitHub's facts, then the clone's git status. Each answer goes back to the screen as it arrives. */
     private void loadRepo(AppModel.Effect.LoadRepo load) {
         RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
         runner().runOnRenderThread(() -> model.onRepoInfo(load.requestId(), info));
         load.path().ifPresent(path -> {
-            // Fetch first, so the commits behind and ahead are counted against GitHub as it is now. A failed fetch
-            // (offline, no access) is shown, and the local state is still read.
+            // Fetch first so ahead and behind count against GitHub now
+            // A failed fetch is shown, and the local state is still read
             try {
                 git.fetch(path);
             } catch (IOException | RuntimeException failure) {
@@ -137,7 +136,6 @@ public final class GhLunaApp extends ToolkitApp {
         });
     }
 
-    /** Runs a confirmed operation. Its outcome, success or failure, goes back to the model with the operation's id. */
     private void perform(AppModel.Effect.Run operation) {
         OperationResult result;
         try {

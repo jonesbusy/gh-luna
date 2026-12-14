@@ -43,7 +43,6 @@ class AppModelTest {
         return model(Optional.empty(), Optional.empty(), false);
     }
 
-    /** Starts a load and answers it, so the picker has rows to move through. */
     private static AppModel loaded(AppModel model) {
         long id = ((AppModel.Effect.Load) model.start()).requestId();
         model.onLocals(id, List.of(clone(GH_LUNA, "/work/gh-luna")));
@@ -100,7 +99,6 @@ class AppModelTest {
         AppState state = loaded(picker()).state();
         List<RepoRef> order =
                 state.picker().visible().stream().map(entry -> entry.repo()).toList();
-        // Cloned locally first, then the personal repositories, then the organisation
         assertEquals(List.of(GH_LUNA, DOTFILES, PLUGIN), order);
         assertEquals(RepoCatalog.LOCAL_GROUP, state.picker().visible().get(0).group());
     }
@@ -351,7 +349,6 @@ class AppModelTest {
         assertEquals(DOTFILES, model.state().picker().selected().orElseThrow().repo());
     }
 
-    /** Opens the picker row at {@code row} as a user would: moves down, then Enter. */
     private static AppModel openRow(int row) {
         AppModel model = loaded(picker());
         for (int i = 0; i < row; i++) {

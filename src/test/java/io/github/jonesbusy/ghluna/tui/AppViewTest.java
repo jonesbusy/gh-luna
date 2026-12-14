@@ -71,7 +71,6 @@ class AppViewTest {
         String frame = frame(picker(Optional.empty()), 80, 24);
         assertTrue(frame.contains("Asking GitHub for the repositories of this scope"), frame);
         assertTrue(frame.contains("⋯ loading"), frame);
-        // The local scan is already in, so its rows show while GitHub answers
         assertTrue(frame.contains("octocat/gh-luna"), frame);
     }
 
