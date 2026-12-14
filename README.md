@@ -45,7 +45,7 @@ when you confirm a change.
   conversation and diff comments of each kind. Enter on a comment shows it in full in a popup, wrapped to the
   terminal, with basic Markdown laid out (headings, lists, quotes, code blocks, links as text and address); the arrows
   scroll it and Esc closes it. From the dashboard, Enter opens the pull request directly.
-- **Bulk approve, merge and close:** on the dashboard, mark pull requests with `space`, then approve, merge or close
+- **Bulk approve, merge and close:** on the dashboard or the repository pull requests tab, mark pull requests with `space`, then approve, merge or close
   all of them at once. Each one is read again and checked before its change, five at a time, and a merge is never an admin merge.
 - **Assign and unassign yourself:** `i` adds you to the assignees and `u` removes you, on a pull request, or on the
   dashboard for the marked items (pull requests and issues) or the one under the cursor. Other assignees are never
@@ -164,11 +164,11 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `d` | Dashboard |
 | `p` | Repository list |
 | `Enter` | Open the item or repository, or confirm a proposal. On a pull request without a proposal, show the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `Esc` or `Enter` closes it). On the overview of a clone, open or close the folder under the cursor. It never starts an operation by itself |
-| `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change |
-| `i` | Pull request: propose assigning it to you. Dashboard: the same for the marked items, or the one under the cursor; it moves to Assigned to you. `Enter` sends it |
-| `a` | Pull request: propose an approval. Dashboard: propose approving the marked pull requests. `Enter` sends it |
-| `x` | Pull request: propose closing it without merging. Dashboard: propose closing the marked pull requests. `Enter` sends it |
-| `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
+| `space` | Dashboard or repository pull requests tab: mark or unmark the pull request under the cursor, for a bulk change |
+| `i` | Pull request: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
+| `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
+| `x` | Pull request: propose closing it without merging. Dashboard or repository pull requests tab: propose closing the marked pull requests. `Enter` sends it |
+| `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |

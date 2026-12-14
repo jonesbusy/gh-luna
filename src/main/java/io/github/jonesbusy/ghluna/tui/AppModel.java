@@ -270,22 +270,33 @@ public final class AppModel {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeAssignment(PullOperation.UNASSIGN);
                 }
+                if (state.screen() == Screen.REPOSITORY
+                        && state.open().work().section() == Section.PULLS
+                        && state.open().work().pull().isEmpty()) {
+                    yield proposeRepoAssignment(PullOperation.UNASSIGN);
+                }
                 yield pullOpen() ? proposePull(PullOperation.UNASSIGN) : proposeUpdate();
             }
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
             case APPROVE ->
                 state.screen() == Screen.DASHBOARD
                         ? proposeBulk(PullOperation.APPROVE)
-                        : proposePull(PullOperation.APPROVE);
-            case MERGE -> state.screen() == Screen.DASHBOARD ? proposeBulk(PullOperation.MERGE) : proposeMerge();
+                        : repoPullList() ? proposeRepoBulk(PullOperation.APPROVE) : proposePull(PullOperation.APPROVE);
+            case MERGE ->
+                state.screen() == Screen.DASHBOARD
+                        ? proposeBulk(PullOperation.MERGE)
+                        : repoPullList() ? proposeRepoBulk(PullOperation.MERGE) : proposeMerge();
             case MARK -> toggleMark();
             case CLOSE ->
                 state.screen() == Screen.DASHBOARD
                         ? proposeBulk(PullOperation.CLOSE)
-                        : proposePull(PullOperation.CLOSE);
+                        : repoPullList() ? proposeRepoBulk(PullOperation.CLOSE) : proposePull(PullOperation.CLOSE);
             case ASSIGN -> {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeAssignment(PullOperation.ASSIGN);
+                }
+                if (repoPullList()) {
+                    yield proposeRepoAssignment(PullOperation.ASSIGN);
                 }
                 yield pullOpen() ? proposePull(PullOperation.ASSIGN) : Effect.NONE;
             }
@@ -888,7 +899,7 @@ public final class AppModel {
                 setFiles(work.files().toggled());
                 yield Effect.NONE;
             }
-            case PULLS -> openPull();
+            case PULLS -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openPull();
             case ISSUES -> Effect.NONE;
         };
     }
@@ -988,17 +999,31 @@ public final class AppModel {
         }
     }
 
-    /** Space on the dashboard: marks or unmarks the item under the cursor for a bulk change. */
+    /** Space marks or unmarks the item under the cursor for a bulk change. */
     private Effect toggleMark() {
-        if (state.screen() != Screen.DASHBOARD) {
+        if (state.screen() == Screen.DASHBOARD) {
+            Dashboard dashboard = state.dashboard();
+            dashboard
+                    .selected()
+                    .ifPresent(row ->
+                            setDashboard(dashboard.withBulk(dashboard.bulk().toggled(row.item()))));
             return Effect.NONE;
         }
-        Dashboard dashboard = state.dashboard();
-        dashboard
-                .selected()
-                .ifPresent(
-                        row -> setDashboard(dashboard.withBulk(dashboard.bulk().toggled(row.item()))));
+        if (repoPullList()) {
+            OpenRepo open = state.open();
+            RepoWork work = open.work();
+            work.pulls()
+                    .selected()
+                    .ifPresent(item ->
+                            setOpen(open.withWork(work.withBulk(work.bulk().toggled(item)))));
+        }
         return Effect.NONE;
+    }
+
+    private boolean repoPullList() {
+        return state.screen() == Screen.REPOSITORY
+                && state.open().work().section() == Section.PULLS
+                && state.open().work().pull().isEmpty();
     }
 
     /** a, m or x on the dashboard: proposes the change on every marked pull request, for Enter to confirm. */
@@ -1057,6 +1082,60 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    private Effect proposeRepoBulk(PullOperation operation) {
+        Dashboard.Bulk bulk = state.open().work().bulk();
+        if (bulk.running().isPresent()) {
+            return refuseRepoBulk("Wait for the running operation to finish");
+        }
+        if (bulk.marked().isEmpty()) {
+            return refuseRepoBulk("Mark pull requests with space first");
+        }
+        if (bulk.marked().stream().anyMatch(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)) {
+            return refuseRepoBulk(operation.label() + " is for pull requests: unmark the issues first");
+        }
+        return proposeRepoOn(operation, bulk.marked());
+    }
+
+    private Effect proposeRepoAssignment(PullOperation operation) {
+        OpenRepo open = state.open();
+        Dashboard.Bulk bulk = open.work().bulk();
+        if (bulk.running().isPresent()) {
+            return refuseRepoBulk("Wait for the running operation to finish");
+        }
+        if (!bulk.marked().isEmpty()) {
+            return proposeRepoOn(operation, bulk.marked());
+        }
+        Optional<WorkItem> item = open.work().pulls().selected();
+        if (item.isEmpty()) {
+            return refuseRepoBulk("Nothing selected");
+        }
+        return proposeRepoOn(operation, List.of(item.get()));
+    }
+
+    private Effect proposeRepoOn(PullOperation operation, List<WorkItem> items) {
+        OpenRepo open = state.open();
+        RepoWork work = open.work();
+        setOpen(open.withWork(work.withBulk(work.bulk().proposing(operation, items))));
+        return Effect.NONE;
+    }
+
+    private Effect refuseRepoBulk(String reason) {
+        OpenRepo open = state.open();
+        RepoWork work = open.work();
+        setOpen(open.withWork(work.withBulk(work.bulk().withNote(Optional.of(new Note(false, reason))))));
+        return Effect.NONE;
+    }
+
+    private Effect confirmRepoBulk() {
+        OpenRepo open = state.open();
+        RepoWork work = open.work();
+        Dashboard.Bulk bulk = work.bulk();
+        Dashboard.Bulk.Proposal proposal = bulk.proposed().orElseThrow();
+        long id = nextId();
+        setOpen(open.withWork(work.withBulk(bulk.started(id, proposal))));
+        return new Effect.RunBulk(id, proposal.operation(), proposal.items());
+    }
+
     private Effect confirmBulk() {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
@@ -1073,6 +1152,35 @@ public final class AppModel {
      * them back.
      */
     public Effect onBulkDone(BulkResult result) {
+        if (state.screen() == Screen.REPOSITORY) {
+            OpenRepo open = state.open();
+            RepoWork work = open.work();
+            Dashboard.Bulk bulk = work.bulk();
+            if (bulk.running()
+                    .filter(running -> running.requestId() == result.requestId())
+                    .isEmpty()) {
+                return Effect.NONE;
+            }
+            boolean allDone = result.outcomes().stream().allMatch(BulkResult.Outcome::ok);
+            Note note = new Note(allDone, result.summary());
+            if (isAssignment(result.operation())) {
+                setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
+                return Effect.NONE;
+            }
+            Items retained = work.pulls().items();
+            if (result.operation() != PullOperation.APPROVE && retained instanceof Items.Ready ready) {
+                List<WorkItem> keep = ready.items().stream()
+                        .filter(item -> !result.succeeded(item.repo(), item.number()))
+                        .toList();
+                retained = new Items.Ready(keep, ready.notice());
+                Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
+                setOpen(open.withWork(
+                        work.withPulls(retained, now()).withBulk(retainedBulk.finished(retainedBulk.marked(), note))));
+            } else {
+                setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
+            }
+            return reloadRepo();
+        }
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.running()
@@ -1571,6 +1679,14 @@ public final class AppModel {
         }
         if (state.screen() == Screen.DASHBOARD && state.dashboard().bulk().escapable()) {
             setDashboard(state.dashboard().withBulk(state.dashboard().bulk().escaped()));
+            return Effect.NONE;
+        }
+        if (state.screen() == Screen.REPOSITORY
+                && state.open().work().section() == Section.PULLS
+                && state.open().work().bulk().escapable()) {
+            OpenRepo open = state.open();
+            RepoWork work = open.work();
+            setOpen(open.withWork(work.withBulk(work.bulk().escaped())));
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY && state.open().work().pull().isPresent()) {

@@ -1,0 +1,194 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** Marking and bulk-changing pull requests in a repository's pull requests tab. */
+class RepoBulkTest {
+
+    private static final RepoRef GH_LUNA = PullFixtures.GH_LUNA;
+
+    private static AppModel pulls() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(GH_LUNA), false), TestClock.FIXED);
+        model.start();
+        long id = model.state().open().requestId();
+        model.onPulls(id, new Items.Ready(List.of(PullFixtures.item(42), PullFixtures.item(43))));
+        model.onIssues(id, new Items.Ready(List.of()));
+        model.update(Command.TAB_PULLS);
+        return model;
+    }
+
+    private static void selectPull(AppModel model, int number) {
+        model.update(Command.HOME);
+        int index = model.state().open().work().pulls().rows().indexOf(PullFixtures.item(number));
+        for (int step = 0; step < index; step++) {
+            model.update(Command.MOVE_DOWN);
+        }
+    }
+
+    private static List<Integer> marked(AppModel model) {
+        return model.state().open().work().bulk().marked().stream()
+                .map(WorkItem::number)
+                .toList();
+    }
+
+    @Test
+    void spaceMarksAPullRequestAndASecondPressUnmarksIt() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+
+        model.update(Command.MARK);
+        assertEquals(List.of(42), marked(model));
+
+        model.update(Command.MARK);
+        assertEquals(List.of(), marked(model));
+    }
+
+    @Test
+    void approveWithNothingMarkedAsksForAMarkFirst() {
+        AppModel model = pulls();
+
+        model.update(Command.APPROVE);
+
+        assertTrue(model.state().open().work().bulk().proposed().isEmpty());
+        assertEquals(
+                "Mark pull requests with space first",
+                model.state().open().work().bulk().note().orElseThrow().text());
+    }
+
+    @Test
+    void approveProposesThenEnterRunsEveryMarkedPullRequest() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        selectPull(model, 43);
+        model.update(Command.MARK);
+
+        model.update(Command.APPROVE);
+        assertEquals(
+                Optional.of(PullOperation.APPROVE),
+                model.state().open().work().bulk().proposed().map(Dashboard.Bulk.Proposal::operation));
+
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.APPROVE, run.operation());
+        assertEquals(List.of(42, 43), run.items().stream().map(WorkItem::number).toList());
+        assertEquals(
+                2, model.state().open().work().bulk().running().orElseThrow().count());
+    }
+
+    @Test
+    void escCancelsTheProposalThenDropsTheMarks() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        model.update(Command.MERGE);
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().bulk().proposed().isEmpty());
+        assertEquals(List.of(42), marked(model));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().bulk().marked().isEmpty());
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+    }
+
+    @Test
+    void changingTheMarksDropsTheProposalThatNamedThem() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        model.update(Command.APPROVE);
+
+        selectPull(model, 43);
+        model.update(Command.MARK);
+
+        assertTrue(model.state().open().work().bulk().proposed().isEmpty());
+        assertEquals(List.of(42, 43), marked(model));
+    }
+
+    @Test
+    void assignAndUnassignProposeOnMarkedPullRequests() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        selectPull(model, 43);
+        model.update(Command.MARK);
+
+        model.update(Command.ASSIGN);
+        Dashboard.Bulk.Proposal assigned =
+                model.state().open().work().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.ASSIGN, assigned.operation());
+        assertEquals(
+                List.of(42, 43), assigned.items().stream().map(WorkItem::number).toList());
+
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.UPDATE);
+        Dashboard.Bulk.Proposal unassigned =
+                model.state().open().work().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.UNASSIGN, unassigned.operation());
+        assertEquals(
+                List.of(42, 43),
+                unassigned.items().stream().map(WorkItem::number).toList());
+    }
+
+    @Test
+    void mergeRemovesSuccessfulPullRequestsAndKeepsFailedMarks() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        selectPull(model, 43);
+        model.update(Command.MARK);
+
+        model.update(Command.MERGE);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+
+        model.onBulkDone(new BulkResult(
+                run.requestId(),
+                PullOperation.MERGE,
+                List.of(
+                        new BulkResult.Outcome(GH_LUNA, 42, true, "Merged #42"),
+                        new BulkResult.Outcome(GH_LUNA, 43, false, "Merge failed: blocked"))));
+
+        assertEquals(
+                List.of(43),
+                model.state().open().work().pulls().rows().stream()
+                        .map(WorkItem::number)
+                        .toList());
+        assertEquals(List.of(43), marked(model));
+        assertEquals(
+                "1 of 2 pull requests merged. Not done: octocat/gh-luna #43: Merge failed: blocked",
+                model.state().open().work().bulk().note().orElseThrow().text());
+    }
+
+    @Test
+    void assignmentResultKeepsMarksAndReportsTheOutcome() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+
+        model.update(Command.ASSIGN);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+
+        model.onBulkDone(new BulkResult(
+                run.requestId(),
+                PullOperation.ASSIGN,
+                List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Assigned #42"))));
+
+        assertEquals(List.of(42), marked(model));
+        assertEquals(
+                "1 of 1 items assigned to you.",
+                model.state().open().work().bulk().note().orElseThrow().text());
+    }
+}

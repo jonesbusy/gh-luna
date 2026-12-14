@@ -167,6 +167,11 @@ public final class KeyMap {
             hints.add(new Hint("↑↓", "move"));
             hints.add(new Hint("o", "browser"));
             hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
+            if (section == Section.PULLS) {
+                hints.add(new Hint("space", "mark"));
+                hints.add(new Hint("a m x", "approve, merge or close"));
+                hints.add(new Hint("i u", "assign or unassign me"));
+            }
         }
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));

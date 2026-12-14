@@ -457,8 +457,8 @@ public final class AppView {
         }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, width);
-            case PULLS -> itemList(work.pulls(), bodyRows, inner, Section.PULLS, now);
-            case ISSUES -> itemList(work.issues(), bodyRows, inner, Section.ISSUES, now);
+            case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now);
+            case ISSUES -> itemList(work.issues(), Dashboard.Bulk.none(), bodyRows, inner, Section.ISSUES, now);
         };
     }
 
@@ -521,10 +521,13 @@ public final class AppView {
     }
 
     /** The list of the tab, its selected item in full in a tile underneath. */
-    private Column itemList(Pane pane, int bodyRows, int inner, Section section, Instant now) {
+    private Column itemList(Pane pane, Dashboard.Bulk bulk, int bodyRows, int inner, Section section, Instant now) {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
         List<Line> lines = new ArrayList<>();
         Optional<WorkItem> selected = Optional.empty();
+        if (section == Section.PULLS) {
+            bulkStatus(bulk).ifPresent(text -> lines.add(text));
+        }
         Optional<String> notice = notice(pane.items());
         switch (pane.items()) {
             case Items.Ready ready
@@ -543,7 +546,13 @@ public final class AppView {
                     List<Line> rows = new ArrayList<>();
                     for (int index = 0; index < visible.size(); index++) {
                         rows.add(MouseMap.picking(
-                                listRow(section, visible.get(index), index == cursor, inner, now),
+                                listRow(
+                                        section,
+                                        visible.get(index),
+                                        index == cursor,
+                                        section == Section.PULLS && bulk.isMarked(visible.get(index)),
+                                        inner,
+                                        now),
                                 Optional.empty(),
                                 index));
                     }
@@ -1037,7 +1046,10 @@ public final class AppView {
      * otherwise, so the status line shows what it always showed.
      */
     private Optional<Line> bulkStatus(Dashboard dashboard) {
-        Dashboard.Bulk bulk = dashboard.bulk();
+        return bulkStatus(dashboard.bulk());
+    }
+
+    private Optional<Line> bulkStatus(Dashboard.Bulk bulk) {
         if (bulk.proposed().isPresent()) {
             Dashboard.Bulk.Proposal proposal = bulk.proposed().get();
             return Optional.of(Line.from(
@@ -1146,13 +1158,13 @@ public final class AppView {
     }
 
     /** A pull request shows its branch, an issue its labels; the status and the age are the same for both. */
-    private Line listRow(Section section, WorkItem item, boolean selected, int inner, Instant now) {
+    private Line listRow(Section section, WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
         String middle = section == Section.PULLS ? item.branch().orElse("") : String.join(", ", item.labels());
         int middleWidth = Math.min(24, Math.max(10, inner / 5));
         int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - middleWidth - 9 - AGE_WIDTH);
         return selectable(
                 List.of(
-                        marker(selected),
+                        Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                         kindIcon(item),
                         Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
                         Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
@@ -1435,7 +1447,7 @@ public final class AppView {
             if (open.work().pull().isPresent()) {
                 return pullHints(open.work().pull().get(), state.picker().login());
             }
-            if (open.proposed().isPresent()) {
+            if (open.proposed().isPresent() || open.work().bulk().proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
             }
             if (state.filtering()) {
