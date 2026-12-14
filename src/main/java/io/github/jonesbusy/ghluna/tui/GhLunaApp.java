@@ -11,6 +11,8 @@ import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
@@ -43,6 +45,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final RepoInfoClient infos;
     private final Git git;
     private final WorkClient work;
+    private final PullClient pulls;
     private final AppView view;
 
     public GhLunaApp(
@@ -52,6 +55,7 @@ public final class GhLunaApp extends ToolkitApp {
             RepoInfoClient infos,
             Git git,
             WorkClient work,
+            PullClient pulls,
             AppView view) {
         this.model = model;
         this.finder = finder;
@@ -59,6 +63,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.infos = infos;
         this.git = git;
         this.work = work;
+        this.pulls = pulls;
         this.view = view;
     }
 
@@ -128,6 +133,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
             case AppModel.Effect.LoadDashboard load ->
                 Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load));
+            case AppModel.Effect.LoadPull load ->
+                Thread.ofVirtual().name("gh-luna-pull").start(() -> loadPull(load));
+            case AppModel.Effect.RunPull run ->
+                Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
             case AppModel.Effect.Nothing ignored -> {}
         }
@@ -267,6 +276,40 @@ public final class GhLunaApp extends ToolkitApp {
         }
         OperationResult done = result;
         runner().runOnRenderThread(() -> run(model.onOperationDone(done)));
+    }
+
+    private void loadPull(AppModel.Effect.LoadPull load) {
+        try {
+            PullDetail detail = pulls.load(load.repo(), load.number());
+            runner().runOnRenderThread(() -> model.onPullDetail(load.requestId(), detail));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onPullFailure(load.requestId(), load.number(), message));
+        }
+    }
+
+    /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */
+    private void performPull(AppModel.Effect.RunPull run) {
+        PullActionResult result;
+        try {
+            String message = switch (run.operation()) {
+                case APPROVE -> {
+                    pulls.approve(run.repo(), run.number());
+                    yield "Approved #" + run.number();
+                }
+                case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha());
+            };
+            result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
+        } catch (IOException | RuntimeException failure) {
+            result = new PullActionResult(
+                    run.requestId(),
+                    run.operation(),
+                    run.number(),
+                    false,
+                    run.operation().label() + " failed: " + messageOf(failure));
+        }
+        PullActionResult done = result;
+        runner().runOnRenderThread(() -> run(model.onPullActionDone(done)));
     }
 
     private static RepoInfo safelyInfo(Supplier<RepoInfo> call) {

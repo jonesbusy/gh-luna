@@ -19,7 +19,7 @@ import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.HttpException;
 
-/** Fork sync is the only write, and needs a token that can write the fork's contents. */
+/** Repository facts, and fork sync: the write here needs a token that can write the fork's contents. */
 @Singleton
 public class RepoInfoClient {
 

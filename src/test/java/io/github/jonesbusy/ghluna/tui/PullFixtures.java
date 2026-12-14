@@ -1,0 +1,89 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+/** Pull requests for the tests: the fields a screen reads, with the rest fixed. */
+final class PullFixtures {
+
+    static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
+
+    private PullFixtures() {}
+
+    static PullRequest pull(
+            WorkItem.State state, boolean draft, Optional<Boolean> mergeable, String mergeState, boolean adminAccess) {
+        return new PullRequest(
+                GH_LUNA,
+                42,
+                "Add the thing",
+                "alice",
+                state,
+                draft,
+                "main",
+                "feature",
+                "abc123",
+                mergeable,
+                mergeState,
+                adminAccess,
+                "https://github.com/octocat/gh-luna/pull/42");
+    }
+
+    /** An open pull request that GitHub can merge: clean, not a draft. */
+    static PullRequest clean() {
+        return pull(WorkItem.State.OPEN, false, Optional.of(true), "clean", false);
+    }
+
+    static PullDetail detail(PullRequest pull) {
+        return new PullDetail(pull, List.of(), List.of());
+    }
+
+    static PullDetail withComments(PullRequest pull, List<Comment> comments, List<Review> reviews) {
+        return new PullDetail(pull, reviews, comments);
+    }
+
+    static Comment comment(String author, String body, String when) {
+        return new Comment(author, Instant.parse(when), body, false);
+    }
+
+    static Review review(String author, String state) {
+        return new Review(author, state, Instant.parse("2026-12-01T10:00:00Z"));
+    }
+
+    /** A repository on its pull requests tab, with #42 opened and GitHub's answer for it. */
+    static AppModel openPull(PullDetail detail) {
+        AppModel model =
+                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(GH_LUNA), false));
+        model.start();
+        long id = model.state().open().requestId();
+        model.onPulls(id, new Items.Ready(List.of(item(42))));
+        model.onIssues(id, new Items.Ready(List.of()));
+        model.update(Action.Command.TAB_PULLS);
+        model.update(Action.Command.OPEN);
+        model.onPullDetail(model.state().open().requestId(), detail);
+        return model;
+    }
+
+    /** The pull request row as the pull requests tab lists it. */
+    static WorkItem item(int number) {
+        return new WorkItem(
+                WorkItem.Kind.PULL_REQUEST,
+                GH_LUNA,
+                number,
+                "Add the thing",
+                "alice",
+                WorkItem.State.OPEN,
+                false,
+                Optional.of("feature"),
+                List.of(),
+                Instant.parse("2026-12-01T10:00:00Z"),
+                "https://github.com/octocat/gh-luna/pull/" + number);
+    }
+}

@@ -19,6 +19,9 @@ import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkClient;
@@ -370,6 +373,9 @@ public final class AppView {
     private Column repository(AppState.OpenRepo open, int bodyRows, int width, Instant now) {
         RepoWork work = open.work();
         int inner = width - TILE_COLUMNS;
+        if (work.pull().isPresent()) {
+            return pullScreen(open, work.pull().get(), bodyRows, inner, now);
+        }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, width);
             case PULLS -> itemList(work.pulls(), bodyRows, inner, Section.PULLS, now);
@@ -439,6 +445,159 @@ public final class AppView {
     }
 
     // Dashboard
+
+    // Pull request
+
+    /**
+     * One pull request in four tiles: its title, its merge status and reviews, what the user can do next, and its
+     * comments, with the cursor's comment kept in view.
+     */
+    private Column pullScreen(AppState.OpenRepo open, PullScreen pull, int bodyRows, int inner, Instant now) {
+        Optional<PullDetail> detail = pull.detail();
+        List<Line> summary = new ArrayList<>(pullHead(pull));
+        summary.addAll(detail.map(this::mergeStatusLines).orElse(List.of(pending("Waiting for GitHub"))));
+        List<Line> next = pullNextStep(open, pull);
+        // Three tiles above the comments, each with its border: the comments keep what is left
+        int room = Math.max(1, bodyRows - summary.size() - next.size() - 3 * TILE_ROWS);
+        List<Line> comments = new ArrayList<>();
+        int count = detail.map(value -> value.comments().size()).orElse(0);
+        if (detail.isEmpty()) {
+            comments.add(pending("Waiting for GitHub"));
+        } else if (count == 0) {
+            comments.add(line("No comments yet.", theme.label()));
+        } else {
+            List<Line> rows = new ArrayList<>();
+            List<Comment> list = detail.get().comments();
+            for (int index = 0; index < list.size(); index++) {
+                rows.add(commentRow(list.get(index), index == pull.clampedCursor(), inner, now));
+            }
+            comments.addAll(window(rows, pull.clampedCursor(), room));
+        }
+        Element commentTile =
+                tile("Comments", String.valueOf(count), true, lines(comments)).fill();
+        return column(fitted("Pull request", "", false, summary), fitted("Next step", "", true, next), commentTile)
+                .fill();
+    }
+
+    private List<Line> pullHead(PullScreen pull) {
+        if (pull.detail().isEmpty()) {
+            return List.of(
+                    pull.failure().map(this::failure).orElseGet(() -> pending("Asking GitHub for #" + pull.number())));
+        }
+        PullDetail detail = pull.detail().get();
+        PullRequest request = detail.pull();
+        return List.of(
+                line("#" + request.number() + "  " + request.title(), Style.EMPTY.bold()),
+                line(
+                        request.repo().fullName() + " · by " + request.author() + " · " + request.head() + " into "
+                                + request.base(),
+                        theme.label()));
+    }
+
+    /** The merge status, then who approved and who asked for changes. */
+    private List<Line> mergeStatusLines(PullDetail detail) {
+        PullPlan.Status status = PullPlan.status(detail);
+        PullDetail.ReviewSummary reviews = detail.reviewSummary();
+        List<String> parts = new ArrayList<>();
+        if (!reviews.approvedBy().isEmpty()) {
+            parts.add("✓ approved by " + String.join(", ", reviews.approvedBy()));
+        }
+        if (!reviews.changesRequestedBy().isEmpty()) {
+            parts.add("✗ changes requested by " + String.join(", ", reviews.changesRequestedBy()));
+        }
+        return List.of(
+                Line.from(
+                        Span.styled(pad("Merge", LABEL_WIDTH), theme.label()),
+                        Span.styled(status.symbol() + " " + status.text(), toneStyle(status.tone()))),
+                field("Reviews", parts.isEmpty() ? "none yet" : String.join("   ", parts)));
+    }
+
+    private Style toneStyle(PullPlan.Tone tone) {
+        return switch (tone) {
+            case SUCCESS -> Style.EMPTY.fg(theme.success()).bold();
+            case WARNING -> Style.EMPTY.fg(theme.warning()).bold();
+            case ERROR -> Style.EMPTY.fg(theme.error()).bold();
+            case MERGED -> Style.EMPTY.fg(theme.merged()).bold();
+            case MUTED -> theme.label();
+        };
+    }
+
+    /** Proposals and offers, as on a repository: a key is shown only when it would be accepted now. */
+    private List<Line> pullNextStep(AppState.OpenRepo open, PullScreen pull) {
+        List<Line> lines = new ArrayList<>();
+        if (pull.running().isPresent()) {
+            lines.add(pending(pull.running().get().label() + " running"));
+        } else if (pull.proposed().isPresent() && pull.detail().isPresent()) {
+            lines.add(Line.from(
+                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.styled(
+                            PullPlan.question(
+                                    pull.detail().get(), pull.proposed().get()),
+                            Style.EMPTY.bold())));
+            lines.add(Line.from(
+                    Span.styled(" enter ", theme.keyChip()),
+                    Span.styled(" confirm   ", theme.keyLabel()),
+                    Span.styled(" esc ", theme.keyChip()),
+                    Span.styled(" cancel", theme.keyLabel())));
+        } else if (pull.detail().isPresent()) {
+            Optional<PullDetail> detail = pull.detail();
+            if (PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty()) {
+                lines.add(offerLine("a", "Approve #" + pull.number() + " as your review"));
+            }
+            PullOperation merge = PullPlan.mergeOperation(detail.get());
+            if (PullPlan.refusal(detail, merge).isEmpty()) {
+                String text = merge == PullOperation.ADMIN_MERGE
+                        ? "Admin merge: bypasses branch protection"
+                        : "Merge into " + detail.get().pull().base();
+                lines.add(offerLine("m", text));
+            } else {
+                lines.add(line(PullPlan.refusal(detail, merge).get(), theme.label()));
+            }
+        }
+        pull.note()
+                .ifPresent(note -> lines.add(Line.from(
+                        Span.styled(
+                                note.ok() ? "✓ " : "✗ ",
+                                Style.EMPTY
+                                        .fg(note.ok() ? theme.success() : theme.error())
+                                        .bold()),
+                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        if (lines.isEmpty()) {
+            lines.add(line("Nothing to do.", theme.label()));
+        }
+        return lines;
+    }
+
+    private static List<KeyMap.Hint> pullHints(PullScreen pull) {
+        if (pull.proposed().isPresent()) {
+            return KeyMap.CONFIRM_HINTS;
+        }
+        Optional<PullDetail> detail = pull.detail();
+        boolean approve = PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty();
+        Optional<PullOperation> merge = detail.map(PullPlan::mergeOperation)
+                .filter(operation -> PullPlan.refusal(detail, operation).isEmpty());
+        return KeyMap.pullHints(approve, merge);
+    }
+
+    /** One comment: its author, the first line of its text, and its age. The selected one is highlighted. */
+    private Line commentRow(Comment comment, boolean selected, int inner, Instant now) {
+        int authorWidth = Math.min(16, Math.max(6, inner / 5));
+        int textWidth = Math.max(10, inner - 2 - authorWidth - AGE_WIDTH - 2);
+        String first = comment.body()
+                .lines()
+                .map(String::strip)
+                .filter(text -> !text.isEmpty())
+                .findFirst()
+                .orElse("(no text)");
+        return selectable(
+                List.of(
+                        marker(selected),
+                        Span.styled(fit(comment.author(), authorWidth - 1) + " ", Style.EMPTY.bold()),
+                        Span.styled(fit(first, textWidth - 1) + " ", Style.EMPTY),
+                        Span.styled(padLeft(age(comment.createdAt(), now), AGE_WIDTH), theme.label())),
+                selected,
+                inner);
+    }
 
     /**
      * One tile per group. The group holding the selection takes the room and scrolls; the others show their first few
@@ -842,6 +1001,9 @@ public final class AppView {
         }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
+            if (open.work().pull().isPresent()) {
+                return pullHints(open.work().pull().get());
+            }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
             }

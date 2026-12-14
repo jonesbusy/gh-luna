@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
@@ -29,6 +30,31 @@ class KeyMapTest {
         assertEquals(Command.MOVE_UP, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.UP), KeyMap.Mode.BROWSE));
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.BROWSE));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.BROWSE));
+    }
+
+    @Test
+    void approveAndMergeAreTheLettersAOrM() {
+        assertEquals(Command.APPROVE, KeyMap.actionFor(KeyEvent.ofChar('a'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.MERGE, KeyMap.actionFor(KeyEvent.ofChar('m'), KeyMap.Mode.BROWSE));
+        // While filtering, the same letter is typed text, not a pull request command
+        assertEquals(new Action.Type('a'), KeyMap.actionFor(KeyEvent.ofChar('a'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void pullHintsOnlyOfferWhatWouldBeAccepted() {
+        List<String> none = KeyMap.pullHints(false, Optional.empty()).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertFalse(none.contains("a"));
+        assertFalse(none.contains("m"));
+        assertTrue(none.contains("esc"));
+        assertTrue(none.contains("?") && none.contains("q"));
+
+        List<String> both = KeyMap.pullHints(true, Optional.of(PullOperation.ADMIN_MERGE)).stream()
+                .map(KeyMap.Hint::label)
+                .toList();
+        assertTrue(both.contains("approve"));
+        assertTrue(both.contains("admin merge"));
     }
 
     @Test

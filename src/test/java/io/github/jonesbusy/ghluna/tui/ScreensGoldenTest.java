@@ -1,8 +1,10 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
@@ -104,6 +106,37 @@ class ScreensGoldenTest {
         model.update(Command.PAGE_DOWN);
         model.update(Command.MOVE_DOWN);
         assertGolden("dashboard-assigned-80x24.txt", model, 80, 24);
+    }
+
+    private static PullDetail readyPull() {
+        return PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(
+                        PullFixtures.comment("dave", "Looks good to me\nthanks", "2026-12-12T09:00:00Z"),
+                        PullFixtures.comment("erin", "Nit: rename this", "2026-12-11T09:00:00Z")),
+                List.of(PullFixtures.review("carol", "APPROVED")));
+    }
+
+    @Test
+    void pullRequest80x24() throws IOException {
+        assertGolden("pull-80x24.txt", PullFixtures.openPull(readyPull()), 80, 24);
+    }
+
+    @Test
+    void pullRequestStaysReadableAtTheMinimumSize() {
+        AppModel model = PullFixtures.openPull(readyPull());
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("#42"), frame);
+        assertTrue(frame.contains("Ready to merge"), frame);
+        assertTrue(frame.contains("esc"), frame);
+        assertTrue(frame.contains("q"), frame);
+    }
+
+    @Test
+    void pullRequestWithAMergeProposedAwaitingEnter() throws IOException {
+        AppModel model = PullFixtures.openPull(readyPull());
+        model.update(Command.MERGE);
+        assertGolden("pull-proposal-80x24.txt", model, 80, 24);
     }
 
     @Test

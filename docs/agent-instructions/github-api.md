@@ -4,9 +4,12 @@
 
 - Calls go through the Quarkiverse GitHub client (`org.kohsuke.github`), built in one place: `GitHubConnection.open`.
   Use it for every new call. Do not build a client elsewhere.
-- The one GitHub write today is fork sync: a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`,
-  reached only after the user confirms. Clone and branch update are local `git` commands, not API writes. A new write
-  needs a user confirmation on a repository screen and an update to the scope in `README.md`.
+- The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), and on a
+  pull request, approve (`POST .../pulls/{n}/reviews`) and merge (`PUT .../pulls/{n}/merge`) in `PullClient`. Each is
+  reached only after the user confirms it on a screen. Clone and branch update are local `git` commands, not API
+  writes. A new write needs a user confirmation on a repository screen and an update to the scope in `README.md`.
+- Admin merge has no separate API call: it is the merge call, and GitHub accepts it from an admin past branch
+  protection. The screen offers it only when the merge is blocked and the token's user is an admin.
 - Before you change auth, read [auth and feature gaps](../research/auth-and-feature-gaps.md). It records the decision
   to keep `GH_TOKEN` and `gh auth token`, and to postpone a GitHub App login. A GitHub App only reaches repositories
   where it is installed, which is why it was postponed.

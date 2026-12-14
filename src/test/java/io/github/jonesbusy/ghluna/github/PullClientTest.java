@@ -1,0 +1,196 @@
+package io.github.jonesbusy.ghluna.github;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Runs the real pull request client against a local fake API: no network, no real token. */
+class PullClientTest {
+
+    private static final Token TOKEN = new Token("fake-test-token", "test");
+    private static final RepoRef REPO = new RepoRef("octocat", "gh-luna");
+    private static final String PULL = "/repos/octocat/gh-luna/pulls/42";
+
+    private record Reply(int status, String body) {}
+
+    private HttpServer server;
+    private final Map<String, Reply> replies = new HashMap<>();
+    private final List<String> requests = new ArrayList<>();
+    private String lastBody;
+
+    @BeforeEach
+    void startServer() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            String key =
+                    exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath();
+            requests.add(key);
+            lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"));
+            byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(reply.status(), bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+    }
+
+    @AfterEach
+    void stopServer() {
+        server.stop(0);
+    }
+
+    private PullClient client(Optional<Token> token) {
+        return new PullClient(
+                () -> token, "http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    private void reply(String method, String path, int status, String body) {
+        replies.put(method + " " + path, new Reply(status, body));
+    }
+
+    private void replyWithAFullPull() {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","merged_at":null,"draft":false,
+                 "mergeable":true,"mergeable_state":"blocked","user":{"login":"alice"},
+                 "head":{"ref":"feature","sha":"abc123"},"base":{"ref":"main","repo":{"permissions":{"admin":true}}},
+                 "html_url":"https://github.com/octocat/gh-luna/pull/42"}""");
+        reply("GET", PULL + "/reviews", 200, """
+                [{"user":{"login":"bob"},"state":"APPROVED","submitted_at":"2026-12-01T10:00:00Z"},
+                 {"user":{"login":"bob"},"state":"CHANGES_REQUESTED","submitted_at":"2026-12-02T10:00:00Z"},
+                 {"user":{"login":"carol"},"state":"APPROVED","submitted_at":"2026-12-03T10:00:00Z"}]""");
+        reply("GET", "/repos/octocat/gh-luna/issues/42/comments", 200, """
+                [{"user":{"login":"dave"},"created_at":"2026-12-04T09:00:00Z","body":"Looks good\\nthanks"}]""");
+        reply("GET", PULL + "/comments", 200, """
+                [{"user":{"login":"erin"},"created_at":"2026-12-05T09:00:00Z","body":"Nit: rename"}]""");
+    }
+
+    @Test
+    void loadReadsThePullReviewsAndBothKindsOfCommentsNewestFirst() throws IOException {
+        replyWithAFullPull();
+        PullDetail detail = client(Optional.of(TOKEN)).load(REPO, 42);
+
+        PullRequest pull = detail.pull();
+        assertEquals(42, pull.number());
+        assertEquals("Add the thing", pull.title());
+        assertEquals("alice", pull.author());
+        assertEquals(WorkItem.State.OPEN, pull.state());
+        assertEquals("feature", pull.head());
+        assertEquals("abc123", pull.headSha());
+        assertEquals("main", pull.base());
+        assertEquals(Optional.of(true), pull.mergeable());
+        assertEquals("blocked", pull.mergeState());
+        assertTrue(pull.adminAccess());
+
+        assertEquals(
+                List.of("erin", "dave"),
+                detail.comments().stream().map(Comment::author).toList());
+        assertTrue(detail.comments().get(0).inline());
+        assertFalse(detail.comments().get(1).inline());
+        assertEquals("Looks good\nthanks", detail.comments().get(1).body());
+
+        assertEquals(List.of("carol"), detail.reviewSummary().approvedBy());
+        assertEquals(List.of("bob"), detail.reviewSummary().changesRequestedBy());
+        assertEquals(
+                List.of(
+                        "GET " + PULL,
+                        "GET " + PULL + "/reviews",
+                        "GET /repos/octocat/gh-luna/issues/42/comments",
+                        "GET " + PULL + "/comments"),
+                requests,
+                "exactly four reads");
+    }
+
+    @Test
+    void mergeableIsEmptyWhileGitHubIsStillComputingIt() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"t","state":"open","mergeable":null,"mergeable_state":"unknown",
+                 "user":{"login":"alice"},"head":{"ref":"h","sha":"s"},"base":{"ref":"main"}}""");
+        reply("GET", PULL + "/reviews", 200, "[]");
+        reply("GET", "/repos/octocat/gh-luna/issues/42/comments", 200, "[]");
+        reply("GET", PULL + "/comments", 200, "[]");
+        PullDetail detail = client(Optional.of(TOKEN)).load(REPO, 42);
+        assertEquals(Optional.empty(), detail.pull().mergeable());
+        assertFalse(detail.pull().adminAccess());
+    }
+
+    @Test
+    void approveSendsAnApprovalReview() throws IOException {
+        reply("POST", PULL + "/reviews", 200, "{\"state\":\"APPROVED\"}");
+        client(Optional.of(TOKEN)).approve(REPO, 42);
+        assertEquals(List.of("POST " + PULL + "/reviews"), requests);
+        assertEquals("{\"event\":\"APPROVE\"}", lastBody);
+    }
+
+    @Test
+    void approvingOwnPullRequestShowsGitHubsReason() {
+        reply("POST", PULL + "/reviews", 422, "{\"message\":\"Can not approve your own pull request\"}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).approve(REPO, 42));
+        assertEquals("Can not approve your own pull request", failure.getMessage());
+    }
+
+    @Test
+    void mergeSendsTheHeadItWasShownAndReturnsGitHubsMessage() throws IOException {
+        reply(
+                "PUT",
+                PULL + "/merge",
+                200,
+                "{\"sha\":\"def\",\"merged\":true,\"message\":\"Pull Request successfully merged\"}");
+        String message = client(Optional.of(TOKEN)).merge(REPO, 42, "abc123");
+        assertEquals("Pull Request successfully merged", message);
+        assertEquals("{\"sha\":\"abc123\",\"merge_method\":\"merge\"}", lastBody);
+    }
+
+    @Test
+    void aRefusedMergeCarriesGitHubsReason() {
+        reply("PUT", PULL + "/merge", 405, "{\"message\":\"Pull Request is not mergeable\"}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123"));
+        assertEquals("Pull Request is not mergeable", failure.getMessage());
+    }
+
+    @Test
+    void aRejectedTokenIsReportedAsSuch() {
+        reply("GET", PULL, 401, "{\"message\":\"Bad credentials\"}");
+        assertThrows(
+                ViewerClient.RejectedTokenException.class,
+                () -> client(Optional.of(TOKEN)).load(REPO, 42));
+    }
+
+    @Test
+    void withoutATokenNothingIsSent() {
+        assertThrows(
+                PullClient.SignInRequired.class, () -> client(Optional.empty()).load(REPO, 42));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void anErrorNeverContainsTheToken() {
+        reply("PUT", PULL + "/merge", 500, "");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123"));
+        assertFalse(failure.getMessage().contains(TOKEN.value()), failure.getMessage());
+        assertEquals("GitHub answered HTTP 500 for /repos/octocat/gh-luna/pulls/42/merge", failure.getMessage());
+    }
+}

@@ -3,8 +3,9 @@
 [![CI](https://github.com/jonesbusy/gh-luna/actions/workflows/ci.yml/badge.svg)](https://github.com/jonesbusy/gh-luna/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A read-only terminal UI for GitHub pull requests and issues. See your own work across every repository, then open
-a repository's overview, pull requests and issues without leaving the terminal.
+A terminal UI for GitHub pull requests and issues. See your own work across every repository, then open a
+repository's overview, pull requests and issues without leaving the terminal. It reads freely and changes GitHub only
+when you confirm a change.
 
 ```text
  ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
@@ -35,14 +36,17 @@ a repository's overview, pull requests and issues without leaving the terminal.
   open issues.
 - **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
-- **Confirmed actions only:** clone a repository, update a branch without merge commits, or sync a fork. Each runs
-  after you confirm it.
+- **Pull request screen:** open a pull request from its tab to see its merge status, who approved or asked for
+  changes, and the first 30 conversation and diff comments of each kind.
+- **Confirmed actions only:** clone a repository, update a branch without merge commits, sync a fork, approve a
+  pull request, or merge one (as an admin when branch protection blocks it). Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
   and `NO_COLOR` gives a monochrome screen.
 
 > [!IMPORTANT]
-> gh-luna only reads GitHub. The only writes are the ones you confirm on a repository screen: clone, update a
-> branch, and sync a fork. It never comments, merges, approves, closes or re-runs anything.
+> gh-luna only writes what you confirm on a repository screen: clone, update a branch, sync a fork, approve a pull
+> request, and merge a pull request. Admin merge is the same merge, which GitHub accepts only from an admin past
+> branch protection. It never comments, closes, reopens or re-runs anything.
 
 ## Install
 
@@ -122,7 +126,7 @@ screen with a notice that gives the time it was saved and the reason.
 
 | Key | Action |
 | --- | --- |
-| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile) |
+| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request, through its comments) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
 | `Tab` `Shift+Tab` | Next or previous tab |
@@ -130,6 +134,8 @@ screen with a notice that gives the time it was saved and the reason.
 | `d` | Dashboard |
 | `p` | Repository list |
 | `Enter` | Open the item or repository, or confirm a proposal. It never starts an operation by itself |
+| `a` | Pull request: propose an approval. `Enter` sends it |
+| `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. `Enter` sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor |
 | `/` | Repository list: filter by name. `Enter` opens, `Esc` clears |
 | `c` | Repository list: change scope. Overview of a repository not yet cloned: propose the clone |
@@ -137,7 +143,7 @@ screen with a notice that gives the time it was saved and the reason.
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `r` | Refresh the current screen |
 | `?` | Show or hide help |
-| `Esc` | Close help, clear a filter or proposal, or go back |
+| `Esc` | Close help, clear a filter or proposal, or go back (from a pull request, back to the pull requests tab) |
 | `q`, `Ctrl+C` | Quit |
 
 The terminal is restored on every exit, including errors and `SIGTERM`. If a crash ever leaves it broken, run `reset`.
