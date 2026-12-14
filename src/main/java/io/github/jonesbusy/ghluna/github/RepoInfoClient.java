@@ -56,7 +56,12 @@ public class RepoInfoClient {
                 parent = Optional.of(RepoRef.parse(found.getParent().getFullName())
                         .orElseThrow(() -> new IllegalStateException("GitHub returned an unexpected parent name")));
             }
-            return new RepoInfo.Details(repo, found.isFork(), parent, found.getDefaultBranch());
+            Optional<RepoRef> source = Optional.empty();
+            if (found.isFork() && found.getSource() != null) {
+                source = RepoRef.parse(found.getSource().getFullName());
+            }
+            return new RepoInfo.Details(
+                    repo, found.isFork(), parent, found.getDefaultBranch(), source, found.isArchived());
         } catch (HttpException e) {
             return unavailable(GitHubConnection.failure(e, value), value);
         } catch (IOException e) {

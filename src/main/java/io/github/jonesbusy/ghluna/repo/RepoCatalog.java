@@ -44,7 +44,13 @@ public final class RepoCatalog {
      * @param current the clone that gh-luna was started in
      * @param group the heading the row sits under
      */
-    public record Entry(RepoRef repo, Source source, Optional<Path> path, boolean current, String group) {}
+    public record Entry(
+            RepoRef repo, Source source, Optional<Path> path, boolean current, String group, RepoFlags flags) {
+
+        public Entry(RepoRef repo, Source source, Optional<Path> path, boolean current, String group) {
+            this(repo, source, path, current, group, RepoFlags.NONE);
+        }
+    }
 
     private RepoCatalog() {}
 
@@ -56,6 +62,16 @@ public final class RepoCatalog {
      */
     public static List<Entry> build(
             List<LocalClone> locals, Optional<RepoRef> current, Optional<String> login, List<RepoRef> remote) {
+        return build(locals, current, login, remote, Map.of());
+    }
+
+    /** As above, with GitHub's fork and archived flags for each row. */
+    public static List<Entry> build(
+            List<LocalClone> locals,
+            Optional<RepoRef> current,
+            Optional<String> login,
+            List<RepoRef> remote,
+            Map<RepoRef, RepoFlags> flags) {
         Map<RepoRef, Source> sources = new LinkedHashMap<>();
         Map<RepoRef, Path> paths = new LinkedHashMap<>();
         for (LocalClone clone : locals) {
@@ -74,7 +90,8 @@ public final class RepoCatalog {
                     source.getValue(),
                     Optional.ofNullable(paths.get(repo)),
                     current.filter(repo::equals).isPresent(),
-                    paths.containsKey(repo) ? LOCAL_GROUP : groupOf(repo, login)));
+                    paths.containsKey(repo) ? LOCAL_GROUP : groupOf(repo, login),
+                    flags.getOrDefault(repo, RepoFlags.NONE)));
         }
         entries.sort(Comparator.comparing((Entry entry) -> groupRank(entry.group()))
                 .thenComparing(Entry::group, String.CASE_INSENSITIVE_ORDER)

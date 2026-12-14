@@ -1,7 +1,9 @@
 package io.github.jonesbusy.ghluna.github;
 
+import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.List;
+import java.util.Map;
 
 /** Outcome of listing the repositories the token can reach. */
 public sealed interface RepoListing {
@@ -13,16 +15,41 @@ public sealed interface RepoListing {
         String tokenSource();
 
         List<RepoRef> repos();
+
+        /** Fork and archived flags by repository; a repository missing from the map has neither. */
+        Map<RepoRef, RepoFlags> flags();
     }
 
     /**
      * The token's owner and every repository they can reach: their own, collaborator repositories and organisation
      * repositories where the token has access.
      */
-    record Listed(String login, String tokenSource, List<RepoRef> repos) implements RepoListing, Found {}
+    record Listed(String login, String tokenSource, List<RepoRef> repos, Map<RepoRef, RepoFlags> flags)
+            implements RepoListing, Found {
+
+        public Listed {
+            repos = List.copyOf(repos);
+            flags = Map.copyOf(flags);
+        }
+
+        public Listed(String login, String tokenSource, List<RepoRef> repos) {
+            this(login, tokenSource, repos, Map.of());
+        }
+    }
 
     /** Some pages are in, more are still coming. {@code repos} holds what has arrived so far. */
-    record Partial(String login, String tokenSource, List<RepoRef> repos) implements RepoListing, Found {}
+    record Partial(String login, String tokenSource, List<RepoRef> repos, Map<RepoRef, RepoFlags> flags)
+            implements RepoListing, Found {
+
+        public Partial {
+            repos = List.copyOf(repos);
+            flags = Map.copyOf(flags);
+        }
+
+        public Partial(String login, String tokenSource, List<RepoRef> repos) {
+            this(login, tokenSource, repos, Map.of());
+        }
+    }
 
     /** The signed-in user and the organisations they belong to, for choosing a scope. */
     record Owners(String login, String tokenSource, List<String> organisations) implements RepoListing {}

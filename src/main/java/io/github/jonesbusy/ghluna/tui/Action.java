@@ -24,6 +24,7 @@ public sealed interface Action {
         CLOSE,
         ASSIGN,
         OPEN_BROWSER,
+        UPSTREAM,
         CHANGE_SCOPE,
         OPEN,
         START_FILTER,

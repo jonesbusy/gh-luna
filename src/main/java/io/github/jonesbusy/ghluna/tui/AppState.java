@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -13,7 +14,46 @@ import java.util.Set;
  * repository picker.
  */
 public record AppState(
-        Screen screen, Screen home, OpenRepo open, PickerState picker, Dashboard dashboard, boolean helpVisible) {
+        Screen screen,
+        Screen home,
+        OpenRepo open,
+        PickerState picker,
+        Dashboard dashboard,
+        boolean helpVisible,
+        Optional<Upstream> upstream) {
+
+    public AppState(
+            Screen screen, Screen home, OpenRepo open, PickerState picker, Dashboard dashboard, boolean helpVisible) {
+        this(screen, home, open, picker, dashboard, helpVisible, Optional.empty());
+    }
+
+    /**
+     * The popup that picks a fork's upstream: while GitHub is asked, then when the parent and the source differ.
+     *
+     * @param requestId id of the lookup: an answer with another id is dropped
+     * @param fork the repository whose upstream is asked for
+     * @param options the parent, then the source; empty while loading or when there is none
+     * @param note why there is nothing to choose, empty while loading
+     */
+    public record Upstream(long requestId, RepoRef fork, List<RepoRef> options, int cursor, Optional<String> note) {
+
+        public Upstream {
+            options = List.copyOf(options);
+        }
+
+        static Upstream loading(long requestId, RepoRef fork) {
+            return new Upstream(requestId, fork, List.of(), 0, Optional.empty());
+        }
+
+        public boolean loading() {
+            return options.isEmpty() && note.isEmpty();
+        }
+
+        Upstream moved(int delta) {
+            int last = Math.max(0, options.size() - 1);
+            return new Upstream(requestId, fork, options, Math.min(Math.max(cursor + delta, 0), last), note);
+        }
+    }
 
     public enum Screen {
         DASHBOARD,

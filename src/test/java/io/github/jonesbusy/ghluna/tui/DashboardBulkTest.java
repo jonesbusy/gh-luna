@@ -296,4 +296,41 @@ class DashboardBulkTest {
         assertEquals(42, find(effect, Effect.LoadPull.class).number());
         assertEquals(Screen.REPOSITORY, model.state().screen());
     }
+
+    @Test
+    void enterOnAFilteredDashboardEndsTheSearch() {
+        AppModel model = dashboard();
+        model.update(Command.START_FILTER);
+        model.update(new Action.Type('4'));
+        assertTrue(model.state().filtering());
+
+        model.update(Command.OPEN);
+
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertFalse(model.state().filtering());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertFalse(model.state().filtering());
+    }
+
+    @Test
+    void leavingATileWhileTypingEndsItsSearch() {
+        AppModel model = dashboard();
+        model.update(Command.START_FILTER);
+        model.update(new Action.Type('4'));
+        // Paging while typing moves the focus to the issues tile; Enter opens the issue
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+
+        model.update(Command.PAGE_UP);
+        model.update(Command.PAGE_UP);
+
+        assertEquals(Dashboard.Group.MINE, model.state().dashboard().focus());
+        assertFalse(model.state().filtering());
+        assertEquals("4", model.state().dashboard().filter(Dashboard.Group.MINE).keyword());
+    }
 }
