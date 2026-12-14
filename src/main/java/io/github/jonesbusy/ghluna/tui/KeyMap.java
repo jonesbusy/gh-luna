@@ -31,6 +31,19 @@ public final class KeyMap {
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
+    /** The picker's bar when the selected repository is a fork: f goes to its upstream. */
+    public static final List<Hint> PICKER_FORK_HINTS = List.of(
+            new Hint("enter", "open"),
+            new Hint("f", "upstream"),
+            new Hint("tab", "dashboard"),
+            new Hint("/", "filter"),
+            new Hint("c", "scope"),
+            new Hint("?", "help"),
+            new Hint("q", "quit"));
+
+    public static final List<Hint> UPSTREAM_HINTS =
+            List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
+
     /**
      * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a change
      * proposed on the marked items. a, m and x appear only once something is marked; i and u act on the marked items, or
@@ -99,6 +112,18 @@ public final class KeyMap {
             boolean syncFork,
             String homeLabel,
             boolean hidingStale) {
+        return repositoryTabHints(section, update, clone, syncFork, homeLabel, hidingStale, false);
+    }
+
+    /** {@code upstream} is whether the repository is a fork whose upstream f can open. */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("tab", section.next().label().toLowerCase()));
         hints.add(new Hint("esc", "back to " + homeLabel));
@@ -110,6 +135,9 @@ public final class KeyMap {
             }
             if (syncFork) {
                 hints.add(new Hint("s", "sync fork"));
+            }
+            if (upstream) {
+                hints.add(new Hint("f", "upstream"));
             }
         }
         hints.add(new Hint("r", "refresh"));
@@ -200,6 +228,7 @@ public final class KeyMap {
             new Hint("c", "Repository list: scope; overview: clone"),
             new Hint("r", "Refresh what is on screen"),
             new Hint("s", "Overview: sync the fork from upstream"),
+            new Hint("f", "Fork: open its upstream repository"),
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x", "Approve, merge or close (or the marked)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
@@ -314,6 +343,9 @@ public final class KeyMap {
         }
         if (event.isChar('i') || event.isChar('I')) {
             return Command.ASSIGN;
+        }
+        if (event.isChar('f') || event.isChar('F')) {
+            return Command.UPSTREAM;
         }
         if (event.isChar('h') || event.isChar('H')) {
             return Command.TOGGLE_STALE;

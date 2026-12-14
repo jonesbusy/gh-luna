@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
+import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.nio.file.Path;
@@ -224,7 +225,8 @@ public record PickerState(
                 .filter(clone -> RepoScope.includes(scope, clone.repo(), who))
                 .toList();
         List<RepoRef> remoteRepos = found().map(RepoListing.Found::repos).orElse(List.of());
-        return RepoCatalog.build(inScope, current, who, remoteRepos);
+        Map<RepoRef, RepoFlags> flags = found().map(RepoListing.Found::flags).orElse(Map.of());
+        return RepoCatalog.build(inScope, current, who, remoteRepos, flags);
     }
 
     /** The repositories the picker shows: {@link #entries()} narrowed by the filter, case-insensitively, on the full name. */

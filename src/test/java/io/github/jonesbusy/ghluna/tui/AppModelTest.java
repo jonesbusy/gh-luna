@@ -555,4 +555,86 @@ class AppModelTest {
         assertInstanceOf(AppModel.Effect.Load.class, batch.effects().get(0));
         find(batch.effects().get(1), AppModel.Effect.LoadRepo.class);
     }
+
+    private static final RepoRef PARENT = new RepoRef("upstream", "gh-luna");
+    private static final RepoRef SOURCE = new RepoRef("origin", "gh-luna");
+
+    private static AppModel overviewOf(RepoInfo info) {
+        AppModel model = model(Optional.of(clone(GH_LUNA, "/work/gh-luna")), Optional.empty(), false);
+        model.start();
+        model.onRepoInfo(model.state().open().requestId(), info);
+        return model;
+    }
+
+    @Test
+    void upstreamOnTheOverviewOpensTheParentAtOnce() {
+        AppModel model = overviewOf(new RepoInfo.Details(GH_LUNA, true, Optional.of(PARENT), "main"));
+        Effect effect = model.update(Command.UPSTREAM);
+        assertEquals(PARENT, model.state().open().repo());
+        assertEquals(PARENT, find(effect, Effect.LoadRepo.class).repo());
+        assertTrue(model.state().upstream().isEmpty());
+    }
+
+    @Test
+    void upstreamOffersAChoiceWhenParentAndSourceDiffer() {
+        AppModel model = overviewOf(
+                new RepoInfo.Details(GH_LUNA, true, Optional.of(PARENT), "main", Optional.of(SOURCE), false));
+        assertEquals(Effect.NONE, model.update(Command.UPSTREAM));
+        assertEquals(
+                List.of(PARENT, SOURCE), model.state().upstream().orElseThrow().options());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(SOURCE, model.state().open().repo());
+        assertTrue(model.state().upstream().isEmpty());
+    }
+
+    @Test
+    void escClosesTheUpstreamChoiceAndOtherKeysWait() {
+        AppModel model = overviewOf(
+                new RepoInfo.Details(GH_LUNA, true, Optional.of(PARENT), "main", Optional.of(SOURCE), false));
+        model.update(Command.UPSTREAM);
+        assertEquals(Effect.NONE, model.update(Command.SYNC_FORK));
+        assertTrue(model.state().open().proposed().isEmpty());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().upstream().isEmpty());
+        assertEquals(GH_LUNA, model.state().open().repo());
+    }
+
+    @Test
+    void upstreamOfANonForkLeavesANote() {
+        AppModel model = overviewOf(new RepoInfo.Details(GH_LUNA, false, Optional.empty(), "main"));
+        model.update(Command.UPSTREAM);
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertFalse(model.state().open().note().orElseThrow().ok());
+    }
+
+    @Test
+    void upstreamFromThePickerAsksGitHubThenOpens() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        RepoRef selected = model.state().picker().selected().orElseThrow().repo();
+        Effect.FindUpstream find = assertInstanceOf(Effect.FindUpstream.class, model.update(Command.UPSTREAM));
+        assertEquals(selected, find.fork());
+        assertTrue(model.state().upstream().orElseThrow().loading());
+        assertEquals(Effect.NONE, model.onUpstream(find.requestId() + 1, new RepoInfo.Unavailable("late")));
+        Effect open =
+                model.onUpstream(find.requestId(), new RepoInfo.Details(selected, true, Optional.of(PARENT), "main"));
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(PARENT, find(open, Effect.LoadRepo.class).repo());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.PICKER, model.state().screen());
+    }
+
+    @Test
+    void upstreamFromThePickerShowsWhyItFailed() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        Effect.FindUpstream find = (Effect.FindUpstream) model.update(Command.UPSTREAM);
+        model.onUpstream(find.requestId(), new RepoInfo.Unavailable("offline"));
+        assertEquals(
+                Optional.of("offline"), model.state().upstream().orElseThrow().note());
+        model.update(Command.OPEN);
+        assertTrue(model.state().upstream().isEmpty());
+        assertEquals(Screen.PICKER, model.state().screen());
+    }
 }

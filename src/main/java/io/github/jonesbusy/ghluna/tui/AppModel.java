@@ -92,6 +92,9 @@ public final class AppModel {
          */
         record RunBulk(long requestId, PullOperation operation, List<WorkItem> items) implements Effect {}
 
+        /** Asks GitHub where a fork comes from, reported through {@link #onUpstream}. Read-only. */
+        record FindUpstream(long requestId, RepoRef fork) implements Effect {}
+
         /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
         record OpenUrl(String url) implements Effect {}
 
@@ -173,6 +176,9 @@ public final class AppModel {
     }
 
     private Effect command(Command command, int pageRows) {
+        if (state.upstream().isPresent()) {
+            return upstreamCommand(command);
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case REFRESH -> refresh();
@@ -218,6 +224,7 @@ public final class AppModel {
                 yield pullOpen() ? proposePull(PullOperation.ASSIGN) : Effect.NONE;
             }
             case OPEN_BROWSER -> openInBrowser();
+            case UPSTREAM -> upstream();
             case START_FILTER -> startFilter();
             case TOGGLE_STALE -> {
                 focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
@@ -240,6 +247,128 @@ public final class AppModel {
             }
             case NONE -> Effect.NONE;
         };
+    }
+
+    /** The upstream popup takes the keys while it is open: it moves, opens or closes, nothing else. */
+    private Effect upstreamCommand(Command command) {
+        AppState.Upstream upstream = state.upstream().orElseThrow();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setUpstream(Optional.of(upstream.moved(-1)));
+            case MOVE_DOWN -> setUpstream(Optional.of(upstream.moved(1)));
+            case CLOSE_OVERLAY -> setUpstream(Optional.empty());
+            case OPEN ->
+                upstream.options().isEmpty()
+                        ? setUpstream(Optional.empty())
+                        : openUpstream(upstream.options().get(upstream.cursor()));
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * The key f: opens the upstream of a fork, from the repository list or the overview. When the parent and the source
+     * differ, a popup lets the user pick one. Nothing changes on GitHub.
+     */
+    private Effect upstream() {
+        if (state.helpVisible()) {
+            return Effect.NONE;
+        }
+        switch (state.screen()) {
+            case PICKER -> {
+                PickerState picker = state.picker();
+                Optional<Entry> selected = picker.selected();
+                if (picker.context().open() || selected.isEmpty()) {
+                    return Effect.NONE;
+                }
+                long id = nextId();
+                setUpstream(
+                        Optional.of(AppState.Upstream.loading(id, selected.get().repo())));
+                return new Effect.FindUpstream(id, selected.get().repo());
+            }
+            case REPOSITORY -> {
+                OpenRepo open = state.open();
+                if (open.work().pull().isPresent()
+                        || open.work().section() != Section.OVERVIEW
+                        || open.proposed().isPresent()) {
+                    return Effect.NONE;
+                }
+                if (open.info().isEmpty()) {
+                    setOpen(open.withNote(Optional.of(new Note(false, "Still asking GitHub whether this is a fork"))));
+                    return Effect.NONE;
+                }
+                return switch (open.info().get()) {
+                    case RepoInfo.Details details when details.fork() -> chooseUpstream(0, details);
+                    case RepoInfo.Details ignored -> {
+                        setOpen(open.withNote(Optional.of(new Note(false, "This is not a fork: it has no upstream"))));
+                        yield Effect.NONE;
+                    }
+                    case RepoInfo.Unavailable unavailable -> {
+                        setOpen(open.withNote(Optional.of(
+                                new Note(false, "Cannot tell whether this is a fork: " + unavailable.reason()))));
+                        yield Effect.NONE;
+                    }
+                };
+            }
+            case DASHBOARD -> {
+                return Effect.NONE;
+            }
+        }
+        return Effect.NONE;
+    }
+
+    /** GitHub's answer for the repository whose upstream the popup asked for. */
+    public Effect onUpstream(long requestId, RepoInfo info) {
+        Optional<AppState.Upstream> upstream = state.upstream();
+        if (upstream.isEmpty() || upstream.get().requestId() != requestId) {
+            return Effect.NONE;
+        }
+        return switch (info) {
+            case RepoInfo.Details details -> chooseUpstream(requestId, details);
+            case RepoInfo.Unavailable unavailable ->
+                setUpstream(Optional.of(new AppState.Upstream(
+                        requestId, upstream.get().fork(), List.of(), 0, Optional.of(unavailable.reason()))));
+        };
+    }
+
+    /** One upstream opens at once; two go to the popup; none leaves a note in the popup. */
+    private Effect chooseUpstream(long requestId, RepoInfo.Details details) {
+        List<RepoRef> options = details.upstreams();
+        if (options.size() == 1) {
+            return openUpstream(options.getFirst());
+        }
+        Optional<String> note = options.isEmpty()
+                ? Optional.of(details.repo().fullName() + " is not a fork: it has no upstream")
+                : Optional.empty();
+        return setUpstream(Optional.of(new AppState.Upstream(requestId, details.repo(), options, 0, note)));
+    }
+
+    /** Opens the repository screen of an upstream, with its local clone when one was found. Esc goes home. */
+    private Effect openUpstream(RepoRef repo) {
+        PickerState picker = state.picker();
+        Optional<Path> path = picker.locals().stream()
+                .filter(clone -> clone.repo().equals(repo))
+                .map(LocalClone::path)
+                .findFirst();
+        state = new AppState(
+                Screen.REPOSITORY,
+                state.home(),
+                OpenRepo.of(repo, path, picker.root()),
+                picker.withFilter(picker.filter(), false, picker.clampedCursor()),
+                state.dashboard(),
+                false);
+        return reloadRepo();
+    }
+
+    private Effect setUpstream(Optional<AppState.Upstream> upstream) {
+        state = new AppState(
+                state.screen(),
+                state.home(),
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.helpVisible(),
+                upstream);
+        return Effect.NONE;
     }
 
     /** The key /: the picker, the focused dashboard tile or the open repository tab starts taking a keyword. */
@@ -1170,12 +1299,24 @@ public final class AppModel {
 
     private void setOpen(OpenRepo open) {
         state = new AppState(
-                state.screen(), state.home(), open, state.picker(), state.dashboard(), state.helpVisible());
+                state.screen(),
+                state.home(),
+                open,
+                state.picker(),
+                state.dashboard(),
+                state.helpVisible(),
+                state.upstream());
     }
 
     private void setDashboard(Dashboard dashboard) {
         state = new AppState(
-                state.screen(), state.home(), state.open(), state.picker(), dashboard, state.helpVisible());
+                state.screen(),
+                state.home(),
+                state.open(),
+                state.picker(),
+                dashboard,
+                state.helpVisible(),
+                state.upstream());
     }
 
     private Effect backspace() {
@@ -1260,11 +1401,24 @@ public final class AppModel {
     }
 
     private AppState withHelp(boolean visible) {
-        return new AppState(state.screen(), state.home(), state.open(), state.picker(), state.dashboard(), visible);
+        return new AppState(
+                state.screen(),
+                state.home(),
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                visible,
+                state.upstream());
     }
 
     private void setPicker(PickerState picker) {
         state = new AppState(
-                state.screen(), state.home(), state.open(), picker, state.dashboard(), state.helpVisible());
+                state.screen(),
+                state.home(),
+                state.open(),
+                picker,
+                state.dashboard(),
+                state.helpVisible(),
+                state.upstream());
     }
 }

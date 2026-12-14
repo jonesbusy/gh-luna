@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ✓ signed in as octocat · 3 repositories in this scope · token from GH_TOKEN  │
+│ Scope     personal (octocat)   c to change                                   │
+│ Folder    /work · depth 3 · 0 clones                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
+│   ▾ Personal (3)                                                             │
+│ › ○ octocat/fork                                     API · fork              │
+│   ○ octoca╭ Upstream ────────────────────────────────────────────╮           │
+│   ○ octoca│Fork octocat/fork                                     │d          │
+│           │› parent  someone/fork                                │           │
+│           │  source  origin/fork                                 │           │
+│           │enter open · esc close                                │           │
+│           ╰──────────────────────────────────────────────────────╯           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  esc  close                                 ✓ 3 repos
