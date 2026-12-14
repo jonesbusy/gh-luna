@@ -1,0 +1,219 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.tamboui.buffer.Buffer;
+import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Headless render tests at fixed sizes. Update the golden file with {@code ./mvnw test -Dgolden.update=true} and
+ * review the diff.
+ */
+class AppViewTest {
+
+    private static final AppView VIEW = new AppView(Theme.MONO, "1.2.3");
+    private static final Path ROOT = Path.of("/work");
+    private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
+    private static final RepoRef DOTFILES = new RepoRef("octocat", "dotfiles");
+    private static final RepoRef PLUGIN = new RepoRef("jenkins-infra", "plugin-modernizer");
+
+    private static LocalClone clone(RepoRef repo) {
+        Remote remote = new Remote("origin", "git@github.com:" + repo.fullName() + ".git");
+        return new LocalClone(repo, ROOT.resolve(repo.name()), new Match(remote, repo));
+    }
+
+    /** A picker with a scan result, and the given GitHub answer (empty means still loading). */
+    private static AppModel picker(Optional<RepoListing> remote) {
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        long id = ((AppModel.Effect.Load) model.start()).requestId();
+        model.onLocals(id, List.of(clone(GH_LUNA)));
+        remote.ifPresent(listing -> model.onRemote(id, listing));
+        return model;
+    }
+
+    private static RepoListing.Listed listed() {
+        return new RepoListing.Listed("octocat", "GH_TOKEN", List.of(GH_LUNA, DOTFILES, PLUGIN));
+    }
+
+    private static String frame(AppModel model, int width, int height) {
+        return Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height));
+    }
+
+    @Test
+    void pickerMatchesTheGoldenFrame() throws IOException {
+        String actual = frame(picker(Optional.of(listed())), 80, 24);
+        String name = "picker-80x24.txt";
+        if (Boolean.getBoolean("golden.update")) {
+            Files.writeString(Path.of("src/test/resources/golden", name), actual);
+        }
+        try (InputStream in = Objects.requireNonNull(getClass().getResourceAsStream("/golden/" + name), name)) {
+            assertEquals(new String(in.readAllBytes(), StandardCharsets.UTF_8), actual);
+        }
+    }
+
+    @Test
+    void loadingStateSaysWhatIsHappening() {
+        String frame = frame(picker(Optional.empty()), 80, 24);
+        assertTrue(frame.contains("Asking GitHub for the repositories of this scope"), frame);
+        assertTrue(frame.contains("⋯ loading"), frame);
+        // The local scan is already in, so its rows show while GitHub answers
+        assertTrue(frame.contains("octocat/gh-luna"), frame);
+    }
+
+    @Test
+    void partialListingSaysHowFarItHasGot() {
+        AppModel model = picker(Optional.of(new RepoListing.Partial("octocat", "GH_TOKEN", List.of(GH_LUNA))));
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("1 repositories so far, still loading"), frame);
+        assertTrue(frame.contains("⋯ 1 repos"), frame);
+    }
+
+    @Test
+    void eachRepositoryShowsItsSource() {
+        String frame = frame(picker(Optional.of(listed())), 80, 24);
+        assertTrue(frame.contains("octocat/gh-luna"), frame);
+        assertTrue(frame.contains("local · API"), frame);
+        assertTrue(frame.contains("jenkins-infra/plugin-modernizer"), frame);
+        assertTrue(frame.contains("▾ Cloned locally (1)"), frame);
+        assertTrue(frame.contains("▾ Personal (1)"), frame);
+        assertTrue(frame.contains("▾ jenkins-infra (1)"), frame);
+    }
+
+    @Test
+    void noTokenShowsLocalClonesAndHowToSignIn() {
+        String frame = frame(picker(Optional.of(new RepoListing.NoToken())), 80, 24);
+        assertTrue(frame.contains("! No GitHub token"), frame);
+        assertTrue(frame.contains("gh auth login"), frame);
+        assertTrue(frame.contains("GH_TOKEN"), frame);
+        assertTrue(frame.contains("octocat/gh-luna"), frame);
+        assertTrue(frame.contains("! no token"), frame);
+    }
+
+    @Test
+    void rejectedTokenShowsHowToRefresh() {
+        String frame = frame(picker(Optional.of(new RepoListing.Rejected("GH_TOKEN"))), 80, 24);
+        assertTrue(frame.contains("GitHub rejected the token from GH_TOKEN"), frame);
+        assertTrue(frame.contains("gh auth refresh"), frame);
+        assertTrue(frame.contains("✗ token rejected"), frame);
+    }
+
+    @Test
+    void failureShowsTheMessage() {
+        String frame = frame(picker(Optional.of(new RepoListing.Failed("Connection refused"))), 80, 24);
+        assertTrue(frame.contains("Could not list repositories: Connection refused"), frame);
+        assertTrue(frame.contains("✗ offline or error"), frame);
+    }
+
+    @Test
+    void emptyFolderSaysHowToFindClones() {
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        long id = ((AppModel.Effect.Load) model.start()).requestId();
+        model.onLocals(id, List.of());
+        model.onRemote(id, new RepoListing.Listed("octocat", "GH_TOKEN", List.of()));
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("No repositories in this scope."), frame);
+        assertTrue(frame.contains("c to choose another scope"), frame);
+    }
+
+    @Test
+    void filterShowsTypedTextAndNoMatches() {
+        AppModel model = picker(Optional.of(listed()));
+        model.update(Action.Command.START_FILTER);
+        model.update(new Action.Type('q'));
+        model.update(new Action.Type('q'));
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("/ qq▏"), frame);
+        assertTrue(frame.contains("No repository matches \"qq\"."), frame);
+        assertTrue(frame.contains("type to filter"), frame);
+    }
+
+    @Test
+    void repositoryScreenWithAndWithoutALocalClone() {
+        // Rows: Cloned locally heading, gh-luna (cloned), Personal heading, dotfiles (GitHub only)
+        AppModel cloned = picker(Optional.of(listed()));
+        cloned.update(Action.Command.MOVE_DOWN);
+        cloned.update(Action.Command.OPEN);
+        String clonedFrame = frame(cloned, 80, 24);
+        assertTrue(clonedFrame.contains("Local clone") && clonedFrame.contains("/work/gh-luna"), clonedFrame);
+        assertTrue(clonedFrame.contains("come in the next phase"), clonedFrame);
+
+        AppModel remoteOnly = picker(Optional.of(listed()));
+        for (int i = 0; i < 3; i++) {
+            remoteOnly.update(Action.Command.MOVE_DOWN);
+        }
+        remoteOnly.update(Action.Command.OPEN);
+        String remoteFrame = frame(remoteOnly, 80, 24);
+        assertTrue(remoteFrame.contains("not cloned under the scanned folder"), remoteFrame);
+    }
+
+    @Test
+    void statusBarShowsKeyHintsOnThePicker() {
+        String[] lines = frame(picker(Optional.of(listed())), 80, 24).split("\n");
+        String statusBar = lines[lines.length - 1];
+        assertTrue(statusBar.startsWith(" enter open  ←→ fold  / filter  c scope  ? help  q quit"), statusBar);
+    }
+
+    @Test
+    void helpOverlayListsEveryBinding() {
+        AppModel model = picker(Optional.of(listed()));
+        model.update(Action.Command.TOGGLE_HELP);
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("Keys"), frame);
+        for (KeyMap.Hint hint : KeyMap.ALL_HINTS) {
+            assertTrue(frame.contains(hint.label()), hint.label() + "\n" + frame);
+        }
+    }
+
+    @Test
+    void tooSmallBelowTheMinimum() {
+        String frame = frame(picker(Optional.empty()), 49, 12);
+        assertTrue(frame.contains("Terminal too small"), frame);
+        assertTrue(frame.contains("49×12, needs at least 50×12"), frame);
+        assertFalse(frame.contains("╭"), frame);
+    }
+
+    @Test
+    void rendersAtTheMinimumSize() {
+        String frame = frame(picker(Optional.of(listed())), 50, 12);
+        assertFalse(frame.contains("Terminal too small"), frame);
+        // The status bar is cut at the width, so the first hint is the one that must survive
+        assertTrue(frame.contains("enter open"), frame);
+    }
+
+    @Test
+    void theCursorStaysOnScreenInAShortTerminal() {
+        AppModel model = picker(Optional.of(listed()));
+        for (int i = 0; i < 5; i++) {
+            model.update(Action.Command.MOVE_DOWN);
+        }
+        String frame = frame(model, 80, 12);
+        assertTrue(frame.contains("› "), frame);
+        assertTrue(frame.contains("jenkins-infra/plugin-modernizer"), frame);
+    }
+
+    @Test
+    void theBorderStaysAlignedWithTheLongestRows() {
+        // GitHub names are ASCII, so the risk is length: a long path or name must not push the border out
+        RepoRef long40 = new RepoRef("an-organisation-with-a-long-name", "a-repository-with-a-long-name-too");
+        AppModel model = picker(Optional.of(new RepoListing.Listed("octocat", "GH_TOKEN", List.of(GH_LUNA, long40))));
+        Buffer buffer = Frames.render(VIEW.render(model.state(), 80, 24), 80, 24);
+        for (int y = 2; y < 22; y++) {
+            assertEquals("│", buffer.get(79, y).symbol(), "right border on row " + y);
+        }
+    }
+}

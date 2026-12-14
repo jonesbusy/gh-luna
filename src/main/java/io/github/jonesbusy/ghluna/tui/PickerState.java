@@ -1,0 +1,285 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.RepoCatalog;
+import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoScope;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * State of the repository picker. Holds the raw inputs (clones found, the scope, GitHub's answers, filter, folded
+ * groups, cursor, scope dialog). The rows are derived from them, so there is one source of truth.
+ *
+ * @param root folder that was scanned for clones
+ * @param requestId id of the latest load; results of older loads are dropped
+ * @param scanned the folder scan of the latest load has finished
+ * @param locals clones found by the scan
+ * @param current the repository gh-luna was started in, if any
+ * @param scope whose repositories the list shows
+ * @param remote GitHub's answer for the scope, empty while the request runs
+ * @param owners the signed-in user and their organisations, empty until asked
+ * @param context the scope dialog
+ * @param filter text typed into the filter
+ * @param filtering the filter takes typed text
+ * @param folded names of the groups whose repositories are hidden
+ * @param cursor index into {@link #rows()}
+ */
+public record PickerState(
+        Path root,
+        long requestId,
+        boolean scanned,
+        List<LocalClone> locals,
+        Optional<RepoRef> current,
+        RepoScope scope,
+        Optional<RepoListing> remote,
+        Optional<RepoListing.Owners> owners,
+        Context context,
+        String filter,
+        boolean filtering,
+        Set<String> folded,
+        int cursor) {
+
+    /**
+     * The scope dialog.
+     *
+     * @param open the dialog is showing
+     * @param cursor highlighted option
+     * @param slug a login typed by the user, empty when none
+     * @param error why the typed login was refused, or empty
+     * @param confirmEverything the "load everything" warning is showing
+     */
+    public record Context(boolean open, int cursor, String slug, String error, boolean confirmEverything) {
+
+        static Context closed() {
+            return new Context(false, 0, "", "", false);
+        }
+    }
+
+    /** One line of the list: a group heading, or a repository. */
+    public sealed interface Row {
+
+        /**
+         * A group heading.
+         *
+         * @param group the group name
+         * @param count repositories in the group that match the filter
+         * @param folded the group's repositories are hidden
+         */
+        record Header(String group, long count, boolean folded) implements Row {}
+
+        /** A repository. */
+        record Item(Entry entry) implements Row {}
+    }
+
+    public PickerState {
+        locals = List.copyOf(locals);
+        folded = Set.copyOf(folded);
+    }
+
+    static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
+        return new PickerState(
+                root,
+                0,
+                false,
+                List.of(),
+                current,
+                scope,
+                Optional.empty(),
+                Optional.empty(),
+                Context.closed(),
+                "",
+                false,
+                Set.of(),
+                0);
+    }
+
+    public PickerState withLoad(long newRequestId) {
+        return new PickerState(
+                root,
+                newRequestId,
+                false,
+                locals,
+                current,
+                scope,
+                Optional.empty(),
+                owners,
+                Context.closed(),
+                filter,
+                filtering,
+                folded,
+                0);
+    }
+
+    public PickerState withLocals(List<LocalClone> found) {
+        return new PickerState(
+                root, requestId, true, found, current, scope, remote, owners, context, filter, filtering, folded,
+                cursor);
+    }
+
+    public PickerState withRemote(RepoListing listing) {
+        return new PickerState(
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                Optional.of(listing),
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor);
+    }
+
+    public PickerState withOwners(RepoListing.Owners found) {
+        return new PickerState(
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                Optional.of(found),
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor);
+    }
+
+    public PickerState withContext(Context value) {
+        return new PickerState(
+                root, requestId, scanned, locals, current, scope, remote, owners, value, filter, filtering, folded,
+                cursor);
+    }
+
+    public PickerState withScope(RepoScope value) {
+        return new PickerState(
+                root, requestId, scanned, locals, current, value, remote, owners, context, filter, filtering, folded,
+                0);
+    }
+
+    public PickerState withFilter(String value, boolean typing, int newCursor) {
+        return new PickerState(
+                root, requestId, scanned, locals, current, scope, remote, owners, context, value, typing, folded,
+                newCursor);
+    }
+
+    public PickerState withFolded(Set<String> value) {
+        return new PickerState(
+                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, value,
+                cursor);
+    }
+
+    public PickerState withCursor(int newCursor) {
+        return new PickerState(
+                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
+                newCursor);
+    }
+
+    /** Signed-in user, when GitHub has answered. */
+    public Optional<String> login() {
+        return found().map(RepoListing.Found::login).or(() -> owners.map(RepoListing.Owners::login));
+    }
+
+    /** The GitHub answer, when it has an owner and a list (partial or final). */
+    public Optional<RepoListing.Found> found() {
+        return remote.filter(RepoListing.Found.class::isInstance).map(RepoListing.Found.class::cast);
+    }
+
+    /** True while GitHub is still sending pages. */
+    public boolean loadingRemote() {
+        return remote.isEmpty() || remote.get() instanceof RepoListing.Partial;
+    }
+
+    /**
+     * The options of the scope dialog, in order: personal, each organisation, everything. The personal option comes
+     * first and everything last, after the organisations.
+     */
+    public List<RepoScope> options() {
+        List<RepoScope> options = new ArrayList<>();
+        options.add(new RepoScope.Personal());
+        owners.ifPresent(found -> found.organisations().forEach(org -> options.add(new RepoScope.Owner(org))));
+        options.add(new RepoScope.Everything());
+        return options;
+    }
+
+    /** Every repository, grouped, before the filter. Local clones outside the scope are left out. */
+    public List<Entry> entries() {
+        Optional<String> who = login();
+        List<LocalClone> inScope = locals.stream()
+                .filter(clone -> RepoScope.includes(scope, clone.repo(), who))
+                .toList();
+        List<RepoRef> remoteRepos = found().map(RepoListing.Found::repos).orElse(List.of());
+        return RepoCatalog.build(inScope, current, who, remoteRepos);
+    }
+
+    /** The repositories the picker shows: {@link #entries()} narrowed by the filter, case-insensitively, on the full name. */
+    public List<Entry> visible() {
+        String needle = filter.toLowerCase(Locale.ROOT);
+        return entries().stream()
+                .filter(entry -> needle.isEmpty()
+                        || entry.repo().fullName().toLowerCase(Locale.ROOT).contains(needle))
+                .toList();
+    }
+
+    /**
+     * The lines of the list in order: each group heading, then its repositories unless the group is folded. Groups
+     * keep the order of {@link #visible()}, so local clones come first.
+     */
+    public List<Row> rows() {
+        Map<String, List<Entry>> groups = new LinkedHashMap<>();
+        for (Entry entry : visible()) {
+            groups.computeIfAbsent(entry.group(), group -> new ArrayList<>()).add(entry);
+        }
+        List<Row> rows = new ArrayList<>();
+        groups.forEach((group, entries) -> {
+            boolean isFolded = folded.contains(group);
+            rows.add(new Row.Header(group, entries.size(), isFolded));
+            if (!isFolded) {
+                entries.forEach(entry -> rows.add(new Row.Item(entry)));
+            }
+        });
+        return List.copyOf(rows);
+    }
+
+    /** The cursor, kept inside the rows. */
+    public int clampedCursor() {
+        int size = rows().size();
+        return size == 0 ? 0 : Math.min(Math.max(cursor, 0), size - 1);
+    }
+
+    /** The row under the cursor. */
+    public Optional<Row> cursorRow() {
+        List<Row> rows = rows();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(clampedCursor()));
+    }
+
+    /** Index of a group's heading in {@link #rows()}, or -1 when the group is not shown. */
+    public int headerIndex(String group) {
+        List<Row> rows = rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index) instanceof Row.Header header && header.group().equals(group)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** The repository under the cursor, if the cursor is on one (not on a group heading). */
+    public Optional<Entry> selected() {
+        return cursorRow().filter(Row.Item.class::isInstance).map(row -> ((Row.Item) row).entry());
+    }
+}

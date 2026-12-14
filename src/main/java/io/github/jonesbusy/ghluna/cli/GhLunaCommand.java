@@ -1,16 +1,27 @@
 package io.github.jonesbusy.ghluna.cli;
 
-import io.github.jonesbusy.ghluna.github.AccountLookup;
-import io.github.jonesbusy.ghluna.tui.HomeApp;
-import io.github.jonesbusy.ghluna.tui.HomeView;
+import io.github.jonesbusy.ghluna.github.RepoLister;
+import io.github.jonesbusy.ghluna.repo.CloneFinder;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.AppModel;
+import io.github.jonesbusy.ghluna.tui.AppView;
+import io.github.jonesbusy.ghluna.tui.GhLunaApp;
 import io.github.jonesbusy.ghluna.tui.Theme;
 import io.quarkus.picocli.runtime.annotations.TopCommand;
 import jakarta.inject.Inject;
 import java.io.Console;
+import java.nio.file.Path;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 
-/** {@code gh-luna}: opens the TUI when run in a terminal. Subcommands stay plain text for scripts and CI. */
+/**
+ * {@code gh-luna}: opens the TUI when run in a terminal. Subcommands stay plain text for scripts and CI.
+ *
+ * <p>Start: inside a clone with a GitHub remote, the TUI opens that repository ({@code --pick} shows the list
+ * instead). Anywhere else, or with {@code --pick}, it opens the repository list. {@code --repo} opens one repository
+ * directly.
+ */
 @TopCommand
 @CommandLine.Command(
         name = "gh-luna",
@@ -21,12 +32,31 @@ import picocli.CommandLine;
 public class GhLunaCommand implements Callable<Integer> {
 
     static final int EXIT_NO_TERMINAL = 2;
+    static final int EXIT_USAGE = 2;
 
     @Inject
-    AccountLookup lookup;
+    RepoLister lister;
+
+    @Inject
+    CloneFinder finder;
 
     @CommandLine.Spec
     CommandLine.Model.CommandSpec spec;
+
+    @CommandLine.Option(
+            names = "--repo",
+            paramLabel = "OWNER/NAME",
+            description = "Open this repository directly, without the list.")
+    String repo;
+
+    @CommandLine.Option(
+            names = "--root",
+            paramLabel = "DIR",
+            description = "Folder to scan for clones, down to 3 levels. Default: the current folder.")
+    Path root;
+
+    @CommandLine.Option(names = "--pick", description = "Show the repository list even when started inside a clone.")
+    boolean pick;
 
     @Override
     public Integer call() throws Exception {
@@ -36,7 +66,19 @@ public class GhLunaCommand implements Callable<Integer> {
                     .println("gh-luna needs an interactive terminal. Try 'gh-luna whoami' or 'gh-luna --help'.");
             return EXIT_NO_TERMINAL;
         }
-        new HomeApp(lookup, new HomeView(Theme.detect(System::getenv), VersionProvider.version())).run();
+        Optional<RepoRef> requested = Optional.empty();
+        if (repo != null) {
+            requested = RepoRef.parse(repo);
+            if (requested.isEmpty()) {
+                spec.commandLine().getErr().println("--repo expects OWNER/NAME, for example jonesbusy/gh-luna.");
+                return EXIT_USAGE;
+            }
+        }
+        Path start = Path.of("").toAbsolutePath();
+        Path scanRoot = root == null ? start : root.toAbsolutePath().normalize();
+        AppModel model = new AppModel(new AppModel.Startup(scanRoot, finder.enclosing(start), requested, pick));
+        new GhLunaApp(model, finder, lister, new AppView(Theme.detect(System::getenv), VersionProvider.version()))
+                .run();
         return 0;
     }
 
