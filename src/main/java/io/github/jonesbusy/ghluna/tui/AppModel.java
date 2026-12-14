@@ -149,6 +149,7 @@ public final class AppModel {
             case HOME -> move(-FAR);
             case END -> move(FAR);
             case OPEN -> open();
+            case UPDATE -> proposeUpdate();
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
             case START_FILTER -> {
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
@@ -402,7 +403,7 @@ public final class AppModel {
 
     private Effect open() {
         return switch (state.screen()) {
-            case REPOSITORY -> state.open().work().section() == Section.OVERVIEW ? proposeOrRun() : Effect.NONE;
+            case REPOSITORY -> state.open().work().section() == Section.OVERVIEW ? confirm() : Effect.NONE;
             case DASHBOARD -> openFromDashboard();
             case PICKER -> openFromPicker();
         };
@@ -475,20 +476,26 @@ public final class AppModel {
     }
 
     /** Enter proposes the plan's update, or runs the proposal already on screen. */
-    private Effect proposeOrRun() {
+    /** Enter only confirms: every operation is proposed by its own key (u, c, s), never by Enter. */
+    private Effect confirm() {
         OpenRepo open = state.open();
-        if (open.proposed().isPresent()) {
-            return start(open.proposed().get());
+        return open.proposed().isPresent() ? start(open.proposed().get()) : Effect.NONE;
+    }
+
+    /** The key u proposes whichever update the plan offers: a pull, or a switch to the default branch and a pull. */
+    private Effect proposeUpdate() {
+        if (state.screen() != Screen.REPOSITORY || state.open().work().section() != Section.OVERVIEW) {
+            return Effect.NONE;
         }
+        OpenRepo open = state.open();
         RepoPlan plan = RepoPlan.of(open);
         if (plan.update().isPresent()) {
             return propose(plan.update().get().operation());
         }
-        if (plan.cloneOffer().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Not cloned yet: press c to clone it"))));
-            return Effect.NONE;
-        }
-        plan.blocked().ifPresent(reason -> setOpen(open.withNote(Optional.of(new Note(false, reason)))));
+        String reason = plan.cloneOffer().isPresent()
+                ? "Not cloned yet: press c to clone it"
+                : plan.blocked().orElse("Nothing to update");
+        setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, reason))));
         return Effect.NONE;
     }
 

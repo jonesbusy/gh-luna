@@ -87,8 +87,8 @@ shows `esc` and where it goes back to. On a narrow terminal the least useful hin
 | `↑` `↓` or `j` `k` | Move the selection on the current list; on the dashboard, inside the focused tile |
 | `PgUp` `PgDn` | Move a screen at a time. Dashboard: focus the previous or next tile |
 | `Home` `End` | First or last row (of the focused tile on the dashboard) |
-| `Enter` | Dashboard: open the item's repository. Repository list: open the repository, or fold a group. Repository overview: the proposed update |
-| `Enter`, then `Enter` again | Repository overview: confirm the proposed update. Enter once shows it |
+| `Enter` | Dashboard: open the item's repository. Repository list: open the repository, or fold a group. Repository overview: confirm the proposal. Enter never starts an operation by itself |
+| `u` | Repository overview: propose the update (a pull, or a switch to the default branch and a pull), then `Enter` confirms |
 | `Tab` `Shift+Tab` | Next or previous tab: Dashboard and Repositories at home, the repository's tabs inside one |
 | `d` | Dashboard |
 | `p` | Repository list |

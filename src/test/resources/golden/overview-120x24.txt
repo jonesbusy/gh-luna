@@ -5,7 +5,7 @@
 │ Changes   none                                           ││ Open      2 pull requests · 1 issue                      │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
 ╭ Next step ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  enter  Update main with 2 new commits from origin/main                                                              │
+│  u      Update main with 2 new commits from origin/main                                                              │
 │  s      Update the fork's main from upstream/gh-luna on GitHub (the clone is not changed)                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -21,4 +21,4 @@
 
 
 
-  tab  pull requests  esc  back to dashboard  enter  update  s  sync fork  r  refresh  ?  help  q  quit
+  tab  pull requests  esc  back to dashboard  u  update  s  sync fork  r  refresh  ?  help  q  quit

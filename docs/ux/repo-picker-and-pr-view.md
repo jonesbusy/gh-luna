@@ -206,15 +206,15 @@ Facts:
 - **Changes:** "none", or the counts of changed and untracked files.
 - **Fork:** "fork of owner/name, default branch main", "not a fork", or why GitHub could not say.
 
-Next step: updates are offered on Enter, a clone on `c`, so the key that updates a clone can never start a clone by
-habit. The rules live in `RepoPlan`, a pure function of the facts, so they are tested without git or the network.
+Next step: each operation has its own key, `u` update, `c` clone, `s` sync fork, and Enter only confirms what was
+proposed. Enter is for navigating and confirming, never for starting an operation. The rules live in `RepoPlan`, a pure function of the facts, so they are tested without git or the network.
 
 | State | Offered | Shown instead |
 | --- | --- | --- |
 | Not cloned | `c`: clone into the scanned folder (never Enter) | |
 | Local changes | nothing | "commit, stash or discard them before updating" |
-| Clean, on the default branch, behind upstream | Update the branch from its upstream | |
-| Clean, on another branch | Switch to the default branch and update it | |
+| Clean, on the default branch, behind upstream | `u`: update the branch from its upstream | |
+| Clean, on another branch | `u`: switch to the default branch and update it | |
 | Clean, ahead of upstream | nothing | "N commits not pushed" |
 | Clean, diverged | nothing | "resolve it in a terminal" |
 | Clean, up to date | nothing | "up to date" |
@@ -226,7 +226,7 @@ Rules:
 - **Local changes block every update.** gh-luna never discards work. The plugin-modernizer tool resets and cleans the clone before it updates; this screen does not.
 - **Update is fast-forward only.** A branch that would need a merge commit is reported as diverged, not merged.
 - **Sync is offered only for a fork.** `s` is shown and works only when GitHub says the repository is a fork. It updates the fork's default branch on GitHub (`merge-upstream`) and needs a token that can write the fork's contents. The clone is not changed; update it afterwards.
-- **Every operation needs a confirming Enter.** `Enter`, `c` or `s` proposes; Enter runs it. Esc cancels the proposal, and the plan is checked again before the operation runs.
+- **Every operation needs a confirming Enter.** `u`, `c` or `s` proposes; Enter runs it. Esc cancels the proposal, and the plan is checked again before the operation runs.
 - **Reading** fetches first, so "behind" counts against GitHub now. A failed fetch (offline) is shown, and the local state is still read.
 - **Git never prompts** (`GIT_TERMINAL_PROMPT=0`, `BatchMode` for ssh). A clone or update that needs a password fails with git's message instead of freezing the screen.
 - **Git is run through the git CLI,** not JGit, so it uses the user's SSH agent and credential helpers as they are.

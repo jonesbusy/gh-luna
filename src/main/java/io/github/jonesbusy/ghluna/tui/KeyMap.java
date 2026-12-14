@@ -42,7 +42,7 @@ public final class KeyMap {
 
     /**
      * Status bar of a repository tab, most useful first: the bar drops hints from the end of this list when the
-     * terminal is narrow. Enter, c and s appear only on the overview, and only when the plan offers them: the bar never
+     * terminal is narrow. u, c and s appear only on the overview, and only when the plan offers them: the bar never
      * offers a key that would be refused. Esc names where it goes back to, so the way out is always on screen.
      *
      * @param homeLabel the start page Esc returns to, as the hint names it
@@ -54,7 +54,7 @@ public final class KeyMap {
         hints.add(new Hint("esc", "back to " + homeLabel));
         if (section == Section.OVERVIEW) {
             update.ifPresent(
-                    operation -> hints.add(new Hint("enter", operation.label().toLowerCase())));
+                    operation -> hints.add(new Hint("u", operation.label().toLowerCase())));
             if (clone) {
                 hints.add(new Hint("c", "clone"));
             }
@@ -86,7 +86,8 @@ public final class KeyMap {
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d", "Dashboard"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
-            new Hint("enter", "Open the selected item; overview: update"),
+            new Hint("enter", "Open the selected item, or confirm a proposal"),
+            new Hint("u", "Overview: update the clone from GitHub"),
             new Hint("← →", "Fold or unfold a group"),
             new Hint("/", "Filter the repo list (esc clears)"),
             new Hint("c", "Repository list: scope; overview: clone"),
@@ -176,6 +177,9 @@ public final class KeyMap {
         }
         if (event.isChar('/')) {
             return Command.START_FILTER;
+        }
+        if (event.isChar('u') || event.isChar('U')) {
+            return Command.UPDATE;
         }
         if (event.isChar('s') || event.isChar('S')) {
             return Command.SYNC_FORK;

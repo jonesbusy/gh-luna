@@ -16,6 +16,7 @@ public sealed interface Action {
         END,
         FOLD,
         UNFOLD,
+        UPDATE,
         SYNC_FORK,
         CHANGE_SCOPE,
         OPEN,

@@ -403,12 +403,24 @@ class AppModelTest {
     }
 
     @Test
-    void enterNeverClonesItSaysWhichKeyDoes() {
+    void enterOnlyConfirmsItNeverStartsAnOperation() {
         AppModel model = openRow(3);
         assertEquals(Effect.NONE, model.update(Command.OPEN));
         assertEquals(Effect.NONE, model.update(Command.OPEN));
         assertTrue(model.state().open().proposed().isEmpty());
         assertTrue(model.state().open().running().isEmpty());
+
+        AppModel behind = openRow(1);
+        behind.onGitStatus(behind.state().open().requestId(), behind(2));
+        assertEquals(Effect.NONE, behind.update(Command.OPEN));
+        assertTrue(behind.state().open().proposed().isEmpty());
+    }
+
+    @Test
+    void uOnARepositoryThatIsNotClonedSaysWhichKeyClones() {
+        AppModel model = openRow(3);
+        model.update(Command.UPDATE);
+        assertTrue(model.state().open().proposed().isEmpty());
         assertTrue(model.state().open().note().orElseThrow().text().contains("press c"));
     }
 
@@ -430,10 +442,10 @@ class AppModelTest {
     }
 
     @Test
-    void enterProposesAnUpdateForACloneThatIsBehindAndEscCancelsIt() {
+    void uProposesAnUpdateForACloneThatIsBehindAndEscCancelsIt() {
         AppModel model = openRow(1);
         model.onGitStatus(model.state().open().requestId(), behind(2));
-        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.UPDATE));
         assertEquals(Optional.of(RepoOperation.UPDATE), model.state().open().proposed());
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().proposed().isEmpty());
@@ -445,7 +457,7 @@ class AppModelTest {
         AppModel model = openRow(1);
         model.onGitStatus(
                 model.state().open().requestId(), new GitStatus("main", Optional.of("origin/main"), 0, 2, 1, 0));
-        model.update(Command.OPEN);
+        model.update(Command.UPDATE);
         assertTrue(model.state().open().proposed().isEmpty());
         assertFalse(model.state().open().note().orElseThrow().ok());
         assertTrue(model.state().open().note().orElseThrow().text().contains("before updating"));
@@ -457,7 +469,7 @@ class AppModelTest {
         model.onRepoInfo(model.state().open().requestId(), details(GH_LUNA, false));
         model.onGitStatus(
                 model.state().open().requestId(), new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 0, 0));
-        model.update(Command.OPEN);
+        model.update(Command.UPDATE);
         assertEquals(
                 Optional.of(RepoOperation.SWITCH_AND_UPDATE),
                 model.state().open().proposed());
@@ -496,7 +508,7 @@ class AppModelTest {
     void aFinishedOperationShowsItsOutcomeAndReadsTheRepositoryAgain() {
         AppModel model = openRow(1);
         model.onGitStatus(model.state().open().requestId(), behind(1));
-        model.update(Command.OPEN);
+        model.update(Command.UPDATE);
         AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
         Effect next = model.onOperationDone(new OperationResult(
                 run.requestId(), RepoOperation.UPDATE, true, "Already up to date.", Optional.empty()));

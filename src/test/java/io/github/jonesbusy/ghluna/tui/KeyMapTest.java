@@ -145,8 +145,10 @@ class KeyMapTest {
     }
 
     @Test
-    void syncKeyIsBoundWhileBrowsingAndPullHasNoKey() {
+    void everyRepositoryActionHasItsOwnKeyAndEnterOnlyConfirms() {
         assertEquals(Command.SYNC_FORK, KeyMap.actionFor(KeyEvent.ofChar('s'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.UPDATE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
+        // In the filter, u is text
+        assertEquals(new Action.Type('u'), KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.FILTER));
     }
 }

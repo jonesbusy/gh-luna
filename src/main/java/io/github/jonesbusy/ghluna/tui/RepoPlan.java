@@ -13,8 +13,8 @@ import java.util.Optional;
  * The operations the repository screen offers, worked out from what is known: the clone, its git state and GitHub's
  * answer. Pure, so the rules are tested without git or the network.
  *
- * @param update the Enter action on an existing clone, when a safe one exists
- * @param cloneOffer the c action, present only when there is no clone yet: a clone is never started by Enter
+ * @param update the u action on an existing clone, when a safe one exists
+ * @param cloneOffer the c action, present only when there is no clone yet: so u never starts a clone
  * @param syncFork the fork sync, present only when GitHub says the repository is a fork
  * @param blocked why there is no {@code update}, in words for the user
  */

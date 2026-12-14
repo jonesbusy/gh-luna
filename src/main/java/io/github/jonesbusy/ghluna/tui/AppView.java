@@ -746,10 +746,15 @@ public final class AppView {
                     Span.styled(" esc ", theme.keyChip()),
                     Span.styled(" cancel", theme.keyLabel())));
         } else {
-            plan.update().ifPresent(offer -> lines.add(offerLine("enter", offer.text())));
+            plan.update().ifPresent(offer -> lines.add(offerLine("u", offer.text())));
             plan.cloneOffer().ifPresent(offer -> lines.add(offerLine("c", offer.text())));
             plan.syncFork().ifPresent(offer -> lines.add(offerLine("s", offer.text())));
-            if (plan.update().isEmpty()) {
+            // A refused u already says why in the note below: the reason is shown once
+            boolean refused = open.note()
+                    .filter(note -> !note.ok()
+                            && plan.blocked().map(note.text()::equals).orElse(false))
+                    .isPresent();
+            if (plan.update().isEmpty() && !refused) {
                 plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
             }
         }
