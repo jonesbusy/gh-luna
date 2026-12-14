@@ -150,9 +150,21 @@ public final class GhLunaApp extends ToolkitApp {
                             "Cloned into " + destination,
                             Optional.of(destination));
                 }
-                case PULL -> {
+                case UPDATE -> {
                     String last = git.pull(operation.path().orElseThrow());
-                    yield new OperationResult(operation.requestId(), RepoOperation.PULL, true, last, Optional.empty());
+                    yield new OperationResult(
+                            operation.requestId(), RepoOperation.UPDATE, true, last, Optional.empty());
+                }
+                case SWITCH_AND_UPDATE -> {
+                    Path clone = operation.path().orElseThrow();
+                    git.switchTo(clone, operation.defaultBranch());
+                    String last = git.pull(clone);
+                    yield new OperationResult(
+                            operation.requestId(),
+                            RepoOperation.SWITCH_AND_UPDATE,
+                            true,
+                            "On " + operation.defaultBranch() + ". " + last,
+                            Optional.empty());
                 }
                 case SYNC_FORK -> {
                     String message = infos.syncFork(operation.repo(), operation.defaultBranch());

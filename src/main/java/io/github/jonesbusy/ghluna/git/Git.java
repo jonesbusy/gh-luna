@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Runs the {@code git} command for the repository screen. Git never prompts: a clone or pull that needs a password
+ * Runs the {@code git} command for the repository screen. Git never prompts: a clone or update that needs a password
  * fails with git's own message instead of hanging the screen.
  */
 @Singleton
@@ -48,8 +48,14 @@ public class Git {
         run(repository, List.of("fetch", "--quiet"));
     }
 
+    /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
     public String pull(Path repository) throws IOException {
         return lastLine(run(repository, List.of("pull", "--ff-only")), "Pulled.");
+    }
+
+    /** Checks out {@code branch}. Git creates a local branch from the remote one when only the remote has it. */
+    public String switchTo(Path repository, String branch) throws IOException {
+        return lastLine(run(repository, List.of("switch", branch)), "Switched to " + branch + ".");
     }
 
     /** The destination must not exist yet. */

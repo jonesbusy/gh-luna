@@ -93,7 +93,7 @@ public final class AppView {
     private Element header() {
         return row(
                         text(" gh-luna").bold().fg(theme.accent()).fill(),
-                        text("read-only · v" + version + " ").dim().right().fill())
+                        text("v" + version + " ").dim().right().fill())
                 .length(1);
     }
 
@@ -244,40 +244,48 @@ public final class AppView {
 
     private Element repository(AppState.OpenRepo open) {
         RepoRef repo = open.repo();
+        RepoPlan plan = RepoPlan.of(open);
         List<Line> lines = new ArrayList<>();
         lines.add(line(repo.fullName(), Style.EMPTY.bold().fg(theme.accent())));
         lines.add(Line.empty());
-        lines.add(field("Local clone", open.path().map(Path::toString).orElse("not cloned yet")));
+        lines.add(field("Clone", open.path().map(Path::toString).orElse("not cloned yet")));
         lines.add(field("Branch", branchText(open)));
+        lines.add(field("Changes", changesText(open)));
         lines.add(field("Fork", forkText(open)));
         lines.add(Line.empty());
-        lines.addAll(operationLines(open));
-        lines.add(Line.empty());
-        lines.add(
-                line("Pull and clone use git; sync uses GitHub and needs a token that can write.", Style.EMPTY.dim()));
+        lines.addAll(nextStepLines(open, plan));
         return lines(lines.toArray(Line[]::new));
     }
 
     private String branchText(AppState.OpenRepo open) {
-        if (open.path().isEmpty()) {
-            return "no clone";
-        }
-        if (open.git().isEmpty()) {
-            return "reading git status";
+        if (open.path().isEmpty() || open.git().isEmpty()) {
+            return open.path().isEmpty() ? "no clone" : "reading";
         }
         GitStatus git = open.git().get();
-        StringBuilder text = new StringBuilder(git.detached() ? "detached HEAD" : git.branch());
-        git.upstream().ifPresent(upstream -> {
-            text.append(" tracks ").append(upstream);
-            if (git.ahead() == 0 && git.behind() == 0) {
-                text.append(", up to date");
-            } else {
-                text.append(git.ahead() > 0 ? " ↑" + git.ahead() : "");
-                text.append(git.behind() > 0 ? " ↓" + git.behind() : "");
-            }
-        });
-        text.append(" · ").append(git.clean() ? "clean" : git.changes() + " changed");
-        return text.toString();
+        if (git.detached()) {
+            return "not on a branch (detached HEAD)";
+        }
+        if (git.upstream().isEmpty()) {
+            return git.branch() + ", no upstream branch";
+        }
+        String upstream = git.upstream().get();
+        if (git.ahead() == 0 && git.behind() == 0) {
+            return git.branch() + ", up to date with " + upstream;
+        }
+        return git.branch() + ", " + (git.ahead() > 0 ? git.ahead() + " ahead" : "")
+                + (git.ahead() > 0 && git.behind() > 0 ? ", " : "")
+                + (git.behind() > 0 ? git.behind() + " behind" : "") + " " + upstream;
+    }
+
+    private String changesText(AppState.OpenRepo open) {
+        if (open.git().isEmpty()) {
+            return "";
+        }
+        GitStatus git = open.git().get();
+        if (git.clean()) {
+            return "none";
+        }
+        return RepoPlan.changesWords(git) + ", not committed";
     }
 
     private String forkText(AppState.OpenRepo open) {
@@ -287,25 +295,27 @@ public final class AppView {
         return switch (open.info().get()) {
             case RepoInfo.Details details
             when details.fork() ->
-                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream") + " · default branch "
+                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream") + ", default branch "
                         + details.defaultBranch();
             case RepoInfo.Details ignored -> "not a fork";
             case RepoInfo.Unavailable unavailable -> unavailable.reason();
         };
     }
 
-    private List<Line> operationLines(AppState.OpenRepo open) {
+    /** The one thing to do next: the running operation, the proposal awaiting Enter, or the offers and why. */
+    private List<Line> nextStepLines(AppState.OpenRepo open, RepoPlan plan) {
         List<Line> lines = new ArrayList<>();
         if (open.running().isPresent()) {
             lines.add(line("⋯ " + open.running().get().label() + " running", Style.EMPTY.dim()));
         } else if (open.proposed().isPresent()) {
-            lines.add(line(proposal(open, open.proposed().get()), Style.EMPTY.bold()));
+            lines.add(line(proposal(open, plan, open.proposed().get()), Style.EMPTY.bold()));
             lines.add(line("enter confirms · esc cancels", Style.EMPTY.dim()));
-        } else if (open.path().isEmpty()) {
-            lines.add(line(
-                    "enter clones it into " + open.root().resolve(open.repo().name()), Style.EMPTY.dim()));
         } else {
-            lines.add(line("enter or u pulls the clone · s syncs the fork", Style.EMPTY.dim()));
+            plan.update().ifPresent(offer -> lines.add(offerLine("enter", offer.text())));
+            plan.syncFork().ifPresent(offer -> lines.add(offerLine("s", offer.text())));
+            if (plan.update().isEmpty()) {
+                plan.blocked().ifPresent(reason -> lines.add(line(reason, Style.EMPTY.dim())));
+            }
         }
         open.note()
                 .ifPresent(note -> lines.add(Line.from(
@@ -318,20 +328,20 @@ public final class AppView {
         return lines;
     }
 
-    private static String proposal(AppState.OpenRepo open, RepoOperation operation) {
-        return switch (operation) {
-            case CLONE ->
-                "Clone https://github.com/" + open.repo().fullName() + ".git into "
-                        + open.root().resolve(open.repo().name()) + "?";
-            case PULL ->
-                "Pull " + open.path().map(Path::toString).orElse("the clone")
-                        + " with git pull --ff-only?"
-                        + open.git()
-                                .filter(git -> !git.clean())
-                                .map(git -> " (" + git.changes() + " local changes: pull may refuse)")
-                                .orElse("");
-            case SYNC_FORK -> "Sync " + open.repo().fullName() + " from its upstream on GitHub?";
-        };
+    private Line offerLine(String key, String text) {
+        return Line.from(Span.styled(pad(key, 7), Style.EMPTY.bold().fg(theme.accent())), Span.raw(text));
+    }
+
+    /** Names the operation's outcome in plain words, and the exact change it will make. */
+    private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
+        return plan.update()
+                        .filter(offer -> offer.operation() == operation)
+                        .map(RepoPlan.Offer::text)
+                        .or(() -> plan.syncFork()
+                                .filter(offer -> offer.operation() == operation)
+                                .map(RepoPlan.Offer::text))
+                        .orElse(operation.label() + " " + open.repo().fullName() + "?")
+                + "?";
     }
 
     private Element statusBar(AppState state) {
@@ -348,7 +358,14 @@ public final class AppView {
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
         if (state.screen() == Screen.REPOSITORY) {
-            return state.open().proposed().isPresent() ? KeyMap.CONFIRM_HINTS : KeyMap.REPO_HINTS;
+            AppState.OpenRepo open = state.open();
+            if (open.proposed().isPresent()) {
+                return KeyMap.CONFIRM_HINTS;
+            }
+            RepoPlan plan = RepoPlan.of(open);
+            return KeyMap.repositoryHints(
+                    plan.update().map(RepoPlan.Offer::operation),
+                    plan.syncFork().isPresent());
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {

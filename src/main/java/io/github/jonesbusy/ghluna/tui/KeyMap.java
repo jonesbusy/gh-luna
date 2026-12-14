@@ -2,8 +2,11 @@ package io.github.jonesbusy.ghluna.tui;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Maps keys to {@link Action}s. The single place to change a binding; the status bar and the help overlay read their
@@ -34,14 +37,23 @@ public final class KeyMap {
     public static final List<Hint> CONTEXT_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
 
-    public static final List<Hint> REPO_HINTS = List.of(
-            new Hint("enter", "clone or pull"),
-            new Hint("u", "pull"),
-            new Hint("s", "sync fork"),
-            new Hint("r", "refresh"),
-            new Hint("p", "repositories"),
-            new Hint("?", "help"),
-            new Hint("q", "quit"));
+    /**
+     * Status bar of a repository screen. Enter and s appear only when they do something: the plan decides, so the bar
+     * never offers a key that would be refused.
+     */
+    public static List<Hint> repositoryHints(Optional<RepoOperation> update, boolean syncFork) {
+        List<Hint> hints = new ArrayList<>();
+        update.ifPresent(
+                operation -> hints.add(new Hint("enter", operation.label().toLowerCase())));
+        if (syncFork) {
+            hints.add(new Hint("s", "sync fork"));
+        }
+        hints.add(new Hint("r", "refresh"));
+        hints.add(new Hint("p", "repositories"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
 
     public static final List<Hint> CONFIRM_HINTS =
             List.of(new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
@@ -56,7 +68,6 @@ public final class KeyMap {
             new Hint("c", "Change scope (organisation or login)"),
             new Hint("r", "Scan folders and ask GitHub again"),
             new Hint("p", "Back to the repository list"),
-            new Hint("u", "Repository: pull the clone (fast-forward only)"),
             new Hint("s", "Repository: sync the fork from its upstream"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close help, clear the filter, or go back"),
@@ -122,9 +133,6 @@ public final class KeyMap {
         }
         if (event.isChar('/')) {
             return Command.START_FILTER;
-        }
-        if (event.isChar('u') || event.isChar('U')) {
-            return Command.PULL;
         }
         if (event.isChar('s') || event.isChar('S')) {
             return Command.SYNC_FORK;

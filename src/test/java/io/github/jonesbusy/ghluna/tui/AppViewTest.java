@@ -148,9 +148,9 @@ class AppViewTest {
         cloned.update(Action.Command.MOVE_DOWN);
         cloned.update(Action.Command.OPEN);
         String clonedFrame = frame(cloned, 80, 24);
-        assertTrue(clonedFrame.contains("Local clone") && clonedFrame.contains("/work/gh-luna"), clonedFrame);
-        assertTrue(clonedFrame.contains("reading git status"), clonedFrame);
-        assertTrue(clonedFrame.contains("enter or u pulls the clone"), clonedFrame);
+        assertTrue(clonedFrame.contains("Clone") && clonedFrame.contains("/work/gh-luna"), clonedFrame);
+        assertTrue(clonedFrame.contains("Reading the clone"), clonedFrame);
+        assertTrue(clonedFrame.contains("Changes"), clonedFrame);
 
         AppModel remoteOnly = picker(Optional.of(listed()));
         for (int i = 0; i < 3; i++) {
@@ -159,7 +159,7 @@ class AppViewTest {
         remoteOnly.update(Action.Command.OPEN);
         String remoteFrame = frame(remoteOnly, 80, 24);
         assertTrue(remoteFrame.contains("not cloned yet"), remoteFrame);
-        assertTrue(remoteFrame.contains("enter clones it into /work/dotfiles"), remoteFrame);
+        assertTrue(remoteFrame.contains("Clone octocat/dotfiles into /work/dotfiles"), remoteFrame);
     }
 
     @Test

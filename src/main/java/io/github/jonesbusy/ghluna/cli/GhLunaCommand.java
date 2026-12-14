@@ -29,7 +29,7 @@ import picocli.CommandLine;
         name = "gh-luna",
         mixinStandardHelpOptions = true,
         versionProvider = VersionProvider.class,
-        description = "Read-only GitHub TUI for pull requests and issues.",
+        description = "Terminal UI for GitHub pull requests and issues, with local clones.",
         subcommands = {SmokeCommand.class, WhoamiCommand.class})
 public class GhLunaCommand implements Callable<Integer> {
 

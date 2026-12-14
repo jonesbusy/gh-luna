@@ -23,7 +23,8 @@ class GitStatusTest {
         assertEquals(Optional.of("origin/main"), status.upstream());
         assertEquals(2, status.ahead());
         assertEquals(1, status.behind());
-        assertEquals(2, status.changes());
+        assertEquals(1, status.changed());
+        assertEquals(1, status.untracked());
         assertFalse(status.clean());
         assertFalse(status.detached());
     }

@@ -67,7 +67,7 @@ class GitTest {
         Path clone = dir.resolve("clone");
         git.clone(source().toString(), clone);
         Files.writeString(clone.resolve("notes.txt"), "local\n");
-        assertEquals(1, git.status(clone).changes());
+        assertEquals(1, git.status(clone).untracked());
         assertFalse(git.status(clone).clean());
 
         Files.delete(clone.resolve("notes.txt"));

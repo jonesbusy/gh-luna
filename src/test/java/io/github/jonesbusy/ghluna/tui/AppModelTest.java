@@ -393,22 +393,45 @@ class AppModelTest {
         assertTrue(model.state().open().proposed().isEmpty());
     }
 
+    /** A clean clone of the default branch, behind its upstream by {@code behind} commits. */
+    private static GitStatus behind(int behind) {
+        return new GitStatus("main", Optional.of("origin/main"), 0, behind, 0, 0);
+    }
+
     @Test
-    void enterProposesPullForACloneAndEscCancelsIt() {
+    void enterProposesAnUpdateForACloneThatIsBehindAndEscCancelsIt() {
         AppModel model = openRow(1);
+        model.onGitStatus(model.state().open().requestId(), behind(2));
         assertEquals(Effect.NONE, model.update(Command.OPEN));
-        assertEquals(Optional.of(RepoOperation.PULL), model.state().open().proposed());
+        assertEquals(Optional.of(RepoOperation.UPDATE), model.state().open().proposed());
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().proposed().isEmpty());
         assertEquals(Screen.REPOSITORY, model.state().screen());
     }
 
     @Test
-    void pullIsRefusedUntilTheRepositoryIsCloned() {
-        AppModel model = openRow(3);
-        model.update(Command.PULL);
+    void aCloneWithLocalChangesIsNeverUpdated() {
+        AppModel model = openRow(1);
+        model.onGitStatus(
+                model.state().open().requestId(), new GitStatus("main", Optional.of("origin/main"), 0, 2, 1, 0));
+        model.update(Command.OPEN);
         assertTrue(model.state().open().proposed().isEmpty());
         assertFalse(model.state().open().note().orElseThrow().ok());
+        assertTrue(model.state().open().note().orElseThrow().text().contains("before updating"));
+    }
+
+    @Test
+    void aFeatureBranchIsOfferedAnSwitchToTheDefaultBranch() {
+        AppModel model = openRow(1);
+        model.onRepoInfo(model.state().open().requestId(), details(GH_LUNA, false));
+        model.onGitStatus(
+                model.state().open().requestId(), new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 0, 0));
+        model.update(Command.OPEN);
+        assertEquals(
+                Optional.of(RepoOperation.SWITCH_AND_UPDATE),
+                model.state().open().proposed());
+        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        assertEquals("main", run.defaultBranch());
     }
 
     @Test
@@ -418,7 +441,7 @@ class AppModelTest {
         model.update(Command.SYNC_FORK);
         assertTrue(model.state().open().proposed().isEmpty());
         assertEquals(
-                "Not a fork: nothing to sync",
+                "This is not a fork: there is nothing to sync",
                 model.state().open().note().orElseThrow().text());
     }
 
@@ -441,10 +464,11 @@ class AppModelTest {
     @Test
     void aFinishedOperationShowsItsOutcomeAndReadsTheRepositoryAgain() {
         AppModel model = openRow(1);
-        model.update(Command.PULL);
+        model.onGitStatus(model.state().open().requestId(), behind(1));
+        model.update(Command.OPEN);
         AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
         Effect next = model.onOperationDone(new OperationResult(
-                run.requestId(), RepoOperation.PULL, true, "Already up to date.", Optional.empty()));
+                run.requestId(), RepoOperation.UPDATE, true, "Already up to date.", Optional.empty()));
         assertInstanceOf(AppModel.Effect.LoadRepo.class, next);
         assertTrue(model.state().open().running().isEmpty());
         assertEquals(
@@ -465,7 +489,7 @@ class AppModelTest {
     @Test
     void resultsForAnOlderRequestAreDropped() {
         AppModel model = openRow(1);
-        model.onGitStatus(-1, new GitStatus("old", Optional.empty(), 0, 0, 0));
+        model.onGitStatus(-1, new GitStatus("old", Optional.empty(), 0, 0, 0, 0));
         model.onRepoInfo(-1, new RepoInfo.Unavailable("late"));
         assertTrue(model.state().open().git().isEmpty());
         assertTrue(model.state().open().info().isEmpty());

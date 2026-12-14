@@ -137,7 +137,6 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case OPEN -> open();
-            case PULL -> repositoryCommand(RepoOperation.PULL);
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
             case START_FILTER -> {
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
@@ -333,18 +332,26 @@ public final class AppModel {
         return new Effect.LoadRepo(id, open.repo(), open.path());
     }
 
+    /** Enter proposes the plan's update, or runs the proposal already on screen. */
     private Effect proposeOrRun() {
         OpenRepo open = state.open();
         if (open.proposed().isPresent()) {
             return start(open.proposed().get());
         }
-        return propose(open.path().isPresent() ? RepoOperation.PULL : RepoOperation.CLONE);
+        RepoPlan plan = RepoPlan.of(open);
+        if (plan.update().isPresent()) {
+            return propose(plan.update().get().operation());
+        }
+        plan.blocked().ifPresent(reason -> setOpen(open.withNote(Optional.of(new Note(false, reason)))));
+        return Effect.NONE;
     }
 
+    /** The key s: proposes a fork sync. */
     private Effect repositoryCommand(RepoOperation operation) {
         return state.screen() == Screen.REPOSITORY ? propose(operation) : Effect.NONE;
     }
 
+    /** Waits for Enter. An operation the plan does not offer is refused, with the reason. */
     private Effect propose(RepoOperation operation) {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
@@ -360,7 +367,7 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** Checks the proposal again: the clone may have changed since it was made. */
+    /** Checks the proposal again before it runs: the clone may have changed since it was shown. */
     private Effect start(RepoOperation operation) {
         OpenRepo open = state.open();
         Optional<String> refusal = refusal(open, operation);
@@ -380,27 +387,33 @@ public final class AppModel {
         return new Effect.Run(id, operation, open.repo(), open.path(), open.root(), defaultBranch);
     }
 
+    /** Empty when the operation is allowed now, otherwise the reason in words. */
     private static Optional<String> refusal(OpenRepo open, RepoOperation operation) {
-        return switch (operation) {
-            case CLONE -> open.path().map(path -> "Already cloned at " + path);
-            case PULL ->
-                open.path().isEmpty() ? Optional.of("Not cloned yet: enter clones it first") : Optional.empty();
-            case SYNC_FORK -> syncRefusal(open.info());
-        };
+        RepoPlan plan = RepoPlan.of(open);
+        if (operation == RepoOperation.SYNC_FORK) {
+            return plan.syncFork().isPresent() ? Optional.empty() : Optional.of(syncRefusal(open.info()));
+        }
+        boolean offered = plan.update()
+                .map(RepoPlan.Offer::operation)
+                .filter(operation::equals)
+                .isPresent();
+        return offered
+                ? Optional.empty()
+                : Optional.of(
+                        plan.blocked().orElse("Nothing to " + operation.label().toLowerCase()));
     }
 
-    private static Optional<String> syncRefusal(Optional<RepoInfo> info) {
+    private static String syncRefusal(Optional<RepoInfo> info) {
         if (info.isEmpty()) {
-            return Optional.of("Still asking GitHub whether this is a fork");
+            return "Still asking GitHub whether this is a fork";
         }
         return switch (info.get()) {
-            case RepoInfo.Details details when details.fork() -> Optional.empty();
-            case RepoInfo.Details ignored -> Optional.of("Not a fork: nothing to sync");
-            case RepoInfo.Unavailable unavailable ->
-                Optional.of("Cannot tell whether this is a fork: " + unavailable.reason());
+            case RepoInfo.Details ignored -> "This is not a fork: there is nothing to sync";
+            case RepoInfo.Unavailable unavailable -> "Cannot tell whether this is a fork: " + unavailable.reason();
         };
     }
 
+    /** The facts from GitHub, for the repository on screen. */
     public void onRepoInfo(long requestId, RepoInfo info) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withInfo(info));

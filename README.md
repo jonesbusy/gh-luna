@@ -7,8 +7,8 @@ Pull request and issue views come next.
 
 ## V0 scope: read-only
 
-- V0 reads GitHub. It writes only what the user confirms on a repository screen: clone, pull (fast-forward only) and
-  sync a fork. No comments, merges, approvals, closes or re-runs.
+- V0 reads GitHub. It writes only what the user confirms on a repository screen: clone, update a branch (no merge
+  commits) and sync a fork. No comments, merges, approvals, closes or re-runs.
 - Auth: the `GH_TOKEN` environment variable, then `gh auth token` (the GitHub CLI login). Both give the token's full
   access, not read-only access. A read-only GitHub App login is postponed: an app only reaches repositories in the
   accounts and organisations where it is installed.
@@ -72,9 +72,8 @@ works. `smoke` needs no terminal, network or token.
 | `/` | Filter by name. Type, `Enter` to open, `Esc` to clear |
 | `r` | Scan folders and ask GitHub again (on a repository: read it again) |
 | `p` | Back to the repository list |
-| `Enter`, then `Enter` again | On a repository: clone it (not cloned) or pull it (cloned). Enter once shows the proposal |
-| `u` | On a repository: propose a pull (fast-forward only) |
-| `s` | On a fork: propose syncing it from its upstream on GitHub (needs a token that can write) |
+| `Enter`, then `Enter` again | On a repository: the proposed update (clone, or update the branch). Enter once shows it |
+| `s` | On a fork: propose updating the fork's default branch from its upstream on GitHub (needs a token that can write) |
 | `?` | Show or hide help |
 | `Esc` | Close help, clear the filter, or go back |
 | `q`, `Ctrl+C` | Quit |

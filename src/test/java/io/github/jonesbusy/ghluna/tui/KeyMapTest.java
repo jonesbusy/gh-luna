@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class KeyMapTest {
@@ -61,7 +63,7 @@ class KeyMapTest {
                         "hint '" + hint.key() + "' must be bound");
             }
         }
-        for (KeyMap.Hint hint : KeyMap.REPO_HINTS) {
+        for (KeyMap.Hint hint : KeyMap.repositoryHints(Optional.of(RepoOperation.UPDATE), true)) {
             if (hint.key().length() == 1) {
                 assertEquals(
                         false,
@@ -104,9 +106,8 @@ class KeyMapTest {
     }
 
     @Test
-    void pullAndSyncKeysAreBoundWhileBrowsing() {
-        assertEquals(Command.PULL, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
+    void syncKeyIsBoundWhileBrowsingAndPullHasNoKey() {
         assertEquals(Command.SYNC_FORK, KeyMap.actionFor(KeyEvent.ofChar('s'), KeyMap.Mode.BROWSE));
-        assertEquals(new Action.Type('u'), KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.FILTER));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
     }
 }
