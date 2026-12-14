@@ -5,7 +5,9 @@ public enum PullOperation {
     APPROVE("Approve"),
     MERGE("Merge"),
     /** A merge past branch protection, which GitHub allows only to an admin. */
-    ADMIN_MERGE("Admin merge");
+    ADMIN_MERGE("Admin merge"),
+    /** Closes the pull request without merging it. */
+    CLOSE("Close");
 
     private final String label;
 

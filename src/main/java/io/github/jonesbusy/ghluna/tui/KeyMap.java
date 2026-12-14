@@ -31,14 +31,31 @@ public final class KeyMap {
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
-    /** The start page outside a clone: Enter opens the item's repository on its tab. */
-    public static final List<Hint> DASHBOARD_HINTS = List.of(
-            new Hint("↑↓", "move"),
-            new Hint("pgup/dn", "tile"),
-            new Hint("enter", "open"),
-            new Hint("tab", "repos"),
-            new Hint("?", "help"),
-            new Hint("q", "quit"));
+    /**
+     * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a bulk change
+     * on the marked pull requests. a and m appear only once something is marked, and only the keys that would work.
+     */
+    public static List<Hint> dashboardHints(boolean marked, boolean proposed) {
+        if (proposed) {
+            return CONFIRM_HINTS;
+        }
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("↑↓", "move"));
+        hints.add(new Hint("space", "mark"));
+        if (marked) {
+            hints.add(new Hint("a", "approve"));
+            hints.add(new Hint("m", "merge"));
+            hints.add(new Hint("x", "close"));
+            hints.add(new Hint("esc", "clear"));
+        }
+        hints.add(new Hint("enter", "open"));
+        hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("tab", "repos"));
+        hints.add(new Hint("pgup/dn", "tile"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
 
     /**
      * Status bar of a repository tab, most useful first: the bar drops hints from the end of this list when the
@@ -65,6 +82,10 @@ public final class KeyMap {
             hints.add(new Hint("↑↓", "move"));
         }
         hints.add(new Hint("r", "refresh"));
+        // After refresh: when the bar is narrow, the browser hint goes before refresh does
+        if (section != Section.OVERVIEW) {
+            hints.add(new Hint("o", "browser"));
+        }
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
@@ -75,15 +96,28 @@ public final class KeyMap {
      * pull requests tab, and the bar keeps help and quit when it is narrow.
      */
     public static List<Hint> pullHints(boolean approve, Optional<PullOperation> merge) {
+        return pullHints(approve, merge, false, false);
+    }
+
+    /**
+     * Same as {@link #pullHints(boolean, Optional)}, plus the close key, and Esc names the dashboard when the pull request
+     * was opened from it.
+     */
+    public static List<Hint> pullHints(
+            boolean approve, Optional<PullOperation> merge, boolean close, boolean fromDashboard) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
-        hints.add(new Hint("esc", "back to pulls"));
+        hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
         if (approve) {
             hints.add(new Hint("a", "approve"));
         }
         merge.ifPresent(operation ->
                 hints.add(new Hint("m", operation == PullOperation.ADMIN_MERGE ? "admin merge" : "merge")));
+        if (close) {
+            hints.add(new Hint("x", "close"));
+        }
         hints.add(new Hint("↑↓", "comments"));
+        hints.add(new Hint("o", "browser"));
         hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
@@ -107,6 +141,7 @@ public final class KeyMap {
             new Hint("d", "Dashboard"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
             new Hint("enter", "Open the selected item, or confirm a proposal"),
+            new Hint("o", "Open the selected item on GitHub"),
             new Hint("u", "Overview: update the clone from GitHub"),
             new Hint("← →", "Fold or unfold a group"),
             new Hint("/", "Filter the repo list (esc clears)"),
@@ -114,8 +149,10 @@ public final class KeyMap {
             new Hint("r", "Refresh what is on screen"),
             new Hint("p", "Repository list"),
             new Hint("s", "Overview: sync the fork from upstream"),
-            new Hint("a", "Pull request: approve"),
-            new Hint("m", "Pull request: merge (admin when blocked)"),
+            new Hint("space", "Mark a pull request for a bulk change"),
+            new Hint("a", "Approve the pull request, or the marked ones"),
+            new Hint("m", "Merge the pull request, or the marked ones"),
+            new Hint("x", "Close the pull request, or the marked ones"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("q", "Quit"),
@@ -214,6 +251,15 @@ public final class KeyMap {
         }
         if (event.isChar('c') || event.isChar('C')) {
             return Command.CHANGE_SCOPE;
+        }
+        if (event.isChar(' ')) {
+            return Command.MARK;
+        }
+        if (event.isChar('o') || event.isChar('O')) {
+            return Command.OPEN_BROWSER;
+        }
+        if (event.isChar('x') || event.isChar('X')) {
+            return Command.CLOSE;
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;

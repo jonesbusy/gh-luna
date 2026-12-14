@@ -13,19 +13,26 @@ import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkClient;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
+import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -131,12 +138,20 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-operation").start(() -> perform(operation));
             case AppModel.Effect.LoadWork load ->
                 Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
-            case AppModel.Effect.LoadDashboard load ->
-                Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load));
+            case AppModel.Effect.LoadDashboard load -> {
+                // The three searches are independent: side by side, the slowest one sets the wait, not all three
+                for (WorkClient.Query query : WorkClient.Query.values()) {
+                    Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load, query));
+                }
+            }
             case AppModel.Effect.LoadPull load ->
                 Thread.ofVirtual().name("gh-luna-pull").start(() -> loadPull(load));
             case AppModel.Effect.RunPull run ->
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
+            case AppModel.Effect.OpenUrl open ->
+                Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
+            case AppModel.Effect.RunBulk bulk ->
+                Thread.ofVirtual().name("gh-luna-bulk").start(() -> performBulk(bulk));
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
             case AppModel.Effect.Nothing ignored -> {}
         }
@@ -148,9 +163,12 @@ public final class GhLunaApp extends ToolkitApp {
         var locals = finder.scan(load.root(), CloneFinder.DEFAULT_DEPTH);
         runner().runOnRenderThread(() -> model.onLocals(load.requestId(), locals));
 
-        // The organisation list is small, so it comes before the scope's repositories
-        RepoListing owners = safely(lister::owners);
-        runner().runOnRenderThread(() -> model.onOwners(load.requestId(), owners));
+        // The organisation list is small, so it comes before the scope's repositories. A local scope asks GitHub for
+        // nothing.
+        if (!(load.scope() instanceof RepoScope.Local)) {
+            RepoListing owners = safely(lister::owners);
+            runner().runOnRenderThread(() -> model.onOwners(load.requestId(), owners));
+        }
 
         RepoListing listing = safely(() -> lister.list(
                 load.scope(), partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial))));
@@ -168,17 +186,15 @@ public final class GhLunaApp extends ToolkitApp {
                 items -> runner().runOnRenderThread(() -> model.onIssues(id, items)));
     }
 
-    private void loadDashboard(AppModel.Effect.LoadDashboard load) {
-        for (WorkClient.Query query : WorkClient.Query.values()) {
-            Dashboard.Group group = switch (query) {
-                case MINE -> Dashboard.Group.MINE;
-                case REVIEW -> Dashboard.Group.REVIEW;
-                case ASSIGNED -> Dashboard.Group.ASSIGNED;
-            };
-            showing(
-                    report -> work.search(query, load.refresh(), report),
-                    items -> runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items)));
-        }
+    private void loadDashboard(AppModel.Effect.LoadDashboard load, WorkClient.Query query) {
+        Dashboard.Group group = switch (query) {
+            case MINE -> Dashboard.Group.MINE;
+            case REVIEW -> Dashboard.Group.REVIEW;
+            case ASSIGNED -> Dashboard.Group.ASSIGNED;
+        };
+        showing(
+                report -> work.search(query, load.refresh(), report),
+                items -> runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items)));
     }
 
     /**
@@ -298,6 +314,10 @@ public final class GhLunaApp extends ToolkitApp {
                     yield "Approved #" + run.number();
                 }
                 case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha());
+                case CLOSE -> {
+                    pulls.close(run.repo(), run.number());
+                    yield "Closed #" + run.number();
+                }
             };
             result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
         } catch (IOException | RuntimeException failure) {
@@ -311,6 +331,66 @@ public final class GhLunaApp extends ToolkitApp {
         PullActionResult done = result;
         runner().runOnRenderThread(() -> run(model.onPullActionDone(done)));
     }
+
+    /** Starts the browser off the render thread. If it cannot start, the screen says so and shows the link. */
+    private void openInBrowser(String url) {
+        try {
+            Browser.open(url);
+        } catch (IOException | RuntimeException failure) {
+            String message = "Could not start a browser. Open this link yourself: " + url;
+            runner().runOnRenderThread(() -> model.onBrowserFailure(message));
+        }
+    }
+
+    /**
+     * Runs a confirmed change on the marked pull requests, {@link #BULK_PARALLELISM} at a time. Each one is read again and
+     * checked as the pull request screen checks it, so a change GitHub would refuse is reported instead. A bulk merge
+     * never bypasses branch protection: that needs the pull request screen. Outcomes keep the order they were marked in.
+     */
+    private void performBulk(AppModel.Effect.RunBulk run) {
+        ExecutorService pool = Executors.newFixedThreadPool(
+                Math.min(BULK_PARALLELISM, run.items().size()));
+        List<BulkResult.Outcome> outcomes;
+        try {
+            List<CompletableFuture<BulkResult.Outcome>> pending = run.items().stream()
+                    .map(item -> CompletableFuture.supplyAsync(() -> bulkOutcome(run.operation(), item), pool))
+                    .toList();
+            outcomes = pending.stream().map(CompletableFuture::join).toList();
+        } finally {
+            pool.shutdown();
+        }
+        BulkResult done = new BulkResult(run.requestId(), run.operation(), outcomes);
+        runner().runOnRenderThread(() -> run(model.onBulkDone(done)));
+    }
+
+    private BulkResult.Outcome bulkOutcome(PullOperation operation, WorkItem item) {
+        try {
+            PullRequest pull = pulls.pull(item.repo(), item.number());
+            PullDetail read = new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
+            Optional<String> refusal = PullPlan.refusal(Optional.of(read), operation);
+            if (refusal.isPresent()) {
+                return new BulkResult.Outcome(item.repo(), item.number(), false, refusal.get());
+            }
+            String message = switch (operation) {
+                case APPROVE -> {
+                    pulls.approve(item.repo(), item.number());
+                    yield "Approved #" + item.number();
+                }
+                case MERGE, ADMIN_MERGE -> pulls.merge(item.repo(), item.number(), pull.headSha());
+                case CLOSE -> {
+                    pulls.close(item.repo(), item.number());
+                    yield "Closed #" + item.number();
+                }
+            };
+            return new BulkResult.Outcome(item.repo(), item.number(), true, message);
+        } catch (IOException | RuntimeException failure) {
+            return new BulkResult.Outcome(
+                    item.repo(), item.number(), false, operation.label() + " failed: " + messageOf(failure));
+        }
+    }
+
+    /** Pull requests changed at once in a bulk run: enough to finish a batch quickly, few enough to stay polite to GitHub. */
+    static final int BULK_PARALLELISM = 5;
 
     private static RepoInfo safelyInfo(Supplier<RepoInfo> call) {
         try {

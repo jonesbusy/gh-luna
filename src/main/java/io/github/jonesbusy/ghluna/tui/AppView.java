@@ -19,6 +19,7 @@ import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -77,6 +78,9 @@ public final class AppView {
 
     /** From this width the overview puts its two fact tiles side by side. */
     static final int WIDE = 100;
+
+    /** Rows of the checks tile before the list is cut short: the first ones are the ones that need attention. */
+    private static final int MAX_CHECK_ROWS = 5;
 
     private static final int NUMBER_WIDTH = 7;
     private static final int AGE_WIDTH = 4;
@@ -293,6 +297,8 @@ public final class AppView {
                         line("  Showing local clones only. Run gh auth refresh.", theme.label()));
             case RepoListing.Failed failed -> List.of(failure("Could not list repositories: " + failed.message()));
             case RepoListing.Owners ignored -> List.of(Line.empty());
+            case RepoListing.Skipped ignored ->
+                List.of(line("Local clones only: GitHub was not asked.", theme.label()));
         };
     }
 
@@ -456,9 +462,23 @@ public final class AppView {
         Optional<PullDetail> detail = pull.detail();
         List<Line> summary = new ArrayList<>(pullHead(pull));
         summary.addAll(detail.map(this::mergeStatusLines).orElse(List.of(pending("Waiting for GitHub"))));
+        List<Line> checks =
+                detail.map(value -> checkLines(value.checks(), inner)).orElse(List.of(pending("Waiting for GitHub")));
+        String checkNote = detail.map(
+                        value -> String.valueOf(value.checks().items().size()))
+                .orElse("");
         List<Line> next = pullNextStep(open, pull);
-        // Three tiles above the comments, each with its border: the comments keep what is left
-        int room = Math.max(1, bodyRows - summary.size() - next.size() - 3 * TILE_ROWS);
+        // The checks get their own tile only when the tile and one comment row fit. A short terminal gets one line in
+        // the header instead, so the merge status, the most important line, is never pushed off the screen.
+        int tiles = TILE_ROWS * 4;
+        boolean ownTile = bodyRows - summary.size() - checks.size() - next.size() - tiles >= 1;
+        if (!ownTile) {
+            summary.add(detail.map(value -> checkSummary(value.checks())).orElse(pending("Waiting for GitHub")));
+            checks = List.of();
+        }
+        // The tiles above the comments, each with its border: the comments keep what is left
+        int room = Math.max(
+                1, bodyRows - summary.size() - checks.size() - next.size() - (ownTile ? tiles : tiles - TILE_ROWS));
         List<Line> comments = new ArrayList<>();
         int count = detail.map(value -> value.comments().size()).orElse(0);
         if (detail.isEmpty()) {
@@ -475,8 +495,96 @@ public final class AppView {
         }
         Element commentTile =
                 tile("Comments", String.valueOf(count), true, lines(comments)).fill();
-        return column(fitted("Pull request", "", false, summary), fitted("Next step", "", true, next), commentTile)
-                .fill();
+        List<Element> parts = new ArrayList<>();
+        parts.add(fitted("Pull request", "", false, summary));
+        if (ownTile) {
+            parts.add(fitted("Checks", checkNote, false, checks));
+        }
+        parts.add(fitted("Next step", "", true, next));
+        parts.add(commentTile);
+        return column(parts.toArray(Element[]::new)).fill();
+    }
+
+    /**
+     * The checks of the head commit: a count by outcome, then the first ones. A failure to read them is said here, and
+     * the rest of the pull request still shows.
+     */
+    private List<Line> checkLines(PullDetail.Checks checks, int inner) {
+        List<Line> lines = new ArrayList<>();
+        checks.failure().ifPresent(message -> lines.add(warning("Cannot read the checks: " + message)));
+        if (checks.items().isEmpty()) {
+            if (checks.failure().isEmpty()) {
+                lines.add(line("No checks reported for this commit.", theme.label()));
+            }
+            return lines;
+        }
+        lines.add(checkCounts(checks));
+        int shown = Math.min(checks.items().size(), MAX_CHECK_ROWS);
+        for (Check check : checks.items().subList(0, shown)) {
+            lines.add(Line.from(
+                    Span.styled(checkSymbol(check.outcome()) + " ", checkStyle(check.outcome())),
+                    Span.styled(fit(check.name(), Math.max(8, inner - 2)), Style.EMPTY)));
+        }
+        int more = checks.items().size() - shown;
+        if (more > 0) {
+            lines.add(line("… " + more + " more", theme.label()));
+        }
+        return lines;
+    }
+
+    private Line checkCounts(PullDetail.Checks checks) {
+        return Line.from(countSpans(checks));
+    }
+
+    /** The checks in one line of the header, for a terminal too short for the checks tile. */
+    private Line checkSummary(PullDetail.Checks checks) {
+        if (checks.items().isEmpty()) {
+            return field(
+                    "Checks", checks.failure().map(message -> "! " + message).orElse("none reported"));
+        }
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.styled(pad("Checks", LABEL_WIDTH), theme.label()));
+        spans.addAll(countSpans(checks));
+        return Line.from(spans);
+    }
+
+    private List<Span> countSpans(PullDetail.Checks checks) {
+        List<Span> spans = new ArrayList<>();
+        for (Check.Outcome outcome : Check.Outcome.values()) {
+            long count = checks.count(outcome);
+            if (count > 0) {
+                spans.add(Span.styled(
+                        checkSymbol(outcome) + " " + count + " " + checkWord(outcome) + "   ", checkStyle(outcome)));
+            }
+        }
+        return spans;
+    }
+
+    private String checkSymbol(Check.Outcome outcome) {
+        return switch (outcome) {
+            case FAILING -> "✗";
+            case PENDING -> "⋯";
+            case PASSING -> "✓";
+            case NEUTRAL -> "–";
+        };
+    }
+
+    private static String checkWord(Check.Outcome outcome) {
+        return switch (outcome) {
+            case FAILING -> "failing";
+            case PENDING -> "pending";
+            case PASSING -> "passing";
+            case NEUTRAL -> "neutral";
+        };
+    }
+
+    private Style checkStyle(Check.Outcome outcome) {
+        return switch (outcome) {
+            case FAILING -> Style.EMPTY.fg(theme.error()).bold();
+            case PENDING -> Style.EMPTY.fg(theme.warning()).bold();
+            case PASSING -> Style.EMPTY.fg(theme.success());
+            case NEUTRAL -> theme.label();
+        };
     }
 
     private List<Line> pullHead(PullScreen pull) {
@@ -491,7 +599,9 @@ public final class AppView {
                 line(
                         request.repo().fullName() + " · by " + request.author() + " · " + request.head() + " into "
                                 + request.base(),
-                        theme.label()));
+                        theme.label()),
+                // The same link the list's detail shows, so it can be opened from here too
+                line(request.url(), Style.EMPTY.fg(theme.accent()).underlined()));
     }
 
     /** The merge status, then who approved and who asked for changes. */
@@ -553,6 +663,9 @@ public final class AppView {
             } else {
                 lines.add(line(PullPlan.refusal(detail, merge).get(), theme.label()));
             }
+            if (PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty()) {
+                lines.add(offerLine("x", "Close #" + pull.number() + " without merging"));
+            }
         }
         pull.note()
                 .ifPresent(note -> lines.add(Line.from(
@@ -576,7 +689,8 @@ public final class AppView {
         boolean approve = PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty();
         Optional<PullOperation> merge = detail.map(PullPlan::mergeOperation)
                 .filter(operation -> PullPlan.refusal(detail, operation).isEmpty());
-        return KeyMap.pullHints(approve, merge);
+        boolean close = PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty();
+        return KeyMap.pullHints(approve, merge, close, pull.fromDashboard());
     }
 
     /** One comment: its author, the first line of its text, and its age. The selected one is highlighted. */
@@ -605,7 +719,10 @@ public final class AppView {
      */
     private Column dashboard(Dashboard dashboard, int bodyRows, int inner, Instant now) {
         List<Element> parts = new ArrayList<>();
-        Line status = dashboardStatus(dashboard);
+        Line status = bulkStatus(dashboard).orElseGet(() -> dashboardStatus(dashboard));
+        if (status.isEmpty() && !dashboard.bulk().marked().isEmpty()) {
+            status = markedStatus(dashboard.bulk().marked().size());
+        }
         int free = bodyRows;
         if (!status.isEmpty()) {
             parts.add(richText(Text.from(status)).ellipsis().length(1));
@@ -617,7 +734,7 @@ public final class AppView {
         int peekRows = 0;
         for (Dashboard.Group group : Dashboard.Group.values()) {
             if (group != focus) {
-                peekRows += peek(dashboard.items(group), inner, now).size() + TILE_ROWS;
+                peekRows += peek(dashboard, group, inner, now).size() + TILE_ROWS;
             }
         }
         boolean showDetail = selected.isPresent() && free - peekRows - DETAIL_ROWS >= 1 + TILE_ROWS;
@@ -627,7 +744,7 @@ public final class AppView {
             Items items = dashboard.items(group);
             String note = items instanceof Items.Ready ? count(items) : "";
             if (group != focus) {
-                parts.add(fitted(group.label(), note, false, peek(items, inner, now)));
+                parts.add(fitted(group.label(), note, false, peek(dashboard, group, inner, now)));
                 continue;
             }
             List<WorkItem> rows = dashboard.rows(group);
@@ -637,7 +754,8 @@ public final class AppView {
             } else {
                 int cursor = dashboard.clampedCursor();
                 for (int index = 0; index < rows.size(); index++) {
-                    lines.add(dashboardRow(rows.get(index), index == cursor, inner, now));
+                    WorkItem item = rows.get(index);
+                    lines.add(dashboardRow(item, index == cursor, dashboard.isMarked(item), inner, now));
                 }
                 lines = window(lines, cursor, room);
             }
@@ -650,14 +768,15 @@ public final class AppView {
     }
 
     /** The first items of a group the selection is not in, or what it shows instead of items. */
-    private List<Line> peek(Items items, int inner, Instant now) {
+    private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now) {
+        Items items = dashboard.items(group);
         if (!(items instanceof Items.Ready ready) || ready.items().isEmpty()) {
             return List.of(groupNote(items));
         }
         List<Line> lines = new ArrayList<>();
         for (WorkItem item :
                 ready.items().subList(0, Math.min(PEEK_ROWS, ready.items().size()))) {
-            lines.add(dashboardRow(item, false, inner, now));
+            lines.add(dashboardRow(item, false, dashboard.isMarked(item), inner, now));
         }
         int more = ready.items().size() - PEEK_ROWS;
         if (more > 0) {
@@ -695,6 +814,57 @@ public final class AppView {
         return Line.empty();
     }
 
+    /**
+     * The bulk change on the marked pull requests, while it is proposed or running, and what the last run reported. Empty
+     * otherwise, so the status line shows what it always showed.
+     */
+    private Optional<Line> bulkStatus(Dashboard dashboard) {
+        Dashboard.Bulk bulk = dashboard.bulk();
+        if (bulk.proposed().isPresent()) {
+            PullOperation operation = bulk.proposed().get();
+            return Optional.of(Line.from(
+                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.styled(bulkQuestion(operation, bulk.marked().size()), Style.EMPTY.bold()),
+                    Span.styled("   enter ", theme.keyChip()),
+                    Span.styled(" confirm   ", theme.keyLabel()),
+                    Span.styled(" esc ", theme.keyChip()),
+                    Span.styled(" cancel", theme.keyLabel())));
+        }
+        if (bulk.running().isPresent()) {
+            Dashboard.Bulk.Running running = bulk.running().get();
+            String verb = switch (running.operation()) {
+                case APPROVE -> "Approving ";
+                case MERGE, ADMIN_MERGE -> "Merging ";
+                case CLOSE -> "Closing ";
+            };
+            return Optional.of(pending(verb + plural(String.valueOf(running.count()), "pull request") + " …"));
+        }
+        return bulk.note()
+                .map(note -> Line.from(
+                        Span.styled(
+                                note.ok() ? " ✓ " : " ✗ ",
+                                Style.EMPTY
+                                        .fg(note.ok() ? theme.success() : theme.error())
+                                        .bold()),
+                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error()))));
+    }
+
+    private static String bulkQuestion(PullOperation operation, int count) {
+        String pulls = plural(String.valueOf(count), "pull request");
+        return switch (operation) {
+            case APPROVE -> "Approve " + pulls + " as your review?";
+            case MERGE, ADMIN_MERGE -> "Merge " + pulls + " with a merge commit? Each is checked first.";
+            case CLOSE -> "Close " + pulls + " without merging? Each is checked first.";
+        };
+    }
+
+    /** Shown when pull requests are marked and nothing else needs the line: the keys that act on them are in the bar. */
+    private Line markedStatus(int count) {
+        return Line.from(
+                Span.styled(" + ", Style.EMPTY.fg(theme.accent()).bold()),
+                Span.raw(plural(String.valueOf(count), "pull request") + " marked"));
+    }
+
     /** The notice of a list that shows a saved copy because GitHub could not answer. */
     private static Optional<String> notice(Items items) {
         return items instanceof Items.Ready ready ? ready.notice() : Optional.empty();
@@ -716,12 +886,14 @@ public final class AppView {
 
     // Rows
 
-    private Line dashboardRow(WorkItem item, boolean selected, int inner, Instant now) {
+    /** The cursor marker and, after it, a plus for a pull request marked for a bulk change: both fit the two columns. */
+    private Line dashboardRow(WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
         int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH);
+        String mark = (selected ? "›" : " ") + (marked ? "+" : " ");
         return selectable(
                 List.of(
-                        marker(selected),
+                        Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
                         kindIcon(item),
                         Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
                         Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
@@ -997,7 +1169,9 @@ public final class AppView {
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
         if (state.screen() == Screen.DASHBOARD) {
-            return KeyMap.DASHBOARD_HINTS;
+            Dashboard.Bulk bulk = state.dashboard().bulk();
+            return KeyMap.dashboardHints(
+                    !bulk.marked().isEmpty(), bulk.proposed().isPresent());
         }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
@@ -1072,6 +1246,10 @@ public final class AppView {
                     label = "⋯ loading ";
                     style = theme.label();
                 }
+                case RepoListing.Skipped ignored -> {
+                    label = "local ";
+                    style = theme.label();
+                }
             }
         }
         return new StatusLabel(label, style);
@@ -1118,6 +1296,7 @@ public final class AppView {
             case RepoScope.Personal ignored -> RepoScope.label(option, picker.login());
             case RepoScope.Owner owner -> owner.login();
             case RepoScope.Everything ignored -> "everything (all repositories, slow)";
+            case RepoScope.Local ignored -> "local (clones only, no GitHub call)";
         };
     }
 

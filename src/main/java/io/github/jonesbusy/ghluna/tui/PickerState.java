@@ -205,11 +205,12 @@ public record PickerState(
     }
 
     /**
-     * The options of the scope dialog, in order: personal, each organisation, everything. The personal option comes
-     * first and everything last, after the organisations.
+     * The options of the scope dialog, in order: local, personal, each organisation, everything. Local is first because it
+     * asks GitHub for nothing, and everything last, after the organisations.
      */
     public List<RepoScope> options() {
         List<RepoScope> options = new ArrayList<>();
+        options.add(new RepoScope.Local());
         options.add(new RepoScope.Personal());
         owners.ifPresent(found -> found.organisations().forEach(org -> options.add(new RepoScope.Owner(org))));
         options.add(new RepoScope.Everything());

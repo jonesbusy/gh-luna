@@ -125,6 +125,13 @@ class RepoListerTest {
     }
 
     @Test
+    void theLocalScopeAsksGitHubForNothing() {
+        RepoListing listing = lister(Optional.empty()).list(new RepoScope.Local());
+        assertInstanceOf(RepoListing.Skipped.class, listing);
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
     void personalScopeAsksOnlyForRepositoriesOwnedByTheUser() {
         userStatus = 200;
         reposStatus = 200;

@@ -4,10 +4,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
-/** A pull request with its reviews and comments, read together. */
-public record PullDetail(PullRequest pull, List<Review> reviews, List<Comment> comments) {
+/** A pull request with its reviews, comments and the checks of its head commit, read together. */
+public record PullDetail(PullRequest pull, List<Review> reviews, List<Comment> comments, Checks checks) {
 
     /** The review states that change whether a reviewer approves or asks for changes. Comments do not. */
     private static final Set<String> DECISIONS = Set.of("APPROVED", "CHANGES_REQUESTED", "DISMISSED");
@@ -41,4 +42,23 @@ public record PullDetail(PullRequest pull, List<Review> reviews, List<Comment> c
     }
 
     public record ReviewSummary(List<String> approvedBy, List<String> changesRequestedBy) {}
+
+    /**
+     * The checks of the head commit, in {@link Check.Outcome} order. {@code failure} is set when GitHub could not list
+     * them, for example when the token cannot read checks: the rest of the pull request still shows.
+     */
+    public record Checks(List<Check> items, Optional<String> failure) {
+
+        public Checks {
+            items = List.copyOf(items);
+        }
+
+        public static Checks none() {
+            return new Checks(List.of(), Optional.empty());
+        }
+
+        public long count(Check.Outcome outcome) {
+            return items.stream().filter(check -> check.outcome() == outcome).count();
+        }
+    }
 }

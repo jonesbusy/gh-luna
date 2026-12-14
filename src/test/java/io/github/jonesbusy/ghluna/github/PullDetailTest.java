@@ -27,7 +27,7 @@ class PullDetailTest {
                 "clean",
                 false,
                 "u");
-        return new PullDetail(pull, reviews, List.of());
+        return new PullDetail(pull, reviews, List.of(), PullDetail.Checks.none());
     }
 
     private static Review review(String author, String state) {

@@ -21,4 +21,4 @@
 │ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
 │ https://github.com/octocat/gh-luna/pull/42                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  pgup/dn  tile  enter  open  tab  repos  ?  help  q  quit
+  ↑↓  move  space  mark  enter  open  o  browser  tab  repos  ?  help  q  quit

@@ -106,6 +106,7 @@ public class WorkClient {
                 Optional.of(repo),
                 Listing.PULLS,
                 Duration.ZERO,
+                true,
                 reporter);
     }
 
@@ -116,12 +117,14 @@ public class WorkClient {
                 Optional.of(repo),
                 Listing.ISSUES,
                 Duration.ZERO,
+                true,
                 reporter);
     }
 
     /**
      * Blocking. Searches every repository the token can see. A search read within {@link #SEARCH_WINDOW} is reused
-     * unless {@code refresh} is set.
+     * unless {@code refresh} is set. A refresh does not report the saved copy first: the screen keeps what it shows until
+     * GitHub answers, so a pull request changed since the save does not reappear.
      */
     public void search(Query query, boolean refresh, Consumer<Listed> reporter) throws IOException {
         list(
@@ -132,17 +135,28 @@ public class WorkClient {
                 Optional.empty(),
                 Listing.SEARCH,
                 refresh ? Duration.ZERO : SEARCH_WINDOW,
+                !refresh,
                 reporter);
     }
 
-    /** {@code reuseFor} is how long a saved answer is returned without asking GitHub: zero means always ask. */
+    /**
+     * {@code reuseFor} is how long a saved answer is returned without asking GitHub: zero means always ask. {@code
+     * showSaved} says whether the saved copy is reported before GitHub's answer.
+     */
     private void list(
-            String path, Optional<RepoRef> repo, Listing listing, Duration reuseFor, Consumer<Listed> reporter)
+            String path,
+            Optional<RepoRef> repo,
+            Listing listing,
+            Duration reuseFor,
+            boolean showSaved,
+            Consumer<Listed> reporter)
             throws IOException {
         Token token = tokens.get().orElseThrow(SignInRequired::new);
         Optional<ListCache.Entry> saved = cache.read(token, path);
-        saved.ifPresent(entry -> reporter.accept(
-                new Listed(itemsOf(entry.body(), repo, listing), Optional.of(entry.confirmedAt()), Optional.empty())));
+        if (showSaved) {
+            saved.ifPresent(entry -> reporter.accept(new Listed(
+                    itemsOf(entry.body(), repo, listing), Optional.of(entry.confirmedAt()), Optional.empty())));
+        }
         if (saved.isPresent() && isRecent(saved.get().confirmedAt(), reuseFor)) {
             return;
         }

@@ -335,6 +335,22 @@ class WorkClientTest {
     }
 
     @Test
+    void aRefreshDoesNotShowTheSavedSearchFirst() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":1,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + "]}");
+        WorkClient client = client(Optional.of(TOKEN));
+        client.search(WorkClient.Query.MINE, true, report -> {});
+
+        List<WorkClient.Listed> refreshed = new ArrayList<>();
+        client.search(WorkClient.Query.MINE, true, refreshed::add);
+
+        assertEquals(1, refreshed.size(), "a merged pull request must not come back from the saved copy");
+        assertTrue(refreshed.get(0).savedAt().isEmpty());
+    }
+
+    @Test
     void anOldSearchIsAskedAgain() throws IOException {
         bodies.put(
                 "/search/issues",

@@ -54,6 +54,9 @@ public class RepoLister {
      * Each report is a {@link RepoListing.Partial}; the return value is the final {@link RepoListing.Listed}.
      */
     public RepoListing list(RepoScope scope, Consumer<RepoListing.Partial> progress) {
+        if (scope instanceof RepoScope.Local) {
+            return new RepoListing.Skipped();
+        }
         Optional<Token> token = tokens.get();
         if (token.isEmpty()) {
             return new RepoListing.NoToken();
@@ -65,6 +68,7 @@ public class RepoLister {
             String login = myself.getLogin();
             PagedIterable<GHRepository> source;
             switch (scope) {
+                case RepoScope.Local ignored -> throw new IllegalStateException("A local scope is never listed");
                 case RepoScope.Personal ignored ->
                     source = myself.listRepositories(PAGE_SIZE, GHMyself.RepositoryListFilter.OWNER);
                 case RepoScope.Everything ignored -> source = myself.listRepositories(PAGE_SIZE);

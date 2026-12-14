@@ -69,6 +69,14 @@ public final class AppModel {
         record RunPull(long requestId, PullOperation operation, RepoRef repo, int number, String headSha)
                 implements Effect {}
 
+        /**
+         * Runs a confirmed change on each marked pull request, one after another, reported through {@link #onBulkDone}.
+         */
+        record RunBulk(long requestId, PullOperation operation, List<WorkItem> items) implements Effect {}
+
+        /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
+        record OpenUrl(String url) implements Effect {}
+
         /** Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when unknown. */
         record Run(
                 long requestId,
@@ -162,8 +170,17 @@ public final class AppModel {
             case OPEN -> open();
             case UPDATE -> proposeUpdate();
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
-            case APPROVE -> proposePull(PullOperation.APPROVE);
-            case MERGE -> proposeMerge();
+            case APPROVE ->
+                state.screen() == Screen.DASHBOARD
+                        ? proposeBulk(PullOperation.APPROVE)
+                        : proposePull(PullOperation.APPROVE);
+            case MERGE -> state.screen() == Screen.DASHBOARD ? proposeBulk(PullOperation.MERGE) : proposeMerge();
+            case MARK -> toggleMark();
+            case CLOSE ->
+                state.screen() == Screen.DASHBOARD
+                        ? proposeBulk(PullOperation.CLOSE)
+                        : proposePull(PullOperation.CLOSE);
+            case OPEN_BROWSER -> openInBrowser();
             case START_FILTER -> {
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
                     PickerState picker = state.picker();
@@ -465,8 +482,14 @@ public final class AppModel {
         return reloadRepo();
     }
 
-    /** Opens the repository of the selected item, on the tab that holds it. */
+    /**
+     * Enter on the dashboard: confirms a bulk change when one is proposed. Otherwise opens the selected item: a pull
+     * request straight on its screen, an issue on its repository's issues tab.
+     */
     private Effect openFromDashboard() {
+        if (state.dashboard().bulk().proposed().isPresent()) {
+            return confirmBulk();
+        }
         Optional<Dashboard.Row> row = state.dashboard().selected();
         if (row.isEmpty()) {
             return Effect.NONE;
@@ -477,11 +500,122 @@ public final class AppModel {
                 .filter(clone -> clone.repo().equals(item.repo()))
                 .map(LocalClone::path)
                 .findFirst();
-        Section section = item.kind() == WorkItem.Kind.PULL_REQUEST ? Section.PULLS : Section.ISSUES;
-        OpenRepo open = OpenRepo.of(item.repo(), path, picker.root())
-                .withWork(RepoWork.initial().withSection(section));
+        boolean pull = item.kind() == WorkItem.Kind.PULL_REQUEST;
+        RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
+        if (pull) {
+            work = work.withPull(Optional.of(PullScreen.opening(item.number(), true)));
+        }
+        OpenRepo open = OpenRepo.of(item.repo(), path, picker.root()).withWork(work);
         state = new AppState(Screen.REPOSITORY, Screen.DASHBOARD, open, picker, state.dashboard(), false);
+        // reloadRepo also asks GitHub for the pull request, since the work now holds it
         return reloadRepo();
+    }
+
+    /**
+     * The key o: opens the selected pull request or issue on GitHub. On a pull request, it opens that pull request. Nothing
+     * changes on GitHub.
+     */
+    private Effect openInBrowser() {
+        Optional<String> url = switch (state.screen()) {
+            case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
+            case REPOSITORY -> openedUrl(state.open().work());
+            case PICKER -> Optional.empty();
+        };
+        return url.filter(link -> !link.isBlank())
+                .<Effect>map(Effect.OpenUrl::new)
+                .orElse(Effect.NONE);
+    }
+
+    private static Optional<String> openedUrl(RepoWork work) {
+        if (work.pull().isPresent()) {
+            return work.pull().get().detail().map(detail -> detail.pull().url());
+        }
+        return switch (work.section()) {
+            case OVERVIEW -> Optional.empty();
+            case PULLS -> work.pulls().selected().map(WorkItem::url);
+            case ISSUES -> work.issues().selected().map(WorkItem::url);
+        };
+    }
+
+    /** The browser could not be started: the link is shown, so the user can open it by hand. */
+    public void onBrowserFailure(String message) {
+        Note note = new Note(false, message);
+        if (state.screen() == Screen.DASHBOARD) {
+            Dashboard dashboard = state.dashboard();
+            setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(note))));
+        } else if (state.screen() == Screen.REPOSITORY
+                && state.open().work().pull().isPresent()) {
+            updatePull(pull -> pull.withNote(Optional.of(note)));
+        } else if (state.screen() == Screen.REPOSITORY) {
+            setOpen(state.open().withNote(Optional.of(note)));
+        }
+    }
+
+    /** Space on the dashboard: marks or unmarks the pull request under the cursor for a bulk change. */
+    private Effect toggleMark() {
+        if (state.screen() != Screen.DASHBOARD) {
+            return Effect.NONE;
+        }
+        Dashboard dashboard = state.dashboard();
+        Optional<Dashboard.Row> row = dashboard.selected();
+        if (row.isEmpty()) {
+            return Effect.NONE;
+        }
+        WorkItem item = row.get().item();
+        Dashboard.Bulk bulk = dashboard.bulk();
+        if (item.kind() != WorkItem.Kind.PULL_REQUEST) {
+            setDashboard(dashboard.withBulk(
+                    bulk.withNote(Optional.of(new Note(false, "Only pull requests can be marked")))));
+        } else {
+            setDashboard(dashboard.withBulk(bulk.toggled(item)));
+        }
+        return Effect.NONE;
+    }
+
+    /** a or m on the dashboard: proposes the change on every marked pull request, for Enter to confirm. */
+    private Effect proposeBulk(PullOperation operation) {
+        Dashboard dashboard = state.dashboard();
+        Dashboard.Bulk bulk = dashboard.bulk();
+        if (bulk.running().isPresent()) {
+            setDashboard(dashboard.withBulk(
+                    bulk.withNote(Optional.of(new Note(false, "Wait for the running operation to finish")))));
+        } else if (bulk.marked().isEmpty()) {
+            setDashboard(dashboard.withBulk(
+                    bulk.withNote(Optional.of(new Note(false, "Mark pull requests with space first")))));
+        } else {
+            setDashboard(dashboard.withBulk(bulk.proposing(operation).withNote(Optional.empty())));
+        }
+        return Effect.NONE;
+    }
+
+    private Effect confirmBulk() {
+        Dashboard dashboard = state.dashboard();
+        Dashboard.Bulk bulk = dashboard.bulk();
+        PullOperation operation = bulk.proposed().orElseThrow();
+        long id = nextId();
+        setDashboard(dashboard.withBulk(bulk.started(id, operation)));
+        return new Effect.RunBulk(id, operation, bulk.marked());
+    }
+
+    /**
+     * Applies the outcome of a bulk change. The marks stay, so the selection is still on screen; the note says what changed
+     * and what did not. The searches are read again so the lists show GitHub's state.
+     */
+    public Effect onBulkDone(BulkResult result) {
+        Dashboard dashboard = state.dashboard();
+        Dashboard.Bulk bulk = dashboard.bulk();
+        if (bulk.running()
+                .filter(running -> running.requestId() == result.requestId())
+                .isEmpty()) {
+            return Effect.NONE;
+        }
+        // A merged pull request is gone from the lists now, not when GitHub's search catches up
+        Dashboard changed = dashboard.withoutItems(
+                item -> result.operation() != PullOperation.APPROVE && result.succeeded(item.repo(), item.number()));
+        boolean allDone = result.outcomes().stream().allMatch(BulkResult.Outcome::ok);
+        setDashboard(changed.withBulk(
+                changed.bulk().finished(changed.bulk().marked(), new Note(allDone, result.summary()))));
+        return loadDashboard(true);
     }
 
     /** Refresh reloads what is on screen: the scan and GitHub on the picker, the searches on the dashboard. */
@@ -640,17 +774,24 @@ public final class AppModel {
             return Effect.NONE;
         }
         int number = selected.get().number();
-        setOpen(open.withWork(open.work().withPull(Optional.of(PullScreen.opening(number)))));
+        setOpen(open.withWork(open.work().withPull(Optional.of(PullScreen.opening(number, false)))));
         return new Effect.LoadPull(open.requestId(), open.repo(), number);
     }
 
-    /** Esc closes a proposal first, then the pull request: back to the pull requests tab. */
+    /**
+     * Esc closes a proposal first, then the pull request: back to the pull requests tab, or to the dashboard when the
+     * pull request was opened from there.
+     */
     private void closePull() {
-        if (state.open().work().pull().orElseThrow().proposed().isPresent()) {
-            updatePull(pull -> pull.withProposed(Optional.empty()));
-        } else {
-            OpenRepo open = state.open();
-            setOpen(open.withWork(open.work().withPull(Optional.empty())));
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (pull.proposed().isPresent()) {
+            updatePull(current -> current.withProposed(Optional.empty()));
+            return;
+        }
+        OpenRepo open = state.open();
+        setOpen(open.withWork(open.work().withPull(Optional.empty())));
+        if (pull.fromDashboard()) {
+            state = new AppState(state.home(), state.home(), state.open(), state.picker(), state.dashboard(), false);
         }
     }
 
@@ -729,6 +870,12 @@ public final class AppModel {
                 result.number(),
                 pull -> pull.withRunning(Optional.empty())
                         .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        if (result.ok() && result.operation() != PullOperation.APPROVE) {
+            RepoRef repo = state.open().repo();
+            setDashboard(state.dashboard()
+                    .withoutItems(item ->
+                            item.number() == result.number() && item.repo().equals(repo)));
+        }
         return reloadRepo();
     }
 
@@ -787,6 +934,10 @@ public final class AppModel {
     private Effect closeOverlay() {
         if (state.helpVisible()) {
             state = withHelp(false);
+            return Effect.NONE;
+        }
+        if (state.screen() == Screen.DASHBOARD && state.dashboard().bulk().escapable()) {
+            setDashboard(state.dashboard().withBulk(state.dashboard().bulk().escaped()));
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY && state.open().work().pull().isPresent()) {
