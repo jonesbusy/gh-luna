@@ -254,7 +254,7 @@ public final class KeyMap {
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d p", "Dashboard, or the repository list"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
-            new Hint("enter", "Open, read a comment, open or close a folder, or confirm"),
+            new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o", "Open the selected item on GitHub"),
             new Hint("u", "Overview: update the clone from GitHub"),
             new Hint("← →", "Fold or unfold a group or folder"),
