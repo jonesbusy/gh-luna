@@ -1,16 +1,16 @@
- gh-luna    Dashboard   [Repositories]                                   v1.2.3
-╭ Repositories ────────────────────────────────────────────────────────────────╮
-│                                                                              │
-│  ✓ signed in as octocat, 3 repositories in this scope, token from GH_TOKEN   │
-│  Scope   personal (octocat)   c to change                                    │
-│  Folder  /work · depth 3 · 1 clone                                           │
-│                                                                              │
-│  › ▾ Cloned locally (1)                                                      │
-│    ○ octocat/gh-luna                         local · API                     │
-│    ▾ Personal (1)                                                            │
-│    ○ octocat/dotfiles                        API                             │
-│    ▾ jenkins-infra (1)                                                       │
-│    ○ jenkins-infra/plugin-modernizer         API                             │
+ ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ✓ signed in as octocat · 3 repositories in this scope · token from GH_TOKEN  │
+│ Scope     personal (octocat)   c to change                                   │
+│ Folder    /work · depth 3 · 1 clone                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
+│ › ▾ Cloned locally (1)                                                       │
+│   ○ octocat/gh-luna                                  local · API             │
+│   ▾ Personal (1)                                                             │
+│   ○ octocat/dotfiles                                 API                     │
+│   ▾ jenkins-infra (1)                                                        │
+│   ○ jenkins-infra/plugin-modernizer                  API                     │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- enter open  d dashboard  / filter  c scope  ? help  q quit           ✓ 3 repos
+  enter  open  tab  dashboard  /  filter  c  scope  ?  help  q  quit  ✓ 3 repos

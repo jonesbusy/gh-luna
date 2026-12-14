@@ -1,0 +1,123 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Whole frames of the dashboard and the repository screen, compared with the files under {@code golden}. Run with
+ * {@code -Dgolden.update=true} to rewrite them after a deliberate change, then review the diff.
+ */
+class ScreensGoldenTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-12T13:00:00Z");
+    private static final AppView VIEW = new AppView(Theme.MONO, "1.2.3", Clock.fixed(NOW, ZoneOffset.UTC));
+    private static final Path ROOT = Path.of("/work");
+    private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
+    private static final RepoRef DOTFILES = new RepoRef("octocat", "dotfiles");
+
+    static void assertGolden(String name, AppModel model, int width, int height) throws IOException {
+        String actual = Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height));
+        if (Boolean.getBoolean("golden.update")) {
+            Files.writeString(Path.of("src/test/resources/golden", name), actual);
+        }
+        try (InputStream in =
+                Objects.requireNonNull(ScreensGoldenTest.class.getResourceAsStream("/golden/" + name), name)) {
+            assertEquals(new String(in.readAllBytes(), StandardCharsets.UTF_8), actual);
+        }
+    }
+
+    private static AppModel dashboard() {
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        long id = model.start() instanceof Effect.Batch batch
+                ? batch.effects().stream()
+                        .filter(Effect.LoadDashboard.class::isInstance)
+                        .map(effect -> ((Effect.LoadDashboard) effect).requestId())
+                        .findFirst()
+                        .orElseThrow()
+                : 0;
+        model.onDashboard(
+                id,
+                Dashboard.Group.MINE,
+                new Items.Ready(List.of(
+                        WorkNavigationTest.pull(GH_LUNA, 42),
+                        WorkNavigationTest.pull(GH_LUNA, 43),
+                        WorkNavigationTest.pull(DOTFILES, 5))));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
+        model.onDashboard(
+                id,
+                Dashboard.Group.ASSIGNED,
+                new Items.Ready(List.of(
+                        WorkNavigationTest.issue(DOTFILES, 7),
+                        WorkNavigationTest.issue(GH_LUNA, 8),
+                        WorkNavigationTest.issue(GH_LUNA, 9),
+                        WorkNavigationTest.issue(GH_LUNA, 10))));
+        return model;
+    }
+
+    private static AppModel insideAClone() {
+        Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
+        LocalClone clone = new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(remote, GH_LUNA));
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false));
+        model.start();
+        long id = model.state().open().requestId();
+        model.onRepoInfo(
+                id, new RepoInfo.Details(GH_LUNA, true, Optional.of(new RepoRef("upstream", "gh-luna")), "main"));
+        model.onGitStatus(id, new GitStatus("main", Optional.of("origin/main"), 0, 2, 0, 0));
+        model.onPulls(
+                id,
+                new Items.Ready(List.of(WorkNavigationTest.pull(GH_LUNA, 42), WorkNavigationTest.pull(GH_LUNA, 43))));
+        model.onIssues(id, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 8))));
+        return model;
+    }
+
+    @Test
+    void dashboard80x24() throws IOException {
+        assertGolden("dashboard-80x24.txt", dashboard(), 80, 24);
+    }
+
+    @Test
+    void dashboardWithTheSelectionInTheLastGroup() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("dashboard-assigned-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void overview80x24() throws IOException {
+        assertGolden("overview-80x24.txt", insideAClone(), 80, 24);
+    }
+
+    @Test
+    void overviewSideBySideWhenWide() throws IOException {
+        assertGolden("overview-120x24.txt", insideAClone(), 120, 24);
+    }
+
+    @Test
+    void pullRequests80x24() throws IOException {
+        AppModel model = insideAClone();
+        model.update(Command.NEXT_TAB);
+        assertGolden("pulls-80x24.txt", model, 80, 24);
+    }
+}

@@ -25,7 +25,7 @@ public final class KeyMap {
 
     public static final List<Hint> PICKER_HINTS = List.of(
             new Hint("enter", "open"),
-            new Hint("d", "dashboard"),
+            new Hint("tab", "dashboard"),
             new Hint("/", "filter"),
             new Hint("c", "scope"),
             new Hint("?", "help"),
@@ -34,22 +34,30 @@ public final class KeyMap {
     /** The start page outside a clone: Enter opens the item's repository on its tab. */
     public static final List<Hint> DASHBOARD_HINTS = List.of(
             new Hint("↑↓", "move"),
+            new Hint("pgup/dn", "tile"),
             new Hint("enter", "open"),
-            new Hint("p", "repos"),
-            new Hint("r", "refresh"),
+            new Hint("tab", "repos"),
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
     /**
-     * Status bar of a repository tab. Enter and s appear only on the overview, and only when the plan offers them: the
-     * bar never offers a key that would be refused.
+     * Status bar of a repository tab, most useful first: the bar drops hints from the end of this list when the
+     * terminal is narrow. Enter, c and s appear only on the overview, and only when the plan offers them: the bar never
+     * offers a key that would be refused. Esc names where it goes back to, so the way out is always on screen.
+     *
+     * @param homeLabel the start page Esc returns to, as the hint names it
      */
-    public static List<Hint> repositoryTabHints(Section section, Optional<RepoOperation> update, boolean syncFork) {
+    public static List<Hint> repositoryTabHints(
+            Section section, Optional<RepoOperation> update, boolean clone, boolean syncFork, String homeLabel) {
         List<Hint> hints = new ArrayList<>();
-        hints.add(new Hint("1-3", "tabs"));
+        hints.add(new Hint("tab", section.next().label().toLowerCase()));
+        hints.add(new Hint("esc", "back to " + homeLabel));
         if (section == Section.OVERVIEW) {
             update.ifPresent(
                     operation -> hints.add(new Hint("enter", operation.label().toLowerCase())));
+            if (clone) {
+                hints.add(new Hint("c", "clone"));
+            }
             if (syncFork) {
                 hints.add(new Hint("s", "sync fork"));
             }
@@ -57,7 +65,6 @@ public final class KeyMap {
             hints.add(new Hint("↑↓", "move"));
         }
         hints.add(new Hint("r", "refresh"));
-        hints.add(new Hint("p", "repos"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
@@ -74,19 +81,20 @@ public final class KeyMap {
 
     public static final List<Hint> ALL_HINTS = List.of(
             new Hint("↑ ↓ j k", "Move the selection"),
-            new Hint("PgUp PgDn", "Move a screen at a time"),
+            new Hint("PgUp PgDn", "Previous or next page, or dashboard tile"),
             new Hint("Home End", "First or last row"),
+            new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d", "Dashboard"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
-            new Hint("enter", "Open the selected item; update on overview"),
+            new Hint("enter", "Open the selected item; overview: update"),
             new Hint("← →", "Fold or unfold a group"),
             new Hint("/", "Filter the repo list (esc clears)"),
-            new Hint("c", "Change the repository list scope"),
+            new Hint("c", "Repository list: scope; overview: clone"),
             new Hint("r", "Refresh what is on screen"),
             new Hint("p", "Repository list"),
             new Hint("s", "Overview: sync the fork from upstream"),
             new Hint("?", "Show or hide this help"),
-            new Hint("esc", "Close; from a repository, back home"),
+            new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("q", "Quit"),
             new Hint("ctrl+c", "Quit"));
 
@@ -101,6 +109,13 @@ public final class KeyMap {
         }
         if (event.isKey(KeyCode.ENTER)) {
             return Command.OPEN;
+        }
+        // Matched by key, not by TamboUI's focus bindings: GhLunaApp unbinds those so Tab reaches us at all
+        if (event.isKey(KeyCode.TAB)) {
+            if (mode != Mode.BROWSE) {
+                return Command.NONE;
+            }
+            return event.hasShift() ? Command.PREVIOUS_TAB : Command.NEXT_TAB;
         }
         if (event.isKey(KeyCode.UP)) {
             return Command.MOVE_UP;

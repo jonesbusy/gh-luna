@@ -26,6 +26,8 @@ public sealed interface Action {
         TAB_OVERVIEW,
         TAB_PULLS,
         TAB_ISSUES,
+        NEXT_TAB,
+        PREVIOUS_TAB,
         NONE
     }
 

@@ -135,6 +135,8 @@ public final class AppModel {
             case TAB_OVERVIEW -> selectTab(Section.OVERVIEW);
             case TAB_PULLS -> selectTab(Section.PULLS);
             case TAB_ISSUES -> selectTab(Section.ISSUES);
+            case NEXT_TAB -> cycleTab(true);
+            case PREVIOUS_TAB -> cycleTab(false);
             case TOGGLE_HELP -> {
                 state = withHelp(!state.helpVisible());
                 yield Effect.NONE;
@@ -142,8 +144,8 @@ public final class AppModel {
             case CLOSE_OVERLAY -> closeOverlay();
             case MOVE_UP -> move(-1);
             case MOVE_DOWN -> move(1);
-            case PAGE_UP -> move(-pageRows);
-            case PAGE_DOWN -> move(pageRows);
+            case PAGE_UP -> page(-1, pageRows);
+            case PAGE_DOWN -> page(1, pageRows);
             case HOME -> move(-FAR);
             case END -> move(FAR);
             case OPEN -> open();
@@ -156,16 +158,13 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case BACKSPACE -> backspace();
-            case SHOW_PICKER -> {
-                if (state.screen() != Screen.PICKER) {
-                    state = new AppState(
-                            Screen.PICKER, Screen.PICKER, state.open(), state.picker(), state.dashboard(), false);
-                }
-                yield Effect.NONE;
-            }
+            case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
             case CHANGE_SCOPE -> {
+                if (state.screen() == Screen.REPOSITORY) {
+                    yield repositoryCommand(RepoOperation.CLONE);
+                }
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
                     PickerState picker = state.picker();
                     int index = picker.options().indexOf(picker.scope());
@@ -306,6 +305,15 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** PgUp and PgDn page through a list; on the dashboard, whose tiles are short, they move to another tile. */
+    private Effect page(int direction, int pageRows) {
+        if (state.screen() == Screen.DASHBOARD) {
+            setDashboard(state.dashboard().movedTile(direction));
+            return Effect.NONE;
+        }
+        return move(direction * pageRows);
+    }
+
     /** Moves the selection on whichever list is on screen: the picker, the dashboard or a repository tab. */
     private Effect move(int delta) {
         return switch (state.screen()) {
@@ -354,6 +362,34 @@ public final class AppModel {
                 state.dashboard(),
                 state.helpVisible());
         return state.dashboard().loaded() ? Effect.NONE : loadDashboard();
+    }
+
+    private Effect showPicker() {
+        if (state.screen() != Screen.PICKER) {
+            state = new AppState(Screen.PICKER, Screen.PICKER, state.open(), state.picker(), state.dashboard(), false);
+        }
+        return Effect.NONE;
+    }
+
+    /**
+     * Tab and Shift+Tab move along the tab strip in the header: the two start pages, or the tabs of the open
+     * repository. Nothing moves while a dialog or the help is open, so a stray Tab never hides what is asked.
+     */
+    private Effect cycleTab(boolean forward) {
+        if (state.helpVisible()) {
+            return Effect.NONE;
+        }
+        return switch (state.screen()) {
+            case REPOSITORY -> {
+                if (state.open().proposed().isPresent()) {
+                    yield Effect.NONE;
+                }
+                Section section = state.open().work().section();
+                yield selectTab(forward ? section.next() : section.previous());
+            }
+            case DASHBOARD -> showPicker();
+            case PICKER -> state.picker().context().open() ? Effect.NONE : showDashboard();
+        };
     }
 
     /** The keys 1, 2 and 3: the tabs of the open repository. Elsewhere they do nothing. */
@@ -448,6 +484,10 @@ public final class AppModel {
         if (plan.update().isPresent()) {
             return propose(plan.update().get().operation());
         }
+        if (plan.cloneOffer().isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, "Not cloned yet: press c to clone it"))));
+            return Effect.NONE;
+        }
         plan.blocked().ifPresent(reason -> setOpen(open.withNote(Optional.of(new Note(false, reason)))));
         return Effect.NONE;
     }
@@ -503,6 +543,7 @@ public final class AppModel {
             return plan.syncFork().isPresent() ? Optional.empty() : Optional.of(syncRefusal(open.info()));
         }
         boolean offered = plan.update()
+                .or(plan::cloneOffer)
                 .map(RepoPlan.Offer::operation)
                 .filter(operation::equals)
                 .isPresent();

@@ -34,8 +34,10 @@ class RepoPlanTest {
     @Test
     void aMissingCloneIsOfferedACloneIntoTheFolder() {
         RepoPlan plan = RepoPlan.of(AppState.OpenRepo.of(GH_LUNA, Optional.empty(), ROOT));
-        assertEquals(RepoOperation.CLONE, plan.update().orElseThrow().operation());
-        assertTrue(plan.update().orElseThrow().text().endsWith("into /work/gh-luna"));
+        assertEquals(RepoOperation.CLONE, plan.cloneOffer().orElseThrow().operation());
+        assertTrue(plan.cloneOffer().orElseThrow().text().endsWith("into /work/gh-luna"));
+        // Enter is for updating a clone: a clone is offered on c only
+        assertTrue(plan.update().isEmpty());
     }
 
     @Test

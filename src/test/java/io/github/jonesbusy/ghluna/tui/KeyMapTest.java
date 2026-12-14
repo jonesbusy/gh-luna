@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
@@ -28,6 +29,28 @@ class KeyMapTest {
         assertEquals(Command.MOVE_UP, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.UP), KeyMap.Mode.BROWSE));
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.BROWSE));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.BROWSE));
+    }
+
+    @Test
+    void tabMovesAlongTheTabsOnlyWhileBrowsing() {
+        assertEquals(Command.NEXT_TAB, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.BROWSE));
+        assertEquals(
+                Command.PREVIOUS_TAB,
+                KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT), KeyMap.Mode.BROWSE));
+        // A filter or the login field must not lose the keyboard to a stray Tab
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.FILTER));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.CONTEXT));
+    }
+
+    @Test
+    void theAppBindingsLeaveTabToTheKeyMap() {
+        // Bound to focus moves, TamboUI swallows Tab before the app's handler runs
+        KeyEvent tab = KeyEvent.ofKey(KeyCode.TAB, GhLunaApp.BINDINGS);
+        KeyEvent shiftTab = KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT, GhLunaApp.BINDINGS);
+        assertFalse(tab.isFocusNext());
+        assertFalse(shiftTab.isFocusPrevious());
+        assertEquals(Command.NEXT_TAB, KeyMap.actionFor(tab, KeyMap.Mode.BROWSE));
+        assertEquals(Command.PREVIOUS_TAB, KeyMap.actionFor(shiftTab, KeyMap.Mode.BROWSE));
     }
 
     @Test
@@ -66,8 +89,9 @@ class KeyMapTest {
             }
         }
         List<KeyMap.Hint> shown = new ArrayList<>(KeyMap.DASHBOARD_HINTS);
-        shown.addAll(KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.of(RepoOperation.UPDATE), true));
-        shown.addAll(KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false));
+        shown.addAll(
+                KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.of(RepoOperation.UPDATE), true, true, "repos"));
+        shown.addAll(KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "repos"));
         for (KeyMap.Hint hint : shown) {
             if (hint.key().length() == 1) {
                 assertEquals(

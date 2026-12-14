@@ -13,11 +13,17 @@ import java.util.Optional;
  * The operations the repository screen offers, worked out from what is known: the clone, its git state and GitHub's
  * answer. Pure, so the rules are tested without git or the network.
  *
- * @param update the Enter action, when a safe one exists
+ * @param update the Enter action on an existing clone, when a safe one exists
+ * @param cloneOffer the c action, present only when there is no clone yet: a clone is never started by Enter
  * @param syncFork the fork sync, present only when GitHub says the repository is a fork
  * @param blocked why there is no {@code update}, in words for the user
  */
-public record RepoPlan(Optional<Offer> update, Optional<Offer> syncFork, Optional<String> blocked) {
+public record RepoPlan(
+        Optional<Offer> update, Optional<Offer> cloneOffer, Optional<Offer> syncFork, Optional<String> blocked) {
+
+    RepoPlan(Optional<Offer> update, Optional<Offer> syncFork, Optional<String> blocked) {
+        this(update, Optional.empty(), syncFork, blocked);
+    }
 
     /**
      * An operation and its description for the confirmation line.
@@ -41,6 +47,7 @@ public record RepoPlan(Optional<Offer> update, Optional<Offer> syncFork, Optiona
         if (open.path().isEmpty()) {
             Path destination = open.root().resolve(open.repo().name());
             return new RepoPlan(
+                    Optional.empty(),
                     Optional.of(new Offer(
                             RepoOperation.CLONE, "Clone " + open.repo().fullName() + " into " + destination)),
                     sync,

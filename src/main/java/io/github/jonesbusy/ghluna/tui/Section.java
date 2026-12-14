@@ -20,4 +20,9 @@ public enum Section {
         Section[] all = values();
         return all[(ordinal() + 1) % all.length];
     }
+
+    public Section previous() {
+        Section[] all = values();
+        return all[(ordinal() + all.length - 1) % all.length];
+    }
 }

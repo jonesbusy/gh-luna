@@ -11,11 +11,13 @@ import static dev.tamboui.toolkit.Toolkit.text;
 
 import dev.tamboui.layout.Padding;
 import dev.tamboui.style.Style;
+import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
-import dev.tamboui.toolkit.elements.TextElement;
+import dev.tamboui.toolkit.elements.Column;
+import dev.tamboui.toolkit.elements.Panel;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
@@ -36,27 +38,46 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** A pure function of state, size and theme: no I/O, no mutation. */
+/**
+ * A pure function of state, size and theme: no I/O, no mutation.
+ *
+ * <p>The screen is a header band holding the tab strip that Tab moves along, a body of tiles, and a status bar of key
+ * chips. The tile that holds the selection has the accent border; the others stay quiet.
+ */
 public final class AppView {
 
     /** Below this size the screen shows a "too small" message instead of a broken layout. */
-    public static final int MIN_WIDTH = 50;
+    public static final int MIN_WIDTH = 60;
 
-    public static final int MIN_HEIGHT = 12;
+    public static final int MIN_HEIGHT = 16;
 
-    /** Rows of chrome around the panel body: header, status bar, panel border (2) and padding (2). */
-    static final int CHROME_ROWS = 6;
+    /** Rows outside the body: the header band and the status bar. */
+    static final int CHROME_ROWS = 2;
 
-    /** Rows above the repository rows in the picker: summary (up to 2), scope, folder, blank. */
-    static final int PICKER_HEAD_ROWS = 5;
+    /** Rows of a tile that are not content: the two borders. */
+    static final int TILE_ROWS = 2;
+
+    /** Columns of a tile that are not content: two borders and one column of padding each side. */
+    static final int TILE_COLUMNS = 4;
+
+    /** Rows above the repository list in the picker: the context tile (up to 4 lines and borders) and the list border. */
+    static final int PICKER_HEAD_ROWS = 8;
 
     /** Rows of the scope dialog that are not options: border (2), login field, blank, hints. */
     static final int DIALOG_CHROME_ROWS = 6;
 
-    private static final int NAME_WIDTH = 40;
+    /** The detail tile of the selected item: title, facts, link, and the borders. */
+    static final int DETAIL_ROWS = 3 + TILE_ROWS;
 
-    /** Rows under the dashboard and list bodies that the detail of the selected item takes: blank, title, facts, link. */
-    static final int DETAIL_ROWS = 4;
+    /** Items a dashboard group shows while the selection is in another group. */
+    static final int PEEK_ROWS = 3;
+
+    /** From this width the overview puts its two fact tiles side by side. */
+    static final int WIDE = 100;
+
+    private static final int NUMBER_WIDTH = 7;
+    private static final int AGE_WIDTH = 4;
+    private static final int LABEL_WIDTH = 10;
 
     private final Theme theme;
     private final String version;
@@ -81,16 +102,15 @@ public final class AppView {
         if (width < MIN_WIDTH || height < MIN_HEIGHT) {
             return tooSmall(width, height);
         }
-        int bodyRows = Math.max(1, height - CHROME_ROWS);
+        int bodyRows = height - CHROME_ROWS;
+        int inner = width - TILE_COLUMNS;
         Instant now = Instant.now(clock);
-        Element screen = column(
-                header(state),
-                panel(title(state), body(state, bodyRows, now))
-                        .rounded()
-                        .borderColor(theme.border())
-                        .padding(Padding.symmetric(1, 2))
-                        .fill(),
-                statusBar(state));
+        Element body = switch (state.screen()) {
+            case DASHBOARD -> dashboard(state.dashboard(), bodyRows, inner, now);
+            case PICKER -> picker(state.picker(), bodyRows, inner);
+            case REPOSITORY -> repository(state.open(), bodyRows, width, now);
+        };
+        Element screen = column(header(state, width), body, statusBar(state, width));
         if (state.helpVisible()) {
             return stack(screen, help());
         }
@@ -100,145 +120,198 @@ public final class AppView {
         return screen;
     }
 
-    private static String title(AppState state) {
-        return switch (state.screen()) {
-            case DASHBOARD -> " Dashboard ";
-            case PICKER -> " Repositories ";
-            case REPOSITORY -> " " + state.open().repo() + " ";
-        };
-    }
+    // Header
 
-    private Element body(AppState state, int bodyRows, Instant now) {
-        return switch (state.screen()) {
-            case DASHBOARD -> dashboard(state.dashboard(), bodyRows, now);
-            case PICKER -> picker(state.picker(), bodyRows);
-            case REPOSITORY -> repository(state.open(), bodyRows, now);
-        };
-    }
-
-    /** On the start pages the header names both homes, so Tab's two places are always visible. */
-    private Element header(AppState state) {
+    /**
+     * The band at the top: the app, then the tab strip Tab moves along. At home that is the two start pages; in a
+     * repository, its name and its three tabs.
+     */
+    private Element header(AppState state, int width) {
+        List<Span> tabs = new ArrayList<>();
+        if (state.screen() == Screen.REPOSITORY) {
+            RepoWork work = state.open().work();
+            for (Section section : Section.values()) {
+                tabs.add(tab(section.label() + tabCount(work, section), section == work.section()));
+                tabs.add(Span.styled(" ", theme.band()));
+            }
+        } else {
+            tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD));
+            tabs.add(Span.styled(" ", theme.band()));
+            tabs.add(tab("Repositories", state.screen() == Screen.PICKER));
+        }
+        String brand = " ◆ gh-luna   ";
+        String right = "v" + version + " ";
+        int tabsWidth = Line.from(tabs).width();
+        // The tabs are what Tab moves along, so they keep their room: the version goes first, then the name shrinks
+        boolean showVersion = state.screen() != Screen.REPOSITORY
+                || width
+                                - CharWidth.of(brand)
+                                - tabsWidth
+                                - 3
+                                - CharWidth.of(state.open().repo().fullName())
+                        >= right.length();
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.styled(" gh-luna", Style.EMPTY.bold().fg(theme.accent())));
-        if (state.screen() != Screen.REPOSITORY) {
-            spans.add(Span.raw("    "));
-            spans.add(homeTab("Dashboard", state.screen() == Screen.DASHBOARD));
-            spans.add(Span.raw("   "));
-            spans.add(homeTab("Repositories", state.screen() == Screen.PICKER));
+        spans.add(Span.styled(brand, theme.brand()));
+        if (state.screen() == Screen.REPOSITORY) {
+            int room = width - CharWidth.of(brand) - tabsWidth - 3 - (showVersion ? right.length() : 0);
+            String name = state.open().repo().fullName();
+            spans.add(Span.styled(
+                    CharWidth.of(name) > room ? fit(name, Math.max(8, room)).strip() : name,
+                    theme.band().bold()));
+            spans.add(Span.styled("   ", theme.band()));
         }
-        return row(
-                        richText(Text.from(Line.from(spans))).fill(),
-                        text("v" + version + " ").dim().right().fill())
-                .length(1);
+        spans.addAll(tabs);
+        Element left = richText(Text.from(Line.from(spans)))
+                .style(theme.band())
+                .ellipsis()
+                .fill();
+        return showVersion
+                ? row(left, text(right).style(theme.band().fg(theme.muted())).length(right.length()))
+                        .length(1)
+                : row(left).length(1);
     }
 
-    /** The active home is bracketed as well as bold, so it still shows without color. */
-    private Span homeTab(String label, boolean active) {
-        return active
-                ? Span.styled("[" + label + "]", Style.EMPTY.bold().fg(theme.accent()))
-                : Span.styled(label, Style.EMPTY.dim());
+    private Span tab(String label, boolean active) {
+        return Span.styled(" " + label + " ", active ? theme.activeTab() : theme.inactiveTab());
     }
 
-    private Element picker(PickerState picker, int bodyRows) {
-        List<PickerState.Row> rows = picker.rows();
-        List<Line> head = new ArrayList<>(summary(picker));
-        head.add(scopeLine(picker));
-        head.add(folder(picker));
+    private static String tabCount(RepoWork work, Section section) {
+        Pane pane = switch (section) {
+            case OVERVIEW -> null;
+            case PULLS -> work.pulls();
+            case ISSUES -> work.issues();
+        };
+        return pane == null ? "" : " " + count(pane.items());
+    }
+
+    /** The size of a list as a tab or tile shows it: 30+ when GitHub was asked for no more, … while loading. */
+    private static String count(Items items) {
+        return switch (items) {
+            case Items.Ready ready -> ready.items().size() + (ready.items().size() == WorkClient.LIMIT ? "+" : "");
+            case Items.Loading ignored -> "…";
+            case Items.NeedsSignIn ignored -> "!";
+            case Items.Failed ignored -> "!";
+        };
+    }
+
+    // Tiles
+
+    /** A bordered tile. The focused one, which holds the selection, wears the accent. */
+    private Panel tile(String title, String note, boolean focused, Element content) {
+        Line heading = Line.from(
+                Span.styled(
+                        " " + title, focused ? Style.EMPTY.fg(theme.accent()).bold() : Style.EMPTY.bold()),
+                Span.styled(note.isEmpty() ? " " : " " + note + " ", theme.label()));
+        return panel(content)
+                .title(heading)
+                .rounded()
+                .borderColor(focused ? theme.accent() : theme.border())
+                .padding(Padding.horizontal(1));
+    }
+
+    /** A tile sized to its lines. */
+    private Panel fitted(String title, String note, boolean focused, List<Line> lines) {
+        return tile(title, note, focused, lines(lines)).length(lines.size() + TILE_ROWS);
+    }
+
+    // Picker
+
+    private Column picker(PickerState picker, int bodyRows, int inner) {
+        List<Line> context = new ArrayList<>(summary(picker));
+        context.add(scopeLine(picker));
+        context.add(folder(picker));
+        Element contextTile = fitted("GitHub", "", false, context);
+
+        List<Line> list = new ArrayList<>();
         if (picker.filtering() || !picker.filter().isEmpty()) {
-            head.add(filterLine(picker));
+            list.add(filterLine(picker));
         }
-        head.add(Line.empty());
-
-        int room = Math.max(1, bodyRows - head.size());
+        List<PickerState.Row> rows = picker.rows();
         if (rows.isEmpty()) {
-            head.addAll(emptyList(picker));
-            return lines(head.toArray(Line[]::new));
+            list.addAll(emptyList(picker));
+        } else {
+            int room = Math.max(1, bodyRows - context.size() - 2 * TILE_ROWS - list.size());
+            list.addAll(windowed(picker, rows, room, inner));
         }
-        return lines(windowed(picker, rows, room, head).toArray(Line[]::new));
+        String note = picker.locals().isEmpty() && picker.remote().isEmpty() ? "" : String.valueOf(entries(rows));
+        return column(contextTile, tile("Repositories", note, true, lines(list)).fill())
+                .fill();
     }
 
-    private List<Line> windowed(PickerState picker, List<PickerState.Row> rows, int room, List<Line> head) {
+    private static long entries(List<PickerState.Row> rows) {
+        return rows.stream().filter(PickerState.Row.Item.class::isInstance).count();
+    }
+
+    private List<Line> windowed(PickerState picker, List<PickerState.Row> rows, int room, int inner) {
         List<Line> lines = new ArrayList<>();
         int cursor = picker.clampedCursor();
-        int cursorLine = 0;
         for (int index = 0; index < rows.size(); index++) {
             boolean selected = index == cursor;
-            if (selected) {
-                cursorLine = lines.size();
-            }
             lines.add(
                     switch (rows.get(index)) {
-                        case PickerState.Row.Header header -> groupHeader(header, selected);
-                        case PickerState.Row.Item item -> entryRow(item.entry(), selected);
+                        case PickerState.Row.Header header -> groupHeader(header, selected, inner);
+                        case PickerState.Row.Item item -> entryRow(item.entry(), selected, inner);
                     });
         }
-        int start = Math.max(0, Math.min(cursorLine - room / 2, lines.size() - room));
-        List<Line> window = new ArrayList<>(head);
-        window.addAll(lines.subList(start, Math.min(lines.size(), start + room)));
-        return window;
+        return window(lines, cursor, room);
     }
 
     /** One or two lines saying what GitHub answered, and what to do about it. Each line fits in 80 columns. */
     private List<Line> summary(PickerState picker) {
         Optional<RepoListing> remote = picker.remote();
         if (remote.isEmpty()) {
-            return List.of(Line.from(
-                    Span.styled("⋯ ", Style.EMPTY.dim()),
-                    Span.styled("Asking GitHub for the repositories of this scope", Style.EMPTY.dim())));
+            return List.of(pending("Asking GitHub for the repositories of this scope"));
         }
         return switch (remote.get()) {
             case RepoListing.Partial partial ->
-                List.of(Line.from(
-                        Span.styled("⋯ ", Style.EMPTY.dim()),
-                        Span.styled(
-                                partial.repos().size() + " repositories so far, still loading", Style.EMPTY.dim())));
+                List.of(pending(partial.repos().size() + " repositories so far, still loading"));
             case RepoListing.Listed listed ->
                 List.of(Line.from(
                         Span.styled("✓ ", Style.EMPTY.fg(theme.success()).bold()),
-                        Span.styled("signed in as ", Style.EMPTY.bold()),
+                        Span.raw("signed in as "),
                         Span.styled(
                                 listed.login(), Style.EMPTY.fg(theme.accent()).bold()),
                         Span.styled(
-                                ", " + listed.repos().size() + " repositories in this scope, token from "
+                                " · " + listed.repos().size() + " repositories in this scope · token from "
                                         + listed.tokenSource(),
-                                Style.EMPTY.dim())));
+                                theme.label())));
             case RepoListing.NoToken ignored ->
                 List.of(
                         Line.from(
                                 Span.styled(
                                         "! ", Style.EMPTY.fg(theme.warning()).bold()),
-                                Span.styled("No GitHub token, showing local clones only.", Style.EMPTY)),
-                        line("  Run gh auth login, or set GH_TOKEN.", Style.EMPTY.dim()));
+                                Span.raw("No GitHub token, showing local clones only.")),
+                        line("  Run gh auth login, or set GH_TOKEN.", theme.label()));
             case RepoListing.Rejected rejected ->
                 List.of(
                         Line.from(
                                 Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()),
-                                Span.styled(
-                                        "GitHub rejected the token from " + rejected.tokenSource() + ".", Style.EMPTY)),
-                        line("  Showing local clones only. Run gh auth refresh.", Style.EMPTY.dim()));
-            case RepoListing.Failed failed ->
-                List.of(Line.from(
-                        Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()),
-                        Span.styled("Could not list repositories: " + failed.message(), Style.EMPTY)));
+                                Span.raw("GitHub rejected the token from " + rejected.tokenSource() + ".")),
+                        line("  Showing local clones only. Run gh auth refresh.", theme.label()));
+            case RepoListing.Failed failed -> List.of(failure("Could not list repositories: " + failed.message()));
             case RepoListing.Owners ignored -> List.of(Line.empty());
         };
     }
 
-    private Line scopeLine(PickerState picker) {
-        return Line.from(
-                Span.styled("Scope   ", Style.EMPTY.dim()),
-                Span.styled(RepoScope.label(picker.scope(), picker.login()), Style.EMPTY.bold()),
-                Span.styled("   c to change", Style.EMPTY.dim()));
+    private Line pending(String text) {
+        return Line.from(Span.styled("⋯ ", theme.label()), Span.styled(text, theme.label()));
     }
 
-    private static Line folder(PickerState picker) {
+    private Line scopeLine(PickerState picker) {
         return Line.from(
-                Span.styled("Folder  ", Style.EMPTY.dim()),
+                Span.styled(pad("Scope", LABEL_WIDTH), theme.label()),
+                Span.styled(RepoScope.label(picker.scope(), picker.login()), Style.EMPTY.bold()),
+                Span.styled("   c to change", theme.label()));
+    }
+
+    private Line folder(PickerState picker) {
+        return Line.from(
+                Span.styled(pad("Folder", LABEL_WIDTH), theme.label()),
                 Span.raw(picker.root().toString()),
                 Span.styled(
                         " · depth " + CloneFinder.DEFAULT_DEPTH + " · "
                                 + picker.locals().size() + (picker.locals().size() == 1 ? " clone" : " clones"),
-                        Style.EMPTY.dim()));
+                        theme.label()));
     }
 
     private Line filterLine(PickerState picker) {
@@ -251,102 +324,90 @@ public final class AppView {
 
     private List<Line> emptyList(PickerState picker) {
         if (!picker.scanned() && picker.loadingRemote()) {
-            return List.of(line("⋯ Looking for clones and repositories", Style.EMPTY.dim()));
+            return List.of(pending("Looking for clones and repositories"));
         }
         if (!picker.filter().isEmpty()) {
-            return List.of(line("No repository matches \"" + picker.filter() + "\".", Style.EMPTY.dim()));
+            return List.of(line("No repository matches \"" + picker.filter() + "\".", theme.label()));
         }
         if (picker.loadingRemote()) {
-            return List.of(line("⋯ No local clones in this folder. Waiting for GitHub.", Style.EMPTY.dim()));
+            return List.of(pending("No local clones in this folder. Waiting for GitHub."));
         }
         return List.of(
                 line("No repositories in this scope.", Style.EMPTY.bold()),
-                line("Press c to choose another scope, or start gh-luna inside a clone.", Style.EMPTY.dim()));
+                line("Press c to choose another scope, or start gh-luna inside a clone.", theme.label()));
     }
 
-    private Line groupHeader(PickerState.Row.Header header, boolean selected) {
+    private Line groupHeader(PickerState.Row.Header header, boolean selected, int inner) {
         String marker = header.folded() ? "▸ " : "▾ ";
-        return Line.from(
-                Span.styled(
-                        selected ? "› " : "  ", Style.EMPTY.fg(theme.accent()).bold()),
-                Span.styled(marker + header.group() + " ", Style.EMPTY.bold().fg(theme.accent())),
-                Span.styled("(" + header.count() + ")", Style.EMPTY.dim()));
+        return selectable(
+                List.of(
+                        marker(selected),
+                        Span.styled(
+                                marker + header.group() + " ",
+                                Style.EMPTY.bold().fg(theme.accent())),
+                        Span.styled("(" + header.count() + ")", theme.label())),
+                selected,
+                inner);
     }
 
-    private Line entryRow(Entry entry, boolean selected) {
-        Style name = selected ? Style.EMPTY.bold() : Style.EMPTY;
-        String dot = entry.current() ? "●" : "○";
-        return Line.from(
-                Span.styled(
-                        selected ? "› " : "  ", Style.EMPTY.fg(theme.accent()).bold()),
-                Span.styled(dot + " ", entry.current() ? Style.EMPTY.fg(theme.accent()) : Style.EMPTY.dim()),
-                Span.styled(pad(entry.repo().fullName(), NAME_WIDTH), name),
-                Span.styled(entry.source().label(), Style.EMPTY.dim()));
+    private Line entryRow(Entry entry, boolean selected, int inner) {
+        String source = entry.source().label();
+        int nameWidth = Math.max(20, Math.min(48, inner - 4 - source.length() - 2));
+        return selectable(
+                List.of(
+                        marker(selected),
+                        Span.styled(
+                                entry.current() ? "● " : "○ ",
+                                entry.current() ? Style.EMPTY.fg(theme.success()) : theme.label()),
+                        Span.styled(fit(entry.repo().fullName(), nameWidth) + " ", Style.EMPTY),
+                        Span.styled(source, theme.label())),
+                selected,
+                inner);
     }
 
-    private Element repository(AppState.OpenRepo open, int bodyRows, Instant now) {
+    // Repository
+
+    private Column repository(AppState.OpenRepo open, int bodyRows, int width, Instant now) {
         RepoWork work = open.work();
-        List<Line> head = new ArrayList<>();
-        head.add(tabStrip(work));
-        head.add(Line.empty());
+        int inner = width - TILE_COLUMNS;
         return switch (work.section()) {
-            case OVERVIEW -> {
-                head.addAll(overview(open));
-                yield lines(head.toArray(Line[]::new));
-            }
-            case PULLS -> itemList(head, work.pulls(), bodyRows, work.section(), now);
-            case ISSUES -> itemList(head, work.issues(), bodyRows, work.section(), now);
+            case OVERVIEW -> overview(open, width);
+            case PULLS -> itemList(work.pulls(), bodyRows, inner, Section.PULLS, now);
+            case ISSUES -> itemList(work.issues(), bodyRows, inner, Section.ISSUES, now);
         };
     }
 
-    private List<Line> overview(AppState.OpenRepo open) {
+    /** Two tiles of facts, the clone and GitHub, side by side when there is room, then the next step. */
+    private Column overview(AppState.OpenRepo open, int width) {
         RepoPlan plan = RepoPlan.of(open);
-        List<Line> lines = new ArrayList<>();
-        lines.add(field("Clone", open.path().map(Path::toString).orElse("not cloned yet")));
-        lines.add(field("Branch", branchText(open)));
-        lines.add(field("Changes", changesText(open)));
-        lines.add(field("Fork", forkText(open)));
-        lines.add(Line.empty());
-        lines.addAll(nextStepLines(open, plan));
-        return lines;
-    }
-
-    /** One line naming the tabs. The active tab is bracketed, so it reads without color; lists show their count. */
-    private Line tabStrip(RepoWork work) {
-        List<Span> spans = new ArrayList<>();
-        for (Section section : Section.values()) {
-            boolean active = section == work.section();
-            String label = (active
-                    ? "[" + section.label() + tabCount(work, section) + "]"
-                    : section.label() + tabCount(work, section));
-            spans.add(Span.styled(label, active ? Style.EMPTY.bold().fg(theme.accent()) : Style.EMPTY.dim()));
-            spans.add(Span.raw("    "));
+        List<Line> clone = List.of(
+                field("Path", open.path().map(Path::toString).orElse("not cloned yet")),
+                field("Branch", branchText(open)),
+                field("Changes", changesText(open)));
+        List<Line> github = List.of(
+                field("Fork", forkText(open)),
+                field("Default", defaultBranch(open)),
+                field("Open", workText(open.work())));
+        Element facts;
+        if (width >= WIDE) {
+            int rows = Math.max(clone.size(), github.size()) + TILE_ROWS;
+            facts = row(
+                            fitted("Local clone", "", false, clone).fill(),
+                            fitted("GitHub", "", false, github).fill())
+                    .length(rows);
+        } else {
+            facts = column(fitted("Local clone", "", false, clone), fitted("GitHub", "", false, github))
+                    .length(clone.size() + github.size() + 2 * TILE_ROWS);
         }
-        return Line.from(spans);
+        List<Line> next = nextStepLines(open, plan);
+        return column(facts, fitted("Next step", "", true, next), spacer()).fill();
     }
 
-    private static String tabCount(RepoWork work, Section section) {
-        Pane pane = switch (section) {
-            case OVERVIEW -> null;
-            case PULLS -> work.pulls();
-            case ISSUES -> work.issues();
-        };
-        if (pane == null) {
-            return "";
-        }
-        return switch (pane.items()) {
-            case Items.Ready ready ->
-                " " + ready.items().size() + (ready.items().size() == WorkClient.LIMIT ? "+" : "");
-            case Items.Loading ignored -> " …";
-            case Items.NeedsSignIn ignored -> " !";
-            case Items.Failed ignored -> " !";
-        };
-    }
-
-    /** The list of the tab, its selected item in full underneath. The detail takes DETAIL_ROWS, so the list gives way. */
-    private Element itemList(List<Line> head, Pane pane, int bodyRows, Section section, Instant now) {
-        List<Line> lines = new ArrayList<>(head);
+    /** The list of the tab, its selected item in full in a tile underneath. */
+    private Column itemList(Pane pane, int bodyRows, int inner, Section section, Instant now) {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
+        List<Line> lines = new ArrayList<>();
+        Optional<WorkItem> selected = Optional.empty();
         switch (pane.items()) {
             case Items.Ready ready
             when ready.items().isEmpty() ->
@@ -355,57 +416,96 @@ public final class AppView {
                 int cursor = pane.clampedCursor();
                 List<Line> rows = new ArrayList<>();
                 for (int index = 0; index < ready.items().size(); index++) {
-                    rows.add(listRow(section, ready.items().get(index), index == cursor, now));
+                    rows.add(listRow(section, ready.items().get(index), index == cursor, inner, now));
                 }
-                int room = Math.max(1, bodyRows - lines.size() - DETAIL_ROWS);
+                int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS);
                 lines.addAll(window(rows, cursor, room));
-                lines.addAll(detail(ready.items().get(cursor), now));
+                selected = Optional.of(ready.items().get(cursor));
             }
-            case Items.Loading ignored -> lines.add(line("⋯ Asking GitHub for " + noun, Style.EMPTY.dim()));
+            case Items.Loading ignored -> lines.add(pending("Asking GitHub for " + noun));
             case Items.NeedsSignIn ignored -> {
                 lines.add(line(
                         "! Sign in to see " + noun,
                         Style.EMPTY.fg(theme.warning()).bold()));
-                lines.add(line("  Run gh auth login, or set GH_TOKEN, then press r.", Style.EMPTY.dim()));
+                lines.add(line("  Run gh auth login, or set GH_TOKEN, then press r.", theme.label()));
             }
             case Items.Failed failed -> lines.add(failure(failed.message()));
         }
-        return lines(lines.toArray(Line[]::new));
+        Element list =
+                tile(section.label(), count(pane.items()), true, lines(lines)).fill();
+        return (selected.isPresent() ? column(list, detail(selected.get(), now)) : column(list)).fill();
     }
 
-    private Element dashboard(Dashboard dashboard, int bodyRows, Instant now) {
-        List<Line> head = List.of(dashboardStatus(dashboard));
-        List<Dashboard.Row> rows = dashboard.rows();
-        int cursor = dashboard.clampedCursor();
-        List<Line> body = new ArrayList<>();
-        int cursorLine = 0;
-        int index = 0;
+    // Dashboard
+
+    /**
+     * One tile per group. The group holding the selection takes the room and scrolls; the others show their first few
+     * items, so the whole of the user's work stays in view. The selected item is shown in full underneath.
+     */
+    private Column dashboard(Dashboard dashboard, int bodyRows, int inner, Instant now) {
+        List<Element> parts = new ArrayList<>();
+        Line status = dashboardStatus(dashboard);
+        int free = bodyRows;
+        if (!status.isEmpty()) {
+            parts.add(richText(Text.from(status)).ellipsis().length(1));
+            free -= 1;
+        }
+        Dashboard.Group focus = dashboard.focus();
+        Optional<Dashboard.Row> selected = dashboard.selected();
+
+        int peekRows = 0;
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            if (group != focus) {
+                peekRows += peek(dashboard.items(group), inner, now).size() + TILE_ROWS;
+            }
+        }
+        boolean showDetail = selected.isPresent() && free - peekRows - DETAIL_ROWS >= 1 + TILE_ROWS;
+        int room = Math.max(1, free - peekRows - (showDetail ? DETAIL_ROWS : 0) - TILE_ROWS);
+
         for (Dashboard.Group group : Dashboard.Group.values()) {
             Items items = dashboard.items(group);
-            body.add(sectionHeading(group.label(), items));
-            if (items instanceof Items.Ready ready && !ready.items().isEmpty()) {
-                for (WorkItem item : ready.items()) {
-                    if (index == cursor) {
-                        cursorLine = body.size();
-                    }
-                    body.add(dashboardRow(item, index == cursor, now));
-                    index++;
-                }
-            } else {
-                body.add(groupNote(items));
+            String note = items instanceof Items.Ready ? count(items) : "";
+            if (group != focus) {
+                parts.add(fitted(group.label(), note, false, peek(items, inner, now)));
+                continue;
             }
-            body.add(Line.empty());
+            List<WorkItem> rows = dashboard.rows(group);
+            List<Line> lines = new ArrayList<>();
+            if (rows.isEmpty()) {
+                lines.add(groupNote(items));
+            } else {
+                int cursor = dashboard.clampedCursor();
+                for (int index = 0; index < rows.size(); index++) {
+                    lines.add(dashboardRow(rows.get(index), index == cursor, inner, now));
+                }
+                lines = window(lines, cursor, room);
+            }
+            parts.add(tile(group.label(), note, true, lines(lines)).fill());
         }
-        List<Line> lines = new ArrayList<>(head);
-        int room = Math.max(1, bodyRows - head.size() - DETAIL_ROWS);
-        lines.addAll(window(body, cursorLine, room));
-        if (!rows.isEmpty()) {
-            lines.addAll(detail(rows.get(cursor).item(), now));
+        if (showDetail) {
+            parts.add(detail(selected.get().item(), now));
         }
-        return lines(lines.toArray(Line[]::new));
+        return column(parts.toArray(Element[]::new)).fill();
     }
 
-    /** Blank unless something needs the user: a missing sign in, a failure, or a load still running. */
+    /** The first items of a group the selection is not in, or what it shows instead of items. */
+    private List<Line> peek(Items items, int inner, Instant now) {
+        if (!(items instanceof Items.Ready ready) || ready.items().isEmpty()) {
+            return List.of(groupNote(items));
+        }
+        List<Line> lines = new ArrayList<>();
+        for (WorkItem item :
+                ready.items().subList(0, Math.min(PEEK_ROWS, ready.items().size()))) {
+            lines.add(dashboardRow(item, false, inner, now));
+        }
+        int more = ready.items().size() - PEEK_ROWS;
+        if (more > 0) {
+            lines.add(line("  … " + more + " more", theme.label()));
+        }
+        return lines;
+    }
+
+    /** Empty unless something needs the user: a missing sign in, a failure, or a load still running. */
     private Line dashboardStatus(Dashboard dashboard) {
         List<Items> all = List.of(
                 dashboard.items(Dashboard.Group.MINE),
@@ -413,78 +513,93 @@ public final class AppView {
                 dashboard.items(Dashboard.Group.ASSIGNED));
         if (all.stream().anyMatch(Items.NeedsSignIn.class::isInstance)) {
             return Line.from(
-                    Span.styled("! ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(
-                            "Sign in to see your work: run gh auth login, or set GH_TOKEN, then press r.",
-                            Style.EMPTY));
+                    Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.raw("Sign in to see your work: run gh auth login, or set GH_TOKEN, then press r."));
         }
-        Optional<String> failure = all.stream()
+        Optional<String> failed = all.stream()
                 .filter(Items.Failed.class::isInstance)
                 .map(items -> ((Items.Failed) items).message())
                 .findFirst();
-        if (failure.isPresent()) {
-            return failure(failure.get());
+        if (failed.isPresent()) {
+            return Line.from(Span.raw(" ")).append(failure(failed.get()));
         }
         if (all.stream().anyMatch(Items.Loading.class::isInstance)) {
-            return line("⋯ Asking GitHub for your work", Style.EMPTY.dim());
+            return Line.from(Span.raw(" ")).append(pending("Asking GitHub for your work"));
         }
         return Line.empty();
-    }
-
-    private Line sectionHeading(String label, Items items) {
-        String count = items instanceof Items.Ready ready ? " (" + ready.items().size() + ")" : "";
-        return Line.from(
-                Span.styled(label, Style.EMPTY.bold().fg(theme.accent())), Span.styled(count, Style.EMPTY.dim()));
     }
 
     /** What a group shows instead of rows: a load still running, a sign in, a failure, or that nothing is there. */
     private Line groupNote(Items items) {
         return switch (items) {
-            case Items.Loading ignored -> line("  ⋯ Asking GitHub", Style.EMPTY.dim());
-            case Items.NeedsSignIn ignored -> line("  Sign in to see this list", Style.EMPTY.dim());
-            case Items.Failed failed -> failure("  " + failed.message());
-            case Items.Ready ignored -> line("  None", Style.EMPTY.dim());
+            case Items.Loading ignored -> pending("Asking GitHub");
+            case Items.NeedsSignIn ignored -> line("Sign in to see this list", theme.label());
+            case Items.Failed failed -> failure(failed.message());
+            case Items.Ready ignored -> line("None", theme.label());
         };
     }
 
-    private Line failure(String message) {
-        return Line.from(Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()), Span.styled(message, Style.EMPTY));
-    }
+    // Rows
 
-    private Line dashboardRow(WorkItem item, boolean selected, Instant now) {
-        return Line.from(
-                marker(selected),
-                Span.styled(pad("#" + item.number(), 7), Style.EMPTY),
-                Span.styled(pad(item.title(), 34), selected ? Style.EMPTY.bold() : Style.EMPTY),
-                Span.styled(pad(item.repo().fullName(), 26), Style.EMPTY.dim()),
-                Span.styled(age(item.updatedAt(), now), Style.EMPTY.dim()));
+    private Line dashboardRow(WorkItem item, boolean selected, int inner, Instant now) {
+        int repoWidth = Math.min(28, Math.max(12, inner / 4));
+        int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH);
+        return selectable(
+                List.of(
+                        marker(selected),
+                        kindIcon(item),
+                        Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
+                        Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
+                        Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()),
+                        Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label())),
+                selected,
+                inner);
     }
 
     /** A pull request shows its branch, an issue its labels; the status and the age are the same for both. */
-    private Line listRow(Section section, WorkItem item, boolean selected, Instant now) {
+    private Line listRow(Section section, WorkItem item, boolean selected, int inner, Instant now) {
         String middle = section == Section.PULLS ? item.branch().orElse("") : String.join(", ", item.labels());
-        return Line.from(
-                marker(selected),
-                Span.styled(pad("#" + item.number(), 7), Style.EMPTY),
-                Span.styled(pad(item.title(), 34), selected ? Style.EMPTY.bold() : Style.EMPTY),
-                Span.styled(pad(middle, 18), Style.EMPTY.dim()),
-                Span.styled(pad(statusWord(item), 8), statusStyle(item)),
-                Span.styled(age(item.updatedAt(), now), Style.EMPTY.dim()));
+        int middleWidth = Math.min(24, Math.max(10, inner / 5));
+        int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - middleWidth - 9 - AGE_WIDTH);
+        return selectable(
+                List.of(
+                        marker(selected),
+                        kindIcon(item),
+                        Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
+                        Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
+                        Span.styled(fit(middle, middleWidth - 1) + " ", theme.label()),
+                        Span.styled(pad(statusWord(item), 9), statusStyle(item)),
+                        Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label())),
+                selected,
+                inner);
+    }
+
+    /** The state as a symbol, so it reads without colour too. */
+    private Span kindIcon(WorkItem item) {
+        String icon = switch (item.state()) {
+            case MERGED -> "◆ ";
+            case CLOSED -> "✓ ";
+            case OPEN -> item.draft() ? "◌ " : "● ";
+        };
+        return Span.styled(icon, statusStyle(item));
     }
 
     /** Title, facts and link of the selected item: the whole record, since the rows cut it short. */
-    private List<Line> detail(WorkItem item, Instant now) {
+    private Element detail(WorkItem item, Instant now) {
         String kind = item.kind() == WorkItem.Kind.PULL_REQUEST ? "pull request" : "issue";
         String ago = age(item.updatedAt(), now);
         String updated = ago.equals("now") ? "just now" : ago + " ago";
-        return List.of(
-                Line.empty(),
+        List<Line> lines = List.of(
                 line("#" + item.number() + "  " + item.title(), Style.EMPTY.bold()),
-                line(
-                        String.join(
-                                " · ", kind, item.repo().fullName(), statusWord(item), "by " + item.author(), updated),
-                        Style.EMPTY.dim()),
-                line(item.url(), Style.EMPTY.dim()));
+                Line.from(
+                        Span.styled(statusWord(item), statusStyle(item).bold()),
+                        Span.styled(
+                                " · "
+                                        + String.join(
+                                                " · ", kind, item.repo().fullName(), "by " + item.author(), updated),
+                                theme.label())),
+                line(item.url(), Style.EMPTY.fg(theme.accent()).underlined()));
+        return fitted("Selected", "", false, lines);
     }
 
     private static String statusWord(WorkItem item) {
@@ -500,15 +615,28 @@ public final class AppView {
 
     private Style statusStyle(WorkItem item) {
         return switch (item.state()) {
-            case MERGED -> Style.EMPTY.fg(theme.accent());
-            case OPEN -> item.draft() ? Style.EMPTY.dim() : Style.EMPTY;
-            case CLOSED -> Style.EMPTY.dim();
+            case MERGED -> Style.EMPTY.fg(theme.merged());
+            case OPEN -> item.draft() ? theme.label() : Style.EMPTY.fg(theme.success());
+            case CLOSED -> theme.label();
         };
     }
 
     private Span marker(boolean selected) {
         return Span.styled(
                 selected ? "› " : "  ", Style.EMPTY.fg(theme.accent()).bold());
+    }
+
+    /** The selected row is highlighted across the whole tile, so the eye finds it at once. */
+    private Line selectable(List<Span> spans, boolean selected, int inner) {
+        Line row = Line.from(spans);
+        if (!selected) {
+            return row;
+        }
+        int gap = inner - row.width();
+        if (gap > 0) {
+            row = row.append(Span.raw(" ".repeat(gap)));
+        }
+        return row.patchStyle(theme.selected());
     }
 
     /** Short relative age, as in lists: now, 5m, 3h, 2d, 4mo, 1y. */
@@ -541,6 +669,12 @@ public final class AppView {
         return lines.subList(start, Math.min(lines.size(), start + room));
     }
 
+    // Overview facts
+
+    private static String plural(String count, String noun) {
+        return count + " " + noun + ("1".equals(count) ? "" : "s");
+    }
+
     private String branchText(AppState.OpenRepo open) {
         if (open.path().isEmpty() || open.git().isEmpty()) {
             return open.path().isEmpty() ? "no clone" : "reading";
@@ -563,7 +697,7 @@ public final class AppView {
 
     private String changesText(AppState.OpenRepo open) {
         if (open.git().isEmpty()) {
-            return "";
+            return open.path().isEmpty() ? "" : "reading";
         }
         GitStatus git = open.git().get();
         if (git.clean()) {
@@ -572,33 +706,51 @@ public final class AppView {
         return RepoPlan.changesWords(git) + ", not committed";
     }
 
-    private String forkText(AppState.OpenRepo open) {
+    private static String forkText(AppState.OpenRepo open) {
         if (open.info().isEmpty()) {
             return "asking GitHub";
         }
         return switch (open.info().get()) {
             case RepoInfo.Details details
             when details.fork() ->
-                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream") + ", default branch "
-                        + details.defaultBranch();
+                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream");
             case RepoInfo.Details ignored -> "not a fork";
             case RepoInfo.Unavailable unavailable -> unavailable.reason();
         };
+    }
+
+    private static String defaultBranch(AppState.OpenRepo open) {
+        return open.info()
+                .filter(RepoInfo.Details.class::isInstance)
+                .map(info -> ((RepoInfo.Details) info).defaultBranch())
+                .orElse("");
+    }
+
+    private static String workText(RepoWork work) {
+        return plural(count(work.pulls().items()), "pull request") + " · "
+                + plural(count(work.issues().items()), "issue");
     }
 
     /** The one thing to do next: the running operation, the proposal awaiting Enter, or the offers and why. */
     private List<Line> nextStepLines(AppState.OpenRepo open, RepoPlan plan) {
         List<Line> lines = new ArrayList<>();
         if (open.running().isPresent()) {
-            lines.add(line("⋯ " + open.running().get().label() + " running", Style.EMPTY.dim()));
+            lines.add(pending(open.running().get().label() + " running"));
         } else if (open.proposed().isPresent()) {
-            lines.add(line(proposal(open, plan, open.proposed().get()), Style.EMPTY.bold()));
-            lines.add(line("enter confirms · esc cancels", Style.EMPTY.dim()));
+            lines.add(Line.from(
+                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.styled(proposal(open, plan, open.proposed().get()), Style.EMPTY.bold())));
+            lines.add(Line.from(
+                    Span.styled(" enter ", theme.keyChip()),
+                    Span.styled(" confirm   ", theme.keyLabel()),
+                    Span.styled(" esc ", theme.keyChip()),
+                    Span.styled(" cancel", theme.keyLabel())));
         } else {
             plan.update().ifPresent(offer -> lines.add(offerLine("enter", offer.text())));
+            plan.cloneOffer().ifPresent(offer -> lines.add(offerLine("c", offer.text())));
             plan.syncFork().ifPresent(offer -> lines.add(offerLine("s", offer.text())));
             if (plan.update().isEmpty()) {
-                plan.blocked().ifPresent(reason -> lines.add(line(reason, Style.EMPTY.dim())));
+                plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
             }
         }
         open.note()
@@ -609,16 +761,22 @@ public final class AppView {
                                         .fg(note.ok() ? theme.success() : theme.error())
                                         .bold()),
                         Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        if (lines.isEmpty()) {
+            lines.add(line("Nothing to do.", theme.label()));
+        }
         return lines;
     }
 
     private Line offerLine(String key, String text) {
-        return Line.from(Span.styled(pad(key, 7), Style.EMPTY.bold().fg(theme.accent())), Span.raw(text));
+        String chip = " " + key + " ";
+        return Line.from(
+                Span.styled(chip, theme.keyChip()), Span.raw(" ".repeat(Math.max(1, 8 - chip.length())) + text));
     }
 
     /** Names the operation's outcome in plain words, and the exact change it will make. */
     private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
         return plan.update()
+                        .or(plan::cloneOffer)
                         .filter(offer -> offer.operation() == operation)
                         .map(RepoPlan.Offer::text)
                         .or(() -> plan.syncFork()
@@ -628,16 +786,33 @@ public final class AppView {
                 + "?";
     }
 
-    private Element statusBar(AppState state) {
-        List<KeyMap.Hint> hints = hintsFor(state);
+    // Status bar
+
+    /**
+     * Key chips, most useful first. When they do not fit, hints are dropped from the middle of the list rather than
+     * cut at the edge: the first ones and the last two, help and quit, always stay.
+     */
+    private Element statusBar(AppState state, int width) {
+        Element label = statusLabel(state);
+        int room = width - 1 - statusLabelWidth(state);
+        List<KeyMap.Hint> hints = new ArrayList<>(hintsFor(state));
+        while (hints.size() > 3 && chipsWidth(hints) > room) {
+            hints.remove(hints.size() - 3);
+        }
         List<Span> spans = new ArrayList<>();
         spans.add(Span.raw(" "));
         for (KeyMap.Hint hint : hints) {
-            spans.add(Span.styled(hint.key(), Style.EMPTY.bold().fg(theme.accent())));
-            spans.add(Span.styled(" " + hint.label() + "  ", Style.EMPTY.dim()));
+            spans.add(Span.styled(" " + hint.key() + " ", theme.keyChip()));
+            spans.add(Span.styled(" " + hint.label() + " ", theme.keyLabel()));
         }
-        return row(richText(Text.from(Line.from(spans))).fill(), statusLabel(state))
+        return row(richText(Text.from(Line.from(spans))).ellipsis().fill(), label)
                 .length(1);
+    }
+
+    private static int chipsWidth(List<KeyMap.Hint> hints) {
+        return hints.stream()
+                .mapToInt(hint -> CharWidth.of(hint.key()) + CharWidth.of(hint.label()) + 4)
+                .sum();
     }
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
@@ -653,7 +828,9 @@ public final class AppView {
             return KeyMap.repositoryTabHints(
                     open.work().section(),
                     plan.update().map(RepoPlan.Offer::operation),
-                    plan.syncFork().isPresent());
+                    plan.cloneOffer().isPresent(),
+                    plan.syncFork().isPresent(),
+                    state.home() == Screen.DASHBOARD ? "dashboard" : "repos");
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -662,70 +839,91 @@ public final class AppView {
         return picker.filtering() ? KeyMap.FILTER_HINTS : KeyMap.PICKER_HINTS;
     }
 
+    private record StatusLabel(String text, Style style) {}
+
     private Element statusLabel(AppState state) {
+        StatusLabel label = statusLabelOf(state);
+        return label.text().isEmpty()
+                ? text(" ").length(1)
+                : text(label.text()).style(label.style()).right().length(CharWidth.of(label.text()));
+    }
+
+    private int statusLabelWidth(AppState state) {
+        String text = statusLabelOf(state).text();
+        return text.isEmpty() ? 1 : CharWidth.of(text);
+    }
+
+    private StatusLabel statusLabelOf(AppState state) {
         if (state.screen() != Screen.PICKER) {
-            return text(" ").length(1);
+            return new StatusLabel("", Style.EMPTY);
         }
         PickerState picker = state.picker();
-        TextElement label;
+        String label;
+        Style style;
         if (!picker.scanned() || picker.remote().isEmpty()) {
-            label = text("⋯ loading ").dim();
+            label = "⋯ loading ";
+            style = theme.label();
         } else {
-            label = switch (picker.remote().get()) {
-                case RepoListing.Partial partial ->
-                    text("⋯ " + partial.repos().size() + " repos ").dim();
-                case RepoListing.Listed listed ->
-                    text("✓ " + listed.repos().size() + " repos ").fg(theme.success());
-                case RepoListing.NoToken ignored -> text("! no token ").fg(theme.warning());
-                case RepoListing.Rejected ignored -> text("✗ token rejected ").fg(theme.error());
-                case RepoListing.Failed ignored -> text("✗ offline or error ").fg(theme.error());
-                case RepoListing.Owners ignored -> text("⋯ loading ").dim();
-            };
+            switch (picker.remote().get()) {
+                case RepoListing.Partial partial -> {
+                    label = "⋯ " + partial.repos().size() + " repos ";
+                    style = theme.label();
+                }
+                case RepoListing.Listed listed -> {
+                    label = "✓ " + listed.repos().size() + " repos ";
+                    style = Style.EMPTY.fg(theme.success());
+                }
+                case RepoListing.NoToken ignored -> {
+                    label = "! no token ";
+                    style = Style.EMPTY.fg(theme.warning());
+                }
+                case RepoListing.Rejected ignored -> {
+                    label = "✗ token rejected ";
+                    style = Style.EMPTY.fg(theme.error());
+                }
+                case RepoListing.Failed ignored -> {
+                    label = "✗ offline or error ";
+                    style = Style.EMPTY.fg(theme.error());
+                }
+                case RepoListing.Owners ignored -> {
+                    label = "⋯ loading ";
+                    style = theme.label();
+                }
+            }
         }
-        return label.right().length(20);
+        return new StatusLabel(label, style);
     }
+
+    // Overlays
 
     private Element scopeDialog(PickerState picker, int height) {
         Context context = picker.context();
         List<Element> rows = new ArrayList<>();
         if (context.confirmEverything()) {
-            rows.add(richText(Text.from(line("Load every repository you can reach?", Style.EMPTY.bold())))
-                    .length(1));
-            rows.add(richText(Text.from(
-                            line("It can take a minute or more for a large account.", Style.EMPTY.fg(theme.warning()))))
-                    .length(1));
-            rows.add(richText(Text.from(line("enter load everything · esc cancel", Style.EMPTY.dim())))
-                    .length(1));
+            rows.add(lineElement(line("Load every repository you can reach?", Style.EMPTY.bold())));
+            rows.add(lineElement(
+                    line("It can take a minute or more for a large account.", Style.EMPTY.fg(theme.warning()))));
+            rows.add(lineElement(line("enter load everything · esc cancel", theme.label())));
         } else {
-            rows.add(richText(Text.from(Line.from(
-                            Span.styled("login  ", Style.EMPTY.dim()),
-                            Span.styled(
-                                    context.slug() + "▏",
-                                    Style.EMPTY.fg(theme.accent()).bold()))))
-                    .length(1));
+            rows.add(lineElement(Line.from(
+                    Span.styled("login  ", theme.label()),
+                    Span.styled(
+                            context.slug() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
             if (!context.error().isEmpty()) {
-                rows.add(richText(Text.from(line(context.error(), Style.EMPTY.fg(theme.error()))))
-                        .length(1));
+                rows.add(lineElement(line(context.error(), Style.EMPTY.fg(theme.error()))));
             }
-            rows.add(richText(Text.from(Line.empty())).length(1));
+            rows.add(lineElement(Line.empty()));
             List<RepoScope> options = picker.options();
             int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
             int start = Math.max(0, Math.min(context.cursor() - room / 2, options.size() - room));
             for (int index = start; index < Math.min(options.size(), start + room); index++) {
                 boolean selected = index == context.cursor();
-                rows.add(richText(Text.from(Line.from(
-                                Span.styled(
-                                        selected ? "› " : "  ",
-                                        Style.EMPTY.fg(theme.accent()).bold()),
-                                Span.styled(
-                                        optionLabel(options.get(index), picker),
-                                        selected ? Style.EMPTY.bold() : Style.EMPTY))))
-                        .length(1));
+                rows.add(lineElement(selectable(
+                        List.of(marker(selected), Span.raw(optionLabel(options.get(index), picker))), selected, 52)));
             }
-            rows.add(richText(Text.from(line("enter load · esc close", Style.EMPTY.dim())))
-                    .length(1));
+            rows.add(lineElement(line("enter load · esc close", theme.label())));
         }
-        return dialog("Change scope", rows.toArray(Element[]::new))
+        return dialog(" Change scope ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(56)
@@ -743,12 +941,10 @@ public final class AppView {
     private Element help() {
         List<Element> rows = new ArrayList<>();
         for (KeyMap.Hint hint : KeyMap.ALL_HINTS) {
-            rows.add(richText(Text.from(Line.from(
-                            Span.styled(pad(hint.key(), 12), Style.EMPTY.bold().fg(theme.accent())),
-                            Span.raw(hint.label()))))
-                    .length(1));
+            rows.add(lineElement(Line.from(
+                    Span.styled(pad(hint.key(), 12), Style.EMPTY.bold().fg(theme.accent())), Span.raw(hint.label()))));
         }
-        return dialog("Keys", rows.toArray(Element[]::new))
+        return dialog(" Keys ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(60)
@@ -767,19 +963,46 @@ public final class AppView {
                 spacer());
     }
 
+    // Text helpers
+
     private Line field(String label, String value) {
-        return Line.from(Span.styled(pad(label, 14), Style.EMPTY.dim()), Span.raw(value));
+        return Line.from(Span.styled(pad(label, LABEL_WIDTH), theme.label()), Span.raw(value));
+    }
+
+    private Line failure(String message) {
+        return Line.from(Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()), Span.raw(message));
     }
 
     private static Line line(String content, Style style) {
         return Line.from(Span.styled(content, style));
     }
 
-    private static Element lines(Line... lines) {
-        return richText(Text.from(lines)).ellipsis().fill();
+    private static Element lineElement(Line line) {
+        return richText(Text.from(line)).ellipsis().length(1);
     }
 
+    private static Element lines(List<Line> lines) {
+        return richText(Text.from(lines.toArray(Line[]::new))).ellipsis().fill();
+    }
+
+    /** Cut to the display width with an ellipsis, then padded: titles may hold wide characters or emoji. */
+    static String fit(String value, int width) {
+        if (width <= 0) {
+            return "";
+        }
+        String cut = CharWidth.of(value) > width
+                ? CharWidth.truncateWithEllipsis(value, width, CharWidth.TruncatePosition.END)
+                : value;
+        return cut + " ".repeat(Math.max(0, width - CharWidth.of(cut)));
+    }
+
+    /** Padded to the display width, never cut: labels and keys are short. */
     private static String pad(String value, int width) {
-        return value.length() >= width ? value + " " : value + " ".repeat(width - value.length());
+        int gap = width - CharWidth.of(value);
+        return gap > 0 ? value + " ".repeat(gap) : value + " ";
+    }
+
+    private static String padLeft(String value, int width) {
+        return " ".repeat(Math.max(0, width - CharWidth.of(value))) + value;
     }
 }

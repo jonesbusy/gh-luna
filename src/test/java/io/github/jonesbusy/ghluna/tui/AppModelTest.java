@@ -394,17 +394,28 @@ class AppModelTest {
     }
 
     @Test
-    void enterProposesCloneForARepositoryThatIsNotCloned() {
+    void cProposesCloneForARepositoryThatIsNotCloned() {
         AppModel model = openRow(3); // dotfiles, GitHub only
-        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.CHANGE_SCOPE));
         assertEquals(Optional.of(RepoOperation.CLONE), model.state().open().proposed());
         assertTrue(model.state().open().running().isEmpty());
+        assertFalse(model.state().picker().context().open());
+    }
+
+    @Test
+    void enterNeverClonesItSaysWhichKeyDoes() {
+        AppModel model = openRow(3);
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(model.state().open().proposed().isEmpty());
+        assertTrue(model.state().open().running().isEmpty());
+        assertTrue(model.state().open().note().orElseThrow().text().contains("press c"));
     }
 
     @Test
     void enterOnAProposalRunsIt() {
         AppModel model = openRow(3);
-        model.update(Command.OPEN);
+        model.update(Command.CHANGE_SCOPE);
         AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
         assertEquals(RepoOperation.CLONE, run.operation());
         assertEquals(DOTFILES, run.repo());
@@ -498,7 +509,7 @@ class AppModelTest {
     @Test
     void aCloneThatFinishesGivesTheRepositoryItsPath() {
         AppModel model = openRow(3);
-        model.update(Command.OPEN);
+        model.update(Command.CHANGE_SCOPE);
         AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
         model.onOperationDone(new OperationResult(
                 run.requestId(), RepoOperation.CLONE, true, "Cloned", Optional.of(Path.of("/work/dotfiles"))));

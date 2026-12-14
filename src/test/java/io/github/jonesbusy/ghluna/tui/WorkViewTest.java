@@ -3,6 +3,9 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.tamboui.buffer.Buffer;
+import dev.tamboui.buffer.Cell;
+import dev.tamboui.style.Modifier;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
@@ -29,6 +32,19 @@ class WorkViewTest {
 
     private static String frame(AppModel model) {
         return Frames.toPlainText(Frames.render(VIEW.render(model.state(), 80, 24), 80, 24));
+    }
+
+    /** The header text drawn as the active chip: reversed, since the view under test has no colour. */
+    static String activeTab(AppModel model) {
+        Buffer buffer = Frames.render(VIEW.render(model.state(), 80, 24), 80, 24);
+        StringBuilder active = new StringBuilder();
+        for (int x = 0; x < 80; x++) {
+            Cell cell = buffer.get(x, 0);
+            if (cell.style().addModifiers().contains(Modifier.REVERSED)) {
+                active.append(cell.symbol());
+            }
+        }
+        return active.toString().strip();
     }
 
     private static AppModel dashboard() {
@@ -62,17 +78,17 @@ class WorkViewTest {
 
         String frame = frame(model);
 
-        assertTrue(frame.contains("[Dashboard]"), frame);
-        assertTrue(frame.contains("Your pull requests (1)"), frame);
-        assertTrue(frame.contains("Review requested (0)"), frame);
+        assertEquals("Dashboard", activeTab(model));
+        assertTrue(frame.contains("Your pull requests 1"), frame);
+        assertTrue(frame.contains("Review requested 0"), frame);
         assertTrue(frame.contains("None"), frame);
-        assertTrue(frame.contains("Assigned issues (1)"), frame);
+        assertTrue(frame.contains("Assigned issues 1"), frame);
         assertTrue(frame.contains("#7"), frame);
         assertTrue(frame.contains("octocat/dotfiles"), frame);
         assertTrue(frame.contains("#42  Change 42"), frame);
-        assertTrue(frame.contains("pull request · octocat/gh-luna · open · by octocat · 3h ago"), frame);
+        assertTrue(frame.contains("open · pull request · octocat/gh-luna · by octocat · 3h ago"), frame);
         assertTrue(frame.contains("https://github.com/octocat/gh-luna/pull/42"), frame);
-        assertTrue(frame.contains("enter open  p repos"), frame);
+        assertTrue(frame.contains("enter  open  tab  repos"), frame);
     }
 
     @Test
@@ -109,11 +125,11 @@ class WorkViewTest {
         String frame = frame(model);
 
         assertTrue(frame.contains("Overview"), frame);
-        assertTrue(frame.contains("[Pull requests 2]"), frame);
+        assertEquals("Pull requests 2", activeTab(model));
         assertTrue(frame.contains("feat/42"), frame);
         assertTrue(frame.contains("#43"), frame);
         assertTrue(frame.contains("Change 43"), frame);
-        assertTrue(frame.contains("pull request · octocat/gh-luna · open · by octocat"), frame);
+        assertTrue(frame.contains("open · pull request · octocat/gh-luna · by octocat"), frame);
     }
 
     @Test
