@@ -165,6 +165,45 @@ class AppViewTest {
     }
 
     @Test
+    void aSavedDashboardSaysWhenItWasSavedAndWhy() {
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        model.start();
+        long id = model.state().dashboard().requestId();
+        model.onDashboard(
+                id,
+                Dashboard.Group.MINE,
+                new Items.Ready(
+                        List.of(WorkNavigationTest.pull(GH_LUNA, 42)),
+                        Optional.of("Saved copy from 2026-12-14 09:12: GitHub answered HTTP 403 for /search/issues")));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+
+        String frame = frame(model, 100, 24);
+
+        assertTrue(frame.contains("! Saved copy from 2026-12-14 09:12: GitHub answered HTTP 403"), frame);
+    }
+
+    @Test
+    void aSavedRepositoryListSaysWhenItWasSavedAndWhy() {
+        Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
+        LocalClone clone = new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(remote, GH_LUNA));
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false));
+        model.start();
+        long id = model.state().open().requestId();
+        model.onPulls(
+                id,
+                new Items.Ready(
+                        List.of(WorkNavigationTest.pull(GH_LUNA, 42)),
+                        Optional.of("Saved copy from 2026-12-14 09:12: GitHub answered HTTP 403")));
+        model.update(Action.Command.TAB_PULLS);
+
+        String frame = frame(model, 100, 24);
+
+        assertTrue(frame.contains("! Saved copy from 2026-12-14 09:12: GitHub answered HTTP 403"), frame);
+        assertTrue(frame.contains("#42"), frame);
+    }
+
+    @Test
     void statusBarShowsKeyHintsOnThePicker() {
         String[] lines = frame(picker(Optional.of(listed())), 80, 24).split("\n");
         String statusBar = lines[lines.length - 1];

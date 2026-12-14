@@ -16,14 +16,15 @@ import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkClient;
-import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.List;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -32,6 +33,9 @@ import java.util.function.Supplier;
  * shutdown hook does the same on Ctrl+C or SIGTERM.
  */
 public final class GhLunaApp extends ToolkitApp {
+
+    private static final DateTimeFormatter SAVED_AT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
     private final AppModel model;
     private final CloneFinder finder;
@@ -146,10 +150,13 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** Each list is reported on its own, so a failed one does not hide the other. */
     private void loadWork(AppModel.Effect.LoadWork load) {
-        Items pulls = itemsOf(() -> work.pullRequests(load.repo()));
-        runner().runOnRenderThread(() -> model.onPulls(load.requestId(), pulls));
-        Items issues = itemsOf(() -> work.issues(load.repo()));
-        runner().runOnRenderThread(() -> model.onIssues(load.requestId(), issues));
+        long id = load.requestId();
+        showing(
+                report -> work.pullRequests(load.repo(), report),
+                items -> runner().runOnRenderThread(() -> model.onPulls(id, items)));
+        showing(
+                report -> work.issues(load.repo(), report),
+                items -> runner().runOnRenderThread(() -> model.onIssues(id, items)));
     }
 
     private void loadDashboard(AppModel.Effect.LoadDashboard load) {
@@ -159,24 +166,37 @@ public final class GhLunaApp extends ToolkitApp {
                 case REVIEW -> Dashboard.Group.REVIEW;
                 case ASSIGNED -> Dashboard.Group.ASSIGNED;
             };
-            Items items = itemsOf(() -> work.search(query));
-            runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items));
+            showing(
+                    report -> work.search(query, load.refresh(), report),
+                    items -> runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items)));
         }
     }
 
-    private static Items itemsOf(Lister lister) {
+    /**
+     * Passes each answer to {@code show} as it arrives: a saved copy first, then GitHub's answer. A failure with no saved
+     * copy becomes the state the views show.
+     */
+    private static void showing(Lister lister, Consumer<Items> show) {
         try {
-            return new Items.Ready(lister.list());
+            lister.list(listed -> show.accept(shown(listed)));
         } catch (WorkClient.SignInRequired needed) {
-            return new Items.NeedsSignIn();
+            show.accept(new Items.NeedsSignIn());
         } catch (IOException | RuntimeException failure) {
-            return new Items.Failed(messageOf(failure));
+            show.accept(new Items.Failed(messageOf(failure)));
         }
+    }
+
+    /** A saved copy that GitHub could not replace says so, with the time it was saved and why. */
+    private static Items shown(WorkClient.Listed listed) {
+        Optional<String> notice = listed.savedAt()
+                .flatMap(savedAt ->
+                        listed.failure().map(reason -> "Saved copy from " + SAVED_AT.format(savedAt) + ": " + reason));
+        return new Items.Ready(listed.items(), notice);
     }
 
     @FunctionalInterface
     private interface Lister {
-        List<WorkItem> list() throws IOException;
+        void list(Consumer<WorkClient.Listed> reporter) throws IOException;
     }
 
     private void loadRepo(AppModel.Effect.LoadRepo load) {
