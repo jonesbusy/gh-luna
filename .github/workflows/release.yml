@@ -3,6 +3,7 @@ name: Release
 # Modelled on Plugin Modernizer's native.yml: Mandrel 25, four native targets, smoke test, then the GitHub Release.
 # Tags are bare versions (0.0.1). Release Drafter (release-drafter.yml) keeps the draft for that tag up to date,
 # and the release job publishes it. Pre-release suffixes are rejected by the version check.
+# JReleaser (jreleaser.yml) then writes the Homebrew formula to jonesbusy/homebrew-tap.
 on:
   push:
     tags:
@@ -33,6 +34,8 @@ jobs:
             platform: windows-x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,14 +98,33 @@ jobs:
         run: |
           ext=""
           if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
-          mkdir -p dist
-          cli="dist/gh-luna-${VERSION}-${{ matrix.platform }}${ext}"
-          cp "target/gh-luna-${VERSION}${ext}" "$cli"
+          cli="target/gh-luna-${VERSION}${ext}"
           "$cli" --version
           "$cli" --version | tr -d '\r' | grep -Fx "gh-luna ${VERSION}"
           "$cli" smoke
 
-      - name: Upload executable
+      # Archive layout matches what jreleaser.yml expects: <name>/bin/gh-luna, plus README and LICENSE
+      - name: Archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          name="gh-luna-${VERSION}-${PLATFORM}"
+          mkdir -p "staging/${name}/bin" dist
+          cp "target/gh-luna-${VERSION}" "staging/${name}/bin/gh-luna"
+          cp README.md LICENSE "staging/${name}/"
+          (cd staging && zip -qr "../dist/${name}.zip" "${name}")
+
+      - name: Archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "gh-luna-$env:VERSION-$env:PLATFORM"
+          New-Item -ItemType Directory -Force -Path "staging/$name/bin", "dist" | Out-Null
+          Copy-Item "target/gh-luna-$env:VERSION.exe" "staging/$name/bin/gh-luna.exe"
+          Copy-Item README.md, LICENSE "staging/$name/"
+          Compress-Archive -Path "staging/$name" -DestinationPath "dist/$name.zip"
+
+      - name: Upload archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.platform }}
@@ -156,7 +178,7 @@ jobs:
           retention-days: 7
 
   release:
-    name: GitHub Release
+    name: GitHub Release and Homebrew
     needs: [native, jar]
     permissions:
       contents: write
@@ -171,6 +193,21 @@ jobs:
           fi
           echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
 
+      # Checked before anything is published, so a missing secret does not leave a release without its formula
+      - name: Check the Homebrew tap token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "::error::Secret HOMEBREW_TAP_TOKEN is not set: the Homebrew formula cannot be written"
+            exit 1
+          fi
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Download artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -182,10 +219,10 @@ jobs:
         run: |
           missing=0
           for asset in \
-            "gh-luna-${VERSION}-linux-x86_64" \
-            "gh-luna-${VERSION}-linux-aarch_64" \
-            "gh-luna-${VERSION}-osx-aarch_64" \
-            "gh-luna-${VERSION}-windows-x86_64.exe" \
+            "gh-luna-${VERSION}-linux-x86_64.zip" \
+            "gh-luna-${VERSION}-linux-aarch_64.zip" \
+            "gh-luna-${VERSION}-osx-aarch_64.zip" \
+            "gh-luna-${VERSION}-windows-x86_64.zip" \
             "gh-luna-${VERSION}.jar"; do
             if [ ! -s "$asset" ]; then
               echo "::error::Missing release asset $asset"
@@ -198,7 +235,6 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          chmod +x gh-luna-*-linux-* gh-luna-*-osx-*
           sha256sum gh-luna-* > SHA256SUMS
           cat SHA256SUMS
 
@@ -219,3 +255,24 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${assets[@]}"
           fi
+
+      # Writes Formula/gh-luna.rb to jonesbusy/homebrew-tap. The GitHub release is already published above.
+      - name: Update the Homebrew tap with JReleaser
+        uses: jreleaser/release-action@90ac653bb9c79d11179e65d81499f3f34527dcd5 # 2.5.0
+        with:
+          version: 1.27.0
+          arguments: full-release
+        env:
+          JRELEASER_PROJECT_VERSION: ${{ env.VERSION }}
+          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+          JRELEASER_HOMEBREW_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      - name: Archive JReleaser output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jreleaser-output
+          path: |
+            out/jreleaser/trace.log
+            out/jreleaser/output.properties
+          if-no-files-found: ignore
