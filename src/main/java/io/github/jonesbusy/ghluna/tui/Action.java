@@ -22,6 +22,10 @@ public sealed interface Action {
         START_FILTER,
         BACKSPACE,
         SHOW_PICKER,
+        SHOW_DASHBOARD,
+        TAB_OVERVIEW,
+        TAB_PULLS,
+        TAB_ISSUES,
         NONE
     }
 

@@ -21,8 +21,7 @@ class GhLunaCommandTest {
     @Test
     @Launch("smoke")
     void smoke(LaunchResult result) {
-        assertTrue(result.getOutput().contains("signed in as octocat"), result.getOutput());
-        assertTrue(result.getOutput().contains("Personal"), result.getOutput());
+        assertTrue(result.getOutput().contains("Your pull requests"), result.getOutput());
         assertTrue(result.getOutput().contains("Smoke test passed: gh-luna "), result.getOutput());
     }
 

@@ -39,19 +39,39 @@ class AppModelTest {
         return new AppModel(new AppModel.Startup(ROOT, enclosing, requested, pick));
     }
 
+    /** The repository list: what --pick shows outside a clone. Without the flag the start page is the dashboard. */
     private static AppModel picker() {
-        return model(Optional.empty(), Optional.empty(), false);
+        return model(Optional.empty(), Optional.empty(), true);
+    }
+
+    /** The effect of the given type, looking inside a batch. */
+    private static <T extends AppModel.Effect> T find(AppModel.Effect effect, Class<T> type) {
+        if (effect instanceof AppModel.Effect.Batch batch) {
+            return batch.effects().stream()
+                    .filter(type::isInstance)
+                    .map(type::cast)
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no " + type.getSimpleName() + " in " + batch));
+        }
+        return assertInstanceOf(type, effect);
+    }
+
+    private static AppModel.Effect.Load startLoad(AppModel model) {
+        return find(model.start(), AppModel.Effect.Load.class);
     }
 
     private static AppModel loaded(AppModel model) {
-        long id = ((AppModel.Effect.Load) model.start()).requestId();
+        long id = startLoad(model).requestId();
         model.onLocals(id, List.of(clone(GH_LUNA, "/work/gh-luna")));
         model.onRemote(id, new RepoListing.Listed("octocat", "test", List.of(GH_LUNA, DOTFILES, PLUGIN)));
         return model;
     }
 
     @Test
-    void outsideAClonePickerOpens() {
+    void outsideAClonePlacesTheDashboardAndPickFlagShowsTheList() {
+        assertEquals(
+                Screen.DASHBOARD,
+                model(Optional.empty(), Optional.empty(), false).state().screen());
         assertEquals(Screen.PICKER, picker().state().screen());
     }
 
@@ -87,7 +107,7 @@ class AppModelTest {
     @Test
     void startLoadsAndNewerLoadsDropStaleResults() {
         AppModel model = picker();
-        AppModel.Effect.Load first = (AppModel.Effect.Load) model.start();
+        AppModel.Effect.Load first = startLoad(model);
         model.update(Command.REFRESH);
         model.onRemote(first.requestId(), new RepoListing.Listed("old", "x", List.of()));
         assertTrue(model.state().picker().remote().isEmpty(), "a stale answer must not end the newer load");
@@ -185,7 +205,7 @@ class AppModelTest {
     @Test
     void partialPagesShowUntilTheFinalListingReplacesThem() {
         AppModel model = picker();
-        long id = ((AppModel.Effect.Load) model.start()).requestId();
+        long id = startLoad(model).requestId();
         model.onRemote(id, new RepoListing.Partial("octocat", "GH_TOKEN", List.of(GH_LUNA)));
         assertTrue(model.state().picker().loadingRemote());
         assertEquals(1, model.state().picker().found().orElseThrow().repos().size());
@@ -198,7 +218,7 @@ class AppModelTest {
     @Test
     void aPageFromAnOlderLoadIsIgnored() {
         AppModel model = picker();
-        long first = ((AppModel.Effect.Load) model.start()).requestId();
+        long first = startLoad(model).requestId();
         model.update(Command.REFRESH);
         model.onRemote(first, new RepoListing.Partial("old", "x", List.of(PLUGIN)));
         assertTrue(model.state().picker().remote().isEmpty());
@@ -217,7 +237,7 @@ class AppModelTest {
     }
 
     private static AppModel.Effect.Load loadOf(AppModel.Effect effect) {
-        return assertInstanceOf(AppModel.Effect.Load.class, effect);
+        return find(effect, AppModel.Effect.Load.class);
     }
 
     @Test
@@ -367,7 +387,7 @@ class AppModelTest {
         AppModel model = loaded(picker());
         model.update(Command.MOVE_DOWN); // gh-luna, cloned
         Effect effect = model.update(Command.OPEN);
-        AppModel.Effect.LoadRepo load = assertInstanceOf(AppModel.Effect.LoadRepo.class, effect);
+        AppModel.Effect.LoadRepo load = find(effect, AppModel.Effect.LoadRepo.class);
         assertEquals(Screen.REPOSITORY, model.state().screen());
         assertEquals(Optional.of(Path.of("/work/gh-luna")), load.path());
         assertEquals(load.requestId(), model.state().open().requestId());
@@ -385,7 +405,7 @@ class AppModelTest {
     void enterOnAProposalRunsIt() {
         AppModel model = openRow(3);
         model.update(Command.OPEN);
-        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
         assertEquals(RepoOperation.CLONE, run.operation());
         assertEquals(DOTFILES, run.repo());
         assertEquals(Path.of("/work"), run.root());
@@ -430,7 +450,7 @@ class AppModelTest {
         assertEquals(
                 Optional.of(RepoOperation.SWITCH_AND_UPDATE),
                 model.state().open().proposed());
-        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
         assertEquals("main", run.defaultBranch());
     }
 
@@ -466,10 +486,10 @@ class AppModelTest {
         AppModel model = openRow(1);
         model.onGitStatus(model.state().open().requestId(), behind(1));
         model.update(Command.OPEN);
-        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
         Effect next = model.onOperationDone(new OperationResult(
                 run.requestId(), RepoOperation.UPDATE, true, "Already up to date.", Optional.empty()));
-        assertInstanceOf(AppModel.Effect.LoadRepo.class, next);
+        find(next, AppModel.Effect.LoadRepo.class);
         assertTrue(model.state().open().running().isEmpty());
         assertEquals(
                 "Already up to date.", model.state().open().note().orElseThrow().text());
@@ -479,7 +499,7 @@ class AppModelTest {
     void aCloneThatFinishesGivesTheRepositoryItsPath() {
         AppModel model = openRow(3);
         model.update(Command.OPEN);
-        AppModel.Effect.Run run = assertInstanceOf(AppModel.Effect.Run.class, model.update(Command.OPEN));
+        AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
         model.onOperationDone(new OperationResult(
                 run.requestId(), RepoOperation.CLONE, true, "Cloned", Optional.of(Path.of("/work/dotfiles"))));
         assertEquals(
@@ -498,7 +518,7 @@ class AppModelTest {
     @Test
     void refreshOnTheRepositoryScreenReadsItAgain() {
         AppModel model = openRow(1);
-        assertInstanceOf(AppModel.Effect.LoadRepo.class, model.update(Command.REFRESH));
+        find(model.update(Command.REFRESH), AppModel.Effect.LoadRepo.class);
     }
 
     @Test
@@ -506,6 +526,6 @@ class AppModelTest {
         AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.of(GH_LUNA), false));
         AppModel.Effect.Batch batch = assertInstanceOf(AppModel.Effect.Batch.class, model.start());
         assertInstanceOf(AppModel.Effect.Load.class, batch.effects().get(0));
-        assertInstanceOf(AppModel.Effect.LoadRepo.class, batch.effects().get(1));
+        find(batch.effects().get(1), AppModel.Effect.LoadRepo.class);
     }
 }

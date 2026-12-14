@@ -2,8 +2,8 @@
 
 A read-only terminal UI for GitHub pull requests and issues.
 
-**Status: repository picker.** Pick a repository from your clones and from GitHub, or open the one you are in.
-Pull request and issue views come next.
+**Status: dashboard, repository tabs and pull request / issue lists (read-only).** The dashboard shows your own work
+across GitHub. A repository has tabs for its overview (clone, branch, fork), its pull requests and its issues.
 
 ## V0 scope: read-only
 
@@ -37,8 +37,8 @@ Outputs: `target/gh-luna-<version>.jar` (runner JAR) and, with `-Dnative`, `targ
 ## Run
 
 ```sh
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar                 # inside a clone: that repository; elsewhere: the list
-java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --pick          # always the repository list
+java -jar target/gh-luna-0.0.1-SNAPSHOT.jar                 # inside a clone: that repository; elsewhere: the dashboard
+java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --pick          # the repository list instead of the start page
 java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --root ~/git    # scan this folder for clones (default: current folder)
 java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --repo owner/name  # open one repository
 java -jar target/gh-luna-0.0.1-SNAPSHOT.jar --version
@@ -48,6 +48,16 @@ java -jar target/gh-luna-0.0.1-SNAPSHOT.jar smoke           # renders the screen
 
 Without a terminal (pipes, CI), `gh-luna` prints a hint and exits with code 2. `whoami` exits 1 when no token
 works. `smoke` needs no terminal, network or token.
+
+## Start page and repository tabs
+
+- **Dashboard** (outside a clone, or `d` from anywhere): three lists of yours, newest first, up to 30 each. Your open
+  pull requests, pull requests waiting for your review, and issues assigned to you. Enter opens that item's repository
+  on its pull request or issue tab.
+- **Repository:** `1` overview (clone, branch, changes, fork, and the one next step), `2` pull requests, `3` issues.
+  The pull request and issue lists are the first 30 open items of the repository, with the selected one in full below.
+  Lists are read-only: Enter does nothing there.
+- **Esc** goes back to the start page the repository was opened from.
 
 ## The repository list
 
@@ -63,19 +73,21 @@ works. `smoke` needs no terminal, network or token.
 ## Keys
 
 | Key | Action |
-|---|---|
-| `↑` `↓` or `j` `k` | Move the selection |
-| `Enter` | Open the selected repository (on a group heading: fold or unfold it) |
-| `←` `→` | Fold or unfold the group under the cursor |
+| --- | --- |
+| `↑` `↓` or `j` `k` | Move the selection on the current list |
 | `PgUp` `PgDn` `Home` `End` | Move a screen at a time, or to the first or last row |
-| `c` | Change scope: an organisation, a login, or everything |
-| `/` | Filter by name. Type, `Enter` to open, `Esc` to clear |
-| `r` | Scan folders and ask GitHub again (on a repository: read it again) |
-| `p` | Back to the repository list |
-| `Enter`, then `Enter` again | On a repository: the proposed update (clone, or update the branch). Enter once shows it |
-| `s` | On a fork: propose updating the fork's default branch from its upstream on GitHub (needs a token that can write) |
+| `Enter` | Dashboard: open the item's repository. Repository list: open the repository, or fold a group. Repository overview: the proposed update |
+| `Enter`, then `Enter` again | Repository overview: confirm the proposed clone or update. Enter once shows it |
+| `d` | Dashboard |
+| `p` | Repository list |
+| `1` `2` `3` | Repository: overview, pull requests, issues |
+| `←` `→` | Repository list: fold or unfold the group under the cursor |
+| `/` | Repository list: filter by name. Type, `Enter` to open, `Esc` to clear |
+| `c` | Repository list: change scope (an organisation, a login, or everything) |
+| `s` | Repository overview, on a fork: propose updating the fork's default branch from its upstream on GitHub (needs a token that can write) |
+| `r` | Refresh what is on screen |
 | `?` | Show or hide help |
-| `Esc` | Close help, clear the filter, or go back |
+| `Esc` | Close help, clear the filter or the proposal, or go back to the start page |
 | `q`, `Ctrl+C` | Quit |
 
 The terminal is restored on every exit: `q`, `Ctrl+C`, errors and `SIGTERM`. If a crash ever leaves it broken,

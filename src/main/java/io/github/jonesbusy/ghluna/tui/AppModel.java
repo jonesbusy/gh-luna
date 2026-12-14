@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
@@ -21,12 +22,15 @@ import java.util.Set;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
- * loop to run, and results come back through {@link #onLocals}, {@link #onOwners} and {@link #onRemote}.
+ * loop to run, and results come back through the {@code on...} methods.
  */
 public final class AppModel {
 
     /** Rows moved by Page Up and Page Down when the caller does not say how many fit on screen. */
     public static final int DEFAULT_PAGE_ROWS = 10;
+
+    /** Far beyond any list, so Home and End are a move that clamps to the first or last row. */
+    private static final int FAR = 1 << 30;
 
     public record Startup(
             Path root, Optional<LocalClone> enclosing, Optional<RepoRef> requested, boolean forcePicker) {}
@@ -47,6 +51,12 @@ public final class AppModel {
         record Load(long requestId, Path root, RepoScope scope) implements Effect {}
 
         record LoadRepo(long requestId, RepoRef repo, Optional<Path> path) implements Effect {}
+
+        /** The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. */
+        record LoadWork(long requestId, RepoRef repo) implements Effect {}
+
+        /** The three dashboard searches, reported through {@link #onDashboard}. */
+        record LoadDashboard(long requestId) implements Effect {}
 
         /** Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when unknown. */
         record Run(
@@ -69,21 +79,26 @@ public final class AppModel {
     public AppModel(Startup startup) {
         Optional<RepoRef> current = startup.enclosing().map(LocalClone::repo);
         PickerState picker = PickerState.initial(startup.root(), current, new RepoScope.Personal());
+        Screen home = startup.forcePicker() ? Screen.PICKER : Screen.DASHBOARD;
+        Dashboard dashboard = Dashboard.initial();
         if (startup.requested().isPresent()) {
             RepoRef requested = startup.requested().get();
             Optional<Path> path = startup.enclosing()
                     .filter(clone -> clone.repo().equals(requested))
                     .map(LocalClone::path);
-            state = new AppState(Screen.REPOSITORY, OpenRepo.of(requested, path, startup.root()), picker, false);
+            state = new AppState(
+                    Screen.REPOSITORY, home, OpenRepo.of(requested, path, startup.root()), picker, dashboard, false);
         } else if (startup.enclosing().isPresent() && !startup.forcePicker()) {
             LocalClone clone = startup.enclosing().get();
             state = new AppState(
                     Screen.REPOSITORY,
+                    home,
                     OpenRepo.of(clone.repo(), Optional.of(clone.path()), startup.root()),
                     picker,
+                    dashboard,
                     false);
         } else {
-            state = new AppState(Screen.PICKER, null, picker, false);
+            state = new AppState(home, home, null, picker, dashboard, false);
         }
     }
 
@@ -91,13 +106,14 @@ public final class AppModel {
         return state;
     }
 
-    /** Loads the picker, and the repository too when the screen starts on one. */
+    /** Loads the picker, and whatever the first screen shows: the repository, or the dashboard. */
     public Effect start() {
         Effect picker = load();
-        if (state.screen() == Screen.REPOSITORY) {
-            return new Effect.Batch(List.of(picker, reloadRepo()));
-        }
-        return picker;
+        return switch (state.screen()) {
+            case REPOSITORY -> new Effect.Batch(List.of(picker, reloadRepo()));
+            case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard()));
+            case PICKER -> picker;
+        };
     }
 
     public Effect update(Action action) {
@@ -115,6 +131,10 @@ public final class AppModel {
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case REFRESH -> refresh();
+            case SHOW_DASHBOARD -> showDashboard();
+            case TAB_OVERVIEW -> selectTab(Section.OVERVIEW);
+            case TAB_PULLS -> selectTab(Section.PULLS);
+            case TAB_ISSUES -> selectTab(Section.ISSUES);
             case TOGGLE_HELP -> {
                 state = withHelp(!state.helpVisible());
                 yield Effect.NONE;
@@ -124,18 +144,8 @@ public final class AppModel {
             case MOVE_DOWN -> move(1);
             case PAGE_UP -> move(-pageRows);
             case PAGE_DOWN -> move(pageRows);
-            case HOME -> {
-                if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
-                    setPicker(state.picker().withCursor(0));
-                }
-                yield Effect.NONE;
-            }
-            case END -> {
-                if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
-                    setPicker(state.picker().withCursor(Integer.MAX_VALUE));
-                }
-                yield Effect.NONE;
-            }
+            case HOME -> move(-FAR);
+            case END -> move(FAR);
             case OPEN -> open();
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
             case START_FILTER -> {
@@ -147,8 +157,9 @@ public final class AppModel {
             }
             case BACKSPACE -> backspace();
             case SHOW_PICKER -> {
-                if (state.screen() == Screen.REPOSITORY) {
-                    state = new AppState(Screen.PICKER, state.open(), state.picker(), state.helpVisible());
+                if (state.screen() != Screen.PICKER) {
+                    state = new AppState(
+                            Screen.PICKER, Screen.PICKER, state.open(), state.picker(), state.dashboard(), false);
                 }
                 yield Effect.NONE;
             }
@@ -203,10 +214,36 @@ public final class AppModel {
         }
     }
 
+    /** Applies one dashboard group, unless a newer load replaced the dashboard. */
+    public void onDashboard(long requestId, Dashboard.Group group, Items items) {
+        if (requestId == state.dashboard().requestId()) {
+            setDashboard(state.dashboard().withItems(group, items));
+        }
+    }
+
+    public void onPulls(long requestId, Items items) {
+        if (isCurrent(requestId)) {
+            setOpen(state.open().withWork(state.open().work().withPulls(items)));
+        }
+    }
+
+    public void onIssues(long requestId, Items items) {
+        if (isCurrent(requestId)) {
+            setOpen(state.open().withWork(state.open().work().withIssues(items)));
+        }
+    }
+
     private Effect load() {
         PickerState picker = state.picker().withLoad(state.picker().requestId() + 1);
         setPicker(picker);
         return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
+    }
+
+    /** Loads the dashboard. Items already on screen stay until the new results replace them. */
+    private Effect loadDashboard() {
+        long id = nextId();
+        setDashboard(state.dashboard().withRequest(id));
+        return new Effect.LoadDashboard(id);
     }
 
     /** Changes scope and loads it. Clears the filter: it was typed for the old scope. */
@@ -269,10 +306,24 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** Moves the selection on whichever list is on screen: the picker, the dashboard or a repository tab. */
     private Effect move(int delta) {
-        if (state.screen() != Screen.PICKER) {
-            return Effect.NONE;
-        }
+        return switch (state.screen()) {
+            case PICKER -> movePicker(delta);
+            case DASHBOARD -> {
+                setDashboard(state.dashboard().moved(delta));
+                yield Effect.NONE;
+            }
+            case REPOSITORY -> {
+                if (state.open().work().section() != Section.OVERVIEW) {
+                    setOpen(state.open().withWork(state.open().work().moved(delta)));
+                }
+                yield Effect.NONE;
+            }
+        };
+    }
+
+    private Effect movePicker(int delta) {
         PickerState picker = state.picker();
         if (picker.context().open()) {
             Context context = picker.context();
@@ -290,10 +341,38 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    private Effect open() {
-        if (state.screen() == Screen.REPOSITORY) {
-            return proposeOrRun();
+    /** The key d: the dashboard becomes the home, and its searches run the first time it is shown. */
+    private Effect showDashboard() {
+        if (state.screen() == Screen.PICKER && state.picker().context().open()) {
+            return Effect.NONE;
         }
+        state = new AppState(
+                Screen.DASHBOARD,
+                Screen.DASHBOARD,
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.helpVisible());
+        return state.dashboard().loaded() ? Effect.NONE : loadDashboard();
+    }
+
+    /** The keys 1, 2 and 3: the tabs of the open repository. Elsewhere they do nothing. */
+    private Effect selectTab(Section section) {
+        if (state.screen() == Screen.REPOSITORY) {
+            setOpen(state.open().withWork(state.open().work().withSection(section)));
+        }
+        return Effect.NONE;
+    }
+
+    private Effect open() {
+        return switch (state.screen()) {
+            case REPOSITORY -> state.open().work().section() == Section.OVERVIEW ? proposeOrRun() : Effect.NONE;
+            case DASHBOARD -> openFromDashboard();
+            case PICKER -> openFromPicker();
+        };
+    }
+
+    private Effect openFromPicker() {
         PickerState picker = state.picker();
         if (picker.context().open()) {
             return chooseInContext();
@@ -310,26 +389,53 @@ public final class AppModel {
         Entry entry = selected.get();
         OpenRepo open = OpenRepo.of(entry.repo(), entry.path(), picker.root());
         state = new AppState(
-                Screen.REPOSITORY, open, picker.withFilter(picker.filter(), false, picker.clampedCursor()), false);
+                Screen.REPOSITORY,
+                Screen.PICKER,
+                open,
+                picker.withFilter(picker.filter(), false, picker.clampedCursor()),
+                state.dashboard(),
+                false);
         return reloadRepo();
     }
 
-    /** Refresh on the picker rescans and reloads; on the repository screen it reads the repository again. */
-    private Effect refresh() {
-        if (state.screen() != Screen.REPOSITORY) {
-            return load();
-        }
-        if (state.open().running().isPresent()) {
+    /** Opens the repository of the selected item, on the tab that holds it. */
+    private Effect openFromDashboard() {
+        Optional<Dashboard.Row> row = state.dashboard().selected();
+        if (row.isEmpty()) {
             return Effect.NONE;
         }
+        WorkItem item = row.get().item();
+        PickerState picker = state.picker();
+        Optional<Path> path = picker.locals().stream()
+                .filter(clone -> clone.repo().equals(item.repo()))
+                .map(LocalClone::path)
+                .findFirst();
+        Section section = item.kind() == WorkItem.Kind.PULL_REQUEST ? Section.PULLS : Section.ISSUES;
+        OpenRepo open = OpenRepo.of(item.repo(), path, picker.root())
+                .withWork(RepoWork.initial().withSection(section));
+        state = new AppState(Screen.REPOSITORY, Screen.DASHBOARD, open, picker, state.dashboard(), false);
         return reloadRepo();
     }
 
+    /** Refresh reloads what is on screen: the scan and GitHub on the picker, the searches on the dashboard. */
+    private Effect refresh() {
+        return switch (state.screen()) {
+            case PICKER -> load();
+            case DASHBOARD -> loadDashboard();
+            case REPOSITORY -> state.open().running().isPresent() ? Effect.NONE : reloadRepo();
+        };
+    }
+
+    /**
+     * Reads the repository again: the clone, GitHub's facts, and both lists. Every part carries the same request id, so
+     * one refresh replaces all of them together.
+     */
     private Effect reloadRepo() {
         OpenRepo open = state.open();
         long id = nextId();
         setOpen(open.withRequest(id));
-        return new Effect.LoadRepo(id, open.repo(), open.path());
+        return new Effect.Batch(
+                List.of(new Effect.LoadRepo(id, open.repo(), open.path()), new Effect.LoadWork(id, open.repo())));
     }
 
     /** Enter proposes the plan's update, or runs the proposal already on screen. */
@@ -346,9 +452,12 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** The key s: proposes a fork sync. */
+    /** The key s: proposes a fork sync. Only on the overview, where the clone and the fork are shown. */
     private Effect repositoryCommand(RepoOperation operation) {
-        return state.screen() == Screen.REPOSITORY ? propose(operation) : Effect.NONE;
+        if (state.screen() != Screen.REPOSITORY || state.open().work().section() != Section.OVERVIEW) {
+            return Effect.NONE;
+        }
+        return propose(operation);
     }
 
     /** Waits for Enter. An operation the plan does not offer is refused, with the reason. */
@@ -452,7 +561,13 @@ public final class AppModel {
     }
 
     private void setOpen(OpenRepo open) {
-        state = new AppState(state.screen(), open, state.picker(), state.helpVisible());
+        state = new AppState(
+                state.screen(), state.home(), open, state.picker(), state.dashboard(), state.helpVisible());
+    }
+
+    private void setDashboard(Dashboard dashboard) {
+        state = new AppState(
+                state.screen(), state.home(), state.open(), state.picker(), dashboard, state.helpVisible());
     }
 
     private Effect backspace() {
@@ -472,6 +587,7 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** Esc closes the first thing open: help, a proposal, the scope dialog, the filter. A repository then goes home. */
     private Effect closeOverlay() {
         if (state.helpVisible()) {
             state = withHelp(false);
@@ -498,7 +614,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY) {
-            state = new AppState(Screen.PICKER, state.open(), picker, false);
+            state = new AppState(state.home(), state.home(), state.open(), picker, state.dashboard(), false);
         }
         return Effect.NONE;
     }
@@ -513,10 +629,11 @@ public final class AppModel {
     }
 
     private AppState withHelp(boolean visible) {
-        return new AppState(state.screen(), state.open(), state.picker(), visible);
+        return new AppState(state.screen(), state.home(), state.open(), state.picker(), state.dashboard(), visible);
     }
 
     private void setPicker(PickerState picker) {
-        state = new AppState(state.screen(), state.open(), picker, state.helpVisible());
+        state = new AppState(
+                state.screen(), state.home(), state.open(), picker, state.dashboard(), state.helpVisible());
     }
 }

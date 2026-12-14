@@ -76,6 +76,10 @@
       <version>${quarkiverse-github-api.version}</version>
     </dependency>
     <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
       <groupId>dev.tamboui</groupId>
       <artifactId>tamboui-toolkit</artifactId>
     </dependency>

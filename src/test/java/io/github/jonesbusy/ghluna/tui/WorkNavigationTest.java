@@ -1,0 +1,252 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The dashboard, the repository tabs and how they lead to each other. */
+class WorkNavigationTest {
+
+    private static final Path ROOT = Path.of("/work");
+    private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
+    private static final RepoRef DOTFILES = new RepoRef("octocat", "dotfiles");
+
+    static WorkItem pull(RepoRef repo, int number) {
+        return new WorkItem(
+                WorkItem.Kind.PULL_REQUEST,
+                repo,
+                number,
+                "Change " + number,
+                "octocat",
+                WorkItem.State.OPEN,
+                false,
+                Optional.of("feat/" + number),
+                List.of(),
+                Instant.parse("2026-12-12T10:00:00Z"),
+                "https://github.com/" + repo.fullName() + "/pull/" + number);
+    }
+
+    static WorkItem issue(RepoRef repo, int number) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                repo,
+                number,
+                "Problem " + number,
+                "jdoe",
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                List.of("bug"),
+                Instant.parse("2026-12-11T08:00:00Z"),
+                "https://github.com/" + repo.fullName() + "/issues/" + number);
+    }
+
+    private static AppModel outsideAClone() {
+        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+    }
+
+    /** The repository list, as --pick shows it. */
+    private static AppModel picker() {
+        return new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true));
+    }
+
+    private static AppModel insideAClone() {
+        Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
+        LocalClone clone = new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(remote, GH_LUNA));
+        return new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false));
+    }
+
+    /** The first effect of the type, searching inside batches (which can be nested). */
+    private static <T extends Effect> T find(Effect effect, Class<T> type) {
+        return flatten(effect).stream()
+                .filter(type::isInstance)
+                .map(type::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no " + type.getSimpleName() + " in " + effect));
+    }
+
+    private static List<Effect> flatten(Effect effect) {
+        if (effect instanceof Effect.Batch batch) {
+            return batch.effects().stream()
+                    .flatMap(child -> flatten(child).stream())
+                    .toList();
+        }
+        return List.of(effect);
+    }
+
+    private static long dashboardRequest(AppModel model) {
+        return find(model.start(), Effect.LoadDashboard.class).requestId();
+    }
+
+    @Test
+    void startsOnTheDashboardOutsideAClone() {
+        AppState state = outsideAClone().state();
+        assertEquals(Screen.DASHBOARD, state.screen());
+        assertEquals(Screen.DASHBOARD, state.home());
+    }
+
+    @Test
+    void aDashboardItemOpensItsRepositoryOnThePullRequestsTab() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42))));
+
+        Effect effect = model.update(Command.OPEN);
+
+        AppState state = model.state();
+        assertEquals(Screen.REPOSITORY, state.screen());
+        assertEquals(Screen.DASHBOARD, state.home());
+        assertEquals(GH_LUNA, state.open().repo());
+        assertEquals(Section.PULLS, state.open().work().section());
+        find(effect, Effect.LoadWork.class);
+    }
+
+    @Test
+    void anIssueItemOpensTheIssuesTab() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(issue(DOTFILES, 7))));
+
+        model.update(Command.OPEN);
+
+        assertEquals(DOTFILES, model.state().open().repo());
+        assertEquals(Section.ISSUES, model.state().open().work().section());
+    }
+
+    @Test
+    void escFromARepositoryReturnsToTheDashboardItCameFrom() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42))));
+        model.update(Command.OPEN);
+
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+    }
+
+    @Test
+    void dShowsTheDashboardFromTheRepositoryListAndLoadsItOnce() {
+        AppModel model = picker();
+
+        Effect first = model.update(Command.SHOW_DASHBOARD);
+
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertEquals(Screen.DASHBOARD, model.state().home());
+        find(first, Effect.LoadDashboard.class);
+        assertEquals(Effect.NONE, model.update(Command.SHOW_DASHBOARD));
+    }
+
+    @Test
+    void theRepositoryListIsHomeAfterPFromTheDashboard() {
+        AppModel model = outsideAClone();
+        dashboardRequest(model);
+
+        model.update(Command.SHOW_PICKER);
+
+        assertEquals(Screen.PICKER, model.state().screen());
+        assertEquals(Screen.PICKER, model.state().home());
+    }
+
+    @Test
+    void theNumberKeysSelectTheTabsOfAnOpenRepository() {
+        AppModel model = insideAClone();
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+
+        model.update(Command.TAB_PULLS);
+        assertEquals(Section.PULLS, model.state().open().work().section());
+        model.update(Command.TAB_ISSUES);
+        assertEquals(Section.ISSUES, model.state().open().work().section());
+        model.update(Command.TAB_OVERVIEW);
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+    }
+
+    @Test
+    void theNumberKeysDoNothingOnTheStartPages() {
+        AppModel model = outsideAClone();
+        model.update(Command.TAB_PULLS);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+    }
+
+    @Test
+    void enterAndSyncDoNothingOnTheListTabs() {
+        AppModel model = insideAClone();
+        model.update(Command.TAB_PULLS);
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.SYNC_FORK));
+        assertTrue(model.state().open().proposed().isEmpty());
+        assertTrue(model.state().open().running().isEmpty());
+    }
+
+    @Test
+    void arrowsMoveTheSelectionOnTheListTabOnly() {
+        AppModel model = insideAClone();
+        model.update(Command.TAB_PULLS);
+        model.onPulls(model.state().open().requestId(), new Items.Ready(List.of(pull(GH_LUNA, 42), pull(GH_LUNA, 43))));
+
+        model.update(Command.MOVE_DOWN);
+        assertEquals(1, model.state().open().work().pulls().clampedCursor());
+        model.update(Command.END);
+        assertEquals(1, model.state().open().work().pulls().clampedCursor());
+    }
+
+    @Test
+    void theDashboardCursorMovesAcrossItsGroupsInOrder() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42), pull(GH_LUNA, 43))));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(pull(DOTFILES, 50))));
+
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+
+        assertEquals(
+                50, model.state().dashboard().selected().orElseThrow().item().number());
+    }
+
+    @Test
+    void aStaleDashboardResultIsDropped() {
+        AppModel model = outsideAClone();
+        long first = dashboardRequest(model);
+        long second =
+                find(model.update(Command.REFRESH), Effect.LoadDashboard.class).requestId();
+
+        model.onDashboard(first, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 1))));
+        assertInstanceOf(Items.Loading.class, model.state().dashboard().mine());
+
+        model.onDashboard(second, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 2))));
+        assertEquals(
+                2, model.state().dashboard().selected().orElseThrow().item().number());
+    }
+
+    @Test
+    void aStaleListResultIsDropped() {
+        AppModel model = insideAClone();
+        long first = find(model.start(), Effect.LoadWork.class).requestId();
+        long second = find(model.update(Command.REFRESH), Effect.LoadWork.class).requestId();
+
+        model.onPulls(first, new Items.Ready(List.of(pull(GH_LUNA, 1))));
+        assertInstanceOf(
+                Items.Loading.class, model.state().open().work().pulls().items());
+        assertFalse(model.state().open().work().pulls().items() instanceof Items.Ready);
+
+        model.onPulls(second, new Items.Ready(List.of(pull(GH_LUNA, 2))));
+        assertInstanceOf(Items.Ready.class, model.state().open().work().pulls().items());
+    }
+}

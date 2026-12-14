@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.cli;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
+import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.AppModel;
@@ -21,8 +22,8 @@ import picocli.CommandLine;
  * {@code gh-luna}: opens the TUI when run in a terminal. Subcommands stay plain text for scripts and CI.
  *
  * <p>Start: inside a clone with a GitHub remote, the TUI opens that repository ({@code --pick} shows the list
- * instead). Anywhere else, or with {@code --pick}, it opens the repository list. {@code --repo} opens one repository
- * directly.
+ * instead). Anywhere else it opens the dashboard, and {@code --pick} opens the repository list. Tab moves between the
+ * two. {@code --repo} opens one repository directly.
  */
 @TopCommand
 @CommandLine.Command(
@@ -48,6 +49,9 @@ public class GhLunaCommand implements Callable<Integer> {
     @Inject
     Git git;
 
+    @Inject
+    WorkClient work;
+
     @CommandLine.Spec
     CommandLine.Model.CommandSpec spec;
 
@@ -63,7 +67,7 @@ public class GhLunaCommand implements Callable<Integer> {
             description = "Folder to scan for clones, down to 3 levels. Default: the current folder.")
     Path root;
 
-    @CommandLine.Option(names = "--pick", description = "Show the repository list even when started inside a clone.")
+    @CommandLine.Option(names = "--pick", description = "Start on the repository list, even inside a clone.")
     boolean pick;
 
     @Override
@@ -91,6 +95,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         lister,
                         infos,
                         git,
+                        work,
                         new AppView(Theme.detect(System::getenv), VersionProvider.version()))
                 .run();
         return 0;
