@@ -172,6 +172,54 @@ public final class AppModel {
         return switch (action) {
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
+            case Action.Pick pick -> pick(pick);
+            case Action.OpenLink link -> link.url().isBlank() ? Effect.NONE : new Effect.OpenUrl(link.url());
+        };
+    }
+
+    /**
+     * A click on a row: moves the selection there, then opens it as Enter would. A click never confirms a proposal, and
+     * does nothing while a dialog, the help or a proposal is on screen.
+     */
+    private Effect pick(Action.Pick pick) {
+        if (state.helpVisible() || state.upstream().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (state.screen()) {
+            case DASHBOARD -> {
+                Dashboard dashboard = state.dashboard();
+                if (dashboard.bulk().proposed().isPresent()) {
+                    yield Effect.NONE;
+                }
+                if (pick.tile().isPresent() && pick.tile().get() != dashboard.focus()) {
+                    dashboard = dashboard.movedTile(
+                            pick.tile().get().ordinal() - dashboard.focus().ordinal());
+                }
+                setDashboard(dashboard.moved(pick.index() - dashboard.clampedCursor()));
+                yield open();
+            }
+            case PICKER -> {
+                PickerState picker = state.picker();
+                if (picker.context().open() || pick.index() >= picker.rows().size()) {
+                    yield Effect.NONE;
+                }
+                setPicker(picker.withCursor(pick.index()));
+                yield open();
+            }
+            case REPOSITORY -> {
+                RepoWork work = state.open().work();
+                if (state.open().proposed().isPresent() || work.pull().isPresent()) {
+                    yield Effect.NONE;
+                }
+                yield switch (work.section()) {
+                    case OVERVIEW -> Effect.NONE;
+                    case PULLS -> {
+                        move(pick.index() - work.pulls().clampedCursor());
+                        yield open();
+                    }
+                    case ISSUES -> move(pick.index() - work.issues().clampedCursor());
+                };
+            }
         };
     }
 

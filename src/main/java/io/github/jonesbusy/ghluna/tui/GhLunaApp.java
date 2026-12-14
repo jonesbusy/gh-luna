@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Size;
 import dev.tamboui.toolkit.app.ToolkitApp;
 import dev.tamboui.toolkit.element.Element;
@@ -9,6 +10,7 @@ import dev.tamboui.tui.bindings.BindingSets;
 import dev.tamboui.tui.bindings.Bindings;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -89,6 +91,8 @@ public final class GhLunaApp extends ToolkitApp {
         return TuiConfig.builder()
                 .bindings(BINDINGS)
                 .shutdownHook(true)
+                // Clicks and the wheel; TamboUI turns the capture off again when the app stops
+                .mouseCapture(true)
                 .resizeGracePeriod(Duration.ofMillis(50))
                 .build();
     }
@@ -115,7 +119,28 @@ public final class GhLunaApp extends ToolkitApp {
                 return EventResult.HANDLED;
             }
         }
+        if (event instanceof MouseEvent mouse) {
+            Size size = runner().tuiRunner().terminal().size();
+            AppState state = model.state();
+            Action action = MouseMap.actionFor(mouse, onScreen(state, size), overlay(state));
+            if (action != Action.Command.NONE) {
+                run(model.update(action, AppView.pageRows(size.height())));
+                return EventResult.HANDLED;
+            }
+        }
         return EventResult.UNHANDLED;
+    }
+
+    /** The frame on screen, drawn again off the terminal so a click can read what lies under it. */
+    private Buffer onScreen(AppState state, Size size) {
+        return Frames.render(view.render(state, size.width(), size.height()), size.width(), size.height());
+    }
+
+    private static boolean overlay(AppState state) {
+        return state.helpVisible()
+                || state.upstream().isPresent()
+                || (state.screen() == AppState.Screen.PICKER
+                        && state.picker().context().open());
     }
 
     private static KeyMap.Mode modeOf(AppState state) {

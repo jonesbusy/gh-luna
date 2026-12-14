@@ -145,13 +145,13 @@ public final class AppView {
         if (state.screen() == Screen.REPOSITORY) {
             RepoWork work = state.open().work();
             for (Section section : Section.values()) {
-                tabs.add(tab(section.label() + tabCount(work, section), section == work.section()));
+                tabs.add(tab(section.label() + tabCount(work, section), section == work.section(), tabAction(section)));
                 tabs.add(Span.styled(" ", theme.band()));
             }
         } else {
-            tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD));
+            tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
             tabs.add(Span.styled(" ", theme.band()));
-            tabs.add(tab("Repositories", state.screen() == Screen.PICKER));
+            tabs.add(tab("Repositories", state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
         }
         String brand = " ◆ gh-luna   ";
         String right = "v" + version + " ";
@@ -185,8 +185,22 @@ public final class AppView {
                 : row(left).length(1);
     }
 
-    private Span tab(String label, boolean active) {
-        return Span.styled(" " + label + " ", active ? theme.activeTab() : theme.inactiveTab());
+    private Span tab(String label, boolean active, Action click) {
+        return Span.styled(
+                " " + label + " ", MouseMap.clicking(active ? theme.activeTab() : theme.inactiveTab(), click));
+    }
+
+    private static Action tabAction(Section section) {
+        return switch (section) {
+            case OVERVIEW -> Action.Command.TAB_OVERVIEW;
+            case PULLS -> Action.Command.TAB_PULLS;
+            case ISSUES -> Action.Command.TAB_ISSUES;
+        };
+    }
+
+    /** A link the user can click to open in the browser. */
+    private Line link(String url) {
+        return line(url, MouseMap.clicking(Style.EMPTY.fg(theme.accent()).underlined(), new Action.OpenLink(url)));
     }
 
     private static String tabCount(RepoWork work, Section section) {
@@ -261,11 +275,11 @@ public final class AppView {
         int cursor = picker.clampedCursor();
         for (int index = 0; index < rows.size(); index++) {
             boolean selected = index == cursor;
-            lines.add(
-                    switch (rows.get(index)) {
-                        case PickerState.Row.Header header -> groupHeader(header, selected, inner);
-                        case PickerState.Row.Item item -> entryRow(item.entry(), selected, inner);
-                    });
+            Line row = switch (rows.get(index)) {
+                case PickerState.Row.Header header -> groupHeader(header, selected, inner);
+                case PickerState.Row.Item item -> entryRow(item.entry(), selected, inner);
+            };
+            lines.add(MouseMap.picking(row, Optional.empty(), index));
         }
         return window(lines, cursor, room);
     }
@@ -468,7 +482,10 @@ public final class AppView {
                     int cursor = pane.clampedCursor();
                     List<Line> rows = new ArrayList<>();
                     for (int index = 0; index < visible.size(); index++) {
-                        rows.add(listRow(section, visible.get(index), index == cursor, inner, now));
+                        rows.add(MouseMap.picking(
+                                listRow(section, visible.get(index), index == cursor, inner, now),
+                                Optional.empty(),
+                                index));
                     }
                     int room = Math.max(
                             1,
@@ -687,7 +704,7 @@ public final class AppView {
             lines.add(field("Labels", String.join(", ", request.labels())));
         }
         // The same link the list's detail shows, so it can be opened from here too
-        lines.add(line(request.url(), Style.EMPTY.fg(theme.accent()).underlined()));
+        lines.add(link(request.url()));
         // A failed refresh keeps the last answer on screen, and says why it is not newer
         pull.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
@@ -879,7 +896,10 @@ public final class AppView {
                 int cursor = dashboard.clampedCursor();
                 for (int index = 0; index < rows.size(); index++) {
                     WorkItem item = rows.get(index);
-                    lines.add(dashboardRow(item, index == cursor, dashboard.isMarked(item), inner, now));
+                    lines.add(MouseMap.picking(
+                            dashboardRow(item, index == cursor, dashboard.isMarked(item), inner, now),
+                            Optional.of(group),
+                            index));
                 }
                 lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
             }
@@ -910,8 +930,10 @@ public final class AppView {
             return List.of(noRows(dashboard.filter(group), dashboard.staleHidden(group), dashboard.items(group)));
         }
         List<Line> lines = new ArrayList<>();
-        for (WorkItem item : rows.subList(0, Math.min(PEEK_ROWS, rows.size()))) {
-            lines.add(dashboardRow(item, false, dashboard.isMarked(item), inner, now));
+        for (int index = 0; index < Math.min(PEEK_ROWS, rows.size()); index++) {
+            WorkItem item = rows.get(index);
+            lines.add(MouseMap.picking(
+                    dashboardRow(item, false, dashboard.isMarked(item), inner, now), Optional.of(group), index));
         }
         int more = rows.size() - PEEK_ROWS;
         if (more > 0) {
@@ -1104,7 +1126,7 @@ public final class AppView {
                                         + String.join(
                                                 " · ", kind, item.repo().fullName(), "by " + item.author(), updated),
                                 theme.label())),
-                line(item.url(), Style.EMPTY.fg(theme.accent()).underlined()));
+                link(item.url()));
         return fitted("Selected", "", false, lines);
     }
 

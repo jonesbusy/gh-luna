@@ -1,5 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import java.util.Optional;
+
 /** User intents. Input maps to these; the model only sees actions, never raw keys. */
 public sealed interface Action {
 
@@ -42,4 +44,13 @@ public sealed interface Action {
 
     /** A printable character typed while the filter is open. */
     record Type(int codePoint) implements Action {}
+
+    /**
+     * A click on a list row: selects the row at {@code index} of the list on screen, then opens it as Enter would. On
+     * the dashboard, {@code tile} says which tile the row belongs to. Never confirms a proposal.
+     */
+    record Pick(Optional<Dashboard.Group> tile, int index) implements Action {}
+
+    /** A click on a link: opens it in the browser, as {@code o} would. */
+    record OpenLink(String url) implements Action {}
 }

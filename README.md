@@ -180,7 +180,22 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `Esc` | Close help, clear a filter, a proposal or the marks, or go back (from a pull request, back to the pull requests tab, or to the dashboard when it was opened there) |
 | `q`, `Ctrl+C` | Quit |
 
-The terminal is restored on every exit, including errors and `SIGTERM`. If a crash ever leaves it broken, run `reset`.
+### Mouse
+
+The mouse works too, as a shortcut for the keys above:
+
+| Mouse | Action |
+| --- | --- |
+| Click a tab | Switch to it, as `Tab` or `1` `2` `3` would |
+| Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal: that still needs `Enter` |
+| Click a link | Open it in your browser, as `o` would |
+| Wheel | Move the selection, as `↑` `↓` would |
+
+Clicks do nothing while the help or a dialog is open. gh-luna captures the mouse, so the terminal's own text selection
+needs a modifier: usually `Shift` while dragging (`Option` on macOS Terminal and iTerm2). Terminals without mouse
+reporting simply send no mouse events, and the keys keep working.
+
+The terminal, mouse capture included, is restored on every exit, including errors and `SIGTERM`. If a crash ever leaves it broken, run `reset`.
 
 ## Building from source
 

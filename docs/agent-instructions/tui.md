@@ -23,6 +23,9 @@
 - `GhLunaApp` unbinds TamboUI's focus bindings, so Tab reaches `KeyMap`. Keep that when you change the app loop.
 - `Enter` confirms or navigates. It never starts a write by itself. Writes need a proposal, then `Enter` to confirm.
 - When you add or change a key, update the key table in `README.md` and the `KeyMapTest` cases.
+- `MouseMap` is the only place that turns a mouse event into an `Action`. The view marks clickable tabs, rows and
+  links with `MouseMap.clicking` or `MouseMap.picking`; a click reads the mark from the rendered frame. A click never
+  confirms a proposal. Test new click targets in `MouseMapTest`.
 
 ## Colour and monochrome
 
