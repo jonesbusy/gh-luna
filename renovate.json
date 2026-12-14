@@ -10,7 +10,7 @@
     "github-actions",
     "pre-commit",
     "nix",
-    "regex"
+    "custom.regex"
   ],
   "pre-commit": {
     "enabled": true
