@@ -35,7 +35,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      PLATFORM: ${{ matrix.platform }}
+      # Not "PLATFORM": Windows runners set it to x64 and environment variables are case-insensitive there
+      ARCHIVE_PLATFORM: ${{ matrix.platform }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,7 +109,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          name="gh-luna-${VERSION}-${PLATFORM}"
+          name="gh-luna-${VERSION}-${ARCHIVE_PLATFORM}"
           mkdir -p "staging/${name}/bin" dist
           cp "target/gh-luna-${VERSION}" "staging/${name}/bin/gh-luna"
           cp README.md LICENSE "staging/${name}/"
@@ -118,7 +119,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $name = "gh-luna-$env:VERSION-$env:PLATFORM"
+          $name = "gh-luna-$env:VERSION-$env:ARCHIVE_PLATFORM"
           New-Item -ItemType Directory -Force -Path "staging/$name/bin", "dist" | Out-Null
           Copy-Item "target/gh-luna-$env:VERSION.exe" "staging/$name/bin/gh-luna.exe"
           Copy-Item README.md, LICENSE "staging/$name/"
