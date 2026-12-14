@@ -134,6 +134,31 @@ class ScreensGoldenTest {
     }
 
     /** The pull request has arrived with its labels; reviews, checks and comments each say they are on their way. */
+    /** Enter on a comment shows it in full, its Markdown laid out and wrapped to the popup. */
+    @Test
+    void commentInFull80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(), List.of(PullFixtures.comment("dave", """
+                        ## Review notes
+
+                        Looks good to me overall, with a few things worth a look before this goes in. See the \
+                        [contributing guide](https://example.com/contributing) for the **naming rules**.
+
+                        - Rename `doThing` to something that says what it does
+                        - Add a test for the empty case, which the current tests never reach
+                        1. Then squash the commits
+
+                        > Is the cache needed at all?
+
+                        ```java
+                        int answer = compute(42);
+                        ```
+                        <!-- bot metadata -->
+                        """, "2026-12-12T09:00:00Z")), List.of()));
+        model.update(Command.OPEN);
+        assertGolden("pull-comment-80x24.txt", model, 80, 24);
+    }
+
     @Test
     void pullRequestStillLoading80x24() throws IOException {
         assertGolden(

@@ -41,6 +41,9 @@ public final class KeyMap {
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
+    public static final List<Hint> READER_HINTS = List.of(
+            new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page"), new Hint("esc", "close"), new Hint("q", "quit"));
+
     public static final List<Hint> UPSTREAM_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
 
@@ -178,6 +181,18 @@ public final class KeyMap {
             boolean assign,
             boolean unassign,
             boolean fromDashboard) {
+        return pullHints(approve, merge, close, assign, unassign, fromDashboard, false);
+    }
+
+    /** Same as above, plus Enter when there is a comment under the cursor to read in full. */
+    public static List<Hint> pullHints(
+            boolean approve,
+            Optional<PullOperation> merge,
+            boolean close,
+            boolean assign,
+            boolean unassign,
+            boolean fromDashboard,
+            boolean read) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -196,6 +211,9 @@ public final class KeyMap {
             hints.add(new Hint("u", "unassign me"));
         }
         hints.add(new Hint("↑↓", "comments"));
+        if (read) {
+            hints.add(new Hint("enter", "read"));
+        }
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("?", "help"));
@@ -219,7 +237,7 @@ public final class KeyMap {
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d p", "Dashboard, or the repository list"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
-            new Hint("enter", "Open the selected item, or confirm a proposal"),
+            new Hint("enter", "Open, read a comment, or confirm a proposal"),
             new Hint("o", "Open the selected item on GitHub"),
             new Hint("u", "Overview: update the clone from GitHub"),
             new Hint("← →", "Fold or unfold a group"),

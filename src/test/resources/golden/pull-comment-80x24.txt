@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0    v1.2.3
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ dave · 4h ago                                                            │ │
+│ │ Review notes                                                             │ │
+│ │                                                                          │ │
+│ │ Looks good to me overall, with a few things worth a look before this     │ │
+│ │ goes in. See the contributing guide (https://example.com/contributing)   │ │
+╰─│ for the naming rules.                                                    │─╯
+╭ │                                                                          │─╮
+│ │ • Rename doThing to something that says what it does                     │ │
+╰─│ • Add a test for the empty case, which the current tests never reach     │─╯
+╭ │ 1. Then squash the commits                                               │─╮
+│ │                                                                          │ │
+│ │ │ Is the cache needed at all?                                            │ │
+│ │                                                                          │ │
+│ │   int answer = compute(42);                                              │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · esc close                                                    │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  pgup/dn  page  esc  close  q  quit                        ✓ 13:00

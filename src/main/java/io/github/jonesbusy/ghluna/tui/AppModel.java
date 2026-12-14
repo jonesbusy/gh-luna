@@ -39,6 +39,9 @@ public final class AppModel {
     /** Rows moved by Page Up and Page Down when the caller does not say how many fit on screen. */
     public static final int DEFAULT_PAGE_ROWS = 10;
 
+    private int width = 80;
+    private int height = 24;
+
     /** Far beyond any list, so Home and End are a move that clamps to the first or last row. */
     private static final int FAR = 1 << 30;
 
@@ -169,6 +172,13 @@ public final class AppModel {
     }
 
     public Effect update(Action action, int pageRows) {
+        return update(action, pageRows, width, height);
+    }
+
+    /** The terminal size lets the comment popup stop scrolling at the last row of the comment. */
+    public Effect update(Action action, int pageRows, int width, int height) {
+        this.width = width;
+        this.height = height;
         return switch (action) {
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
@@ -226,6 +236,9 @@ public final class AppModel {
     private Effect command(Command command, int pageRows) {
         if (state.upstream().isPresent()) {
             return upstreamCommand(command);
+        }
+        if (state.reader().isPresent()) {
+            return readerCommand(command);
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -295,6 +308,39 @@ public final class AppModel {
             }
             case NONE -> Effect.NONE;
         };
+    }
+
+    /** The comment popup takes the keys while it is open: it scrolls or closes, nothing else. */
+    private Effect readerCommand(Command command) {
+        AppState.Reader reader = state.reader().orElseThrow();
+        int visible = AppView.readerRows(height);
+        int last = CommentText.layout(reader.comment().body(), AppView.readerTextWidth(width))
+                        .size()
+                - visible;
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setReader(Optional.of(reader.scrolled(-1, last)));
+            case MOVE_DOWN -> setReader(Optional.of(reader.scrolled(1, last)));
+            case PAGE_UP -> setReader(Optional.of(reader.scrolled(-Math.max(1, visible - 1), last)));
+            case PAGE_DOWN -> setReader(Optional.of(reader.scrolled(Math.max(1, visible - 1), last)));
+            case HOME -> setReader(Optional.of(reader.scrolled(-FAR, last)));
+            case END -> setReader(Optional.of(reader.scrolled(FAR, last)));
+            case CLOSE_OVERLAY, OPEN -> setReader(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect setReader(Optional<AppState.Reader> reader) {
+        state = new AppState(
+                state.screen(),
+                state.home(),
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.helpVisible(),
+                state.upstream(),
+                reader);
+        return Effect.NONE;
     }
 
     /** The upstream popup takes the keys while it is open: it moves, opens or closes, nothing else. */
@@ -415,7 +461,8 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.helpVisible(),
-                upstream);
+                upstream,
+                state.reader());
         return Effect.NONE;
     }
 
@@ -1220,7 +1267,14 @@ public final class AppModel {
     /** Enter confirms a proposal on the pull request. The change is checked again, since GitHub may have moved on. */
     private Effect confirmPull() {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        return pull.proposed().isPresent() ? startPull(pull.proposed().get()) : Effect.NONE;
+        if (pull.proposed().isPresent()) {
+            return startPull(pull.proposed().get());
+        }
+        // Without a proposal, Enter reads the comment under the cursor in full
+        return pull.comments()
+                .filter(list -> !list.isEmpty())
+                .map(list -> setReader(Optional.of(new AppState.Reader(list.get(pull.clampedCursor()), 0))))
+                .orElse(Effect.NONE);
     }
 
     private Effect startPull(PullOperation operation) {
@@ -1353,7 +1407,8 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.helpVisible(),
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 
     private void setDashboard(Dashboard dashboard) {
@@ -1364,7 +1419,8 @@ public final class AppModel {
                 state.picker(),
                 dashboard,
                 state.helpVisible(),
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 
     private Effect backspace() {
@@ -1456,7 +1512,8 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 visible,
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 
     private void setPicker(PickerState picker) {
@@ -1467,6 +1524,7 @@ public final class AppModel {
                 picker,
                 state.dashboard(),
                 state.helpVisible(),
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 }
