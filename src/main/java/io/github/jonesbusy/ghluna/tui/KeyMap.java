@@ -41,6 +41,9 @@ public final class KeyMap {
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
+    public static final List<Hint> READER_HINTS = List.of(
+            new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page"), new Hint("esc", "close"), new Hint("q", "quit"));
+
     public static final List<Hint> UPSTREAM_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
 
@@ -124,6 +127,19 @@ public final class KeyMap {
             String homeLabel,
             boolean hidingStale,
             boolean upstream) {
+        return repositoryTabHints(section, update, clone, syncFork, homeLabel, hidingStale, upstream, false);
+    }
+
+    /** {@code files} is whether the overview shows the clone's files: the arrows then move through them. */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream,
+            boolean files) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("tab", section.next().label().toLowerCase()));
         hints.add(new Hint("esc", "back to " + homeLabel));
@@ -141,6 +157,10 @@ public final class KeyMap {
             }
         }
         hints.add(new Hint("r", "refresh"));
+        if (section == Section.OVERVIEW && files) {
+            hints.add(new Hint("↑↓", "files"));
+            hints.add(new Hint("←→", "fold"));
+        }
         // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious
         if (section != Section.OVERVIEW) {
             hints.add(new Hint("/", "filter"));
@@ -178,6 +198,18 @@ public final class KeyMap {
             boolean assign,
             boolean unassign,
             boolean fromDashboard) {
+        return pullHints(approve, merge, close, assign, unassign, fromDashboard, false);
+    }
+
+    /** Same as above, plus Enter when there is a comment under the cursor to read in full. */
+    public static List<Hint> pullHints(
+            boolean approve,
+            Optional<PullOperation> merge,
+            boolean close,
+            boolean assign,
+            boolean unassign,
+            boolean fromDashboard,
+            boolean read) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -196,6 +228,9 @@ public final class KeyMap {
             hints.add(new Hint("u", "unassign me"));
         }
         hints.add(new Hint("↑↓", "comments"));
+        if (read) {
+            hints.add(new Hint("enter", "read"));
+        }
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("?", "help"));
@@ -219,16 +254,16 @@ public final class KeyMap {
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d p", "Dashboard, or the repository list"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
-            new Hint("enter", "Open the selected item, or confirm a proposal"),
+            new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o", "Open the selected item on GitHub"),
             new Hint("u", "Overview: update the clone from GitHub"),
-            new Hint("← →", "Fold or unfold a group"),
+            new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/", "Filter the list in view (esc clears)"),
             new Hint("h", "Show or hide items idle for a month"),
             new Hint("c", "Repository list: scope; overview: clone"),
             new Hint("r", "Refresh what is on screen"),
             new Hint("s", "Overview: sync the fork from upstream"),
-            new Hint("f", "Fork: open its upstream repository"),
+            new Hint("f F", "Open the upstream, or your fork"),
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x", "Approve, merge or close (or the marked)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
@@ -344,8 +379,11 @@ public final class KeyMap {
         if (event.isChar('i') || event.isChar('I')) {
             return Command.ASSIGN;
         }
-        if (event.isChar('f') || event.isChar('F')) {
+        if (event.isChar('f')) {
             return Command.UPSTREAM;
+        }
+        if (event.isChar('F')) {
+            return Command.FORKS;
         }
         if (event.isChar('h') || event.isChar('H')) {
             return Command.TOGGLE_STALE;

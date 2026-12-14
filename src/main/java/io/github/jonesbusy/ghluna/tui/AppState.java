@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -20,7 +21,19 @@ public record AppState(
         PickerState picker,
         Dashboard dashboard,
         boolean helpVisible,
-        Optional<Upstream> upstream) {
+        Optional<Upstream> upstream,
+        Optional<Reader> reader) {
+
+    public AppState(
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            boolean helpVisible,
+            Optional<Upstream> upstream) {
+        this(screen, home, open, picker, dashboard, helpVisible, upstream, Optional.empty());
+    }
 
     public AppState(
             Screen screen, Screen home, OpenRepo open, PickerState picker, Dashboard dashboard, boolean helpVisible) {
@@ -28,21 +41,38 @@ public record AppState(
     }
 
     /**
-     * The popup that picks a fork's upstream: while GitHub is asked, then when the parent and the source differ.
+     * The popup that picks a related repository: a fork's upstream (f) when the parent and the source differ, or one of
+     * the user's forks (F) when there are several. Shown while GitHub is asked too.
      *
      * @param requestId id of the lookup: an answer with another id is dropped
-     * @param fork the repository whose upstream is asked for
-     * @param options the parent, then the source; empty while loading or when there is none
+     * @param fork the repository the lookup starts from
+     * @param options the parent then the source, or the forks with the user's own first; empty while loading or when
+     *     there is none
      * @param note why there is nothing to choose, empty while loading
+     * @param kind whether the options are upstreams or forks
      */
-    public record Upstream(long requestId, RepoRef fork, List<RepoRef> options, int cursor, Optional<String> note) {
+    public record Upstream(
+            long requestId, RepoRef fork, List<RepoRef> options, int cursor, Optional<String> note, Kind kind) {
+
+        public enum Kind {
+            UPSTREAM,
+            FORK
+        }
 
         public Upstream {
             options = List.copyOf(options);
         }
 
+        public Upstream(long requestId, RepoRef fork, List<RepoRef> options, int cursor, Optional<String> note) {
+            this(requestId, fork, options, cursor, note, Kind.UPSTREAM);
+        }
+
         static Upstream loading(long requestId, RepoRef fork) {
-            return new Upstream(requestId, fork, List.of(), 0, Optional.empty());
+            return loading(requestId, fork, Kind.UPSTREAM);
+        }
+
+        static Upstream loading(long requestId, RepoRef fork, Kind kind) {
+            return new Upstream(requestId, fork, List.of(), 0, Optional.empty(), kind);
         }
 
         public boolean loading() {
@@ -51,7 +81,19 @@ public record AppState(
 
         Upstream moved(int delta) {
             int last = Math.max(0, options.size() - 1);
-            return new Upstream(requestId, fork, options, Math.min(Math.max(cursor + delta, 0), last), note);
+            return new Upstream(requestId, fork, options, Math.min(Math.max(cursor + delta, 0), last), note, kind);
+        }
+    }
+
+    /**
+     * The popup that shows one pull request comment in full, wrapped to the terminal.
+     *
+     * @param scroll the first row shown
+     */
+    public record Reader(Comment comment, int scroll) {
+
+        Reader scrolled(int delta, int last) {
+            return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)));
         }
     }
 

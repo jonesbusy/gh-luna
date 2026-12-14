@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -134,6 +135,31 @@ class ScreensGoldenTest {
     }
 
     /** The pull request has arrived with its labels; reviews, checks and comments each say they are on their way. */
+    /** Enter on a comment shows it in full, its Markdown laid out and wrapped to the popup. */
+    @Test
+    void commentInFull80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(), List.of(PullFixtures.comment("dave", """
+                        ## Review notes
+
+                        Looks good to me overall, with a few things worth a look before this goes in. See the \
+                        [contributing guide](https://example.com/contributing) for the **naming rules**.
+
+                        - Rename `doThing` to something that says what it does
+                        - Add a test for the empty case, which the current tests never reach
+                        1. Then squash the commits
+
+                        > Is the cache needed at all?
+
+                        ```java
+                        int answer = compute(42);
+                        ```
+                        <!-- bot metadata -->
+                        """, "2026-12-12T09:00:00Z")), List.of()));
+        model.update(Command.OPEN);
+        assertGolden("pull-comment-80x24.txt", model, 80, 24);
+    }
+
     @Test
     void pullRequestStillLoading80x24() throws IOException {
         assertGolden(
@@ -209,6 +235,32 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void overviewWithTheFilesOfTheClone() throws IOException {
+        AppModel model = insideAClone();
+        model.onFiles(
+                model.state().open().requestId(),
+                List.of("README.md", "pom.xml", "src/main/java/App.java", "src/test/java/AppTest.java"));
+        model.update(Command.UNFOLD);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertGolden("overview-files-80x24.txt", model, 80, 24);
+        assertGolden("overview-files-120x24.txt", model, 120, 24);
+    }
+
+    @Test
+    void theFileUnderTheCursorStaysOnScreen() {
+        AppModel model = insideAClone();
+        List<String> paths = new java.util.ArrayList<>();
+        for (int index = 10; index < 60; index++) {
+            paths.add("file" + index + ".txt");
+        }
+        model.onFiles(model.state().open().requestId(), paths);
+        model.update(Command.END);
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 80, 24), 80, 24));
+        assertTrue(frame.contains("file59.txt"), frame);
+    }
+
+    @Test
     void pullRequests80x24() throws IOException {
         AppModel model = insideAClone();
         model.update(Command.NEXT_TAB);
@@ -256,5 +308,19 @@ class ScreensGoldenTest {
                         Optional.of(new RepoRef("origin", "fork")),
                         false));
         assertGolden("upstream-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void forkChoiceWithTheUsersOwnFirst80x24() throws IOException {
+        AppModel model = pickerWithFlags();
+        model.update(Command.MOVE_DOWN);
+        Effect.FindForks find = (Effect.FindForks) model.update(Command.FORKS);
+        model.onForks(
+                find.requestId(),
+                RepoForks.of(List.of(
+                        new RepoRef("stranger", "gh-luna"),
+                        new RepoRef("octocat", "gh-luna-fork"),
+                        new RepoRef("OctoCat", "gh-luna-2"))));
+        assertGolden("forks-80x24.txt", model, 80, 24);
     }
 }

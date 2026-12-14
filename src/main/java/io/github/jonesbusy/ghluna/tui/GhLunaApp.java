@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Size;
 import dev.tamboui.toolkit.app.ToolkitApp;
 import dev.tamboui.toolkit.element.Element;
@@ -9,11 +10,13 @@ import dev.tamboui.tui.bindings.BindingSets;
 import dev.tamboui.tui.bindings.Bindings;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
@@ -89,6 +92,8 @@ public final class GhLunaApp extends ToolkitApp {
         return TuiConfig.builder()
                 .bindings(BINDINGS)
                 .shutdownHook(true)
+                // Clicks and the wheel; TamboUI turns the capture off again when the app stops
+                .mouseCapture(true)
                 .resizeGracePeriod(Duration.ofMillis(50))
                 .build();
     }
@@ -111,11 +116,32 @@ public final class GhLunaApp extends ToolkitApp {
             Action action = KeyMap.actionFor(key, modeOf(model.state()));
             if (action != Action.Command.NONE) {
                 Size size = runner().tuiRunner().terminal().size();
+                run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
+                return EventResult.HANDLED;
+            }
+        }
+        if (event instanceof MouseEvent mouse) {
+            Size size = runner().tuiRunner().terminal().size();
+            AppState state = model.state();
+            Action action = MouseMap.actionFor(mouse, onScreen(state, size), overlay(state));
+            if (action != Action.Command.NONE) {
                 run(model.update(action, AppView.pageRows(size.height())));
                 return EventResult.HANDLED;
             }
         }
         return EventResult.UNHANDLED;
+    }
+
+    /** The frame on screen, drawn again off the terminal so a click can read what lies under it. */
+    private Buffer onScreen(AppState state, Size size) {
+        return Frames.render(view.render(state, size.width(), size.height()), size.width(), size.height());
+    }
+
+    private static boolean overlay(AppState state) {
+        return state.helpVisible()
+                || state.upstream().isPresent()
+                || (state.screen() == AppState.Screen.PICKER
+                        && state.picker().context().open());
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
@@ -147,6 +173,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
             case AppModel.Effect.FindUpstream find ->
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
+            case AppModel.Effect.FindForks find ->
+                Thread.ofVirtual().name("gh-luna-forks").start(() -> findForks(find));
             case AppModel.Effect.OpenUrl open ->
                 Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
             case AppModel.Effect.RunBulk bulk ->
@@ -237,6 +265,17 @@ public final class GhLunaApp extends ToolkitApp {
         runner().runOnRenderThread(() -> run(model.onUpstream(find.requestId(), info)));
     }
 
+    private void findForks(AppModel.Effect.FindForks find) {
+        RepoForks found;
+        try {
+            found = infos.forks(find.repo(), find.login());
+        } catch (RuntimeException failure) {
+            found = RepoForks.failed(messageOf(failure));
+        }
+        RepoForks result = found;
+        runner().runOnRenderThread(() -> run(model.onForks(find.requestId(), result)));
+    }
+
     private void loadRepo(AppModel.Effect.LoadRepo load) {
         try {
             readRepo(load);
@@ -262,6 +301,13 @@ public final class GhLunaApp extends ToolkitApp {
                 runner().runOnRenderThread(() -> model.onGitStatus(load.requestId(), status));
             } catch (IOException | RuntimeException failure) {
                 String message = "Could not read the clone: " + messageOf(failure);
+                runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
+            }
+            try {
+                List<String> files = git.files(path);
+                runner().runOnRenderThread(() -> model.onFiles(load.requestId(), files));
+            } catch (IOException | RuntimeException failure) {
+                String message = "Could not list the files: " + messageOf(failure);
                 runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
             }
         });

@@ -18,6 +18,10 @@ import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
+import dev.tamboui.toolkit.elements.TreeElement;
+import dev.tamboui.widgets.common.ScrollBarPolicy;
+import dev.tamboui.widgets.tree.GuideStyle;
+import dev.tamboui.widgets.tree.TreeNode;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -28,6 +32,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -43,6 +48,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * A pure function of state, size and theme: no I/O, no mutation.
@@ -105,6 +112,20 @@ public final class AppView {
         this.clock = clock;
     }
 
+    /** Columns of comment text in the comment popup: the popup, less its borders and a space each side. */
+    static int readerTextWidth(int width) {
+        return readerWidth(width) - 4;
+    }
+
+    private static int readerWidth(int width) {
+        return Math.min(width - 4, 100);
+    }
+
+    /** Rows of comment text in the comment popup: the popup, less its borders, the author line and the key line. */
+    static int readerRows(int height) {
+        return Math.max(1, height - 2 - 4);
+    }
+
     public static int pageRows(int height) {
         return Math.max(1, height - CHROME_ROWS - PICKER_HEAD_ROWS);
     }
@@ -126,7 +147,14 @@ public final class AppView {
             return stack(screen, help());
         }
         if (state.upstream().isPresent()) {
-            return stack(screen, upstreamDialog(state.upstream().get()));
+            Set<RepoRef> cloned =
+                    state.picker().locals().stream().map(LocalClone::repo).collect(Collectors.toSet());
+            return stack(
+                    screen,
+                    upstreamDialog(state.upstream().get(), state.picker().login(), cloned));
+        }
+        if (state.reader().isPresent()) {
+            return stack(screen, readerDialog(state.reader().get(), width, height, now));
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
             return stack(screen, scopeDialog(state.picker(), height));
@@ -145,13 +173,13 @@ public final class AppView {
         if (state.screen() == Screen.REPOSITORY) {
             RepoWork work = state.open().work();
             for (Section section : Section.values()) {
-                tabs.add(tab(section.label() + tabCount(work, section), section == work.section()));
+                tabs.add(tab(section.label() + tabCount(work, section), section == work.section(), tabAction(section)));
                 tabs.add(Span.styled(" ", theme.band()));
             }
         } else {
-            tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD));
+            tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
             tabs.add(Span.styled(" ", theme.band()));
-            tabs.add(tab("Repositories", state.screen() == Screen.PICKER));
+            tabs.add(tab("Repositories", state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
         }
         String brand = " ◆ gh-luna   ";
         String right = "v" + version + " ";
@@ -185,8 +213,22 @@ public final class AppView {
                 : row(left).length(1);
     }
 
-    private Span tab(String label, boolean active) {
-        return Span.styled(" " + label + " ", active ? theme.activeTab() : theme.inactiveTab());
+    private Span tab(String label, boolean active, Action click) {
+        return Span.styled(
+                " " + label + " ", MouseMap.clicking(active ? theme.activeTab() : theme.inactiveTab(), click));
+    }
+
+    private static Action tabAction(Section section) {
+        return switch (section) {
+            case OVERVIEW -> Action.Command.TAB_OVERVIEW;
+            case PULLS -> Action.Command.TAB_PULLS;
+            case ISSUES -> Action.Command.TAB_ISSUES;
+        };
+    }
+
+    /** A link the user can click to open in the browser. */
+    private Line link(String url) {
+        return line(url, MouseMap.clicking(Style.EMPTY.fg(theme.accent()).underlined(), new Action.OpenLink(url)));
     }
 
     private static String tabCount(RepoWork work, Section section) {
@@ -261,11 +303,11 @@ public final class AppView {
         int cursor = picker.clampedCursor();
         for (int index = 0; index < rows.size(); index++) {
             boolean selected = index == cursor;
-            lines.add(
-                    switch (rows.get(index)) {
-                        case PickerState.Row.Header header -> groupHeader(header, selected, inner);
-                        case PickerState.Row.Item item -> entryRow(item.entry(), selected, inner);
-                    });
+            Line row = switch (rows.get(index)) {
+                case PickerState.Row.Header header -> groupHeader(header, selected, inner);
+                case PickerState.Row.Item item -> entryRow(item.entry(), selected, inner);
+            };
+            lines.add(MouseMap.picking(row, Optional.empty(), index));
         }
         return window(lines, cursor, room);
     }
@@ -443,7 +485,39 @@ public final class AppView {
                     .length(clone.size() + github.size() + 2 * TILE_ROWS);
         }
         List<Line> next = nextStepLines(open, plan);
-        return column(facts, fitted("Next step", "", true, next), spacer()).fill();
+        FileTree files = open.work().files();
+        if (open.path().isEmpty() || files.isEmpty()) {
+            return column(facts, fitted("Next step", "", true, next), spacer()).fill();
+        }
+        return column(facts, fitted("Next step", "", false, next), fileTile(files))
+                .fill();
+    }
+
+    /** The clone's files in TamboUI's tree, built afresh from the state: the tree keeps no state of its own. */
+    private Element fileTile(FileTree files) {
+        TreeElement<String> tree = new TreeElement<String>()
+                .guideStyle(GuideStyle.UNICODE)
+                .highlightStyle(theme.selected())
+                .highlightSymbol("")
+                .indentWidth(2)
+                .scrollbar(ScrollBarPolicy.NONE);
+        for (FileTree.Node node : files.root().children()) {
+            tree.add(treeNode(node, files));
+        }
+        tree.selected(files.clampedCursor());
+        return tile("Files", String.valueOf(files.rows().size()), true, tree.fill())
+                .fill();
+    }
+
+    private static TreeNode<String> treeNode(FileTree.Node node, FileTree files) {
+        if (!node.directory()) {
+            return TreeNode.<String>of(node.name(), node.path()).leaf();
+        }
+        TreeNode<String> folder = TreeNode.of(node.name() + "/", node.path());
+        for (FileTree.Node child : node.children()) {
+            folder.add(treeNode(child, files));
+        }
+        return folder.expanded(files.expanded().contains(node.path()));
     }
 
     /** The list of the tab, its selected item in full in a tile underneath. */
@@ -468,7 +542,10 @@ public final class AppView {
                     int cursor = pane.clampedCursor();
                     List<Line> rows = new ArrayList<>();
                     for (int index = 0; index < visible.size(); index++) {
-                        rows.add(listRow(section, visible.get(index), index == cursor, inner, now));
+                        rows.add(MouseMap.picking(
+                                listRow(section, visible.get(index), index == cursor, inner, now),
+                                Optional.empty(),
+                                index));
                     }
                     int room = Math.max(
                             1,
@@ -687,7 +764,7 @@ public final class AppView {
             lines.add(field("Labels", String.join(", ", request.labels())));
         }
         // The same link the list's detail shows, so it can be opened from here too
-        lines.add(line(request.url(), Style.EMPTY.fg(theme.accent()).underlined()));
+        lines.add(link(request.url()));
         // A failed refresh keeps the last answer on screen, and says why it is not newer
         pull.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
@@ -813,7 +890,8 @@ public final class AppView {
         boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
         boolean unassign =
                 PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
-        return KeyMap.pullHints(approve, merge, close, assign, unassign, pull.fromDashboard());
+        boolean read = pull.comments().filter(list -> !list.isEmpty()).isPresent();
+        return KeyMap.pullHints(approve, merge, close, assign, unassign, pull.fromDashboard(), read);
     }
 
     /** One comment: its author, the first line of its text, and its age. The selected one is highlighted. */
@@ -879,7 +957,10 @@ public final class AppView {
                 int cursor = dashboard.clampedCursor();
                 for (int index = 0; index < rows.size(); index++) {
                     WorkItem item = rows.get(index);
-                    lines.add(dashboardRow(item, index == cursor, dashboard.isMarked(item), inner, now));
+                    lines.add(MouseMap.picking(
+                            dashboardRow(item, index == cursor, dashboard.isMarked(item), inner, now),
+                            Optional.of(group),
+                            index));
                 }
                 lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
             }
@@ -910,8 +991,10 @@ public final class AppView {
             return List.of(noRows(dashboard.filter(group), dashboard.staleHidden(group), dashboard.items(group)));
         }
         List<Line> lines = new ArrayList<>();
-        for (WorkItem item : rows.subList(0, Math.min(PEEK_ROWS, rows.size()))) {
-            lines.add(dashboardRow(item, false, dashboard.isMarked(item), inner, now));
+        for (int index = 0; index < Math.min(PEEK_ROWS, rows.size()); index++) {
+            WorkItem item = rows.get(index);
+            lines.add(MouseMap.picking(
+                    dashboardRow(item, false, dashboard.isMarked(item), inner, now), Optional.of(group), index));
         }
         int more = rows.size() - PEEK_ROWS;
         if (more > 0) {
@@ -1104,7 +1187,7 @@ public final class AppView {
                                         + String.join(
                                                 " · ", kind, item.repo().fullName(), "by " + item.author(), updated),
                                 theme.label())),
-                line(item.url(), Style.EMPTY.fg(theme.accent()).underlined()));
+                link(item.url()));
         return fitted("Selected", "", false, lines);
     }
 
@@ -1332,6 +1415,9 @@ public final class AppView {
         if (state.upstream().isPresent()) {
             return KeyMap.UPSTREAM_HINTS;
         }
+        if (state.reader().isPresent()) {
+            return KeyMap.READER_HINTS;
+        }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             if (dashboard.typing()) {
@@ -1366,7 +1452,8 @@ public final class AppView {
                     open.info()
                             .filter(RepoInfo.Details.class::isInstance)
                             .map(info -> !((RepoInfo.Details) info).upstreams().isEmpty())
-                            .orElse(false));
+                            .orElse(false),
+                    open.path().isPresent() && !open.work().files().isEmpty());
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -1532,18 +1619,29 @@ public final class AppView {
                 .length(rows.size() + 2);
     }
 
-    private Element upstreamDialog(AppState.Upstream upstream) {
+    private static String forkRole(RepoRef fork, Optional<String> login, Set<RepoRef> cloned) {
+        if (login.map(fork.owner()::equalsIgnoreCase).orElse(false)) {
+            return cloned.contains(fork) ? "yours, cloned  " : "yours          ";
+        }
+        return "cloned         ";
+    }
+
+    private Element upstreamDialog(AppState.Upstream upstream, Optional<String> login, Set<RepoRef> cloned) {
         List<Element> rows = new ArrayList<>();
-        rows.add(lineElement(line("Fork " + upstream.fork().fullName(), theme.label())));
+        boolean forks = upstream.kind() == AppState.Upstream.Kind.FORK;
+        rows.add(lineElement(
+                line((forks ? "Forks of " : "Fork ") + upstream.fork().fullName(), theme.label())));
         if (upstream.loading()) {
-            rows.add(lineElement(line("⋯ Asking GitHub for the upstream", theme.label())));
+            rows.add(lineElement(
+                    line(forks ? "⋯ Asking GitHub for the forks" : "⋯ Asking GitHub for the upstream", theme.label())));
         } else if (upstream.note().isPresent()) {
             rows.add(lineElement(failure(upstream.note().get())));
         } else {
             List<RepoRef> options = upstream.options();
             for (int index = 0; index < options.size(); index++) {
                 boolean selected = index == upstream.cursor();
-                String role = index == 0 ? "parent  " : "source  ";
+                String role =
+                        forks ? forkRole(options.get(index), login, cloned) : index == 0 ? "parent  " : "source  ";
                 rows.add(lineElement(selectable(
                         List.of(
                                 marker(selected),
@@ -1555,11 +1653,45 @@ public final class AppView {
         }
         rows.add(lineElement(
                 line(upstream.options().isEmpty() ? "esc close" : "enter open · esc close", theme.label())));
-        return dialog(" Upstream ", rows.toArray(Element[]::new))
+        return dialog(forks ? " Forks " : " Upstream ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(56)
                 .length(rows.size() + 2);
+    }
+
+    /** One comment in full: who wrote it and when, then its text wrapped to the popup, scrolled by the arrows. */
+    private Element readerDialog(AppState.Reader reader, int width, int height, Instant now) {
+        Comment comment = reader.comment();
+        List<CommentText.Row> rows = CommentText.layout(comment.body(), readerTextWidth(width));
+        int visible = readerRows(height);
+        int start = Math.min(Math.max(0, reader.scroll()), Math.max(0, rows.size() - visible));
+        int end = Math.min(rows.size(), start + visible);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(Line.from(
+                Span.raw(" "),
+                Span.styled(comment.author(), Style.EMPTY.bold()),
+                Span.styled(
+                        " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : ""),
+                        theme.label()))));
+        List<Line> text = new ArrayList<>();
+        for (CommentText.Row row : rows.subList(start, end)) {
+            Style style = switch (row.kind()) {
+                case HEADING -> Style.EMPTY.bold().fg(theme.accent());
+                case CODE -> theme.label();
+                case QUOTE -> Style.EMPTY.italic();
+                case TEXT -> Style.EMPTY;
+            };
+            text.add(Line.from(Span.raw(" "), Span.styled(row.text(), style)));
+        }
+        elements.add(lines(text));
+        String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        elements.add(lineElement(line(" ↑↓ scroll · esc close" + position, theme.label())));
+        return dialog(" Comment ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
     }
 
     private static String optionLabel(RepoScope option, PickerState picker) {

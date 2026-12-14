@@ -51,6 +51,20 @@ class GitTest {
     }
 
     @Test
+    void filesListTheWorkingTreeWithoutGitOrIgnoredFiles() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Files.writeString(clone.resolve(".gitignore"), "target/\n");
+        Files.createDirectories(clone.resolve("target"));
+        Files.writeString(clone.resolve("target/out.class"), "x");
+        Files.createDirectories(clone.resolve("src"));
+        Files.writeString(clone.resolve("src/Café.java"), "class A {}");
+        assertEquals(
+                List.of(".gitignore", "README.md", "src/Café.java"),
+                git.files(clone).stream().sorted().toList());
+    }
+
+    @Test
     void aFreshCloneIsCleanAndTracksTheRemote() throws Exception {
         Path clone = dir.resolve("clone");
         git.clone(source().toString(), clone);

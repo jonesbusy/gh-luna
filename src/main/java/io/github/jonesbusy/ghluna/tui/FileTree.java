@@ -1,0 +1,161 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * The files of the local clone as a tree, the folders that are open, and the row under the cursor. Built from the
+ * paths git lists, so ignored files and {@code .git} never appear. The cursor is clamped when read.
+ */
+public record FileTree(Node root, Set<String> expanded, int cursor) {
+
+    public FileTree {
+        expanded = Set.copyOf(expanded);
+    }
+
+    /** A file or a folder. {@code path} is relative to the clone, with {@code /} between names. */
+    public record Node(String name, String path, boolean directory, List<Node> children) {
+
+        public Node {
+            children = List.copyOf(children);
+        }
+    }
+
+    /** One visible row: a node and how deep it sits under the clone. */
+    public record Row(Node node, int depth) {}
+
+    public static final FileTree EMPTY = new FileTree(new Node("", "", true, List.of()), Set.of(), 0);
+
+    /** Builds the tree from relative paths, folders first, then by name. */
+    public static FileTree of(List<String> paths) {
+        return EMPTY.withPaths(paths);
+    }
+
+    /** New paths from the clone: the open folders and the cursor are kept. */
+    public FileTree withPaths(List<String> paths) {
+        Builder top = new Builder();
+        for (String path : paths) {
+            Builder at = top;
+            String[] names = path.split("/");
+            for (int index = 0; index < names.length; index++) {
+                if (names[index].isEmpty()) {
+                    continue;
+                }
+                boolean folder = index < names.length - 1;
+                at = at.children.computeIfAbsent(names[index], name -> new Builder());
+                at.directory |= folder;
+            }
+        }
+        return new FileTree(top.build("", ""), expanded, cursor);
+    }
+
+    public boolean isEmpty() {
+        return root.children().isEmpty();
+    }
+
+    /** The rows on screen: the top level, and the content of every open folder. */
+    public List<Row> rows() {
+        List<Row> rows = new ArrayList<>();
+        collect(root.children(), 0, rows);
+        return rows;
+    }
+
+    private void collect(List<Node> nodes, int depth, List<Row> rows) {
+        for (Node node : nodes) {
+            rows.add(new Row(node, depth));
+            if (node.directory() && expanded.contains(node.path())) {
+                collect(node.children(), depth + 1, rows);
+            }
+        }
+    }
+
+    public int clampedCursor() {
+        return Math.min(Math.max(cursor, 0), Math.max(0, rows().size() - 1));
+    }
+
+    public Optional<Row> selected() {
+        List<Row> rows = rows();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(clampedCursor()));
+    }
+
+    public FileTree moved(int delta) {
+        int last = Math.max(0, rows().size() - 1);
+        return new FileTree(root, expanded, Math.min(Math.max(clampedCursor() + delta, 0), last));
+    }
+
+    /** Left: closes the open folder under the cursor, or else moves to the folder that holds the row. */
+    public FileTree folded() {
+        Optional<Row> row = selected();
+        if (row.isEmpty()) {
+            return this;
+        }
+        Node node = row.get().node();
+        if (node.directory() && expanded.contains(node.path())) {
+            return withExpanded(node.path(), false);
+        }
+        int slash = node.path().lastIndexOf('/');
+        if (slash < 0) {
+            return this;
+        }
+        String parent = node.path().substring(0, slash);
+        List<Row> rows = rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).node().path().equals(parent)) {
+                return new FileTree(root, expanded, index);
+            }
+        }
+        return this;
+    }
+
+    /** Right: opens the folder under the cursor, or moves into a folder that is already open. */
+    public FileTree unfolded() {
+        Optional<Row> row = selected();
+        if (row.isEmpty() || !row.get().node().directory()) {
+            return this;
+        }
+        Node node = row.get().node();
+        if (!expanded.contains(node.path())) {
+            return withExpanded(node.path(), true);
+        }
+        return node.children().isEmpty() ? this : moved(1);
+    }
+
+    /** Enter: opens or closes the folder under the cursor. A file stays as it is: nothing is edited. */
+    public FileTree toggled() {
+        Optional<Row> row = selected();
+        if (row.isEmpty() || !row.get().node().directory()) {
+            return this;
+        }
+        String path = row.get().node().path();
+        return withExpanded(path, !expanded.contains(path));
+    }
+
+    private FileTree withExpanded(String path, boolean open) {
+        Set<String> next = new HashSet<>(expanded);
+        if (open) {
+            next.add(path);
+        } else {
+            next.remove(path);
+        }
+        return new FileTree(root, next, clampedCursor());
+    }
+
+    private static final class Builder {
+        private final Map<String, Builder> children = new TreeMap<>();
+        private boolean directory;
+
+        Node build(String name, String path) {
+            List<Node> nodes = new ArrayList<>();
+            children.forEach(
+                    (child, builder) -> nodes.add(builder.build(child, path.isEmpty() ? child : path + "/" + child)));
+            nodes.sort(Comparator.comparing((Node node) -> !node.directory()).thenComparing(Node::name));
+            return new Node(name, path, directory || !children.isEmpty(), nodes);
+        }
+    }
+}

@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
@@ -38,6 +40,9 @@ public final class AppModel {
 
     /** Rows moved by Page Up and Page Down when the caller does not say how many fit on screen. */
     public static final int DEFAULT_PAGE_ROWS = 10;
+
+    private int width = 80;
+    private int height = 24;
 
     /** Far beyond any list, so Home and End are a move that clamps to the first or last row. */
     private static final int FAR = 1 << 30;
@@ -94,6 +99,9 @@ public final class AppModel {
 
         /** Asks GitHub where a fork comes from, reported through {@link #onUpstream}. Read-only. */
         record FindUpstream(long requestId, RepoRef fork) implements Effect {}
+
+        /** Asks GitHub for the forks of a repository, reported through {@link #onForks}. Read-only. */
+        record FindForks(long requestId, RepoRef repo, Optional<String> login) implements Effect {}
 
         /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
         record OpenUrl(String url) implements Effect {}
@@ -169,15 +177,73 @@ public final class AppModel {
     }
 
     public Effect update(Action action, int pageRows) {
+        return update(action, pageRows, width, height);
+    }
+
+    /** The terminal size lets the comment popup stop scrolling at the last row of the comment. */
+    public Effect update(Action action, int pageRows, int width, int height) {
+        this.width = width;
+        this.height = height;
         return switch (action) {
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
+            case Action.Pick pick -> pick(pick);
+            case Action.OpenLink link -> link.url().isBlank() ? Effect.NONE : new Effect.OpenUrl(link.url());
+        };
+    }
+
+    /**
+     * A click on a row: moves the selection there, then opens it as Enter would. A click never confirms a proposal, and
+     * does nothing while a dialog, the help or a proposal is on screen.
+     */
+    private Effect pick(Action.Pick pick) {
+        if (state.helpVisible() || state.upstream().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (state.screen()) {
+            case DASHBOARD -> {
+                Dashboard dashboard = state.dashboard();
+                if (dashboard.bulk().proposed().isPresent()) {
+                    yield Effect.NONE;
+                }
+                if (pick.tile().isPresent() && pick.tile().get() != dashboard.focus()) {
+                    dashboard = dashboard.movedTile(
+                            pick.tile().get().ordinal() - dashboard.focus().ordinal());
+                }
+                setDashboard(dashboard.moved(pick.index() - dashboard.clampedCursor()));
+                yield open();
+            }
+            case PICKER -> {
+                PickerState picker = state.picker();
+                if (picker.context().open() || pick.index() >= picker.rows().size()) {
+                    yield Effect.NONE;
+                }
+                setPicker(picker.withCursor(pick.index()));
+                yield open();
+            }
+            case REPOSITORY -> {
+                RepoWork work = state.open().work();
+                if (state.open().proposed().isPresent() || work.pull().isPresent()) {
+                    yield Effect.NONE;
+                }
+                yield switch (work.section()) {
+                    case OVERVIEW -> Effect.NONE;
+                    case PULLS -> {
+                        move(pick.index() - work.pulls().clampedCursor());
+                        yield open();
+                    }
+                    case ISSUES -> move(pick.index() - work.issues().clampedCursor());
+                };
+            }
         };
     }
 
     private Effect command(Command command, int pageRows) {
         if (state.upstream().isPresent()) {
             return upstreamCommand(command);
+        }
+        if (state.reader().isPresent()) {
+            return readerCommand(command);
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -225,6 +291,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             case UPSTREAM -> upstream();
+            case FORKS -> forks();
             case START_FILTER -> startFilter();
             case TOGGLE_STALE -> {
                 focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
@@ -247,6 +314,39 @@ public final class AppModel {
             }
             case NONE -> Effect.NONE;
         };
+    }
+
+    /** The comment popup takes the keys while it is open: it scrolls or closes, nothing else. */
+    private Effect readerCommand(Command command) {
+        AppState.Reader reader = state.reader().orElseThrow();
+        int visible = AppView.readerRows(height);
+        int last = CommentText.layout(reader.comment().body(), AppView.readerTextWidth(width))
+                        .size()
+                - visible;
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setReader(Optional.of(reader.scrolled(-1, last)));
+            case MOVE_DOWN -> setReader(Optional.of(reader.scrolled(1, last)));
+            case PAGE_UP -> setReader(Optional.of(reader.scrolled(-Math.max(1, visible - 1), last)));
+            case PAGE_DOWN -> setReader(Optional.of(reader.scrolled(Math.max(1, visible - 1), last)));
+            case HOME -> setReader(Optional.of(reader.scrolled(-FAR, last)));
+            case END -> setReader(Optional.of(reader.scrolled(FAR, last)));
+            case CLOSE_OVERLAY, OPEN -> setReader(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect setReader(Optional<AppState.Reader> reader) {
+        state = new AppState(
+                state.screen(),
+                state.home(),
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.helpVisible(),
+                state.upstream(),
+                reader);
+        return Effect.NONE;
     }
 
     /** The upstream popup takes the keys while it is open: it moves, opens or closes, nothing else. */
@@ -316,6 +416,72 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /**
+     * The key F: opens the user's fork of the repository selected in the list or open on the overview. Several forks go
+     * to a popup, the user's own first. Nothing changes on GitHub.
+     */
+    private Effect forks() {
+        if (state.helpVisible()) {
+            return Effect.NONE;
+        }
+        Optional<RepoRef> repo = switch (state.screen()) {
+            case PICKER ->
+                state.picker().context().open()
+                        ? Optional.empty()
+                        : state.picker().selected().map(Entry::repo);
+            case REPOSITORY -> {
+                OpenRepo open = state.open();
+                yield open.work().pull().isPresent()
+                                || open.work().section() != Section.OVERVIEW
+                                || open.proposed().isPresent()
+                        ? Optional.empty()
+                        : Optional.of(open.repo());
+            }
+            case DASHBOARD -> Optional.empty();
+        };
+        if (repo.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setUpstream(Optional.of(AppState.Upstream.loading(id, repo.get(), AppState.Upstream.Kind.FORK)));
+        return new Effect.FindForks(id, repo.get(), state.picker().login());
+    }
+
+    /**
+     * GitHub's forks of the repository the popup asked about. Only the user's own forks and the forks cloned here
+     * count, the user's first: one opens at once, several go to the popup.
+     */
+    public Effect onForks(long requestId, RepoForks found) {
+        Optional<AppState.Upstream> popup = state.upstream();
+        if (popup.isEmpty() || popup.get().requestId() != requestId) {
+            return Effect.NONE;
+        }
+        RepoRef repo = popup.get().fork();
+        if (found.failure().isPresent()) {
+            return setUpstream(Optional.of(new AppState.Upstream(
+                    requestId, repo, List.of(), 0, found.failure(), AppState.Upstream.Kind.FORK)));
+        }
+        Optional<String> login = state.picker().login();
+        Set<RepoRef> cloned =
+                state.picker().locals().stream().map(LocalClone::repo).collect(Collectors.toSet());
+        List<RepoRef> options = new ArrayList<>();
+        found.forks().stream()
+                .filter(fork -> login.map(fork.owner()::equalsIgnoreCase).orElse(false))
+                .forEach(options::add);
+        found.forks().stream()
+                .filter(fork -> cloned.contains(fork) && !options.contains(fork))
+                .forEach(options::add);
+        if (options.size() == 1) {
+            return openUpstream(options.getFirst());
+        }
+        Optional<String> note = options.isEmpty()
+                ? Optional.of("No fork of " + repo.fullName()
+                        + login.map(who -> " under " + who).orElse("") + " or cloned here")
+                : Optional.empty();
+        return setUpstream(
+                Optional.of(new AppState.Upstream(requestId, repo, options, 0, note, AppState.Upstream.Kind.FORK)));
+    }
+
     /** GitHub's answer for the repository whose upstream the popup asked for. */
     public Effect onUpstream(long requestId, RepoInfo info) {
         Optional<AppState.Upstream> upstream = state.upstream();
@@ -342,7 +508,7 @@ public final class AppModel {
         return setUpstream(Optional.of(new AppState.Upstream(requestId, details.repo(), options, 0, note)));
     }
 
-    /** Opens the repository screen of an upstream, with its local clone when one was found. Esc goes home. */
+    /** Opens the repository screen of an upstream or a fork, with its local clone when one was found. Esc goes home. */
     private Effect openUpstream(RepoRef repo) {
         PickerState picker = state.picker();
         Optional<Path> path = picker.locals().stream()
@@ -367,7 +533,8 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.helpVisible(),
-                upstream);
+                upstream,
+                state.reader());
         return Effect.NONE;
     }
 
@@ -556,6 +723,11 @@ public final class AppModel {
 
     /** Folding from a repository moves the cursor to its heading, which stays where it is. */
     private Effect fold(boolean folding) {
+        if (onFiles()) {
+            FileTree files = state.open().work().files();
+            setFiles(folding ? files.folded() : files.unfolded());
+            return Effect.NONE;
+        }
         if (state.screen() != Screen.PICKER || state.picker().context().open()) {
             return Effect.NONE;
         }
@@ -607,6 +779,8 @@ public final class AppModel {
                     updatePull(pull -> pull.moved(delta));
                 } else if (work.section() != Section.OVERVIEW) {
                     setOpen(state.open().withWork(work.moved(delta)));
+                } else {
+                    setOpen(state.open().withWork(work.withFiles(work.files().moved(delta))));
                 }
                 yield Effect.NONE;
             }
@@ -699,7 +873,13 @@ public final class AppModel {
             return confirmPull();
         }
         return switch (work.section()) {
-            case OVERVIEW -> confirm();
+            case OVERVIEW -> {
+                if (state.open().proposed().isPresent()) {
+                    yield confirm();
+                }
+                setFiles(work.files().toggled());
+                yield Effect.NONE;
+            }
             case PULLS -> openPull();
             case ISSUES -> Effect.NONE;
         };
@@ -988,6 +1168,19 @@ public final class AppModel {
 
     /** Enter proposes the plan's update, or runs the proposal already on screen. */
     /** Enter only confirms: every operation is proposed by its own key (u, c, s), never by Enter. */
+    /** Whether the arrows go to the file tree: the overview of a clone, with nothing proposed or open over it. */
+    private boolean onFiles() {
+        return state.screen() == Screen.REPOSITORY
+                && state.upstream().isEmpty()
+                && state.open().work().pull().isEmpty()
+                && state.open().work().section() == Section.OVERVIEW
+                && state.open().proposed().isEmpty();
+    }
+
+    private void setFiles(FileTree files) {
+        setOpen(state.open().withWork(state.open().work().withFiles(files)));
+    }
+
     private Effect confirm() {
         OpenRepo open = state.open();
         return open.proposed().isPresent() ? start(open.proposed().get()) : Effect.NONE;
@@ -1094,6 +1287,14 @@ public final class AppModel {
         }
     }
 
+    /** The files git lists in the clone: the open folders and the cursor stay where they were. */
+    public void onFiles(long requestId, List<String> paths) {
+        if (isCurrent(requestId)) {
+            RepoWork work = state.open().work();
+            setOpen(state.open().withWork(work.withFiles(work.files().withPaths(paths))));
+        }
+    }
+
     public void onRepoFailure(long requestId, String message) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withNote(Optional.of(new Note(false, message))));
@@ -1172,7 +1373,14 @@ public final class AppModel {
     /** Enter confirms a proposal on the pull request. The change is checked again, since GitHub may have moved on. */
     private Effect confirmPull() {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        return pull.proposed().isPresent() ? startPull(pull.proposed().get()) : Effect.NONE;
+        if (pull.proposed().isPresent()) {
+            return startPull(pull.proposed().get());
+        }
+        // Without a proposal, Enter reads the comment under the cursor in full
+        return pull.comments()
+                .filter(list -> !list.isEmpty())
+                .map(list -> setReader(Optional.of(new AppState.Reader(list.get(pull.clampedCursor()), 0))))
+                .orElse(Effect.NONE);
     }
 
     private Effect startPull(PullOperation operation) {
@@ -1305,7 +1513,8 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.helpVisible(),
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 
     private void setDashboard(Dashboard dashboard) {
@@ -1316,7 +1525,8 @@ public final class AppModel {
                 state.picker(),
                 dashboard,
                 state.helpVisible(),
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 
     private Effect backspace() {
@@ -1408,7 +1618,8 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 visible,
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 
     private void setPicker(PickerState picker) {
@@ -1419,6 +1630,7 @@ public final class AppModel {
                 picker,
                 state.dashboard(),
                 state.helpVisible(),
-                state.upstream());
+                state.upstream(),
+                state.reader());
     }
 }
