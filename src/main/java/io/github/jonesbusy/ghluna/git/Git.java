@@ -58,6 +58,17 @@ public class Git {
         return lastLine(run(repository, List.of("switch", branch)), "Switched to " + branch + ".");
     }
 
+    /** The files of the working tree, tracked or not, without the ignored ones: paths relative to the clone. */
+    public List<String> files(Path repository) throws IOException {
+        return run(
+                        repository,
+                        List.of("-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"))
+                .stream()
+                .filter(line -> !line.isBlank())
+                .distinct()
+                .toList();
+    }
+
     /** The destination must not exist yet. */
     public void clone(String url, Path destination) throws IOException {
         Path parent = destination.toAbsolutePath().getParent();
@@ -77,27 +88,31 @@ public class Git {
         environment.putIfAbsent("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         Process process = builder.start();
         process.getOutputStream().close();
+        String name = arguments.stream()
+                .filter(argument -> !argument.startsWith("-") && !argument.contains("="))
+                .findFirst()
+                .orElse("");
         try {
             String output = CompletableFuture.supplyAsync(() -> read(process), READERS)
                     .get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             if (!process.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                throw new IOException("git " + arguments.get(0) + " did not finish in time");
+                throw new IOException("git " + name + " did not finish in time");
             }
             List<String> lines = output.lines().toList();
             if (process.exitValue() != 0) {
-                throw new IOException(lastLine(lines, "git " + arguments.get(0) + " failed"));
+                throw new IOException(lastLine(lines, "git " + name + " failed"));
             }
             return lines;
         } catch (TimeoutException e) {
             process.destroyForcibly();
-            throw new IOException("git " + arguments.get(0) + " did not finish in time", e);
+            throw new IOException("git " + name + " did not finish in time", e);
         } catch (ExecutionException e) {
             throw new IOException("Could not read git output", e.getCause());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             process.destroyForcibly();
-            throw new IOException("git " + arguments.get(0) + " was interrupted", e);
+            throw new IOException("git " + name + " was interrupted", e);
         }
     }
 

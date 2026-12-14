@@ -303,6 +303,13 @@ public final class GhLunaApp extends ToolkitApp {
                 String message = "Could not read the clone: " + messageOf(failure);
                 runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
             }
+            try {
+                List<String> files = git.files(path);
+                runner().runOnRenderThread(() -> model.onFiles(load.requestId(), files));
+            } catch (IOException | RuntimeException failure) {
+                String message = "Could not list the files: " + messageOf(failure);
+                runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
+            }
         });
     }
 

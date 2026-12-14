@@ -479,6 +479,29 @@ class AppModelTest {
     }
 
     @Test
+    void theArrowsAndEnterBrowseTheFilesOfTheClone() {
+        AppModel model = openRow(1);
+        model.onFiles(model.state().open().requestId(), List.of("src/App.java", "README.md"));
+        model.update(Command.OPEN);
+        model.update(Command.MOVE_DOWN);
+        FileTree files = model.state().open().work().files();
+        assertEquals("src/App.java", files.selected().orElseThrow().node().path());
+        model.update(Command.FOLD);
+        model.update(Command.FOLD);
+        assertEquals(2, model.state().open().work().files().rows().size());
+    }
+
+    @Test
+    void enterConfirmsAProposalBeforeItOpensAFolder() {
+        AppModel model = openRow(1);
+        model.onFiles(model.state().open().requestId(), List.of("src/App.java"));
+        model.onGitStatus(model.state().open().requestId(), behind(1));
+        model.update(Command.UPDATE);
+        find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        assertTrue(model.state().open().work().files().expanded().isEmpty());
+    }
+
+    @Test
     void syncIsRefusedForARepositoryThatIsNotAFork() {
         AppModel model = openRow(1);
         model.onRepoInfo(model.state().open().requestId(), details(GH_LUNA, false));

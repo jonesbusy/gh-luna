@@ -723,6 +723,11 @@ public final class AppModel {
 
     /** Folding from a repository moves the cursor to its heading, which stays where it is. */
     private Effect fold(boolean folding) {
+        if (onFiles()) {
+            FileTree files = state.open().work().files();
+            setFiles(folding ? files.folded() : files.unfolded());
+            return Effect.NONE;
+        }
         if (state.screen() != Screen.PICKER || state.picker().context().open()) {
             return Effect.NONE;
         }
@@ -774,6 +779,8 @@ public final class AppModel {
                     updatePull(pull -> pull.moved(delta));
                 } else if (work.section() != Section.OVERVIEW) {
                     setOpen(state.open().withWork(work.moved(delta)));
+                } else {
+                    setOpen(state.open().withWork(work.withFiles(work.files().moved(delta))));
                 }
                 yield Effect.NONE;
             }
@@ -866,7 +873,13 @@ public final class AppModel {
             return confirmPull();
         }
         return switch (work.section()) {
-            case OVERVIEW -> confirm();
+            case OVERVIEW -> {
+                if (state.open().proposed().isPresent()) {
+                    yield confirm();
+                }
+                setFiles(work.files().toggled());
+                yield Effect.NONE;
+            }
             case PULLS -> openPull();
             case ISSUES -> Effect.NONE;
         };
@@ -1155,6 +1168,19 @@ public final class AppModel {
 
     /** Enter proposes the plan's update, or runs the proposal already on screen. */
     /** Enter only confirms: every operation is proposed by its own key (u, c, s), never by Enter. */
+    /** Whether the arrows go to the file tree: the overview of a clone, with nothing proposed or open over it. */
+    private boolean onFiles() {
+        return state.screen() == Screen.REPOSITORY
+                && state.upstream().isEmpty()
+                && state.open().work().pull().isEmpty()
+                && state.open().work().section() == Section.OVERVIEW
+                && state.open().proposed().isEmpty();
+    }
+
+    private void setFiles(FileTree files) {
+        setOpen(state.open().withWork(state.open().work().withFiles(files)));
+    }
+
     private Effect confirm() {
         OpenRepo open = state.open();
         return open.proposed().isPresent() ? start(open.proposed().get()) : Effect.NONE;
@@ -1258,6 +1284,14 @@ public final class AppModel {
     public void onGitStatus(long requestId, GitStatus status) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withGit(Optional.of(status)));
+        }
+    }
+
+    /** The files git lists in the clone: the open folders and the cursor stay where they were. */
+    public void onFiles(long requestId, List<String> paths) {
+        if (isCurrent(requestId)) {
+            RepoWork work = state.open().work();
+            setOpen(state.open().withWork(work.withFiles(work.files().withPaths(paths))));
         }
     }
 
