@@ -94,6 +94,47 @@ class WorkNavigationTest {
     }
 
     @Test
+    void tabSwitchesBetweenTheTwoStartPagesAndMakesTheOtherOneHome() {
+        AppModel model = outsideAClone();
+        dashboardRequest(model);
+
+        model.update(Command.NEXT_TAB);
+        assertEquals(Screen.PICKER, model.state().screen());
+        assertEquals(Screen.PICKER, model.state().home());
+
+        model.update(Command.PREVIOUS_TAB);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertEquals(Screen.DASHBOARD, model.state().home());
+    }
+
+    @Test
+    void tabCyclesTheRepositoryTabsBothWays() {
+        AppModel model = insideAClone();
+        model.start();
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+
+        model.update(Command.NEXT_TAB);
+        assertEquals(Section.PULLS, model.state().open().work().section());
+        model.update(Command.NEXT_TAB);
+        assertEquals(Section.ISSUES, model.state().open().work().section());
+        model.update(Command.NEXT_TAB);
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+
+        model.update(Command.PREVIOUS_TAB);
+        assertEquals(Section.ISSUES, model.state().open().work().section());
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+    }
+
+    @Test
+    void tabDoesNothingWhileHelpIsOpen() {
+        AppModel model = insideAClone();
+        model.start();
+        model.update(Command.TOGGLE_HELP);
+        model.update(Command.NEXT_TAB);
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+    }
+
+    @Test
     void startsOnTheDashboardOutsideAClone() {
         AppState state = outsideAClone().state();
         assertEquals(Screen.DASHBOARD, state.screen());
@@ -207,7 +248,7 @@ class WorkNavigationTest {
     }
 
     @Test
-    void theDashboardCursorMovesAcrossItsGroupsInOrder() {
+    void theArrowsStayInsideTheFocusedTile() {
         AppModel model = outsideAClone();
         long id = dashboardRequest(model);
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42), pull(GH_LUNA, 43))));
@@ -215,9 +256,56 @@ class WorkNavigationTest {
 
         model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
+        model.update(Command.END);
 
-        assertEquals(
-                50, model.state().dashboard().selected().orElseThrow().item().number());
+        assertEquals(43, selectedNumber(model));
+        model.update(Command.MOVE_UP);
+        model.update(Command.MOVE_UP);
+        assertEquals(42, selectedNumber(model));
+    }
+
+    @Test
+    void pageKeysMoveBetweenTilesAndEachTileKeepsItsSelection() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42), pull(GH_LUNA, 43))));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(issue(DOTFILES, 7))));
+        model.update(Command.MOVE_DOWN);
+
+        // An empty tile takes the focus too, so PgDn always moves exactly one tile
+        model.update(Command.PAGE_DOWN);
+        assertEquals(Dashboard.Group.REVIEW, model.state().dashboard().focus());
+        assertTrue(model.state().dashboard().selected().isEmpty());
+
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.PAGE_DOWN);
+        assertEquals(Dashboard.Group.ASSIGNED, model.state().dashboard().focus());
+        assertEquals(7, selectedNumber(model));
+
+        model.update(Command.PAGE_UP);
+        model.update(Command.PAGE_UP);
+        model.update(Command.PAGE_UP);
+        assertEquals(Dashboard.Group.MINE, model.state().dashboard().focus());
+        assertEquals(43, selectedNumber(model));
+    }
+
+    @Test
+    void theFocusFollowsTheFirstResultsUntilTheUserMovesIt() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(pull(DOTFILES, 50))));
+        assertEquals(Dashboard.Group.REVIEW, model.state().dashboard().focus());
+
+        // Back on the empty first tile by choice: a later result must not pull the focus away again
+        model.update(Command.PAGE_UP);
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(issue(DOTFILES, 7))));
+        assertEquals(Dashboard.Group.MINE, model.state().dashboard().focus());
+    }
+
+    private static int selectedNumber(AppModel model) {
+        return model.state().dashboard().selected().orElseThrow().item().number();
     }
 
     @Test

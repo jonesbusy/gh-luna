@@ -16,6 +16,7 @@ public sealed interface Action {
         END,
         FOLD,
         UNFOLD,
+        UPDATE,
         SYNC_FORK,
         CHANGE_SCOPE,
         OPEN,
@@ -26,6 +27,8 @@ public sealed interface Action {
         TAB_OVERVIEW,
         TAB_PULLS,
         TAB_ISSUES,
+        NEXT_TAB,
+        PREVIOUS_TAB,
         NONE
     }
 

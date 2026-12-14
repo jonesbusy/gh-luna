@@ -138,7 +138,7 @@ class AppViewTest {
         String frame = frame(model, 80, 24);
         assertTrue(frame.contains("/ qq▏"), frame);
         assertTrue(frame.contains("No repository matches \"qq\"."), frame);
-        assertTrue(frame.contains("type to filter"), frame);
+        assertTrue(frame.contains("type  to filter"), frame);
     }
 
     @Test
@@ -148,7 +148,7 @@ class AppViewTest {
         cloned.update(Action.Command.MOVE_DOWN);
         cloned.update(Action.Command.OPEN);
         String clonedFrame = frame(cloned, 80, 24);
-        assertTrue(clonedFrame.contains("Clone") && clonedFrame.contains("/work/gh-luna"), clonedFrame);
+        assertTrue(clonedFrame.contains("Local clone") && clonedFrame.contains("/work/gh-luna"), clonedFrame);
         assertTrue(clonedFrame.contains("Reading the clone"), clonedFrame);
         assertTrue(clonedFrame.contains("Changes"), clonedFrame);
 
@@ -166,7 +166,37 @@ class AppViewTest {
     void statusBarShowsKeyHintsOnThePicker() {
         String[] lines = frame(picker(Optional.of(listed())), 80, 24).split("\n");
         String statusBar = lines[lines.length - 1];
-        assertTrue(statusBar.startsWith(" enter open  d dashboard  / filter  c scope  ? help  q quit"), statusBar);
+        assertTrue(
+                statusBar.startsWith("  enter  open  tab  dashboard  /  filter  c  scope  ?  help  q  quit"),
+                statusBar);
+    }
+
+    @Test
+    void aRepositoryAlwaysShowsTheWayBackHelpAndQuit() {
+        AppModel model = picker(Optional.of(listed()));
+        model.update(Action.Command.MOVE_DOWN);
+        model.update(Action.Command.OPEN);
+        for (int width : new int[] {80, 60}) {
+            String[] lines = frame(model, width, 24).split("\n");
+            String statusBar = lines[lines.length - 1];
+            assertTrue(statusBar.contains("esc  back to repos"), statusBar);
+            assertTrue(statusBar.contains("?  help"), statusBar);
+            assertTrue(statusBar.endsWith("q  quit"), statusBar);
+        }
+    }
+
+    @Test
+    void aLongRepositoryNameNeverHidesTheTabs() {
+        RepoRef long40 = new RepoRef("an-organisation-with-a-long-name", "a-repository-with-a-long-name-too");
+        AppModel model = picker(Optional.of(new RepoListing.Listed("octocat", "GH_TOKEN", List.of(long40))));
+        model.update(Action.Command.MOVE_DOWN);
+        model.update(Action.Command.MOVE_DOWN);
+        model.update(Action.Command.MOVE_DOWN);
+        model.update(Action.Command.OPEN);
+        String header = frame(model, 80, 24).split("\n")[0];
+        assertTrue(
+                header.contains("Overview") && header.contains("Pull requests") && header.contains("Issues"), header);
+        assertTrue(header.contains("an-organisation"), header);
     }
 
     @Test
@@ -182,18 +212,18 @@ class AppViewTest {
 
     @Test
     void tooSmallBelowTheMinimum() {
-        String frame = frame(picker(Optional.empty()), 49, 12);
+        String frame = frame(picker(Optional.empty()), 59, 16);
         assertTrue(frame.contains("Terminal too small"), frame);
-        assertTrue(frame.contains("49×12, needs at least 50×12"), frame);
+        assertTrue(frame.contains("59×16, needs at least 60×16"), frame);
         assertFalse(frame.contains("╭"), frame);
     }
 
     @Test
     void rendersAtTheMinimumSize() {
-        String frame = frame(picker(Optional.of(listed())), 50, 12);
+        String frame = frame(picker(Optional.of(listed())), 60, 16);
         assertFalse(frame.contains("Terminal too small"), frame);
         // The status bar is cut at the width, so the first hint is the one that must survive
-        assertTrue(frame.contains("enter open"), frame);
+        assertTrue(frame.contains("enter  open"), frame);
     }
 
     @Test
@@ -202,7 +232,7 @@ class AppViewTest {
         for (int i = 0; i < 5; i++) {
             model.update(Action.Command.MOVE_DOWN);
         }
-        String frame = frame(model, 80, 12);
+        String frame = frame(model, 80, 16);
         assertTrue(frame.contains("› "), frame);
         assertTrue(frame.contains("jenkins-infra/plugin-modernizer"), frame);
     }
@@ -213,7 +243,8 @@ class AppViewTest {
         RepoRef long40 = new RepoRef("an-organisation-with-a-long-name", "a-repository-with-a-long-name-too");
         AppModel model = picker(Optional.of(new RepoListing.Listed("octocat", "GH_TOKEN", List.of(GH_LUNA, long40))));
         Buffer buffer = Frames.render(VIEW.render(model.state(), 80, 24), 80, 24);
-        for (int y = 2; y < 22; y++) {
+        // Rows inside the repository tile, below the context tile and above the status bar
+        for (int y = 7; y < 22; y++) {
             assertEquals("│", buffer.get(79, y).symbol(), "right border on row " + y);
         }
     }

@@ -5,6 +5,8 @@ import dev.tamboui.toolkit.app.ToolkitApp;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.event.EventResult;
 import dev.tamboui.tui.TuiConfig;
+import dev.tamboui.tui.bindings.BindingSets;
+import dev.tamboui.tui.bindings.Bindings;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.jonesbusy.ghluna.git.Git;
@@ -56,9 +58,19 @@ public final class GhLunaApp extends ToolkitApp {
         this.view = view;
     }
 
+    /**
+     * TamboUI treats Tab and Shift+Tab as focus moves and stops them there, even with nothing focusable, so they never
+     * reach {@link #onEvent}. The screen has no focusable elements: unbinding them hands the keys to {@link KeyMap}.
+     */
+    static final Bindings BINDINGS = BindingSets.defaults().toBuilder()
+            .unbind("focusNext")
+            .unbind("focusPrevious")
+            .build();
+
     @Override
     protected TuiConfig configure() {
         return TuiConfig.builder()
+                .bindings(BINDINGS)
                 .shutdownHook(true)
                 .resizeGracePeriod(Duration.ofMillis(50))
                 .build();

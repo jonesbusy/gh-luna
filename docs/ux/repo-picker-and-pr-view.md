@@ -8,7 +8,7 @@ Status: the dashboard, the repository tabs and the pull request and issue lists 
 - **Personal by default.** GitHub is asked only for the signed-in user's own repositories. Other owners are loaded on request.
 - **Nothing heavy without a warning.** Loading every repository the token can reach is behind an explicit choice and a confirmation.
 - **Enter goes somewhere useful.** Choosing a repository opens its pull requests, not a placeholder.
-- **Writes only on confirm.** The pull request flow is read-only. The repository screen clones, pulls and syncs forks, each after a second Enter.
+- **Writes only on confirm.** The pull request flow is read-only. The repository screen clones, pulls and syncs forks, each only after a confirming Enter.
 
 ## Picker
 
@@ -85,28 +85,42 @@ Repositories are grouped in this order: **Cloned locally** (every repository wit
 
 ## Start page: dashboard
 
-Outside a clone the TUI opens on the dashboard. `--pick` opens the repository list instead, and `d` and `p` switch
-between the two from either page. The header names both: `[Dashboard]` marks the active one.
+Outside a clone the TUI opens on the dashboard. `--pick` opens the repository list instead. `Tab` switches between
+the two, and `d` and `p` go to one from anywhere. The header band names both; the active one is a chip.
+
+Each group is a tile with its own selection. `↑ ↓` move inside the focused tile and stop at its ends; `PgUp` and
+`PgDn` move the focus to the previous or next tile (empty tiles included, so one press is always one tile), and a
+tile keeps its selection while another has the focus. Until the user moves the focus, it goes to the first tile that
+has items once the searches answer. The focused tile has the accent border and takes the room, scrolling around the
+cursor; the others show their first three items and `… N more`. The selected item is shown in full in the
+*Selected* tile at the bottom, which gives way when the terminal is short. Below is
+`src/test/resources/golden/dashboard-80x24.txt`:
 
 ```
- gh-luna    [Dashboard]   Repositories                                  v1.2.3
-╭ Dashboard ───────────────────────────────────────────────────────────────────╮
+ ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
+│ › ● #42    Change 42                                 octocat/gh-luna      3h │
+│   ● #43    Change 43                                 octocat/gh-luna      3h │
+│   ● #5     Change 5                                  octocat/dotfiles     3h │
 │                                                                              │
-│  Your pull requests (2)                                                      │
-│  › #42    Add repository picker             octocat/gh-luna           3h     │
-│    #17    Fix fork sync message             octocat/dotfiles          1d     │
 │                                                                              │
-│  Review requested (1)                                                        │
-│    #88    Bump Quarkus                      acme/service              1d     │
 │                                                                              │
-│  Assigned issues (0)                                                         │
-│    None                                                                      │
-│                                                                              │
-│  #42  Add repository picker                                                  │
-│  pull request · octocat/gh-luna · open · by octocat · 3h ago                 │
-│  https://github.com/octocat/gh-luna/pull/42                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ move  enter open  p repos  r refresh  ? help  q quit
+╭ Review requested 0 ──────────────────────────────────────────────────────────╮
+│ None                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Assigned issues 4 ───────────────────────────────────────────────────────────╮
+│   ● #7     Problem 7                                 octocat/dotfiles     1d │
+│   ● #8     Problem 8                                 octocat/gh-luna      1d │
+│   ● #9     Problem 9                                 octocat/gh-luna      1d │
+│   … 1 more                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42  Change 42                                                               │
+│ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move  pgup/dn  tile  enter  open  tab  repos  ?  help  q  quit
 ```
 
 - Three searches, one per group: your open pull requests (`author:@me`), pull requests that request your review
@@ -118,31 +132,35 @@ between the two from either page. The header names both: `[Dashboard]` marks the
 
 ## Repository tabs: overview, pull requests, issues
 
-The repository screen has three tabs, switched with `1`, `2` and `3`. The active one is bracketed, so it reads without
-color. The number after a list is its size; `30+` means GitHub had more than the first page.
+The repository screen has three tabs, in the header band. `Tab` and `Shift+Tab` move along them, and `1`, `2` and
+`3` jump to one. The active tab is a chip (accent background, reversed without colour). The number after a list is its
+size; `30+` means GitHub had more than the first page.
+
+**Overview** (`1`): a *Local clone* tile (path, branch, changes) and a *GitHub* tile (fork, default branch, open
+work), side by side from 100 columns, then a *Next step* tile with the accent border. This is where clone, update and
+fork sync are proposed (see the next section).
+
+**Pull requests** (`2`) and **issues** (`3`): the list tile, and a *Selected* tile with the item in full. The frame
+below is `src/test/resources/golden/pulls-80x24.txt`, the snapshot the tests compare with.
 
 ```
- owner/gh-luna
- [Overview]    Pull requests 12    Issues 3
-```
-
-**Overview** (`1`): the clone, the branch, the changes, the fork, and the one next step. This is where clone,
-update and fork sync are proposed (see the next section).
-
-**Pull requests** (`2`) and **issues** (`3`):
-
-```
- [Pull requests 3]    Overview    Issues 2
-╭ owner/gh-luna ───────────────────────────────────────────────────────────────╮
-│  › #42    Add repository picker       feat/repo-picker   draft     3h        │
-│    #39    Document prek hooks         docs/prek          open      2d        │
-│    #31    Bump Quarkus                dependabot/quarkus open      1mo       │
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 2   Issues 1    v1.2.3
+╭ Pull requests 2 ─────────────────────────────────────────────────────────────╮
+│ › ● #42    Change 42                            feat/42        open       3h │
+│   ● #43    Change 43                            feat/43        open       3h │
 │                                                                              │
-│  #42  Add repository picker                                                  │
-│  pull request · owner/gh-luna · draft · by octocat · 3h ago                  │
-│  https://github.com/owner/gh-luna/pull/42                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+…
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42  Change 42                                                               │
+│ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- 1-3 tabs  r refresh  p repos  ? help  q quit
+  tab  issues  ↑↓  move  r  refresh  p  repos  ?  help  q  quit
 ```
 
 - Rows show the number, the title, the branch (pull requests) or the labels (issues), the status and the age. The
@@ -164,15 +182,21 @@ them.
 The overview tab shows what the local clone and GitHub say, then one next step.
 
 ```
- octocat/gh-luna
- [Overview]    Pull requests 12    Issues 3
-
- Clone        /home/me/git/gh-luna
- Branch       main, 2 behind origin/main
- Changes      1 untracked file, not committed
- Fork         not a fork
-
- ✗ 1 untracked file: commit, stash or discard them before updating
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 2   Issues 1    v1.2.3
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, 2 behind origin/main                                         │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      fork of upstream/gh-luna                                           │
+│ Default   main                                                               │
+│ Open      2 pull requests · 1 issue                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Next step ───────────────────────────────────────────────────────────────────╮
+│  enter  Update main with 2 new commits from origin/main                      │
+│  s      Update the fork's main from upstream/gh-luna on GitHub (the clone... │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 Facts:
@@ -182,14 +206,15 @@ Facts:
 - **Changes:** "none", or the counts of changed and untracked files.
 - **Fork:** "fork of owner/name, default branch main", "not a fork", or why GitHub could not say.
 
-Next step: the rules live in `RepoPlan`, a pure function of the facts, so they are tested without git or the network.
+Next step: each operation has its own key, `u` update, `c` clone, `s` sync fork, and Enter only confirms what was
+proposed. Enter is for navigating and confirming, never for starting an operation. The rules live in `RepoPlan`, a pure function of the facts, so they are tested without git or the network.
 
-| State | Offered on Enter | Shown instead |
+| State | Offered | Shown instead |
 | --- | --- | --- |
-| Not cloned | Clone into the scanned folder | |
+| Not cloned | `c`: clone into the scanned folder (never Enter) | |
 | Local changes | nothing | "commit, stash or discard them before updating" |
-| Clean, on the default branch, behind upstream | Update the branch from its upstream | |
-| Clean, on another branch | Switch to the default branch and update it | |
+| Clean, on the default branch, behind upstream | `u`: update the branch from its upstream | |
+| Clean, on another branch | `u`: switch to the default branch and update it | |
 | Clean, ahead of upstream | nothing | "N commits not pushed" |
 | Clean, diverged | nothing | "resolve it in a terminal" |
 | Clean, up to date | nothing | "up to date" |
@@ -201,7 +226,7 @@ Rules:
 - **Local changes block every update.** gh-luna never discards work. The plugin-modernizer tool resets and cleans the clone before it updates; this screen does not.
 - **Update is fast-forward only.** A branch that would need a merge commit is reported as diverged, not merged.
 - **Sync is offered only for a fork.** `s` is shown and works only when GitHub says the repository is a fork. It updates the fork's default branch on GitHub (`merge-upstream`) and needs a token that can write the fork's contents. The clone is not changed; update it afterwards.
-- **Every operation needs a second Enter.** Esc cancels the proposal, and the plan is checked again before the operation runs.
+- **Every operation needs a confirming Enter.** `u`, `c` or `s` proposes; Enter runs it. Esc cancels the proposal, and the plan is checked again before the operation runs.
 - **Reading** fetches first, so "behind" counts against GitHub now. A failed fetch (offline) is shown, and the local state is still read.
 - **Git never prompts** (`GIT_TERMINAL_PROMPT=0`, `BatchMode` for ssh). A clone or update that needs a password fails with git's message instead of freezing the screen.
 - **Git is run through the git CLI,** not JGit, so it uses the user's SSH agent and credential helpers as they are.

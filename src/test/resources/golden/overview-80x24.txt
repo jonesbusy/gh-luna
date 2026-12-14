@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 2   Issues 1    v1.2.3
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, 2 behind origin/main                                         │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      fork of upstream/gh-luna                                           │
+│ Default   main                                                               │
+│ Open      2 pull requests · 1 issue                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Next step ───────────────────────────────────────────────────────────────────╮
+│  u      Update main with 2 new commits from origin/main                      │
+│  s      Update the fork's main from upstream/gh-luna on GitHub (the clone... │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+  tab  pull requests  esc  back to dashboard  u  update  ?  help  q  quit

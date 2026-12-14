@@ -17,8 +17,10 @@ across GitHub. A repository has tabs for its overview (clone, branch, fork), its
 ## Requirements
 
 - To run the JAR: Java 25. To run the native executable: nothing.
-- A terminal with UTF-8, at least 50×12 (designed for 80×24). Colours are optional: `NO_COLOR` or `TERM=dumb`
-  gives a monochrome screen, and every status also shows a symbol (`✓`, `!`, `✗`).
+- A terminal with UTF-8, at least 60×16 (designed for 80×24; from 100 columns the overview puts its tiles side by
+  side). Colours follow the terminal: 24-bit when `COLORTERM` is `truecolor` or `24bit`, 256 colours when `TERM`
+  contains `256color`, the 16 ANSI colours otherwise. `NO_COLOR` or `TERM=dumb` gives a monochrome screen, where key
+  chips and the selection are reversed, and every status also shows a symbol (`✓`, `!`, `✗`).
 - A GitHub token for the repository list: run `gh auth login`, or set `GH_TOKEN`. Without one, the list shows your
   local clones only.
 - `git` on the PATH to read the remotes of local clones.
@@ -51,10 +53,18 @@ works. `smoke` needs no terminal, network or token.
 
 ## Start page and repository tabs
 
-- **Dashboard** (outside a clone, or `d` from anywhere): three lists of yours, newest first, up to 30 each. Your open
-  pull requests, pull requests waiting for your review, and issues assigned to you. Enter opens that item's repository
-  on its pull request or issue tab.
-- **Repository:** `1` overview (clone, branch, changes, fork, and the one next step), `2` pull requests, `3` issues.
+The header band holds the tab strip: `Tab` moves to the next tab and `Shift+Tab` to the previous one. Each screen is
+made of tiles; the tile that holds the selection has the accent border, and the selected item is shown in full in the
+tile underneath. The status bar lists the keys that work on the screen, as chips; inside a repository it always
+shows `esc` and where it goes back to. On a narrow terminal the least useful hints give way, never `? help` or `q quit`.
+
+- **Dashboard** (outside a clone, or `d` from anywhere): three tiles of yours, newest first, up to 30 each. Your open
+  pull requests, pull requests waiting for your review, and issues assigned to you. `↑` `↓` move inside the focused tile
+  only; `PgUp` `PgDn` move the focus to the previous or next tile, and each tile keeps its own selection. The focused
+  tile takes the room; the others show their first three items. Enter opens that item's repository on its pull request or issue
+  tab. `Tab` switches to the repository list.
+- **Repository:** `Tab` or `1` overview (a local clone tile, a GitHub tile, and the one next step), `2` pull requests,
+  `3` issues.
   The pull request and issue lists are the first 30 open items of the repository, with the selected one in full below.
   Lists are read-only: Enter does nothing there.
 - **Esc** goes back to the start page the repository was opened from.
@@ -74,16 +84,18 @@ works. `smoke` needs no terminal, network or token.
 
 | Key | Action |
 | --- | --- |
-| `↑` `↓` or `j` `k` | Move the selection on the current list |
-| `PgUp` `PgDn` `Home` `End` | Move a screen at a time, or to the first or last row |
-| `Enter` | Dashboard: open the item's repository. Repository list: open the repository, or fold a group. Repository overview: the proposed update |
-| `Enter`, then `Enter` again | Repository overview: confirm the proposed clone or update. Enter once shows it |
+| `↑` `↓` or `j` `k` | Move the selection on the current list; on the dashboard, inside the focused tile |
+| `PgUp` `PgDn` | Move a screen at a time. Dashboard: focus the previous or next tile |
+| `Home` `End` | First or last row (of the focused tile on the dashboard) |
+| `Enter` | Dashboard: open the item's repository. Repository list: open the repository, or fold a group. Repository overview: confirm the proposal. Enter never starts an operation by itself |
+| `u` | Repository overview: propose the update (a pull, or a switch to the default branch and a pull), then `Enter` confirms |
+| `Tab` `Shift+Tab` | Next or previous tab: Dashboard and Repositories at home, the repository's tabs inside one |
 | `d` | Dashboard |
 | `p` | Repository list |
 | `1` `2` `3` | Repository: overview, pull requests, issues |
 | `←` `→` | Repository list: fold or unfold the group under the cursor |
 | `/` | Repository list: filter by name. Type, `Enter` to open, `Esc` to clear |
-| `c` | Repository list: change scope (an organisation, a login, or everything) |
+| `c` | Repository list: change scope (an organisation, a login, or everything). Repository overview, not cloned yet: propose the clone, then `Enter` confirms |
 | `s` | Repository overview, on a fork: propose updating the fork's default branch from its upstream on GitHub (needs a token that can write) |
 | `r` | Refresh what is on screen |
 | `?` | Show or hide help |
