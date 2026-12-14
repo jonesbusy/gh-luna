@@ -37,7 +37,9 @@ when you confirm a change.
   the `local` scope to see the clones only, which asks GitHub for nothing and works without a token.
   Each row marks a fork with `fork` and an archived repository with `archived`, in words so they show without colour.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
-  open issues.
+  open issues. For a cloned repository, the overview also shows a file navigator: the working tree as git lists it
+  (tracked and untracked files, without `.git` and what `.gitignore` excludes). It only reads: files cannot be
+  opened or edited.
 - **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
 - **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
@@ -154,20 +156,20 @@ While a part is read again, the previous answer stays on screen and its tile is 
 
 | Key | Action |
 | --- | --- |
-| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request, through its comments) |
+| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request, through its comments; on the overview of a clone, through its files) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
 | `Tab` `Shift+Tab` | Next or previous tab |
 | `1` `2` `3` | Repository overview, pull requests, issues |
 | `d` | Dashboard |
 | `p` | Repository list |
-| `Enter` | Open the item or repository, or confirm a proposal. It never starts an operation by itself |
+| `Enter` | Open the item or repository, or confirm a proposal. On the overview of a clone, open or close the folder under the cursor. It never starts an operation by itself |
 | `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change |
 | `i` | Pull request: propose assigning it to you. Dashboard: the same for the marked items, or the one under the cursor; it moves to Assigned to you. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard: propose approving the marked pull requests. `Enter` sends it |
 | `x` | Pull request: propose closing it without merging. Dashboard: propose closing the marked pull requests. `Enter` sends it |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
-| `←` `→` | Repository list: fold or unfold the group under the cursor |
+| `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone |

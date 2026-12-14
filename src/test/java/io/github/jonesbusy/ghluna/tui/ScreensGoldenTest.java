@@ -209,6 +209,32 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void overviewWithTheFilesOfTheClone() throws IOException {
+        AppModel model = insideAClone();
+        model.onFiles(
+                model.state().open().requestId(),
+                List.of("README.md", "pom.xml", "src/main/java/App.java", "src/test/java/AppTest.java"));
+        model.update(Command.UNFOLD);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertGolden("overview-files-80x24.txt", model, 80, 24);
+        assertGolden("overview-files-120x24.txt", model, 120, 24);
+    }
+
+    @Test
+    void theFileUnderTheCursorStaysOnScreen() {
+        AppModel model = insideAClone();
+        List<String> paths = new java.util.ArrayList<>();
+        for (int index = 10; index < 60; index++) {
+            paths.add("file" + index + ".txt");
+        }
+        model.onFiles(model.state().open().requestId(), paths);
+        model.update(Command.END);
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 80, 24), 80, 24));
+        assertTrue(frame.contains("file59.txt"), frame);
+    }
+
+    @Test
     void pullRequests80x24() throws IOException {
         AppModel model = insideAClone();
         model.update(Command.NEXT_TAB);

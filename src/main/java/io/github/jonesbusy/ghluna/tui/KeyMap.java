@@ -124,6 +124,19 @@ public final class KeyMap {
             String homeLabel,
             boolean hidingStale,
             boolean upstream) {
+        return repositoryTabHints(section, update, clone, syncFork, homeLabel, hidingStale, upstream, false);
+    }
+
+    /** {@code files} is whether the overview shows the clone's files: the arrows then move through them. */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream,
+            boolean files) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("tab", section.next().label().toLowerCase()));
         hints.add(new Hint("esc", "back to " + homeLabel));
@@ -141,6 +154,10 @@ public final class KeyMap {
             }
         }
         hints.add(new Hint("r", "refresh"));
+        if (section == Section.OVERVIEW && files) {
+            hints.add(new Hint("↑↓", "files"));
+            hints.add(new Hint("←→", "fold"));
+        }
         // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious
         if (section != Section.OVERVIEW) {
             hints.add(new Hint("/", "filter"));
@@ -219,10 +236,10 @@ public final class KeyMap {
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d p", "Dashboard, or the repository list"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
-            new Hint("enter", "Open the selected item, or confirm a proposal"),
+            new Hint("enter", "Open the item or folder, or confirm"),
             new Hint("o", "Open the selected item on GitHub"),
             new Hint("u", "Overview: update the clone from GitHub"),
-            new Hint("← →", "Fold or unfold a group"),
+            new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/", "Filter the list in view (esc clears)"),
             new Hint("h", "Show or hide items idle for a month"),
             new Hint("c", "Repository list: scope; overview: clone"),

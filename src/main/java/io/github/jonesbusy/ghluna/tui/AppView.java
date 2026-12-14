@@ -18,6 +18,10 @@ import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
+import dev.tamboui.toolkit.elements.TreeElement;
+import dev.tamboui.widgets.common.ScrollBarPolicy;
+import dev.tamboui.widgets.tree.GuideStyle;
+import dev.tamboui.widgets.tree.TreeNode;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -443,7 +447,39 @@ public final class AppView {
                     .length(clone.size() + github.size() + 2 * TILE_ROWS);
         }
         List<Line> next = nextStepLines(open, plan);
-        return column(facts, fitted("Next step", "", true, next), spacer()).fill();
+        FileTree files = open.work().files();
+        if (open.path().isEmpty() || files.isEmpty()) {
+            return column(facts, fitted("Next step", "", true, next), spacer()).fill();
+        }
+        return column(facts, fitted("Next step", "", false, next), fileTile(files))
+                .fill();
+    }
+
+    /** The clone's files in TamboUI's tree, built afresh from the state: the tree keeps no state of its own. */
+    private Element fileTile(FileTree files) {
+        TreeElement<String> tree = new TreeElement<String>()
+                .guideStyle(GuideStyle.UNICODE)
+                .highlightStyle(theme.selected())
+                .highlightSymbol("")
+                .indentWidth(2)
+                .scrollbar(ScrollBarPolicy.NONE);
+        for (FileTree.Node node : files.root().children()) {
+            tree.add(treeNode(node, files));
+        }
+        tree.selected(files.clampedCursor());
+        return tile("Files", String.valueOf(files.rows().size()), true, tree.fill())
+                .fill();
+    }
+
+    private static TreeNode<String> treeNode(FileTree.Node node, FileTree files) {
+        if (!node.directory()) {
+            return TreeNode.<String>of(node.name(), node.path()).leaf();
+        }
+        TreeNode<String> folder = TreeNode.of(node.name() + "/", node.path());
+        for (FileTree.Node child : node.children()) {
+            folder.add(treeNode(child, files));
+        }
+        return folder.expanded(files.expanded().contains(node.path()));
     }
 
     /** The list of the tab, its selected item in full in a tile underneath. */
@@ -1366,7 +1402,8 @@ public final class AppView {
                     open.info()
                             .filter(RepoInfo.Details.class::isInstance)
                             .map(info -> !((RepoInfo.Details) info).upstreams().isEmpty())
-                            .orElse(false));
+                            .orElse(false),
+                    open.path().isPresent() && !open.work().files().isEmpty());
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
