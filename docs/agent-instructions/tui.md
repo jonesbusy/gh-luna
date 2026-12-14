@@ -1,0 +1,38 @@
+# Terminal UI
+
+## Screens
+
+- Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues).
+- The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
+  by side. Check both sizes when you change a layout.
+- The status bar lists the keys that work on the current screen. On a narrow terminal, drop the least useful hints
+  first. Never drop `? help` or `q quit`.
+
+## Keys
+
+- `KeyMap` is the only place that turns a key into an `Action`. Do not match keys elsewhere.
+- `GhLunaApp` unbinds TamboUI's focus bindings, so Tab reaches `KeyMap`. Keep that when you change the app loop.
+- `Enter` confirms or navigates. It never starts a write by itself. Writes need a proposal, then `Enter` to confirm.
+- When you add or change a key, update the key table in `README.md` and the `KeyMapTest` cases.
+
+## Colour and monochrome
+
+- Colour follows the terminal: 24-bit with `COLORTERM=truecolor` or `24bit`, 256 colours with `TERM` containing
+  `256color`, otherwise the 16 ANSI colours. `Theme` decides this.
+- With `NO_COLOR` or `TERM=dumb`, the screen is monochrome. Key chips and the selection are reversed.
+- Every status also carries a symbol (`✓`, `!`, `✗`), so the meaning survives without colour. Keep that rule for any
+  new status.
+
+## Rendering and tests
+
+- Render with `Frames.render` into a buffer. Compare the plain text with a golden file in
+  `src/test/resources/golden/`, at 80×24 and 120×24 where the layout differs.
+- Update golden files only after a deliberate change: `./mvnw test -Dgolden.update=true`, then review the diff.
+  A golden diff you did not expect is a regression until shown otherwise.
+- Use `ScreensGoldenTest` and `AppViewTest` as the models for a new screen. Test the state transitions in
+  `AppModelTest` or `WorkNavigationTest`, not through the render.
+
+## Native image
+
+- TamboUI loads its key bindings and backends from resources. A new resource or provider must be listed in
+  `quarkus.native.resources.includes` (see [release and native](release-and-native.md)).

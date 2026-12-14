@@ -1,0 +1,32 @@
+# GitHub access
+
+## Read-only by design
+
+- Calls go through the Quarkiverse GitHub client (`org.kohsuke.github`), built in one place: `GitHubConnection.open`.
+  Use it for every new call. Do not build a client elsewhere.
+- The one GitHub write today is fork sync: a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`,
+  reached only after the user confirms. Clone and branch update are local `git` commands, not API writes. A new write
+  needs a user confirmation on a repository screen and an update to the scope in `README.md`.
+- Before you change auth, read [auth and feature gaps](../research/auth-and-feature-gaps.md). It records the decision
+  to keep `GH_TOKEN` and `gh auth token`, and to postpone a GitHub App login. A GitHub App only reaches repositories
+  where it is installed, which is why it was postponed.
+
+## Tokens
+
+- Lookup order: `GH_TOKEN`, then `gh auth token` run as a subprocess (`TokenSource`). Keep that order.
+- A token is a `Token(value, source)`. Log or print only the `source`, never the value.
+- When GitHub answers 401, show the source so the user knows which token to fix.
+
+## Scope and loading
+
+- Load the signed-in user's own repositories by default. Other owners load only when the user asks.
+- Repositories arrive 100 per request. Show local clones at once, then add the GitHub list as pages arrive.
+- Lists on a repository screen show the first 30 open items. Do not add paging to a new list without asking for it.
+- Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
+
+## Tests
+
+- Test a client against a local endpoint with the package-private constructor, as `GitHubViewerClientTest` does. Do not
+  call the real API in tests.
+- A test must never need a real token. `TokenSource` takes the environment lookup and the `gh` command as
+  arguments, so tests pass a map and a fake command, as `TokenSourceTest` does.

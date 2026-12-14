@@ -1,0 +1,37 @@
+# Native image and releases
+
+## Native image constraints
+
+- Native builds use Mandrel 25 (the same as the Quarkus builder image). Keep CI and `release.yml` on the same version.
+- JLine's JNI and FFM terminals fail the native build. `application.properties` excludes them with `--exclude-config`
+  and keeps the exec terminal (`stty`). Do not remove those lines to "simplify" the config.
+- TamboUI reads key bindings and backends from resources. Any new resource or `META-INF/services` provider must be
+  listed in `quarkus.native.resources.includes`. The app starts in the native image only with those entries.
+- On Windows, `native-image.cmd` passes arguments through a `cmd.exe` loop. Keep the `--exclude-config` regexes free of
+  `|`, `()`, `*` and `?`, and use one `--exclude-config` per directory.
+- Verify a native change with `./mvnw verify -Dnative`. The CI pseudo-terminal step catches a backend that fails to
+  load, so look at that step's log too.
+
+## Versioning and tags
+
+- The version is `${revision}` in `pom.xml`. Release builds pass `-Drevision=X.Y.Z` from the tag.
+- Tags are bare `X.Y.Z` with no `v` prefix and no pre-release suffix. `release.yml` rejects anything else.
+- Never push a tag without asking. Pushing a tag publishes a release.
+
+## Release pipeline
+
+1. [Release Drafter](../../.github/release-drafter.yml) keeps a draft release for the next version on `main`.
+2. Pushing the tag runs [`release.yml`](../../.github/workflows/release.yml): native builds for four targets, the
+   runner JAR, a smoke test of each artifact, and `SHA256SUMS`.
+3. The job attaches the assets to the Release Drafter draft (or creates the release) and publishes it.
+4. JReleaser ([`jreleaser.yml`](../../jreleaser.yml)) writes `Formula/gh-luna.rb` to `jonesbusy/homebrew-tap`. It needs
+   the `HOMEBREW_TAP_TOKEN` secret, which the job checks before it publishes anything.
+
+Each archive holds `bin/gh-luna` (or `bin/gh-luna.exe`), `README.md` and `LICENSE`. Keep that layout, because
+`jreleaser.yml` and the Nix flake depend on it.
+
+## Nix flake
+
+- `flake.nix` pins a published release: the version, and the SHA-256 of each platform's zip from `SHA256SUMS`.
+- Renovate updates the version and the hashes (see the custom managers in `renovate.json`). Do not edit them by hand.
+- The flake builds the release archive, not the source. A source change does not reach `nix run` until a release.
