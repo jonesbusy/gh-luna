@@ -4,18 +4,23 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
- * loop to run, and results come back through {@link #onLocals} and {@link #onRemote}.
+ * loop to run, and results come back through {@link #onLocals}, {@link #onOwners} and {@link #onRemote}.
  */
 public final class AppModel {
+
+    /** Rows moved by Page Up and Page Down when the caller does not say how many fit on screen. */
+    public static final int DEFAULT_PAGE_ROWS = 10;
 
     /** Where the screen starts. */
     public record Startup(
@@ -30,15 +35,18 @@ public final class AppModel {
 
         record Quit() implements Effect {}
 
-        /** Scan {@code root} for clones and ask GitHub; report back with the same request id. */
-        record Load(long requestId, Path root) implements Effect {}
+        /**
+         * Scan {@code root} for clones, list the owners, then list {@code scope}. Report each result back with the
+         * same request id.
+         */
+        record Load(long requestId, Path root, RepoScope scope) implements Effect {}
     }
 
     private AppState state;
 
     public AppModel(Startup startup) {
         Optional<RepoRef> current = startup.enclosing().map(LocalClone::repo);
-        PickerState picker = PickerState.initial(startup.root(), current);
+        PickerState picker = PickerState.initial(startup.root(), current, new RepoScope.Personal());
         if (startup.requested().isPresent()) {
             RepoRef requested = startup.requested().get();
             Optional<Path> path = startup.enclosing()
@@ -64,29 +72,18 @@ public final class AppModel {
     }
 
     public Effect update(Action action) {
+        return update(action, DEFAULT_PAGE_ROWS);
+    }
+
+    /** @param pageRows rows that fit on one screen page, for Page Up and Page Down */
+    public Effect update(Action action, int pageRows) {
         return switch (action) {
-            case Command command -> command(command);
-            case Action.Type typed -> {
-                if (state.picker().filtering()) {
-                    PickerState picker = state.picker();
-                    String filter = picker.filter() + new String(Character.toChars(typed.codePoint()));
-                    setPicker(new PickerState(
-                            picker.root(),
-                            picker.requestId(),
-                            picker.scanned(),
-                            picker.locals(),
-                            picker.current(),
-                            picker.remote(),
-                            filter,
-                            true,
-                            0));
-                }
-                yield Effect.NONE;
-            }
+            case Command command -> command(command, Math.max(1, pageRows));
+            case Action.Type typed -> type(typed.codePoint());
         };
     }
 
-    private Effect command(Command command) {
+    private Effect command(Command command, int pageRows) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case REFRESH -> load();
@@ -94,41 +91,43 @@ public final class AppModel {
                 state = withHelp(!state.helpVisible());
                 yield Effect.NONE;
             }
-            case CLOSE_OVERLAY -> {
-                closeOverlay();
+            case CLOSE_OVERLAY -> closeOverlay();
+            case MOVE_UP -> move(-1);
+            case MOVE_DOWN -> move(1);
+            case PAGE_UP -> move(-pageRows);
+            case PAGE_DOWN -> move(pageRows);
+            case HOME -> {
+                if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
+                    setPicker(state.picker().withCursor(0));
+                }
                 yield Effect.NONE;
             }
-            case MOVE_UP -> {
-                moveCursor(-1);
+            case END -> {
+                if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
+                    setPicker(state.picker().withCursor(Integer.MAX_VALUE));
+                }
                 yield Effect.NONE;
             }
-            case MOVE_DOWN -> {
-                moveCursor(1);
-                yield Effect.NONE;
-            }
-            case OPEN -> {
-                open();
-                yield Effect.NONE;
-            }
+            case OPEN -> open();
             case START_FILTER -> {
-                if (state.screen() == Screen.PICKER) {
+                if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
                     PickerState picker = state.picker();
-                    setPicker(withFilter(picker, picker.filter(), true, 0));
+                    setPicker(picker.withFilter(picker.filter(), true, 0));
                 }
                 yield Effect.NONE;
             }
-            case BACKSPACE -> {
-                PickerState picker = state.picker();
-                if (picker.filtering() && !picker.filter().isEmpty()) {
-                    String filter = picker.filter();
-                    int last = filter.offsetByCodePoints(filter.length(), -1);
-                    setPicker(withFilter(picker, filter.substring(0, last), true, 0));
-                }
-                yield Effect.NONE;
-            }
+            case BACKSPACE -> backspace();
             case SHOW_PICKER -> {
                 if (state.screen() == Screen.REPOSITORY) {
                     state = new AppState(Screen.PICKER, state.open(), state.picker(), state.helpVisible());
+                }
+                yield Effect.NONE;
+            }
+            case CHANGE_SCOPE -> {
+                if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
+                    PickerState picker = state.picker();
+                    int index = picker.options().indexOf(picker.scope());
+                    setPicker(picker.withContext(new Context(true, Math.max(index, 0), "", "", false)));
                 }
                 yield Effect.NONE;
             }
@@ -136,20 +135,33 @@ public final class AppModel {
         };
     }
 
+    private Effect type(int codePoint) {
+        PickerState picker = state.picker();
+        String text = new String(Character.toChars(codePoint));
+        if (picker.context().open()) {
+            if (isLoginCharacter(codePoint)) {
+                Context context = picker.context();
+                setPicker(picker.withContext(new Context(true, context.cursor(), context.slug() + text, "", false)));
+            }
+        } else if (picker.filtering()) {
+            setPicker(picker.withFilter(picker.filter() + text, true, 0));
+        }
+        return Effect.NONE;
+    }
+
     /** Applies a scan result, unless a newer load replaced it. */
     public void onLocals(long requestId, List<LocalClone> locals) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(new PickerState(
-                    picker.root(),
-                    picker.requestId(),
-                    true,
-                    locals,
-                    picker.current(),
-                    picker.remote(),
-                    picker.filter(),
-                    picker.filtering(),
-                    picker.cursor()));
+            setPicker(picker.withLocals(locals));
+        }
+    }
+
+    /** Applies the owner list, unless a newer load replaced it. Failures are shown by the remote list instead. */
+    public void onOwners(long requestId, RepoListing listing) {
+        PickerState picker = state.picker();
+        if (requestId == picker.requestId() && listing instanceof RepoListing.Owners owners) {
+            setPicker(picker.withOwners(owners));
         }
     }
 
@@ -157,78 +169,141 @@ public final class AppModel {
     public void onRemote(long requestId, RepoListing listing) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(new PickerState(
-                    picker.root(),
-                    picker.requestId(),
-                    picker.scanned(),
-                    picker.locals(),
-                    picker.current(),
-                    Optional.of(listing),
-                    picker.filter(),
-                    picker.filtering(),
-                    picker.cursor()));
+            setPicker(picker.withRemote(listing));
         }
     }
 
     private Effect load() {
-        PickerState picker = state.picker();
-        // Keep the previous scan on screen while the new one runs; the remote list goes back to "loading"
-        setPicker(new PickerState(
-                picker.root(),
-                picker.requestId() + 1,
-                false,
-                picker.locals(),
-                picker.current(),
-                Optional.empty(),
-                picker.filter(),
-                picker.filtering(),
-                picker.cursor()));
-        return new Effect.Load(state.picker().requestId(), state.picker().root());
+        PickerState picker = state.picker().withLoad(state.picker().requestId() + 1);
+        setPicker(picker);
+        return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
     }
 
-    private void open() {
-        if (state.screen() != Screen.PICKER) {
-            return;
+    /** Changes the scope and loads it. The filter is cleared: it was typed for the old scope. */
+    private Effect changeScope(RepoScope scope) {
+        PickerState picker = state.picker().withScope(scope).withContext(Context.closed());
+        setPicker(picker.withFilter("", false, 0));
+        return load();
+    }
+
+    /** Enter in the scope dialog: confirm the warning, load a typed login, or load the highlighted option. */
+    private Effect chooseInContext() {
+        PickerState picker = state.picker();
+        Context context = picker.context();
+        if (context.confirmEverything()) {
+            return changeScope(new RepoScope.Everything());
         }
-        Optional<Entry> selected = state.picker().selected();
+        if (!context.slug().isEmpty()) {
+            if (RepoRef.parse(context.slug() + "/x").isEmpty()) {
+                setPicker(picker.withContext(
+                        new Context(true, context.cursor(), context.slug(), "Not a valid login", false)));
+                return Effect.NONE;
+            }
+            return changeScope(new RepoScope.Owner(context.slug()));
+        }
+        List<RepoScope> options = picker.options();
+        RepoScope chosen = options.get(Math.min(Math.max(context.cursor(), 0), options.size() - 1));
+        if (chosen instanceof RepoScope.Everything) {
+            setPicker(picker.withContext(new Context(true, context.cursor(), "", "", true)));
+            return Effect.NONE;
+        }
+        return changeScope(chosen);
+    }
+
+    private Effect move(int delta) {
+        if (state.screen() != Screen.PICKER) {
+            return Effect.NONE;
+        }
+        PickerState picker = state.picker();
+        if (picker.context().open()) {
+            Context context = picker.context();
+            int last = picker.options().size() - 1;
+            int next = Math.min(Math.max(context.cursor() + delta, 0), last);
+            setPicker(picker.withContext(new Context(true, next, context.slug(), "", false)));
+            return Effect.NONE;
+        }
+        int size = picker.visible().size();
+        if (size == 0) {
+            return Effect.NONE;
+        }
+        int next = Math.min(Math.max(picker.clampedCursor() + delta, 0), size - 1);
+        setPicker(picker.withCursor(next));
+        return Effect.NONE;
+    }
+
+    private Effect open() {
+        if (state.screen() != Screen.PICKER) {
+            return Effect.NONE;
+        }
+        PickerState picker = state.picker();
+        if (picker.context().open()) {
+            return chooseInContext();
+        }
+        Optional<Entry> selected = picker.selected();
         if (selected.isEmpty()) {
-            return;
+            return Effect.NONE;
         }
         Entry entry = selected.get();
-        PickerState picker = state.picker();
         state = new AppState(
                 Screen.REPOSITORY,
                 new OpenRepo(entry.repo(), entry.path()),
-                withFilter(picker, picker.filter(), false, picker.clampedCursor()),
+                picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 false);
+        return Effect.NONE;
     }
 
-    private void moveCursor(int delta) {
-        if (state.screen() != Screen.PICKER) {
-            return;
-        }
+    private Effect backspace() {
         PickerState picker = state.picker();
-        int size = picker.visible().size();
-        if (size == 0) {
-            return;
+        if (picker.context().open()) {
+            Context context = picker.context();
+            if (!context.slug().isEmpty()) {
+                String slug = context.slug();
+                slug = slug.substring(0, slug.offsetByCodePoints(slug.length(), -1));
+                setPicker(picker.withContext(new Context(true, context.cursor(), slug, "", false)));
+            }
+        } else if (picker.filtering() && !picker.filter().isEmpty()) {
+            String filter = picker.filter();
+            int last = filter.offsetByCodePoints(filter.length(), -1);
+            setPicker(picker.withFilter(filter.substring(0, last), true, 0));
         }
-        int next = Math.min(Math.max(picker.clampedCursor() + delta, 0), size - 1);
-        setPicker(withFilter(picker, picker.filter(), picker.filtering(), next));
+        return Effect.NONE;
     }
 
-    private void closeOverlay() {
+    private Effect closeOverlay() {
         if (state.helpVisible()) {
             state = withHelp(false);
-            return;
+            return Effect.NONE;
         }
         PickerState picker = state.picker();
+        if (picker.context().open()) {
+            Context context = picker.context();
+            if (context.confirmEverything()) {
+                setPicker(picker.withContext(new Context(true, context.cursor(), "", "", false)));
+            } else if (!context.slug().isEmpty() || !context.error().isEmpty()) {
+                setPicker(picker.withContext(new Context(true, context.cursor(), "", "", false)));
+            } else {
+                setPicker(picker.withContext(Context.closed()));
+            }
+            return Effect.NONE;
+        }
         if (picker.filtering() || !picker.filter().isEmpty()) {
-            setPicker(withFilter(picker, "", false, 0));
-            return;
+            setPicker(picker.withFilter("", false, 0));
+            return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY) {
             state = new AppState(Screen.PICKER, state.open(), picker, false);
         }
+        return Effect.NONE;
+    }
+
+    /** Logins contain letters, digits, dots, dashes and underscores. */
+    static boolean isLoginCharacter(int codePoint) {
+        return (codePoint >= 'a' && codePoint <= 'z')
+                || (codePoint >= 'A' && codePoint <= 'Z')
+                || (codePoint >= '0' && codePoint <= '9')
+                || codePoint == '-'
+                || codePoint == '.'
+                || codePoint == '_';
     }
 
     private AppState withHelp(boolean visible) {
@@ -237,18 +312,5 @@ public final class AppModel {
 
     private void setPicker(PickerState picker) {
         state = new AppState(state.screen(), state.open(), picker, state.helpVisible());
-    }
-
-    private static PickerState withFilter(PickerState picker, String filter, boolean filtering, int cursor) {
-        return new PickerState(
-                picker.root(),
-                picker.requestId(),
-                picker.scanned(),
-                picker.locals(),
-                picker.current(),
-                picker.remote(),
-                filter,
-                filtering,
-                cursor);
     }
 }

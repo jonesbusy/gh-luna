@@ -24,6 +24,9 @@ public sealed interface RepoListing {
     /** Some pages are in, more are still coming. {@code repos} holds what has arrived so far. */
     record Partial(String login, String tokenSource, List<RepoRef> repos) implements RepoListing, Found {}
 
+    /** The signed-in user and the organisations they belong to, for choosing a scope. */
+    record Owners(String login, String tokenSource, List<String> organisations) implements RepoListing {}
+
     /** No token was found, so nothing was asked. */
     record NoToken() implements RepoListing {}
 

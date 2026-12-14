@@ -14,10 +14,21 @@ public final class KeyMap {
     /** A key hint shown in the status bar and the help overlay. */
     public record Hint(String key, String label) {}
 
+    /** Which input the keys go to. Letters mean commands in {@link #BROWSE}, text in the other two modes. */
+    public enum Mode {
+        /** Normal browsing: letters are commands. */
+        BROWSE,
+        /** The name filter is open: letters are typed into it. */
+        FILTER,
+        /** The scope dialog is open: letters are typed into the login field. */
+        CONTEXT
+    }
+
     /** Status bar of the repository picker. */
     public static final List<Hint> PICKER_HINTS = List.of(
             new Hint("enter", "open"),
             new Hint("/", "filter"),
+            new Hint("c", "scope"),
             new Hint("r", "refresh"),
             new Hint("?", "help"),
             new Hint("q", "quit"));
@@ -26,6 +37,10 @@ public final class KeyMap {
     public static final List<Hint> FILTER_HINTS =
             List.of(new Hint("type", "to filter"), new Hint("enter", "open"), new Hint("esc", "clear"));
 
+    /** Status bar while the scope dialog is open. */
+    public static final List<Hint> CONTEXT_HINTS = List.of(
+            new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
+
     /** Status bar of a repository screen. */
     public static final List<Hint> REPO_HINTS =
             List.of(new Hint("p", "repositories"), new Hint("?", "help"), new Hint("q", "quit"));
@@ -33,8 +48,11 @@ public final class KeyMap {
     /** Every binding, for the help overlay. */
     public static final List<Hint> ALL_HINTS = List.of(
             new Hint("↑ ↓ j k", "Move the selection"),
+            new Hint("PgUp PgDn", "Move a screen at a time"),
+            new Hint("Home End", "First or last row"),
             new Hint("enter", "Open the selected repository"),
             new Hint("/", "Filter by name (esc clears)"),
+            new Hint("c", "Change scope (organisation or login)"),
             new Hint("r", "Scan folders and ask GitHub again"),
             new Hint("p", "Back to the repository list"),
             new Hint("?", "Show or hide this help"),
@@ -44,8 +62,8 @@ public final class KeyMap {
 
     private KeyMap() {}
 
-    /** The action for a key. {@code filtering} is true while the filter takes typed text. */
-    public static Action actionFor(KeyEvent event, boolean filtering) {
+    /** The action for a key in the given mode. */
+    public static Action actionFor(KeyEvent event, Mode mode) {
         if (event.isCtrlC()) {
             return Command.QUIT;
         }
@@ -61,15 +79,23 @@ public final class KeyMap {
         if (event.isKey(KeyCode.DOWN)) {
             return Command.MOVE_DOWN;
         }
-        if (filtering) {
-            if (event.isKey(KeyCode.BACKSPACE)) {
-                return Command.BACKSPACE;
-            }
-            if (event.hasCtrl() || event.hasAlt()) {
-                return Command.NONE;
-            }
-            int codePoint = event.keyCodePoint();
-            return isPrintable(codePoint) ? new Action.Type(codePoint) : Command.NONE;
+        if (mode == Mode.CONTEXT) {
+            return textKey(event, true);
+        }
+        if (mode == Mode.FILTER) {
+            return textKey(event, false);
+        }
+        if (event.isKey(KeyCode.PAGE_UP)) {
+            return Command.PAGE_UP;
+        }
+        if (event.isKey(KeyCode.PAGE_DOWN)) {
+            return Command.PAGE_DOWN;
+        }
+        if (event.isKey(KeyCode.HOME)) {
+            return Command.HOME;
+        }
+        if (event.isKey(KeyCode.END)) {
+            return Command.END;
         }
         if (event.hasCtrl() || event.hasAlt()) {
             return Command.NONE;
@@ -89,6 +115,9 @@ public final class KeyMap {
         if (event.isChar('/')) {
             return Command.START_FILTER;
         }
+        if (event.isChar('c') || event.isChar('C')) {
+            return Command.CHANGE_SCOPE;
+        }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;
         }
@@ -96,6 +125,25 @@ public final class KeyMap {
             return Command.MOVE_UP;
         }
         return Command.NONE;
+    }
+
+    /** Keys for a text field: backspace deletes, printable characters are typed, everything else is ignored. */
+    private static Action textKey(KeyEvent event, boolean dialog) {
+        if (event.isKey(KeyCode.BACKSPACE)) {
+            return Command.BACKSPACE;
+        }
+        // The filter list can still be paged while typing; the dialog has no list to page
+        if (!dialog && event.isKey(KeyCode.PAGE_UP)) {
+            return Command.PAGE_UP;
+        }
+        if (!dialog && event.isKey(KeyCode.PAGE_DOWN)) {
+            return Command.PAGE_DOWN;
+        }
+        if (event.hasCtrl() || event.hasAlt()) {
+            return Command.NONE;
+        }
+        int codePoint = event.keyCodePoint();
+        return isPrintable(codePoint) ? new Action.Type(codePoint) : Command.NONE;
     }
 
     static boolean isPrintable(int codePoint) {

@@ -54,13 +54,21 @@ public final class GhLunaApp extends ToolkitApp {
 
     private EventResult onEvent(Event event) {
         if (event instanceof KeyEvent key) {
-            Action action = KeyMap.actionFor(key, model.state().picker().filtering());
+            Action action = KeyMap.actionFor(key, modeOf(model.state()));
             if (action != Action.Command.NONE) {
-                run(model.update(action));
+                Size size = runner().tuiRunner().terminal().size();
+                run(model.update(action, AppView.pageRows(size.height())));
                 return EventResult.HANDLED;
             }
         }
         return EventResult.UNHANDLED;
+    }
+
+    private static KeyMap.Mode modeOf(AppState state) {
+        if (state.screen() == AppState.Screen.PICKER && state.picker().context().open()) {
+            return KeyMap.Mode.CONTEXT;
+        }
+        return state.picker().filtering() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
     }
 
     private void run(AppModel.Effect effect) {
@@ -78,16 +86,22 @@ public final class GhLunaApp extends ToolkitApp {
         var locals = finder.scan(load.root(), CloneFinder.DEFAULT_DEPTH);
         runner().runOnRenderThread(() -> model.onLocals(load.requestId(), locals));
 
-        RepoListing listing;
+        // The organisation list is small, so it comes before the scope's repositories
+        RepoListing owners = safely(lister::owners);
+        runner().runOnRenderThread(() -> model.onOwners(load.requestId(), owners));
+
+        RepoListing listing = safely(() -> lister.list(
+                load.scope(), partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial))));
+        runner().runOnRenderThread(() -> model.onRemote(load.requestId(), listing));
+    }
+
+    /** Anything that escapes would leave the picker on "loading" forever, so it becomes a visible state. */
+    private static RepoListing safely(java.util.function.Supplier<RepoListing> call) {
         try {
-            listing =
-                    lister.list(partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial)));
+            return call.get();
         } catch (Throwable failure) {
-            // Anything that escapes would leave the picker on "loading" forever, so it becomes a visible state
             String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
-            listing = new RepoListing.Failed(message);
+            return new RepoListing.Failed(message);
         }
-        RepoListing last = listing;
-        runner().runOnRenderThread(() -> model.onRemote(load.requestId(), last));
     }
 }

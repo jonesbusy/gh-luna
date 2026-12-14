@@ -1,8 +1,9 @@
  gh-luna                                                     read-only · v1.2.3
 ╭ Repositories ────────────────────────────────────────────────────────────────╮
 │                                                                              │
-│  ✓ signed in as octocat, 3 on GitHub, token from GH_TOKEN                    │
-│  Folder /work · depth 3 · 1 clone                                            │
+│  ✓ signed in as octocat, 3 repositories in this scope, token from GH_TOKEN   │
+│  Scope   personal (octocat)   c to change                                    │
+│  Folder  /work · depth 3 · 1 clone                                           │
 │                                                                              │
 │  ▾ Personal (2)                                                              │
 │  › ○ octocat/dotfiles                        API                             │
@@ -19,6 +20,5 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- enter open  / filter  r refresh  ? help  q quit                      ✓ 3 repos
+ enter open  / filter  c scope  r refresh  ? help  q quit             ✓ 3 repos

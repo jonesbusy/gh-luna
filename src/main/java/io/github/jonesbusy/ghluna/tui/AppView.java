@@ -20,7 +20,9 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,15 +36,15 @@ import java.util.Optional;
  * <pre>
  *  gh-luna                                           read-only · v0.0.1
  * ╭ Repositories ──────────────────────────────────────────────────────────╮
- * │  ✓ signed in as octocat, 42 repositories from GitHub                   │
- * │  Folder /home/me/git · depth 3 · 5 clones                              │
+ * │  ✓ signed in as octocat, 14 on GitHub, token from gh auth token       │
+ * │  Scope    personal (octocat)  · c to change                           │
+ * │  Folder   /home/me/git · depth 3 · 5 clones                           │
  * │                                                                        │
  * │ ▾ Personal (14)                                                        │
  * │ › ● octocat/gh-luna                        local · API                 │
  * │   ○ octocat/dotfiles                       API                         │
- * │ ▾ jenkins-infra (32)                                                   │
  * ╰────────────────────────────────────────────────────────────────────────╯
- *  enter open  / filter  r refresh  ? help  q quit                ✓ 42 repos
+ *  enter open  / filter  c scope  r refresh  ? help  q quit      ✓ 14 repos
  * </pre>
  */
 public final class AppView {
@@ -55,6 +57,12 @@ public final class AppView {
     /** Rows of chrome around the panel body: header, status bar, panel border (2) and padding (2). */
     static final int CHROME_ROWS = 6;
 
+    /** Rows above the repository rows in the picker: summary (up to 2), scope, folder, blank. */
+    static final int PICKER_HEAD_ROWS = 5;
+
+    /** Rows of the scope dialog that are not options: border (2), login field, blank, hints. */
+    static final int DIALOG_CHROME_ROWS = 6;
+
     private static final int NAME_WIDTH = 40;
 
     private final Theme theme;
@@ -63,6 +71,11 @@ public final class AppView {
     public AppView(Theme theme, String version) {
         this.theme = theme;
         this.version = version;
+    }
+
+    /** Rows that Page Up and Page Down move by at this terminal height. */
+    public static int pageRows(int height) {
+        return Math.max(1, height - CHROME_ROWS - PICKER_HEAD_ROWS);
     }
 
     public Element render(AppState state, int width, int height) {
@@ -84,7 +97,13 @@ public final class AppView {
                         .padding(Padding.symmetric(1, 2))
                         .fill(),
                 statusBar(state));
-        return state.helpVisible() ? stack(screen, help()) : screen;
+        if (state.helpVisible()) {
+            return stack(screen, help());
+        }
+        if (state.screen() == Screen.PICKER && state.picker().context().open()) {
+            return stack(screen, scopeDialog(state.picker(), height));
+        }
+        return screen;
     }
 
     private Element header() {
@@ -95,9 +114,9 @@ public final class AppView {
     }
 
     private Element picker(PickerState picker, int bodyRows) {
-        List<Entry> entries = picker.entries();
         List<Entry> visible = picker.visible();
         List<Line> head = new ArrayList<>(summary(picker));
+        head.add(scopeLine(picker));
         head.add(folder(picker));
         if (picker.filtering() || !picker.filter().isEmpty()) {
             head.add(filterLine(picker));
@@ -106,7 +125,7 @@ public final class AppView {
 
         int room = Math.max(1, bodyRows - head.size());
         if (visible.isEmpty()) {
-            head.addAll(emptyList(picker, entries.isEmpty()));
+            head.addAll(emptyList(picker));
             return lines(head.toArray(Line[]::new));
         }
         return lines(windowed(picker, visible, room, head).toArray(Line[]::new));
@@ -143,16 +162,14 @@ public final class AppView {
         if (remote.isEmpty()) {
             return List.of(Line.from(
                     Span.styled("⋯ ", Style.EMPTY.dim()),
-                    Span.styled("Asking GitHub for your repositories", Style.EMPTY.dim())));
+                    Span.styled("Asking GitHub for the repositories of this scope", Style.EMPTY.dim())));
         }
         return switch (remote.get()) {
             case RepoListing.Partial partial ->
                 List.of(Line.from(
                         Span.styled("⋯ ", Style.EMPTY.dim()),
                         Span.styled(
-                                "signed in as " + partial.login() + ", "
-                                        + partial.repos().size() + " repositories so far, still loading",
-                                Style.EMPTY.dim())));
+                                partial.repos().size() + " repositories so far, still loading", Style.EMPTY.dim())));
             case RepoListing.Listed listed ->
                 List.of(Line.from(
                         Span.styled("✓ ", Style.EMPTY.fg(theme.success()).bold()),
@@ -160,7 +177,8 @@ public final class AppView {
                         Span.styled(
                                 listed.login(), Style.EMPTY.fg(theme.accent()).bold()),
                         Span.styled(
-                                ", " + listed.repos().size() + " on GitHub, token from " + listed.tokenSource(),
+                                ", " + listed.repos().size() + " repositories in this scope, token from "
+                                        + listed.tokenSource(),
                                 Style.EMPTY.dim())));
             case RepoListing.NoToken ignored ->
                 List.of(
@@ -180,12 +198,20 @@ public final class AppView {
                 List.of(Line.from(
                         Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()),
                         Span.styled("Could not list repositories: " + failed.message(), Style.EMPTY)));
+            case RepoListing.Owners ignored -> List.of(Line.empty());
         };
+    }
+
+    private Line scopeLine(PickerState picker) {
+        return Line.from(
+                Span.styled("Scope   ", Style.EMPTY.dim()),
+                Span.styled(RepoScope.label(picker.scope(), picker.login()), Style.EMPTY.bold()),
+                Span.styled("   c to change", Style.EMPTY.dim()));
     }
 
     private static Line folder(PickerState picker) {
         return Line.from(
-                Span.styled("Folder ", Style.EMPTY.dim()),
+                Span.styled("Folder  ", Style.EMPTY.dim()),
                 Span.raw(picker.root().toString()),
                 Span.styled(
                         " · depth " + CloneFinder.DEFAULT_DEPTH + " · "
@@ -201,16 +227,19 @@ public final class AppView {
                 Span.styled(picker.filtering() ? "▏" : "", accent));
     }
 
-    private List<Line> emptyList(PickerState picker, boolean noEntries) {
-        if (picker.remote().isEmpty() && !picker.scanned()) {
+    private List<Line> emptyList(PickerState picker) {
+        if (!picker.scanned() && picker.loadingRemote()) {
             return List.of(line("⋯ Looking for clones and repositories", Style.EMPTY.dim()));
         }
-        if (!noEntries) {
+        if (!picker.filter().isEmpty()) {
             return List.of(line("No repository matches \"" + picker.filter() + "\".", Style.EMPTY.dim()));
         }
+        if (picker.loadingRemote()) {
+            return List.of(line("⋯ No local clones in this folder. Waiting for GitHub.", Style.EMPTY.dim()));
+        }
         return List.of(
-                line("No repositories found.", Style.EMPTY.bold()),
-                line("Start gh-luna inside a clone, or pass --root with a folder that has clones.", Style.EMPTY.dim()));
+                line("No repositories in this scope.", Style.EMPTY.bold()),
+                line("Press c to choose another scope, or start gh-luna inside a clone.", Style.EMPTY.dim()));
     }
 
     private Line groupHeader(String group, long count) {
@@ -258,7 +287,11 @@ public final class AppView {
         if (state.screen() == Screen.REPOSITORY) {
             return KeyMap.REPO_HINTS;
         }
-        return state.picker().filtering() ? KeyMap.FILTER_HINTS : KeyMap.PICKER_HINTS;
+        PickerState picker = state.picker();
+        if (picker.context().open()) {
+            return KeyMap.CONTEXT_HINTS;
+        }
+        return picker.filtering() ? KeyMap.FILTER_HINTS : KeyMap.PICKER_HINTS;
     }
 
     private Element statusLabel(AppState state) {
@@ -278,23 +311,80 @@ public final class AppView {
                 case RepoListing.NoToken ignored -> text("! no token ").fg(theme.warning());
                 case RepoListing.Rejected ignored -> text("✗ token rejected ").fg(theme.error());
                 case RepoListing.Failed ignored -> text("✗ offline or error ").fg(theme.error());
+                case RepoListing.Owners ignored -> text("⋯ loading ").dim();
             };
         }
         return label.right().length(20);
+    }
+
+    /** The scope dialog: a login field, then the options, windowed to the screen height. */
+    private Element scopeDialog(PickerState picker, int height) {
+        Context context = picker.context();
+        List<Element> rows = new ArrayList<>();
+        if (context.confirmEverything()) {
+            rows.add(richText(Text.from(line("Load every repository you can reach?", Style.EMPTY.bold())))
+                    .length(1));
+            rows.add(richText(Text.from(
+                            line("It can take a minute or more for a large account.", Style.EMPTY.fg(theme.warning()))))
+                    .length(1));
+            rows.add(richText(Text.from(line("enter load everything · esc cancel", Style.EMPTY.dim())))
+                    .length(1));
+        } else {
+            rows.add(richText(Text.from(Line.from(
+                            Span.styled("login  ", Style.EMPTY.dim()),
+                            Span.styled(
+                                    context.slug() + "▏",
+                                    Style.EMPTY.fg(theme.accent()).bold()))))
+                    .length(1));
+            if (!context.error().isEmpty()) {
+                rows.add(richText(Text.from(line(context.error(), Style.EMPTY.fg(theme.error()))))
+                        .length(1));
+            }
+            rows.add(richText(Text.from(Line.empty())).length(1));
+            List<RepoScope> options = picker.options();
+            int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
+            int start = Math.max(0, Math.min(context.cursor() - room / 2, options.size() - room));
+            for (int index = start; index < Math.min(options.size(), start + room); index++) {
+                boolean selected = index == context.cursor();
+                rows.add(richText(Text.from(Line.from(
+                                Span.styled(
+                                        selected ? "› " : "  ",
+                                        Style.EMPTY.fg(theme.accent()).bold()),
+                                Span.styled(
+                                        optionLabel(options.get(index), picker),
+                                        selected ? Style.EMPTY.bold() : Style.EMPTY))))
+                        .length(1));
+            }
+            rows.add(richText(Text.from(line("enter load · esc close", Style.EMPTY.dim())))
+                    .length(1));
+        }
+        return dialog("Change scope", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(56)
+                .length(rows.size() + 2);
+    }
+
+    private static String optionLabel(RepoScope option, PickerState picker) {
+        return switch (option) {
+            case RepoScope.Personal ignored -> RepoScope.label(option, picker.login());
+            case RepoScope.Owner owner -> owner.login();
+            case RepoScope.Everything ignored -> "everything (all repositories, slow)";
+        };
     }
 
     private Element help() {
         List<Element> rows = new ArrayList<>();
         for (KeyMap.Hint hint : KeyMap.ALL_HINTS) {
             rows.add(richText(Text.from(Line.from(
-                            Span.styled(pad(hint.key(), 10), Style.EMPTY.bold().fg(theme.accent())),
+                            Span.styled(pad(hint.key(), 12), Style.EMPTY.bold().fg(theme.accent())),
                             Span.raw(hint.label()))))
                     .length(1));
         }
         return dialog("Keys", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
-                .width(56)
+                .width(60)
                 .length(rows.size() + 2);
     }
 

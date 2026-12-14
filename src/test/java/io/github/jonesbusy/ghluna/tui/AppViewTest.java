@@ -69,7 +69,7 @@ class AppViewTest {
     @Test
     void loadingStateSaysWhatIsHappening() {
         String frame = frame(picker(Optional.empty()), 80, 24);
-        assertTrue(frame.contains("Asking GitHub for your repositories"), frame);
+        assertTrue(frame.contains("Asking GitHub for the repositories of this scope"), frame);
         assertTrue(frame.contains("⋯ loading"), frame);
         // The local scan is already in, so its rows show while GitHub answers
         assertTrue(frame.contains("octocat/gh-luna"), frame);
@@ -125,8 +125,8 @@ class AppViewTest {
         model.onLocals(id, List.of());
         model.onRemote(id, new RepoListing.Listed("octocat", "GH_TOKEN", List.of()));
         String frame = frame(model, 80, 24);
-        assertTrue(frame.contains("No repositories found."), frame);
-        assertTrue(frame.contains("--root"), frame);
+        assertTrue(frame.contains("No repositories in this scope."), frame);
+        assertTrue(frame.contains("c to choose another scope"), frame);
     }
 
     @Test
@@ -162,7 +162,7 @@ class AppViewTest {
     void statusBarShowsKeyHintsOnThePicker() {
         String[] lines = frame(picker(Optional.of(listed())), 80, 24).split("\n");
         String statusBar = lines[lines.length - 1];
-        assertTrue(statusBar.startsWith(" enter open  / filter  r refresh  ? help  q quit"), statusBar);
+        assertTrue(statusBar.startsWith(" enter open  / filter  c scope  r refresh  ? help  q quit"), statusBar);
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.RepoListing;
@@ -9,7 +10,9 @@ import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.util.List;
@@ -198,5 +201,95 @@ class AppModelTest {
     void quitIsAnEffect() {
         assertEquals(AppModel.Effect.QUIT, picker().update(Command.QUIT));
         assertEquals(AppModel.Effect.NONE, picker().update(Command.NONE));
+    }
+
+    private static AppModel withOwners(AppModel model, String... organisations) {
+        long id = model.state().picker().requestId();
+        model.onOwners(id, new RepoListing.Owners("octocat", "test", List.of(organisations)));
+        return model;
+    }
+
+    private static AppModel.Effect.Load loadOf(AppModel.Effect effect) {
+        return assertInstanceOf(AppModel.Effect.Load.class, effect);
+    }
+
+    @Test
+    void changeScopeOpensTheDialogAndEnterOnTheCurrentScopeReloadsIt() {
+        AppModel model = loaded(picker());
+        model.update(Command.CHANGE_SCOPE);
+        assertTrue(model.state().picker().context().open());
+        AppModel.Effect.Load load = loadOf(model.update(Command.OPEN));
+        assertEquals(new RepoScope.Personal(), load.scope());
+        assertFalse(model.state().picker().context().open());
+    }
+
+    @Test
+    void theDialogLoadsAnOrganisationFromTheList() {
+        AppModel model = withOwners(loaded(picker()), "jenkins-infra");
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(
+                new RepoScope.Owner("jenkins-infra"),
+                loadOf(model.update(Command.OPEN)).scope());
+    }
+
+    @Test
+    void aTypedLoginLoadsThatOwnerEvenWithoutMembership() {
+        AppModel model = loaded(picker());
+        model.update(Command.CHANGE_SCOPE);
+        for (char c : "acme-tools".toCharArray()) {
+            model.update(new Action.Type(c));
+        }
+        assertEquals(
+                new RepoScope.Owner("acme-tools"),
+                loadOf(model.update(Command.OPEN)).scope());
+    }
+
+    @Test
+    void backspaceEditsTheTypedLogin() {
+        AppModel model = loaded(picker());
+        model.update(Command.CHANGE_SCOPE);
+        model.update(new Action.Type('a'));
+        model.update(new Action.Type('b'));
+        model.update(Command.BACKSPACE);
+        assertEquals("a", model.state().picker().context().slug());
+    }
+
+    @Test
+    void everythingNeedsASecondEnterAfterTheWarning() {
+        AppModel model = loaded(picker());
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(model.state().picker().context().confirmEverything());
+        assertEquals(
+                new RepoScope.Everything(), loadOf(model.update(Command.OPEN)).scope());
+    }
+
+    @Test
+    void escStepsBackOutOfTheDialog() {
+        AppModel model = loaded(picker());
+        model.update(Command.CHANGE_SCOPE);
+        model.update(new Action.Type('x'));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().picker().context().open(), "first Esc clears the typed login");
+        assertEquals("", model.state().picker().context().slug());
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.state().picker().context().open(), "second Esc closes the dialog");
+    }
+
+    @Test
+    void pageKeysMoveByOnePageOfRows() {
+        AppModel model = loaded(picker());
+        model.update(Command.PAGE_DOWN, 2);
+        assertEquals(2, model.state().picker().clampedCursor());
+        model.update(Command.PAGE_UP, 5);
+        assertEquals(0, model.state().picker().clampedCursor());
+        model.update(Command.END);
+        assertEquals(
+                model.state().picker().visible().size() - 1,
+                model.state().picker().clampedCursor());
+        model.update(Command.HOME);
+        assertEquals(0, model.state().picker().clampedCursor());
     }
 }
