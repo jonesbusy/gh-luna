@@ -57,9 +57,41 @@
       "depNameTemplate": "jonesbusy/gh-luna",
       "datasourceTemplate": "github-release-attachments",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the Mandrel version of setup-graalvm in the CI and release workflows",
+      "managerFilePatterns": ["/^\\.github/workflows/(ci|release)\\.yml$/"],
+      "matchStrings": ["version: mandrel-(?<currentValue>[^\\s]+)"],
+      "depNameTemplate": "graalvm/mandrel",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^mandrel-(?<version>.+)$",
+      "versioningTemplate": "maven"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the Mandrel version and the macOS archive checksum in the CI and release workflows",
+      "managerFilePatterns": ["/^\\.github/workflows/(ci|release)\\.yml$/"],
+      "matchStrings": ["MANDREL_VERSION: (?<currentValue>[^\\s]+)[\\s\\S]*?CHECKSUM: (?<currentDigest>[a-f0-9]{64})"],
+      "depNameTemplate": "graalvm/mandrel",
+      "datasourceTemplate": "github-release-attachments",
+      "extractVersionTemplate": "^mandrel-(?<version>.+)$",
+      "versioningTemplate": "maven"
     }
   ],
   "packageRules": [
+    {
+      "description": "Mandrel is pinned by the custom managers above. The built-in setup-graalvm bump would pick GraalVM CE, which the mandrel distribution cannot use",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["graalvm/graalvm-ce-builds"],
+      "enabled": false
+    },
+    {
+      "description": "Stay on the Java 25 line of Mandrel, the Quarkus native builder. Group the workflow pins so they move together",
+      "matchPackageNames": ["graalvm/mandrel"],
+      "allowedVersions": "/^25\\./",
+      "groupName": "Mandrel"
+    },
     {
       "description": "Stay on Quarkus 4.0.x until a minor upgrade is planned",
       "matchPackageNames": [
