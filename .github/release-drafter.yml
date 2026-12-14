@@ -8,7 +8,9 @@ categories:
   - title: 'Features'
     exclusive: true
     when:
-      label: 'feature'
+      labels:
+        - 'feature'
+        - 'enhancement'
   - title: 'Bug fixes'
     exclusive: true
     when:
@@ -26,8 +28,6 @@ categories:
     when:
       label: 'ci'
   - title: 'Other changes'
-
-change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
 
 template: |
   ## Changes
