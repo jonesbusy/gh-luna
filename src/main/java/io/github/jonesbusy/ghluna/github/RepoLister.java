@@ -2,13 +2,16 @@ package io.github.jonesbusy.ghluna.github;
 
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
+import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -81,13 +84,18 @@ public class RepoLister {
                 }
             }
             List<RepoRef> repos = new ArrayList<>();
+            Map<RepoRef, RepoFlags> flags = new HashMap<>();
             for (GHRepository repository : source) {
-                repos.add(toRef(repository));
+                RepoRef ref = toRef(repository);
+                repos.add(ref);
+                if (repository.isFork() || repository.isArchived()) {
+                    flags.put(ref, new RepoFlags(repository.isFork(), repository.isArchived()));
+                }
                 if (repos.size() % PAGE_SIZE == 0) {
-                    progress.accept(new RepoListing.Partial(login, value.source(), List.copyOf(repos)));
+                    progress.accept(new RepoListing.Partial(login, value.source(), List.copyOf(repos), flags));
                 }
             }
-            return new RepoListing.Listed(login, value.source(), List.copyOf(repos));
+            return new RepoListing.Listed(login, value.source(), List.copyOf(repos), flags);
         } catch (HttpException e) {
             return failed(e, value);
         } catch (IOException e) {

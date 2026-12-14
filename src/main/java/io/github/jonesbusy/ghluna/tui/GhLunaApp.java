@@ -145,6 +145,8 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadPull load -> loadPull(load);
             case AppModel.Effect.RunPull run ->
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
+            case AppModel.Effect.FindUpstream find ->
+                Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
             case AppModel.Effect.OpenUrl open ->
                 Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
             case AppModel.Effect.RunBulk bulk ->
@@ -228,6 +230,11 @@ public final class GhLunaApp extends ToolkitApp {
     @FunctionalInterface
     private interface Lister {
         void list(Consumer<WorkClient.Listed> reporter) throws IOException;
+    }
+
+    private void findUpstream(AppModel.Effect.FindUpstream find) {
+        RepoInfo info = safelyInfo(() -> infos.details(find.fork()));
+        runner().runOnRenderThread(() -> run(model.onUpstream(find.requestId(), info)));
     }
 
     private void loadRepo(AppModel.Effect.LoadRepo load) {

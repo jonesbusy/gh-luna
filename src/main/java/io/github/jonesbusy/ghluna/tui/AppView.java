@@ -125,6 +125,9 @@ public final class AppView {
         if (state.helpVisible()) {
             return stack(screen, help());
         }
+        if (state.upstream().isPresent()) {
+            return stack(screen, upstreamDialog(state.upstream().get()));
+        }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
             return stack(screen, scopeDialog(state.picker(), height));
         }
@@ -385,7 +388,9 @@ public final class AppView {
     }
 
     private Line entryRow(Entry entry, boolean selected, int inner) {
-        String source = entry.source().label();
+        String flags = entry.flags().label();
+        String source =
+                flags.isEmpty() ? entry.source().label() : entry.source().label() + " · " + flags;
         int nameWidth = Math.max(20, Math.min(48, inner - 4 - source.length() - 2));
         return selectable(
                 List.of(
@@ -1214,7 +1219,9 @@ public final class AppView {
         return switch (open.info().get()) {
             case RepoInfo.Details details
             when details.fork() ->
-                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream");
+                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream")
+                        + (details.archived() ? " · archived" : "");
+            case RepoInfo.Details details when details.archived() -> "not a fork · archived";
             case RepoInfo.Details ignored -> "not a fork";
             case RepoInfo.Unavailable unavailable -> unavailable.reason();
         };
@@ -1322,6 +1329,9 @@ public final class AppView {
     }
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
+        if (state.upstream().isPresent()) {
+            return KeyMap.UPSTREAM_HINTS;
+        }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             if (dashboard.typing()) {
@@ -1352,13 +1362,21 @@ public final class AppView {
                     plan.cloneOffer().isPresent(),
                     plan.syncFork().isPresent(),
                     state.home() == Screen.DASHBOARD ? "dashboard" : "repos",
-                    open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true));
+                    open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true),
+                    open.info()
+                            .filter(RepoInfo.Details.class::isInstance)
+                            .map(info -> !((RepoInfo.Details) info).upstreams().isEmpty())
+                            .orElse(false));
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
             return KeyMap.CONTEXT_HINTS;
         }
-        return picker.filtering() ? KeyMap.FILTER_HINTS : KeyMap.PICKER_HINTS;
+        if (picker.filtering()) {
+            return KeyMap.FILTER_HINTS;
+        }
+        boolean fork = picker.selected().map(entry -> entry.flags().fork()).orElse(false);
+        return fork ? KeyMap.PICKER_FORK_HINTS : KeyMap.PICKER_HINTS;
     }
 
     /** {@code narrow} is what a terminal under {@link #NARROW} columns shows: the symbol alone, one column, so the keys keep their room. */
@@ -1508,6 +1526,36 @@ public final class AppView {
             rows.add(lineElement(line("enter load · esc close", theme.label())));
         }
         return dialog(" Change scope ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(56)
+                .length(rows.size() + 2);
+    }
+
+    private Element upstreamDialog(AppState.Upstream upstream) {
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(line("Fork " + upstream.fork().fullName(), theme.label())));
+        if (upstream.loading()) {
+            rows.add(lineElement(line("⋯ Asking GitHub for the upstream", theme.label())));
+        } else if (upstream.note().isPresent()) {
+            rows.add(lineElement(failure(upstream.note().get())));
+        } else {
+            List<RepoRef> options = upstream.options();
+            for (int index = 0; index < options.size(); index++) {
+                boolean selected = index == upstream.cursor();
+                String role = index == 0 ? "parent  " : "source  ";
+                rows.add(lineElement(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.styled(role, theme.label()),
+                                Span.raw(options.get(index).fullName())),
+                        selected,
+                        52)));
+            }
+        }
+        rows.add(lineElement(
+                line(upstream.options().isEmpty() ? "esc close" : "enter open · esc close", theme.label())));
+        return dialog(" Upstream ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(56)

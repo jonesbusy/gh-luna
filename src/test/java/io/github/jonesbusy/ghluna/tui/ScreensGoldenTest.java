@@ -7,9 +7,11 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -22,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -210,5 +213,48 @@ class ScreensGoldenTest {
         AppModel model = insideAClone();
         model.update(Command.NEXT_TAB);
         assertGolden("pulls-80x24.txt", model, 80, 24);
+    }
+
+    private static final RepoRef FORK = new RepoRef("octocat", "fork");
+    private static final RepoRef OLD = new RepoRef("octocat", "old");
+
+    /** The repository list with a fork and an archived repository: their flags show as words. */
+    private static AppModel pickerWithFlags() {
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        long id = ((Effect.Load) model.start()).requestId();
+        model.onLocals(id, List.of());
+        model.onRemote(
+                id,
+                new RepoListing.Listed(
+                        "octocat",
+                        "GH_TOKEN",
+                        List.of(GH_LUNA, FORK, OLD),
+                        Map.of(FORK, new RepoFlags(true, false), OLD, new RepoFlags(false, true))));
+        return model;
+    }
+
+    @Test
+    void pickerShowsForksAndArchived80x24() throws IOException {
+        AppModel model = pickerWithFlags();
+        model.update(Command.MOVE_DOWN);
+        assertGolden("picker-flags-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void upstreamChoiceWhenParentAndSourceDiffer80x24() throws IOException {
+        AppModel model = pickerWithFlags();
+        model.update(Command.MOVE_DOWN);
+        Effect.FindUpstream find = (Effect.FindUpstream) model.update(Command.UPSTREAM);
+        model.onUpstream(
+                find.requestId(),
+                new RepoInfo.Details(
+                        FORK,
+                        true,
+                        Optional.of(new RepoRef("someone", "fork")),
+                        "main",
+                        Optional.of(new RepoRef("origin", "fork")),
+                        false));
+        assertGolden("upstream-80x24.txt", model, 80, 24);
     }
 }
