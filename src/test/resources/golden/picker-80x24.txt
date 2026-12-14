@@ -1,14 +1,14 @@
  gh-luna                                                     read-only · v1.2.3
-╭ Account ─────────────────────────────────────────────────────────────────────╮
+╭ Repositories ────────────────────────────────────────────────────────────────╮
 │                                                                              │
-│  ✓ Signed in as octocat                                                      │
-│    The Octocat                                                               │
+│  ✓ signed in as octocat, 3 on GitHub, token from GH_TOKEN                    │
+│  Folder /work · depth 3 · 1 clone                                            │
 │                                                                              │
-│  Token source  gh auth token                                                 │
-│  Access        read-only, gh-luna makes no changes on GitHub                 │
-│                                                                              │
-│  Pull requests and issues come in the next phase.                            │
-│                                                                              │
+│  ▾ Personal (2)                                                              │
+│  › ○ octocat/dotfiles                        API                             │
+│    ○ octocat/gh-luna                         local · API                     │
+│  ▾ jenkins-infra (1)                                                         │
+│    ○ jenkins-infra/plugin-modernizer         API                             │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- r refresh  ? help  q quit                                          ✓ signed in
+ enter open  / filter  r refresh  ? help  q quit                      ✓ 3 repos
