@@ -64,6 +64,15 @@ public final class PullPlan {
 
     /** Empty when the operation may be proposed now, otherwise the reason in words. */
     public static Optional<String> refusal(Optional<PullDetail> detail, PullOperation operation) {
+        return refusal(detail, operation, Optional.empty());
+    }
+
+    /**
+     * Same as {@link #refusal(Optional, PullOperation)}. With the signed-in {@code login} known, assign is refused when
+     * the user is already assigned, and unassign when they are not; without it, both are offered.
+     */
+    public static Optional<String> refusal(
+            Optional<PullDetail> detail, PullOperation operation, Optional<String> login) {
         if (detail.isEmpty()) {
             return Optional.of("Still loading the pull request");
         }
@@ -74,6 +83,11 @@ public final class PullPlan {
                     pull.state() == WorkItem.State.MERGED
                             ? name + " is already merged"
                             : name + " is closed: reopen it on GitHub first");
+        }
+        if (operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN) {
+            boolean assign = operation == PullOperation.ASSIGN;
+            return login.filter(user -> pull.assigned(user) == assign)
+                    .map(ignored -> assign ? "You are already assigned to " + name : "You are not assigned to " + name);
         }
         if (operation == PullOperation.APPROVE || operation == PullOperation.CLOSE) {
             return Optional.empty();
@@ -108,6 +122,8 @@ public final class PullPlan {
             case ADMIN_MERGE ->
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";
             case CLOSE -> "Close #" + pull.number() + " without merging it?";
+            case ASSIGN -> "Assign #" + pull.number() + " to you?";
+            case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";
         };
     }
 

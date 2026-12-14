@@ -318,6 +318,14 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.close(run.repo(), run.number());
                     yield "Closed #" + run.number();
                 }
+                case ASSIGN -> {
+                    pulls.assign(run.repo(), run.number());
+                    yield "Assigned #" + run.number() + " to you";
+                }
+                case UNASSIGN -> {
+                    pulls.unassign(run.repo(), run.number());
+                    yield "Removed you from the assignees of #" + run.number();
+                }
             };
             result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
         } catch (IOException | RuntimeException failure) {
@@ -343,9 +351,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * Runs a confirmed change on the marked pull requests, {@link #BULK_PARALLELISM} at a time. Each one is read again and
-     * checked as the pull request screen checks it, so a change GitHub would refuse is reported instead. A bulk merge
-     * never bypasses branch protection: that needs the pull request screen. Outcomes keep the order they were marked in.
+     * Runs a confirmed change on the marked items, {@link #BULK_PARALLELISM} at a time. Before an approve, merge or close,
+     * each pull request is read again and checked as the pull request screen checks it, so a change GitHub would refuse
+     * is reported instead. A bulk merge never bypasses branch protection: that needs the pull request screen. Outcomes
+     * keep the order they were marked in.
      */
     private void performBulk(AppModel.Effect.RunBulk run) {
         ExecutorService pool = Executors.newFixedThreadPool(
@@ -365,6 +374,15 @@ public final class GhLunaApp extends ToolkitApp {
 
     private BulkResult.Outcome bulkOutcome(PullOperation operation, WorkItem item) {
         try {
+            // Assignment works on issues too, and on a closed item: there is nothing to check first
+            if (operation == PullOperation.ASSIGN) {
+                pulls.assign(item.repo(), item.number());
+                return new BulkResult.Outcome(item.repo(), item.number(), true, "Assigned #" + item.number());
+            }
+            if (operation == PullOperation.UNASSIGN) {
+                pulls.unassign(item.repo(), item.number());
+                return new BulkResult.Outcome(item.repo(), item.number(), true, "Unassigned #" + item.number());
+            }
             PullRequest pull = pulls.pull(item.repo(), item.number());
             PullDetail read = new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
             Optional<String> refusal = PullPlan.refusal(Optional.of(read), operation);
@@ -381,6 +399,7 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
                 }
+                case ASSIGN, UNASSIGN -> throw new IllegalStateException("Handled above");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

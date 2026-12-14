@@ -82,18 +82,25 @@ class DashboardBulkTest {
     }
 
     @Test
-    void spaceOnAnIssueIsRefusedWithAReason() {
+    void anIssueCanBeMarkedForAnAssignmentButNotForAnApproval() {
         AppModel model = dashboard();
         model.update(Command.PAGE_DOWN);
         model.update(Command.PAGE_DOWN);
         assertEquals(Dashboard.Group.ASSIGNED, model.state().dashboard().focus());
 
         model.update(Command.MARK);
+        assertEquals(List.of(7), marked(model));
 
-        assertTrue(model.state().dashboard().bulk().marked().isEmpty());
+        model.update(Command.APPROVE);
+        assertTrue(model.state().dashboard().bulk().proposed().isEmpty());
         assertEquals(
-                "Only pull requests can be marked",
+                "Approve is for pull requests: unmark the issues first",
                 model.state().dashboard().bulk().note().orElseThrow().text());
+
+        model.update(Command.UPDATE);
+        assertEquals(
+                Optional.of(PullOperation.UNASSIGN),
+                model.state().dashboard().bulk().proposed().map(Dashboard.Bulk.Proposal::operation));
     }
 
     @Test
@@ -120,7 +127,7 @@ class DashboardBulkTest {
         assertEquals(Effect.NONE, model.update(Command.APPROVE));
         assertEquals(
                 Optional.of(PullOperation.APPROVE),
-                model.state().dashboard().bulk().proposed());
+                model.state().dashboard().bulk().proposed().map(Dashboard.Bulk.Proposal::operation));
 
         Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
         assertEquals(PullOperation.APPROVE, run.operation());

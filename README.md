@@ -18,19 +18,21 @@ when you confirm a change.
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
 │ None                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Assigned issues 4 ───────────────────────────────────────────────────────────╮
+╭ Assigned to you 4 ───────────────────────────────────────────────────────────╮
 │   ● #7     Problem 7                                 octocat/dotfiles     1d │
 │   ● #8     Problem 8                                 octocat/gh-luna      1d │
 │   … 1 more                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  enter  open  tab  repos  ?  help  q  quit
+  ↑↓  move  space  mark  i  assign me  enter  open  ?  help  q  quit
 ```
 
 <sup>Excerpt of a dashboard snapshot from the test suite (sample data).</sup>
 
 ## Features
 
-- **Dashboard:** your open pull requests, pull requests waiting for your review, and issues assigned to you.
+- **Dashboard:** your open pull requests, pull requests waiting for your review, and the pull requests and issues
+  assigned to you. Each item shows in one tile only, so a review request you assign to yourself with `i` moves to
+  Assigned to you, and `u` there takes you off it again.
 - **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
   the `local` scope to see the clones only, which asks GitHub for nothing and works without a token.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
@@ -42,18 +44,21 @@ when you confirm a change.
   conversation and diff comments of each kind. From the dashboard, Enter opens the pull request directly.
 - **Bulk approve, merge and close:** on the dashboard, mark pull requests with `space`, then approve, merge or close
   all of them at once. Each one is read again and checked before its change, five at a time, and a merge is never an admin merge.
+- **Assign and unassign yourself:** `i` adds you to the assignees and `u` removes you, on a pull request, or on the
+  dashboard for the marked items (pull requests and issues) or the one under the cursor. Other assignees are never
+  changed.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, sync a fork, approve a
-  pull request, merge one (as an admin when branch protection blocks it), or close one without merging. Each runs
-  after you confirm it.
+  pull request, merge one (as an admin when branch protection blocks it), close one without merging, or add or remove
+  yourself as an assignee of a pull request or an issue. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
   and `NO_COLOR` gives a monochrome screen.
 
 > [!IMPORTANT]
 > gh-luna only writes what you confirm: clone, update a branch, sync a fork, approve a pull request, merge a pull
-> request, and close a pull request without merging it. Approvals, merges and closes can also be done in bulk for the
-> pull requests you marked on the dashboard. A bulk merge never goes past branch protection; admin merge is the same
-> merge, which GitHub accepts only from an admin, and it stays on the pull request screen. It never comments, reopens
-> or re-runs anything.
+> request, close a pull request without merging it, and add or remove yourself (only yourself) as an assignee of a pull
+> request or an issue. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
+> the dashboard. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
+> only from an admin, and it stays on the pull request screen. It never comments, reopens or re-runs anything.
 
 ## Install
 
@@ -141,14 +146,15 @@ screen with a notice that gives the time it was saved and the reason.
 | `d` | Dashboard |
 | `p` | Repository list |
 | `Enter` | Open the item or repository, or confirm a proposal. It never starts an operation by itself |
-| `space` | Dashboard: mark or unmark the pull request under the cursor, for a bulk change |
+| `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change |
+| `i` | Pull request: propose assigning it to you. Dashboard: the same for the marked items, or the one under the cursor; it moves to Assigned to you. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard: propose approving the marked pull requests. `Enter` sends it |
 | `x` | Pull request: propose closing it without merging. Dashboard: propose closing the marked pull requests. `Enter` sends it |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor |
 | `/` | Repository list: filter by name. `Enter` opens, `Esc` clears |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone |
-| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull) |
+| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request and dashboard: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request, that pull request). Nothing changes on GitHub |
 | `r` | Refresh the current screen |

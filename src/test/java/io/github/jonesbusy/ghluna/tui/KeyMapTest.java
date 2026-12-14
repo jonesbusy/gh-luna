@@ -41,6 +41,33 @@ class KeyMapTest {
     }
 
     @Test
+    void assignIsIAndUnassignSharesUWithUpdate() {
+        assertEquals(Command.ASSIGN, KeyMap.actionFor(KeyEvent.ofChar('i'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.UPDATE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('i'), KeyMap.actionFor(KeyEvent.ofChar('i'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void theDashboardOffersUnassignOnTheAssignedTileAndAssignElsewhere() {
+        List<String> elsewhere = KeyMap.dashboardHints(false, false, false).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(elsewhere.contains("i"));
+        assertFalse(elsewhere.contains("u"));
+
+        List<String> assigned = KeyMap.dashboardHints(false, false, true).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(assigned.contains("u"));
+        assertFalse(assigned.contains("i"));
+
+        List<String> marked = KeyMap.dashboardHints(true, false, true).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(marked.containsAll(List.of("i", "u")));
+    }
+
+    @Test
     void oOpensTheSelectedItemOnlyWhileBrowsing() {
         assertEquals(Command.OPEN_BROWSER, KeyMap.actionFor(KeyEvent.ofChar('o'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('o'), KeyMap.actionFor(KeyEvent.ofChar('o'), KeyMap.Mode.FILTER));

@@ -69,7 +69,7 @@ class CloseTest {
         model.update(Command.CLOSE);
         assertEquals(
                 Optional.of(PullOperation.CLOSE),
-                model.state().dashboard().bulk().proposed());
+                model.state().dashboard().bulk().proposed().map(Dashboard.Bulk.Proposal::operation));
 
         Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
         assertEquals(PullOperation.CLOSE, run.operation());

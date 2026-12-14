@@ -115,7 +115,7 @@ public final class AppView {
         Element body = switch (state.screen()) {
             case DASHBOARD -> dashboard(state.dashboard(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
-            case REPOSITORY -> repository(state.open(), bodyRows, width, now);
+            case REPOSITORY -> repository(state.open(), state.picker().login(), bodyRows, width, now);
         };
         Element screen = column(header(state, width), body, statusBar(state, width));
         if (state.helpVisible()) {
@@ -376,11 +376,12 @@ public final class AppView {
 
     // Repository
 
-    private Column repository(AppState.OpenRepo open, int bodyRows, int width, Instant now) {
+    /** {@code login} is the signed-in user, when known: the pull request screen offers assign or unassign by it. */
+    private Column repository(AppState.OpenRepo open, Optional<String> login, int bodyRows, int width, Instant now) {
         RepoWork work = open.work();
         int inner = width - TILE_COLUMNS;
         if (work.pull().isPresent()) {
-            return pullScreen(open, work.pull().get(), bodyRows, inner, now);
+            return pullScreen(open, work.pull().get(), login, bodyRows, inner, now);
         }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, width);
@@ -458,7 +459,8 @@ public final class AppView {
      * One pull request in four tiles: its title, its merge status and reviews, what the user can do next, and its
      * comments, with the cursor's comment kept in view.
      */
-    private Column pullScreen(AppState.OpenRepo open, PullScreen pull, int bodyRows, int inner, Instant now) {
+    private Column pullScreen(
+            AppState.OpenRepo open, PullScreen pull, Optional<String> login, int bodyRows, int inner, Instant now) {
         Optional<PullDetail> detail = pull.detail();
         List<Line> summary = new ArrayList<>(pullHead(pull));
         summary.addAll(detail.map(this::mergeStatusLines).orElse(List.of(pending("Waiting for GitHub"))));
@@ -467,7 +469,7 @@ public final class AppView {
         String checkNote = detail.map(
                         value -> String.valueOf(value.checks().items().size()))
                 .orElse("");
-        List<Line> next = pullNextStep(open, pull);
+        List<Line> next = pullNextStep(pull, login);
         // The checks get their own tile only when the tile and one comment row fit. A short terminal gets one line in
         // the header instead, so the merge status, the most important line, is never pushed off the screen.
         int tiles = TILE_ROWS * 4;
@@ -633,7 +635,7 @@ public final class AppView {
     }
 
     /** Proposals and offers, as on a repository: a key is shown only when it would be accepted now. */
-    private List<Line> pullNextStep(AppState.OpenRepo open, PullScreen pull) {
+    private List<Line> pullNextStep(PullScreen pull, Optional<String> login) {
         List<Line> lines = new ArrayList<>();
         if (pull.running().isPresent()) {
             lines.add(pending(pull.running().get().label() + " running"));
@@ -666,6 +668,7 @@ public final class AppView {
             if (PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty()) {
                 lines.add(offerLine("x", "Close #" + pull.number() + " without merging"));
             }
+            assignmentOffer(detail, login).ifPresent(lines::add);
         }
         pull.note()
                 .ifPresent(note -> lines.add(Line.from(
@@ -681,7 +684,25 @@ public final class AppView {
         return lines;
     }
 
-    private static List<KeyMap.Hint> pullHints(PullScreen pull) {
+    /** One line: assign or unassign, whichever applies, or both while the signed-in login is not known yet. */
+    private Optional<Line> assignmentOffer(Optional<PullDetail> detail, Optional<String> login) {
+        boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
+        boolean unassign =
+                PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
+        if (assign && unassign) {
+            return Optional.of(Line.from(
+                    Span.styled(" i ", theme.keyChip()),
+                    Span.raw("     Assign you   "),
+                    Span.styled(" u ", theme.keyChip()),
+                    Span.raw(" Unassign you")));
+        }
+        if (assign) {
+            return Optional.of(offerLine("i", "Assign you: it moves to Assigned to you"));
+        }
+        return unassign ? Optional.of(offerLine("u", "Unassign you; other assignees stay")) : Optional.empty();
+    }
+
+    private static List<KeyMap.Hint> pullHints(PullScreen pull, Optional<String> login) {
         if (pull.proposed().isPresent()) {
             return KeyMap.CONFIRM_HINTS;
         }
@@ -690,7 +711,10 @@ public final class AppView {
         Optional<PullOperation> merge = detail.map(PullPlan::mergeOperation)
                 .filter(operation -> PullPlan.refusal(detail, operation).isEmpty());
         boolean close = PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty();
-        return KeyMap.pullHints(approve, merge, close, pull.fromDashboard());
+        boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
+        boolean unassign =
+                PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
+        return KeyMap.pullHints(approve, merge, close, assign, unassign, pull.fromDashboard());
     }
 
     /** One comment: its author, the first line of its text, and its age. The selected one is highlighted. */
@@ -721,7 +745,7 @@ public final class AppView {
         List<Element> parts = new ArrayList<>();
         Line status = bulkStatus(dashboard).orElseGet(() -> dashboardStatus(dashboard));
         if (status.isEmpty() && !dashboard.bulk().marked().isEmpty()) {
-            status = markedStatus(dashboard.bulk().marked().size());
+            status = markedStatus(dashboard.bulk().marked());
         }
         int free = bodyRows;
         if (!status.isEmpty()) {
@@ -742,7 +766,7 @@ public final class AppView {
 
         for (Dashboard.Group group : Dashboard.Group.values()) {
             Items items = dashboard.items(group);
-            String note = items instanceof Items.Ready ? count(items) : "";
+            String note = items instanceof Items.Ready ? tileCount(dashboard, group) : "";
             if (group != focus) {
                 parts.add(fitted(group.label(), note, false, peek(dashboard, group, inner, now)));
                 continue;
@@ -767,18 +791,26 @@ public final class AppView {
         return column(parts.toArray(Element[]::new)).fill();
     }
 
+    /**
+     * The rows a tile lists, which leaves out what an earlier tile shows. A plus says GitHub has more than the first
+     * page.
+     */
+    private static String tileCount(Dashboard dashboard, Dashboard.Group group) {
+        boolean more = dashboard.allRows(group).size() == WorkClient.LIMIT;
+        return dashboard.rows(group).size() + (more ? "+" : "");
+    }
+
     /** The first items of a group the selection is not in, or what it shows instead of items. */
     private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now) {
-        Items items = dashboard.items(group);
-        if (!(items instanceof Items.Ready ready) || ready.items().isEmpty()) {
-            return List.of(groupNote(items));
+        List<WorkItem> rows = dashboard.rows(group);
+        if (rows.isEmpty()) {
+            return List.of(groupNote(dashboard.items(group)));
         }
         List<Line> lines = new ArrayList<>();
-        for (WorkItem item :
-                ready.items().subList(0, Math.min(PEEK_ROWS, ready.items().size()))) {
+        for (WorkItem item : rows.subList(0, Math.min(PEEK_ROWS, rows.size()))) {
             lines.add(dashboardRow(item, false, dashboard.isMarked(item), inner, now));
         }
-        int more = ready.items().size() - PEEK_ROWS;
+        int more = rows.size() - PEEK_ROWS;
         if (more > 0) {
             lines.add(line("  … " + more + " more", theme.label()));
         }
@@ -821,10 +853,10 @@ public final class AppView {
     private Optional<Line> bulkStatus(Dashboard dashboard) {
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.proposed().isPresent()) {
-            PullOperation operation = bulk.proposed().get();
+            Dashboard.Bulk.Proposal proposal = bulk.proposed().get();
             return Optional.of(Line.from(
                     Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(bulkQuestion(operation, bulk.marked().size()), Style.EMPTY.bold()),
+                    Span.styled(bulkQuestion(proposal), Style.EMPTY.bold()),
                     Span.styled("   enter ", theme.keyChip()),
                     Span.styled(" confirm   ", theme.keyLabel()),
                     Span.styled(" esc ", theme.keyChip()),
@@ -836,8 +868,11 @@ public final class AppView {
                 case APPROVE -> "Approving ";
                 case MERGE, ADMIN_MERGE -> "Merging ";
                 case CLOSE -> "Closing ";
+                case ASSIGN -> "Assigning you to ";
+                case UNASSIGN -> "Unassigning you from ";
             };
-            return Optional.of(pending(verb + plural(String.valueOf(running.count()), "pull request") + " …"));
+            String noun = isAssignment(running.operation()) ? "item" : "pull request";
+            return Optional.of(pending(verb + plural(String.valueOf(running.count()), noun) + " …"));
         }
         return bulk.note()
                 .map(note -> Line.from(
@@ -849,20 +884,41 @@ public final class AppView {
                         Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error()))));
     }
 
-    private static String bulkQuestion(PullOperation operation, int count) {
-        String pulls = plural(String.valueOf(count), "pull request");
-        return switch (operation) {
+    private static boolean isAssignment(PullOperation operation) {
+        return operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN;
+    }
+
+    /** One item is named by its number; several are counted. */
+    private static String bulkQuestion(Dashboard.Bulk.Proposal proposal) {
+        String pulls = items(proposal.items());
+        return switch (proposal.operation()) {
             case APPROVE -> "Approve " + pulls + " as your review?";
             case MERGE, ADMIN_MERGE -> "Merge " + pulls + " with a merge commit? Each is checked first.";
             case CLOSE -> "Close " + pulls + " without merging? Each is checked first.";
+            case ASSIGN -> "Assign " + pulls + " to you?";
+            case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
         };
     }
 
-    /** Shown when pull requests are marked and nothing else needs the line: the keys that act on them are in the bar. */
-    private Line markedStatus(int count) {
+    /** "#42" for one item, otherwise a count with the right noun: pull requests, issues, or items when mixed. */
+    private static String items(List<WorkItem> items) {
+        if (items.size() == 1) {
+            return "#" + items.getFirst().number();
+        }
+        return plural(String.valueOf(items.size()), noun(items));
+    }
+
+    private static String noun(List<WorkItem> items) {
+        boolean pulls = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
+        boolean issues = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
+        return pulls ? "pull request" : issues ? "issue" : "item";
+    }
+
+    /** Shown when items are marked and nothing else needs the line: the keys that act on them are in the bar. */
+    private Line markedStatus(List<WorkItem> marked) {
         return Line.from(
                 Span.styled(" + ", Style.EMPTY.fg(theme.accent()).bold()),
-                Span.raw(plural(String.valueOf(count), "pull request") + " marked"));
+                Span.raw(plural(String.valueOf(marked.size()), noun(marked)) + " marked"));
     }
 
     /** The notice of a list that shows a saved copy because GitHub could not answer. */
@@ -886,7 +942,7 @@ public final class AppView {
 
     // Rows
 
-    /** The cursor marker and, after it, a plus for a pull request marked for a bulk change: both fit the two columns. */
+    /** The cursor marker and, after it, a plus for an item marked for a bulk change: both fit the two columns. */
     private Line dashboardRow(WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
         int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH);
@@ -1171,12 +1227,14 @@ public final class AppView {
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard.Bulk bulk = state.dashboard().bulk();
             return KeyMap.dashboardHints(
-                    !bulk.marked().isEmpty(), bulk.proposed().isPresent());
+                    !bulk.marked().isEmpty(),
+                    bulk.proposed().isPresent(),
+                    state.dashboard().focus() == Dashboard.Group.ASSIGNED);
         }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
             if (open.work().pull().isPresent()) {
-                return pullHints(open.work().pull().get());
+                return pullHints(open.work().pull().get(), state.picker().login());
             }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
