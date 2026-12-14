@@ -1,0 +1,28 @@
+# Hooks run by prek (https://github.com/j178/prek). The same file also works with pre-commit.
+#
+#   prek install           install the git hook once per clone
+#   prek run --all-files   run every hook now (CI runs this too, see .github/workflows/ci.yml)
+#
+# Pinned revisions are full commit SHAs with the tag in a comment. Renovate updates them.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-xml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      # Same check as the Maven build. It needs Java 25 on the PATH, like ./mvnw verify.
+      - id: spotless
+        name: spotless (Java and pom formatting)
+        entry: ./mvnw -B -ntp -q spotless:check
+        language: system
+        pass_filenames: false
+        files: \.(java|xml)$
