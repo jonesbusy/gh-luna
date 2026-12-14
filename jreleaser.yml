@@ -18,7 +18,9 @@ release:
   github:
     owner: jonesbusy
     name: gh-luna
-    # The tag is pushed by hand and the release is published by release.yml
+    # The tag is pushed by hand and the release is published by release.yml. Tags have no v prefix (0.0.1),
+    # so the download URLs in the formula must use the bare version too.
+    tagName: "{{projectVersion}}"
     skipTag: true
     skipRelease: true
     changelog:
