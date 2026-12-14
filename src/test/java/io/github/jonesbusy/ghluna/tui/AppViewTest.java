@@ -39,7 +39,7 @@ class AppViewTest {
 
     /** A picker with a scan result, and the given GitHub answer (empty means still loading). */
     private static AppModel picker(Optional<RepoListing> remote) {
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true));
         long id = ((AppModel.Effect.Load) model.start()).requestId();
         model.onLocals(id, List.of(clone(GH_LUNA)));
         remote.ifPresent(listing -> model.onRemote(id, listing));
@@ -120,7 +120,7 @@ class AppViewTest {
 
     @Test
     void emptyFolderSaysHowToFindClones() {
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true));
         long id = ((AppModel.Effect.Load) model.start()).requestId();
         model.onLocals(id, List.of());
         model.onRemote(id, new RepoListing.Listed("octocat", "GH_TOKEN", List.of()));
@@ -166,7 +166,7 @@ class AppViewTest {
     void statusBarShowsKeyHintsOnThePicker() {
         String[] lines = frame(picker(Optional.of(listed())), 80, 24).split("\n");
         String statusBar = lines[lines.length - 1];
-        assertTrue(statusBar.startsWith(" enter open  ←→ fold  / filter  c scope  ? help  q quit"), statusBar);
+        assertTrue(statusBar.startsWith(" enter open  d dashboard  / filter  c scope  ? help  q quit"), statusBar);
     }
 
     @Test

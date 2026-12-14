@@ -25,35 +25,49 @@ public final class KeyMap {
 
     public static final List<Hint> PICKER_HINTS = List.of(
             new Hint("enter", "open"),
-            new Hint("←→", "fold"),
+            new Hint("d", "dashboard"),
             new Hint("/", "filter"),
             new Hint("c", "scope"),
             new Hint("?", "help"),
             new Hint("q", "quit"));
+
+    /** The start page outside a clone: Enter opens the item's repository on its tab. */
+    public static final List<Hint> DASHBOARD_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("enter", "open"),
+            new Hint("p", "repos"),
+            new Hint("r", "refresh"),
+            new Hint("?", "help"),
+            new Hint("q", "quit"));
+
+    /**
+     * Status bar of a repository tab. Enter and s appear only on the overview, and only when the plan offers them: the
+     * bar never offers a key that would be refused.
+     */
+    public static List<Hint> repositoryTabHints(Section section, Optional<RepoOperation> update, boolean syncFork) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("1-3", "tabs"));
+        if (section == Section.OVERVIEW) {
+            update.ifPresent(
+                    operation -> hints.add(new Hint("enter", operation.label().toLowerCase())));
+            if (syncFork) {
+                hints.add(new Hint("s", "sync fork"));
+            }
+        } else {
+            hints.add(new Hint("↑↓", "move"));
+        }
+        hints.add(new Hint("r", "refresh"));
+        hints.add(new Hint("p", "repos"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
 
     public static final List<Hint> FILTER_HINTS =
             List.of(new Hint("type", "to filter"), new Hint("enter", "open"), new Hint("esc", "clear"));
 
     public static final List<Hint> CONTEXT_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
-
-    /**
-     * Status bar of a repository screen. Enter and s appear only when they do something: the plan decides, so the bar
-     * never offers a key that would be refused.
-     */
-    public static List<Hint> repositoryHints(Optional<RepoOperation> update, boolean syncFork) {
-        List<Hint> hints = new ArrayList<>();
-        update.ifPresent(
-                operation -> hints.add(new Hint("enter", operation.label().toLowerCase())));
-        if (syncFork) {
-            hints.add(new Hint("s", "sync fork"));
-        }
-        hints.add(new Hint("r", "refresh"));
-        hints.add(new Hint("p", "repositories"));
-        hints.add(new Hint("?", "help"));
-        hints.add(new Hint("q", "quit"));
-        return List.copyOf(hints);
-    }
 
     public static final List<Hint> CONFIRM_HINTS =
             List.of(new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
@@ -62,15 +76,17 @@ public final class KeyMap {
             new Hint("↑ ↓ j k", "Move the selection"),
             new Hint("PgUp PgDn", "Move a screen at a time"),
             new Hint("Home End", "First or last row"),
-            new Hint("enter", "Open the selected repository, or fold a group"),
-            new Hint("← →", "Fold or unfold the group under the cursor"),
-            new Hint("/", "Filter by name (esc clears)"),
-            new Hint("c", "Change scope (organisation or login)"),
-            new Hint("r", "Scan folders and ask GitHub again"),
-            new Hint("p", "Back to the repository list"),
-            new Hint("s", "Repository: sync the fork from its upstream"),
+            new Hint("d", "Dashboard"),
+            new Hint("1 2 3", "Repository: overview, pull requests, issues"),
+            new Hint("enter", "Open the selected item; update on overview"),
+            new Hint("← →", "Fold or unfold a group"),
+            new Hint("/", "Filter the repo list (esc clears)"),
+            new Hint("c", "Change the repository list scope"),
+            new Hint("r", "Refresh what is on screen"),
+            new Hint("p", "Repository list"),
+            new Hint("s", "Overview: sync the fork from upstream"),
             new Hint("?", "Show or hide this help"),
-            new Hint("esc", "Close help, clear the filter, or go back"),
+            new Hint("esc", "Close; from a repository, back home"),
             new Hint("q", "Quit"),
             new Hint("ctrl+c", "Quit"));
 
@@ -130,6 +146,18 @@ public final class KeyMap {
         }
         if (event.isChar('p') || event.isChar('P')) {
             return Command.SHOW_PICKER;
+        }
+        if (event.isChar('d') || event.isChar('D')) {
+            return Command.SHOW_DASHBOARD;
+        }
+        if (event.isChar('1')) {
+            return Command.TAB_OVERVIEW;
+        }
+        if (event.isChar('2')) {
+            return Command.TAB_PULLS;
+        }
+        if (event.isChar('3')) {
+            return Command.TAB_ISSUES;
         }
         if (event.isChar('/')) {
             return Command.START_FILTER;

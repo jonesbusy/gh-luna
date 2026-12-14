@@ -7,6 +7,8 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -63,7 +65,10 @@ class KeyMapTest {
                         "hint '" + hint.key() + "' must be bound");
             }
         }
-        for (KeyMap.Hint hint : KeyMap.repositoryHints(Optional.of(RepoOperation.UPDATE), true)) {
+        List<KeyMap.Hint> shown = new ArrayList<>(KeyMap.DASHBOARD_HINTS);
+        shown.addAll(KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.of(RepoOperation.UPDATE), true));
+        shown.addAll(KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false));
+        for (KeyMap.Hint hint : shown) {
             if (hint.key().length() == 1) {
                 assertEquals(
                         false,
@@ -71,6 +76,16 @@ class KeyMapTest {
                         "hint '" + hint.key() + "' must be bound");
             }
         }
+    }
+
+    @Test
+    void dashboardAndTabKeysAreBoundWhileBrowsingOnly() {
+        assertEquals(Command.SHOW_DASHBOARD, KeyMap.actionFor(KeyEvent.ofChar('d'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.TAB_OVERVIEW, KeyMap.actionFor(KeyEvent.ofChar('1'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.TAB_PULLS, KeyMap.actionFor(KeyEvent.ofChar('2'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.TAB_ISSUES, KeyMap.actionFor(KeyEvent.ofChar('3'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('2'), KeyMap.actionFor(KeyEvent.ofChar('2'), KeyMap.Mode.FILTER));
+        assertEquals(new Action.Type('d'), KeyMap.actionFor(KeyEvent.ofChar('d'), KeyMap.Mode.CONTEXT));
     }
 
     @Test

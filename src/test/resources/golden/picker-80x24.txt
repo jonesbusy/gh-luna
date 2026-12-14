@@ -1,4 +1,4 @@
- gh-luna                                                                 v1.2.3
+ gh-luna    Dashboard   [Repositories]                                   v1.2.3
 ╭ Repositories ────────────────────────────────────────────────────────────────╮
 │                                                                              │
 │  ✓ signed in as octocat, 3 repositories in this scope, token from GH_TOKEN   │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- enter open  ←→ fold  / filter  c scope  ? help  q quit               ✓ 3 repos
+ enter open  d dashboard  / filter  c scope  ? help  q quit           ✓ 3 repos

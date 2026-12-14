@@ -13,11 +13,14 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.WorkClient;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -33,15 +36,23 @@ public final class GhLunaApp extends ToolkitApp {
     private final RepoLister lister;
     private final RepoInfoClient infos;
     private final Git git;
+    private final WorkClient work;
     private final AppView view;
 
     public GhLunaApp(
-            AppModel model, CloneFinder finder, RepoLister lister, RepoInfoClient infos, Git git, AppView view) {
+            AppModel model,
+            CloneFinder finder,
+            RepoLister lister,
+            RepoInfoClient infos,
+            Git git,
+            WorkClient work,
+            AppView view) {
         this.model = model;
         this.finder = finder;
         this.lister = lister;
         this.infos = infos;
         this.git = git;
+        this.work = work;
         this.view = view;
     }
 
@@ -79,7 +90,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
-        if (state.screen() == AppState.Screen.PICKER && state.picker().context().open()) {
+        if (state.screen() != AppState.Screen.PICKER) {
+            return KeyMap.Mode.BROWSE;
+        }
+        if (state.picker().context().open()) {
             return KeyMap.Mode.CONTEXT;
         }
         return state.picker().filtering() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
@@ -94,6 +108,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-repo").start(() -> loadRepo(load));
             case AppModel.Effect.Run operation ->
                 Thread.ofVirtual().name("gh-luna-operation").start(() -> perform(operation));
+            case AppModel.Effect.LoadWork load ->
+                Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
+            case AppModel.Effect.LoadDashboard load ->
+                Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load));
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
             case AppModel.Effect.Nothing ignored -> {}
         }
@@ -112,6 +130,41 @@ public final class GhLunaApp extends ToolkitApp {
         RepoListing listing = safely(() -> lister.list(
                 load.scope(), partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial))));
         runner().runOnRenderThread(() -> model.onRemote(load.requestId(), listing));
+    }
+
+    /** Each list is reported on its own, so a failed one does not hide the other. */
+    private void loadWork(AppModel.Effect.LoadWork load) {
+        Items pulls = itemsOf(() -> work.pullRequests(load.repo()));
+        runner().runOnRenderThread(() -> model.onPulls(load.requestId(), pulls));
+        Items issues = itemsOf(() -> work.issues(load.repo()));
+        runner().runOnRenderThread(() -> model.onIssues(load.requestId(), issues));
+    }
+
+    private void loadDashboard(AppModel.Effect.LoadDashboard load) {
+        for (WorkClient.Query query : WorkClient.Query.values()) {
+            Dashboard.Group group = switch (query) {
+                case MINE -> Dashboard.Group.MINE;
+                case REVIEW -> Dashboard.Group.REVIEW;
+                case ASSIGNED -> Dashboard.Group.ASSIGNED;
+            };
+            Items items = itemsOf(() -> work.search(query));
+            runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items));
+        }
+    }
+
+    private static Items itemsOf(Lister lister) {
+        try {
+            return new Items.Ready(lister.list());
+        } catch (WorkClient.SignInRequired needed) {
+            return new Items.NeedsSignIn();
+        } catch (IOException | RuntimeException failure) {
+            return new Items.Failed(messageOf(failure));
+        }
+    }
+
+    @FunctionalInterface
+    private interface Lister {
+        List<WorkItem> list() throws IOException;
     }
 
     private void loadRepo(AppModel.Effect.LoadRepo load) {
