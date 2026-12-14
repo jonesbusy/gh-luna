@@ -26,16 +26,16 @@ class LocalScopeAndBrowserTest {
         assertEquals("local", RepoScope.label(new RepoScope.Local(), Optional.empty()));
         assertTrue(RepoScope.includes(new RepoScope.Local(), GH_LUNA, Optional.of("someone")));
 
-        AppModel picker =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true));
+        AppModel picker = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         assertInstanceOf(
                 RepoScope.Local.class, picker.state().picker().options().get(0));
     }
 
     @Test
     void oOnTheDashboardOpensTheSelectedItem() {
-        AppModel model =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = ((Effect.LoadDashboard) ((Effect.Batch) model.start())
                         .effects().stream()
                                 .filter(Effect.LoadDashboard.class::isInstance)
@@ -61,8 +61,8 @@ class LocalScopeAndBrowserTest {
 
     @Test
     void oWithNothingSelectedDoesNothing() {
-        AppModel model =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         model.start();
         assertEquals(Effect.NONE, model.update(Command.OPEN_BROWSER));
     }

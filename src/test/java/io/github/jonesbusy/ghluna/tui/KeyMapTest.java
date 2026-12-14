@@ -41,6 +41,25 @@ class KeyMapTest {
     }
 
     @Test
+    void hTogglesStaleItemsAndIsTypedWhileFiltering() {
+        assertEquals(Command.TOGGLE_STALE, KeyMap.actionFor(KeyEvent.ofChar('h'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('h'), KeyMap.actionFor(KeyEvent.ofChar('h'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void theHintOffersWhatHWouldDoNow() {
+        List<String> hiding = KeyMap.dashboardHints(false, false, false, true).stream()
+                .map(KeyMap.Hint::label)
+                .toList();
+        List<String> showing = KeyMap.dashboardHints(false, false, false, false).stream()
+                .map(KeyMap.Hint::label)
+                .toList();
+        assertTrue(hiding.contains("show stale"), hiding.toString());
+        assertTrue(showing.contains("hide stale"), showing.toString());
+        assertTrue(hiding.contains("filter"), hiding.toString());
+    }
+
+    @Test
     void assignIsIAndUnassignSharesUWithUpdate() {
         assertEquals(Command.ASSIGN, KeyMap.actionFor(KeyEvent.ofChar('i'), KeyMap.Mode.BROWSE));
         assertEquals(Command.UPDATE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));

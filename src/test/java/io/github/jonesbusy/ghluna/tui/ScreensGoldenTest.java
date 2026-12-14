@@ -52,7 +52,8 @@ class ScreensGoldenTest {
     }
 
     private static AppModel dashboard() {
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false));
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = model.start() instanceof Effect.Batch batch
                 ? batch.effects().stream()
                         .filter(Effect.LoadDashboard.class::isInstance)
@@ -76,13 +77,17 @@ class ScreensGoldenTest {
                         WorkNavigationTest.issue(GH_LUNA, 8),
                         WorkNavigationTest.issue(GH_LUNA, 9),
                         WorkNavigationTest.issue(GH_LUNA, 10))));
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboardDone(id, group);
+        }
         return model;
     }
 
     private static AppModel insideAClone() {
         Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
         LocalClone clone = new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(remote, GH_LUNA));
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false));
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false), TestClock.FIXED);
         model.start();
         long id = model.state().open().requestId();
         model.onRepoInfo(
@@ -92,6 +97,8 @@ class ScreensGoldenTest {
                 id,
                 new Items.Ready(List.of(WorkNavigationTest.pull(GH_LUNA, 42), WorkNavigationTest.pull(GH_LUNA, 43))));
         model.onIssues(id, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 8))));
+        model.onRepoDone(id);
+        model.onWorkDone(id);
         return model;
     }
 
@@ -121,6 +128,16 @@ class ScreensGoldenTest {
     @Test
     void pullRequest80x24() throws IOException {
         assertGolden("pull-80x24.txt", PullFixtures.openPull(readyPull()), 80, 24);
+    }
+
+    /** The pull request has arrived with its labels; reviews, checks and comments each say they are on their way. */
+    @Test
+    void pullRequestStillLoading80x24() throws IOException {
+        assertGolden(
+                "pull-loading-80x24.txt",
+                PullFixtures.openingPull(PullFixtures.labelled("bug", "performance")),
+                80,
+                24);
     }
 
     @Test

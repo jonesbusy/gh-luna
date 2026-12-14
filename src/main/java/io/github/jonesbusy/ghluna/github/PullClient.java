@@ -21,6 +21,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 /**
@@ -68,25 +72,62 @@ public class PullClient {
     }
 
     /**
-     * Blocking: call it off the UI thread. Six requests. Any failure of the pull request, reviews or comments fails the
-     * whole read; a failure of the checks is reported in the result, so the rest still shows.
+     * Blocking: call it off the UI thread. Everything the pull request screen shows, in one result. The six requests run
+     * side by side, except the checks, which wait for the head commit. Any failure of the pull request, reviews or
+     * comments fails the whole read; a failure of the checks is reported in the result, so the rest still shows.
      */
     public PullDetail load(RepoRef repo, int number) throws IOException {
-        String base = "/repos/" + repo.fullName();
-        JsonNode pull = send("GET", base + "/pulls/" + number, null);
-        JsonNode reviews = send("GET", base + "/pulls/" + number + "/reviews?per_page=" + LIMIT, null);
-        JsonNode conversation = send("GET", base + "/issues/" + number + "/comments?per_page=" + LIMIT, null);
-        JsonNode inline = send("GET", base + "/pulls/" + number + "/comments?per_page=" + LIMIT, null);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<List<Review>> reviews = pool.submit(() -> reviews(repo, number));
+            Future<List<Comment>> comments = pool.submit(() -> comments(repo, number));
+            PullRequest request = pull(repo, number);
+            Future<Checks> checks = pool.submit(() -> checks(repo, request.headSha()));
+            return new PullDetail(request, join(reviews), join(comments), join(checks));
+        }
+    }
 
-        List<Comment> comments = new ArrayList<>();
-        conversation.forEach(node -> comments.add(comment(node, false)));
-        inline.forEach(node -> comments.add(comment(node, true)));
-        comments.sort(Comparator.comparing(Comment::createdAt).reversed());
-
+    /** Blocking. The reviews of a pull request, oldest first, as GitHub lists them. */
+    public List<Review> reviews(RepoRef repo, int number) throws IOException {
+        JsonNode reviews =
+                send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews?per_page=" + LIMIT, null);
         List<Review> list = new ArrayList<>();
         reviews.forEach(node -> list.add(review(node)));
-        PullRequest request = pullRequest(repo, pull);
-        return new PullDetail(request, list, comments, checks(repo, request.headSha()));
+        return list;
+    }
+
+    /** Blocking. The conversation and the inline comments, newest first. The two lists are read side by side. */
+    public List<Comment> comments(RepoRef repo, int number) throws IOException {
+        String base = "/repos/" + repo.fullName();
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<JsonNode> conversation =
+                    pool.submit(() -> send("GET", base + "/issues/" + number + "/comments?per_page=" + LIMIT, null));
+            Future<JsonNode> inline =
+                    pool.submit(() -> send("GET", base + "/pulls/" + number + "/comments?per_page=" + LIMIT, null));
+            List<Comment> comments = new ArrayList<>();
+            join(conversation).forEach(node -> comments.add(comment(node, false)));
+            join(inline).forEach(node -> comments.add(comment(node, true)));
+            comments.sort(Comparator.comparing(Comment::createdAt).reversed());
+            return comments;
+        }
+    }
+
+    /** The answer of a call run on another thread, with its own exception, so callers see what a direct call throws. */
+    private static <T> T join(Future<T> future) throws IOException {
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("The request to GitHub was interrupted", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IOException(cause);
+        }
     }
 
     /** Blocking. The pull request alone, in one request: what a bulk change reads before it changes anything. */
@@ -95,27 +136,27 @@ public class PullClient {
     }
 
     /**
-     * Check runs and commit statuses of the head commit, sorted by outcome. Each is read on its own: a token without one
-     * of the permissions still gets the other, and the failure is reported in {@link PullDetail.Checks#failure()} rather
-     * than failing the pull request.
+     * Blocking. Check runs and commit statuses of the head commit, sorted by outcome. The two are read side by side and
+     * each on its own: a token without one of the permissions still gets the other, and the failure is reported in
+     * {@link PullDetail.Checks#failure()} rather than thrown.
      */
-    private Checks checks(RepoRef repo, String headSha) {
+    public Checks checks(RepoRef repo, String headSha) {
         String base = "/repos/" + repo.fullName() + "/commits/" + headSha;
         List<Check> items = new ArrayList<>();
         List<String> failures = new ArrayList<>();
-        try {
-            send("GET", base + "/check-runs?per_page=" + CHECKS_LIMIT, null)
-                    .path("check_runs")
-                    .forEach(node -> items.add(checkRun(node)));
-        } catch (IOException failure) {
-            failures.add(reasonOf(failure));
-        }
-        try {
-            send("GET", base + "/status?per_page=" + CHECKS_LIMIT, null)
-                    .path("statuses")
-                    .forEach(node -> items.add(commitStatus(node)));
-        } catch (IOException failure) {
-            failures.add(reasonOf(failure));
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<JsonNode> runs = pool.submit(() -> send("GET", base + "/check-runs?per_page=" + CHECKS_LIMIT, null));
+            Future<JsonNode> statuses = pool.submit(() -> send("GET", base + "/status?per_page=" + CHECKS_LIMIT, null));
+            try {
+                join(runs).path("check_runs").forEach(node -> items.add(checkRun(node)));
+            } catch (IOException failure) {
+                failures.add(reasonOf(failure));
+            }
+            try {
+                join(statuses).path("statuses").forEach(node -> items.add(commitStatus(node)));
+            } catch (IOException failure) {
+                failures.add(reasonOf(failure));
+            }
         }
         items.sort(Comparator.comparing(Check::outcome));
         return new Checks(items, failures.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", failures)));
@@ -288,7 +329,20 @@ public class PullClient {
                 node.path("mergeable_state").asText("unknown"),
                 node.path("base").path("repo").path("permissions").path("admin").asBoolean(false),
                 node.path("html_url").asText(""),
-                logins(node.path("assignees")));
+                logins(node.path("assignees")),
+                names(node.path("labels")));
+    }
+
+    /** The name of each label, in GitHub's order. */
+    private static List<String> names(JsonNode labels) {
+        List<String> names = new ArrayList<>();
+        labels.forEach(label -> {
+            String name = text(label, "name");
+            if (!name.isEmpty()) {
+                names.add(name);
+            }
+        });
+        return names;
     }
 
     /** The login of each user in a list of users, such as the assignees of an issue. */

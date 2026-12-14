@@ -36,7 +36,7 @@ class AppModelTest {
     }
 
     private static AppModel model(Optional<LocalClone> enclosing, Optional<RepoRef> requested, boolean pick) {
-        return new AppModel(new AppModel.Startup(ROOT, enclosing, requested, pick));
+        return new AppModel(new AppModel.Startup(ROOT, enclosing, requested, pick), TestClock.FIXED);
     }
 
     /** The repository list: what --pick shows outside a clone. Without the flag the start page is the dashboard. */
@@ -541,12 +541,16 @@ class AppModelTest {
     @Test
     void refreshOnTheRepositoryScreenReadsItAgain() {
         AppModel model = openRow(1);
+        long id = model.state().open().requestId();
+        model.onRepoDone(id);
+        model.onWorkDone(id);
         find(model.update(Command.REFRESH), AppModel.Effect.LoadRepo.class);
     }
 
     @Test
     void startingOnARepositoryLoadsThePickerAndTheRepository() {
-        AppModel model = new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.of(GH_LUNA), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(ROOT, Optional.empty(), Optional.of(GH_LUNA), false), TestClock.FIXED);
         AppModel.Effect.Batch batch = assertInstanceOf(AppModel.Effect.Batch.class, model.start());
         assertInstanceOf(AppModel.Effect.Load.class, batch.effects().get(0));
         find(batch.effects().get(1), AppModel.Effect.LoadRepo.class);

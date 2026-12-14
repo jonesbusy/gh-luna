@@ -54,8 +54,8 @@ class CloseTest {
 
     @Test
     void xOnTheDashboardProposesACloseOfTheMarkedPullRequests() {
-        AppModel model =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = ((Effect.Batch) model.start())
                 .effects().stream()
                         .filter(Effect.LoadDashboard.class::isInstance)
@@ -79,8 +79,8 @@ class CloseTest {
 
     @Test
     void aClosedPullRequestLeavesTheDashboard() {
-        AppModel model =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = ((Effect.Batch) model.start())
                 .effects().stream()
                         .filter(Effect.LoadDashboard.class::isInstance)

@@ -38,7 +38,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -85,6 +87,8 @@ public final class AppView {
     private static final int NUMBER_WIDTH = 7;
     private static final int AGE_WIDTH = 4;
     private static final int LABEL_WIDTH = 10;
+
+    private static final DateTimeFormatter UPDATED_AT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final Theme theme;
     private final String version;
@@ -324,11 +328,32 @@ public final class AppView {
     }
 
     private Line filterLine(PickerState picker) {
+        return filterLine(picker.filter(), picker.filtering());
+    }
+
+    /** The keyword of a list, with a caret while it takes typed text. */
+    private Line filterLine(String keyword, boolean typing) {
         Style accent = Style.EMPTY.fg(theme.accent()).bold();
-        return Line.from(
-                Span.styled("/ ", accent),
-                Span.raw(picker.filter()),
-                Span.styled(picker.filtering() ? "▏" : "", accent));
+        return Line.from(Span.styled("/ ", accent), Span.raw(keyword), Span.styled(typing ? "▏" : "", accent));
+    }
+
+    /** What a filtered list shows when nothing is left: why, and how to see the items again. */
+    private Line noRows(ListFilter filter, int staleHidden, Items items) {
+        if (!(items instanceof Items.Ready ready) || ready.items().isEmpty()) {
+            return groupNote(items);
+        }
+        if (!filter.keyword().isEmpty()) {
+            return line("Nothing matches \"" + filter.keyword() + "\".", theme.label());
+        }
+        if (staleHidden > 0) {
+            return line("Nothing active in the last month. h shows " + staleHidden + " stale.", theme.label());
+        }
+        return groupNote(items);
+    }
+
+    /** The count a tile shows after its title, and how many stale items it leaves out. */
+    private static String hiddenNote(int staleHidden) {
+        return staleHidden > 0 ? " · " + staleHidden + " stale hidden" : "";
     }
 
     private List<Line> emptyList(PickerState picker) {
@@ -427,14 +452,29 @@ public final class AppView {
             when ready.items().isEmpty() ->
                 lines.add(line("No open " + noun + " in this repository.", Style.EMPTY.bold()));
             case Items.Ready ready -> {
-                int cursor = pane.clampedCursor();
-                List<Line> rows = new ArrayList<>();
-                for (int index = 0; index < ready.items().size(); index++) {
-                    rows.add(listRow(section, ready.items().get(index), index == cursor, inner, now));
+                ListFilter filter = pane.filter();
+                if (filter.active()) {
+                    lines.add(filterLine(filter.keyword(), filter.typing()));
                 }
-                int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS - (notice.isPresent() ? 1 : 0));
-                lines.addAll(window(rows, cursor, room));
-                selected = Optional.of(ready.items().get(cursor));
+                List<WorkItem> visible = pane.rows();
+                if (visible.isEmpty()) {
+                    lines.add(noRows(filter, pane.staleHidden(), ready));
+                } else {
+                    int cursor = pane.clampedCursor();
+                    List<Line> rows = new ArrayList<>();
+                    for (int index = 0; index < visible.size(); index++) {
+                        rows.add(listRow(section, visible.get(index), index == cursor, inner, now));
+                    }
+                    int room = Math.max(
+                            1,
+                            bodyRows
+                                    - TILE_ROWS
+                                    - DETAIL_ROWS
+                                    - (notice.isPresent() ? 1 : 0)
+                                    - (filter.active() ? 1 : 0));
+                    lines.addAll(window(rows, cursor, room));
+                    selected = Optional.of(visible.get(cursor));
+                }
             }
             case Items.Loading ignored -> lines.add(pending("Asking GitHub for " + noun));
             case Items.NeedsSignIn ignored -> {
@@ -446,8 +486,8 @@ public final class AppView {
             case Items.Failed failed -> lines.add(failure(failed.message()));
         }
         notice.ifPresent(text -> lines.add(0, warning(text)));
-        Element list =
-                tile(section.label(), count(pane.items()), true, lines(lines)).fill();
+        Element list = tile(section.label(), count(pane.items()) + hiddenNote(pane.staleHidden()), true, lines(lines))
+                .fill();
         return (selected.isPresent() ? column(list, detail(selected.get(), now)) : column(list)).fill();
     }
 
@@ -461,50 +501,86 @@ public final class AppView {
      */
     private Column pullScreen(
             AppState.OpenRepo open, PullScreen pull, Optional<String> login, int bodyRows, int inner, Instant now) {
-        Optional<PullDetail> detail = pull.detail();
         List<Line> summary = new ArrayList<>(pullHead(pull));
-        summary.addAll(detail.map(this::mergeStatusLines).orElse(List.of(pending("Waiting for GitHub"))));
-        List<Line> checks =
-                detail.map(value -> checkLines(value.checks(), inner)).orElse(List.of(pending("Waiting for GitHub")));
-        String checkNote = detail.map(
-                        value -> String.valueOf(value.checks().items().size()))
-                .orElse("");
+        if (pull.head().isPresent()) {
+            summary.add(mergeLine(pull.head().get()));
+            summary.add(reviewLine(pull));
+        }
+        List<Line> checks = checkTile(pull, inner);
+        String checkNote = refreshing(
+                pull,
+                PullScreen.Part.CHECKS,
+                pull.checks().map(value -> String.valueOf(value.items().size())).orElse(""));
         List<Line> next = pullNextStep(pull, login);
         // The checks get their own tile only when the tile and one comment row fit. A short terminal gets one line in
         // the header instead, so the merge status, the most important line, is never pushed off the screen.
         int tiles = TILE_ROWS * 4;
         boolean ownTile = bodyRows - summary.size() - checks.size() - next.size() - tiles >= 1;
         if (!ownTile) {
-            summary.add(detail.map(value -> checkSummary(value.checks())).orElse(pending("Waiting for GitHub")));
+            summary.add(pull.checks()
+                    .map(this::checkSummary)
+                    .orElseGet(() -> pull.failure(PullScreen.Part.CHECKS)
+                            .map(message -> warning("Cannot read the checks: " + message))
+                            .orElseGet(() -> pending("Asking GitHub for the checks"))));
             checks = List.of();
         }
         // The tiles above the comments, each with its border: the comments keep what is left
         int room = Math.max(
                 1, bodyRows - summary.size() - checks.size() - next.size() - (ownTile ? tiles : tiles - TILE_ROWS));
         List<Line> comments = new ArrayList<>();
-        int count = detail.map(value -> value.comments().size()).orElse(0);
-        if (detail.isEmpty()) {
-            comments.add(pending("Waiting for GitHub"));
+        int count = pull.comments().map(List::size).orElse(0);
+        pull.failure(PullScreen.Part.COMMENTS)
+                .ifPresent(message -> comments.add(warning("Cannot read the comments: " + message)));
+        if (pull.comments().isEmpty()) {
+            if (pull.failure(PullScreen.Part.COMMENTS).isEmpty()) {
+                comments.add(pending("Asking GitHub for the comments"));
+            }
         } else if (count == 0) {
             comments.add(line("No comments yet.", theme.label()));
         } else {
             List<Line> rows = new ArrayList<>();
-            List<Comment> list = detail.get().comments();
+            List<Comment> list = pull.comments().get();
             for (int index = 0; index < list.size(); index++) {
                 rows.add(commentRow(list.get(index), index == pull.clampedCursor(), inner, now));
             }
-            comments.addAll(window(rows, pull.clampedCursor(), room));
+            comments.addAll(window(rows, pull.clampedCursor(), Math.max(1, room - comments.size())));
         }
+        String commentNote =
+                refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? String.valueOf(count) : "");
         Element commentTile =
-                tile("Comments", String.valueOf(count), true, lines(comments)).fill();
+                tile("Comments", commentNote, true, lines(comments)).fill();
         List<Element> parts = new ArrayList<>();
-        parts.add(fitted("Pull request", "", false, summary));
+        parts.add(fitted("Pull request", refreshing(pull, PullScreen.Part.HEAD, ""), false, summary));
         if (ownTile) {
             parts.add(fitted("Checks", checkNote, false, checks));
         }
         parts.add(fitted("Next step", "", true, next));
         parts.add(commentTile);
         return column(parts.toArray(Element[]::new)).fill();
+    }
+
+    /** A tile's note, with a mark while GitHub is read again: what shows meanwhile is the previous answer. */
+    private static String refreshing(PullScreen pull, PullScreen.Part part, String note) {
+        boolean shown = switch (part) {
+            case HEAD -> pull.head().isPresent();
+            case REVIEWS -> pull.reviews().isPresent();
+            case COMMENTS -> pull.comments().isPresent();
+            case CHECKS -> pull.checks().isPresent();
+        };
+        if (!shown || !pull.loading(part)) {
+            return note;
+        }
+        return note.isEmpty() ? "⋯" : note + " ⋯";
+    }
+
+    /** The checks once they arrive, or why they are not there yet. */
+    private List<Line> checkTile(PullScreen pull, int inner) {
+        if (pull.checks().isPresent()) {
+            return checkLines(pull.checks().get(), inner);
+        }
+        return List.of(pull.failure(PullScreen.Part.CHECKS)
+                .map(message -> warning("Cannot read the checks: " + message))
+                .orElseGet(() -> pending("Asking GitHub for the checks")));
     }
 
     /**
@@ -590,26 +666,47 @@ public final class AppView {
     }
 
     private List<Line> pullHead(PullScreen pull) {
-        if (pull.detail().isEmpty()) {
+        if (pull.head().isEmpty()) {
             return List.of(
                     pull.failure().map(this::failure).orElseGet(() -> pending("Asking GitHub for #" + pull.number())));
         }
-        PullDetail detail = pull.detail().get();
-        PullRequest request = detail.pull();
-        return List.of(
-                line("#" + request.number() + "  " + request.title(), Style.EMPTY.bold()),
-                line(
-                        request.repo().fullName() + " · by " + request.author() + " · " + request.head() + " into "
-                                + request.base(),
-                        theme.label()),
-                // The same link the list's detail shows, so it can be opened from here too
-                line(request.url(), Style.EMPTY.fg(theme.accent()).underlined()));
+        PullRequest request = pull.head().get();
+        List<Line> lines = new ArrayList<>();
+        lines.add(line("#" + request.number() + "  " + request.title(), Style.EMPTY.bold()));
+        lines.add(line(
+                request.repo().fullName() + " · by " + request.author() + " · " + request.head() + " into "
+                        + request.base(),
+                theme.label()));
+        // Labels only when there are some: a line saying "none" would push the comments down for nothing
+        if (!request.labels().isEmpty()) {
+            lines.add(field("Labels", String.join(", ", request.labels())));
+        }
+        // The same link the list's detail shows, so it can be opened from here too
+        lines.add(line(request.url(), Style.EMPTY.fg(theme.accent()).underlined()));
+        // A failed refresh keeps the last answer on screen, and says why it is not newer
+        pull.failure().ifPresent(message -> lines.add(failure(message)));
+        return lines;
     }
 
-    /** The merge status, then who approved and who asked for changes. */
-    private List<Line> mergeStatusLines(PullDetail detail) {
-        PullPlan.Status status = PullPlan.status(detail);
-        PullDetail.ReviewSummary reviews = detail.reviewSummary();
+    /** The merge status: it reads the pull request alone, so it shows before the reviews and checks arrive. */
+    private Line mergeLine(PullRequest request) {
+        PullPlan.Status status =
+                PullPlan.status(new PullDetail(request, List.of(), List.of(), PullDetail.Checks.none()));
+        return Line.from(
+                Span.styled(pad("Merge", LABEL_WIDTH), theme.label()),
+                Span.styled(status.symbol() + " " + status.text(), toneStyle(status.tone())));
+    }
+
+    /** Who approved and who asked for changes, once the reviews arrive. */
+    private Line reviewLine(PullScreen pull) {
+        if (pull.reviews().isEmpty()) {
+            return pull.failure(PullScreen.Part.REVIEWS)
+                    .map(message -> field("Reviews", "cannot read them: " + message))
+                    .orElseGet(() -> Line.from(
+                            Span.styled(pad("Reviews", LABEL_WIDTH), theme.label()),
+                            Span.styled("⋯ asking GitHub", theme.label())));
+        }
+        PullDetail.ReviewSummary reviews = pull.detail().orElseThrow().reviewSummary();
         List<String> parts = new ArrayList<>();
         if (!reviews.approvedBy().isEmpty()) {
             parts.add("✓ approved by " + String.join(", ", reviews.approvedBy()));
@@ -617,11 +714,8 @@ public final class AppView {
         if (!reviews.changesRequestedBy().isEmpty()) {
             parts.add("✗ changes requested by " + String.join(", ", reviews.changesRequestedBy()));
         }
-        return List.of(
-                Line.from(
-                        Span.styled(pad("Merge", LABEL_WIDTH), theme.label()),
-                        Span.styled(status.symbol() + " " + status.text(), toneStyle(status.tone()))),
-                field("Reviews", parts.isEmpty() ? "none yet" : String.join("   ", parts)));
+        String text = parts.isEmpty() ? "none yet" : String.join("   ", parts);
+        return field("Reviews", pull.loading(PullScreen.Part.REVIEWS) ? text + "  ⋯" : text);
     }
 
     private Style toneStyle(PullPlan.Tone tone) {
@@ -772,16 +866,20 @@ public final class AppView {
                 continue;
             }
             List<WorkItem> rows = dashboard.rows(group);
+            ListFilter filter = dashboard.filter(group);
             List<Line> lines = new ArrayList<>();
             if (rows.isEmpty()) {
-                lines.add(groupNote(items));
+                lines.add(noRows(filter, dashboard.staleHidden(group), items));
             } else {
                 int cursor = dashboard.clampedCursor();
                 for (int index = 0; index < rows.size(); index++) {
                     WorkItem item = rows.get(index);
                     lines.add(dashboardRow(item, index == cursor, dashboard.isMarked(item), inner, now));
                 }
-                lines = window(lines, cursor, room);
+                lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
+            }
+            if (filter.active()) {
+                lines.add(0, filterLine(filter.keyword(), filter.typing()));
             }
             parts.add(tile(group.label(), note, true, lines(lines)).fill());
         }
@@ -797,14 +895,14 @@ public final class AppView {
      */
     private static String tileCount(Dashboard dashboard, Dashboard.Group group) {
         boolean more = dashboard.allRows(group).size() == WorkClient.LIMIT;
-        return dashboard.rows(group).size() + (more ? "+" : "");
+        return dashboard.rows(group).size() + (more ? "+" : "") + hiddenNote(dashboard.staleHidden(group));
     }
 
     /** The first items of a group the selection is not in, or what it shows instead of items. */
     private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now) {
         List<WorkItem> rows = dashboard.rows(group);
         if (rows.isEmpty()) {
-            return List.of(groupNote(dashboard.items(group)));
+            return List.of(noRows(dashboard.filter(group), dashboard.staleHidden(group), dashboard.items(group)));
         }
         List<Line> lines = new ArrayList<>();
         for (WorkItem item : rows.subList(0, Math.min(PEEK_ROWS, rows.size()))) {
@@ -1201,8 +1299,8 @@ public final class AppView {
      * cut at the edge: the first ones and the last two, help and quit, always stay.
      */
     private Element statusBar(AppState state, int width) {
-        Element label = statusLabel(state);
-        int room = width - 1 - statusLabelWidth(state);
+        Element label = statusLabel(state, width);
+        int room = width - 1 - statusLabelWidth(state, width);
         List<KeyMap.Hint> hints = new ArrayList<>(hintsFor(state));
         while (hints.size() > 3 && chipsWidth(hints) > room) {
             hints.remove(hints.size() - 3);
@@ -1225,11 +1323,16 @@ public final class AppView {
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
         if (state.screen() == Screen.DASHBOARD) {
-            Dashboard.Bulk bulk = state.dashboard().bulk();
+            Dashboard dashboard = state.dashboard();
+            if (dashboard.typing()) {
+                return KeyMap.FILTER_HINTS;
+            }
+            Dashboard.Bulk bulk = dashboard.bulk();
             return KeyMap.dashboardHints(
                     !bulk.marked().isEmpty(),
                     bulk.proposed().isPresent(),
-                    state.dashboard().focus() == Dashboard.Group.ASSIGNED);
+                    dashboard.focus() == Dashboard.Group.ASSIGNED,
+                    dashboard.filter(dashboard.focus()).hideStale());
         }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
@@ -1239,13 +1342,17 @@ public final class AppView {
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
             }
+            if (state.filtering()) {
+                return KeyMap.FILTER_HINTS;
+            }
             RepoPlan plan = RepoPlan.of(open);
             return KeyMap.repositoryTabHints(
                     open.work().section(),
                     plan.update().map(RepoPlan.Offer::operation),
                     plan.cloneOffer().isPresent(),
                     plan.syncFork().isPresent(),
-                    state.home() == Screen.DASHBOARD ? "dashboard" : "repos");
+                    state.home() == Screen.DASHBOARD ? "dashboard" : "repos",
+                    open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true));
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -1254,23 +1361,53 @@ public final class AppView {
         return picker.filtering() ? KeyMap.FILTER_HINTS : KeyMap.PICKER_HINTS;
     }
 
-    private record StatusLabel(String text, Style style) {}
+    /** {@code narrow} is what a terminal under {@link #NARROW} columns shows: the symbol alone, one column, so the keys keep their room. */
+    private record StatusLabel(String text, String narrow, Style style) {
 
-    private Element statusLabel(AppState state) {
-        StatusLabel label = statusLabelOf(state);
-        return label.text().isEmpty()
-                ? text(" ").length(1)
-                : text(label.text()).style(label.style()).right().length(CharWidth.of(label.text()));
+        StatusLabel(String text, Style style) {
+            this(text, text, style);
+        }
+
+        String at(int width) {
+            return width < NARROW ? narrow : text;
+        }
     }
 
-    private int statusLabelWidth(AppState state) {
-        String text = statusLabelOf(state).text();
+    /** Under this width, the read state on the status bar shrinks to its symbol. */
+    private static final int NARROW = 80;
+
+    private Element statusLabel(AppState state, int width) {
+        StatusLabel label = statusLabelOf(state);
+        String shown = label.at(width);
+        return shown.isEmpty()
+                ? text(" ").length(1)
+                : text(shown).style(label.style()).right().length(CharWidth.of(shown));
+    }
+
+    private int statusLabelWidth(AppState state, int width) {
+        String text = statusLabelOf(state).at(width);
         return text.isEmpty() ? 1 : CharWidth.of(text);
     }
 
     private StatusLabel statusLabelOf(AppState state) {
-        if (state.screen() != Screen.PICKER) {
-            return new StatusLabel("", Style.EMPTY);
+        if (state.screen() == Screen.DASHBOARD) {
+            Dashboard dashboard = state.dashboard();
+            boolean failed = Arrays.stream(Dashboard.Group.values())
+                    .map(dashboard::items)
+                    .anyMatch(AppView::unanswered);
+            return readLabel(dashboard.progress().busy(), dashboard.progress().doneAt(), failed);
+        }
+        if (state.screen() == Screen.REPOSITORY) {
+            AppState.OpenRepo open = state.open();
+            if (open.work().pull().isPresent()) {
+                PullScreen pull = open.work().pull().get();
+                boolean failed = !pull.failures().isEmpty()
+                        || pull.checks().flatMap(PullDetail.Checks::failure).isPresent();
+                return readLabel(pull.busy(), pull.updatedAt(), failed);
+            }
+            boolean failed = unanswered(open.work().pulls().items())
+                    || unanswered(open.work().issues().items());
+            return readLabel(open.progress().busy(), open.progress().doneAt(), failed);
         }
         PickerState picker = state.picker();
         String label;
@@ -1311,6 +1448,34 @@ public final class AppView {
             }
         }
         return new StatusLabel(label, style);
+    }
+
+    /**
+     * Whether the last read of the screen is running, done, or done without GitHub's answer for some part: the answer
+     * to "did r do anything?".
+     */
+    private StatusLabel readLabel(boolean busy, Optional<Instant> doneAt, boolean failed) {
+        if (busy) {
+            return new StatusLabel(doneAt.isPresent() ? "⋯ refreshing " : "⋯ loading ", "⋯", theme.label());
+        }
+        if (doneAt.isEmpty()) {
+            return new StatusLabel("", Style.EMPTY);
+        }
+        if (failed) {
+            return new StatusLabel("✗ not updated ", "✗", Style.EMPTY.fg(theme.error()));
+        }
+        String at = UPDATED_AT.withZone(clock.getZone()).format(doneAt.get());
+        return new StatusLabel("✓ " + at + " ", "✓", Style.EMPTY.fg(theme.success()));
+    }
+
+    /** A list GitHub did not answer: a failure, no sign in, or a saved copy it could not replace. */
+    private static boolean unanswered(Items items) {
+        return switch (items) {
+            case Items.Ready ready -> ready.notice().isPresent();
+            case Items.Loading ignored -> false;
+            case Items.NeedsSignIn ignored -> true;
+            case Items.Failed ignored -> true;
+        };
     }
 
     // Overlays

@@ -9,6 +9,9 @@
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
   pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The bulk proposal sits
   on the status line until Enter confirms it or Esc cancels it. Keep the same confirm-first rule for any new change.
+- `/` filters the list on screen and `h` shows or hides stale items, with one `ListFilter` per dashboard tile and per
+  repository tab. The pull request screen loads its parts (`PullScreen.Part`) separately: keep each tile independent,
+  and after a change, read again only the parts it changed.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
   by side. Check both sizes when you change a layout.
 - The status bar lists the keys that work on the current screen. On a narrow terminal, drop the least useful hints

@@ -1,73 +1,355 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullDetail.Checks;
+import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * The pull request open on a repository's pull requests tab, or opened from the dashboard: what GitHub said, the comment
- * under the cursor, and the change proposed or running on it. Empty {@code detail} and {@code failure} mean GitHub has
- * not answered yet. {@code fromDashboard} is where Esc goes back to.
+ * The pull request open on a repository's pull requests tab, or opened from the dashboard. Each part GitHub is asked
+ * for arrives on its own, so a slow one, often the checks, never holds back the others; an empty part has not
+ * arrived yet. {@code loading} holds the request each part waits for: an answer to an older request is dropped, and a
+ * reload of one part leaves the others' requests alone. {@code fromDashboard} is where Esc goes back to.
+ *
+ * @param head the pull request itself: title, state, merge status, assignees and labels
+ * @param failures why a part could not be read, by part
+ * @param cursor the comment under the cursor
+ * @param updatedAt when the last read of the screen finished: every part it asked for had answered
  */
 public record PullScreen(
         int number,
-        Optional<PullDetail> detail,
-        Optional<String> failure,
+        Optional<PullRequest> head,
+        Optional<List<Review>> reviews,
+        Optional<List<Comment>> comments,
+        Optional<Checks> checks,
+        Map<Part, String> failures,
+        Map<Part, Long> loading,
         int cursor,
         Optional<PullOperation> proposed,
         Optional<PullOperation> running,
         Optional<Note> note,
-        boolean fromDashboard) {
+        boolean fromDashboard,
+        Optional<Instant> updatedAt) {
+
+    /** What the screen asks GitHub for, each on its own. The checks need the head commit, so they follow the head. */
+    public enum Part {
+        HEAD,
+        REVIEWS,
+        COMMENTS,
+        CHECKS;
+
+        public static Set<Part> all() {
+            return EnumSet.allOf(Part.class);
+        }
+    }
+
+    public PullScreen {
+        reviews = reviews.map(List::copyOf);
+        comments = comments.map(List::copyOf);
+        failures = Map.copyOf(failures);
+        loading = Map.copyOf(loading);
+    }
 
     public static PullScreen opening(int number, boolean fromDashboard) {
         return new PullScreen(
                 number,
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Map.of(),
+                Map.of(),
                 0,
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                fromDashboard);
+                fromDashboard,
+                Optional.empty());
+    }
+
+    /**
+     * The pull request with whatever else has arrived: what the proposals and the merge status read. Empty until the
+     * head arrives; the parts still missing read as empty.
+     */
+    public Optional<PullDetail> detail() {
+        return head.map(pull -> new PullDetail(
+                pull, reviews.orElse(List.of()), comments.orElse(List.of()), checks.orElse(Checks.none())));
+    }
+
+    /** Why the pull request itself could not be read: the screen has nothing to show then. */
+    public Optional<String> failure() {
+        return failure(Part.HEAD);
+    }
+
+    public Optional<String> failure(Part part) {
+        return Optional.ofNullable(failures.get(part));
+    }
+
+    /** Whether any part is still on its way: {@code r} waits for it, and the status bar says so. */
+    public boolean busy() {
+        return !loading.isEmpty();
+    }
+
+    public PullScreen withUpdatedAt(Instant value) {
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                Optional.of(value));
+    }
+
+    /** Whether GitHub has been asked for the part and has not answered yet. What was shown before stays meanwhile. */
+    public boolean loading(Part part) {
+        return loading.containsKey(part);
     }
 
     /** Moves the cursor over the comments, clamped to the list: the same clamping a list gets. */
     public PullScreen moved(int delta) {
-        int last = Math.max(0, comments() - 1);
+        int last = Math.max(0, commentCount() - 1);
         return withCursor(Math.min(Math.max(clampedCursor() + delta, 0), last));
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, comments() - 1));
+        return Math.min(Math.max(cursor, 0), Math.max(0, commentCount() - 1));
     }
 
-    private int comments() {
-        return detail.map(value -> value.comments().size()).orElse(0);
+    private int commentCount() {
+        return comments.map(List::size).orElse(0);
+    }
+
+    /** Asks for the parts again under {@code requestId}: only that request's answers are taken for them. */
+    public PullScreen requesting(Set<Part> parts, long requestId) {
+        Map<Part, Long> next = new HashMap<>(loading);
+        parts.forEach(part -> next.put(part, requestId));
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                next,
+                cursor,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
+    }
+
+    private boolean awaits(Part part, long requestId) {
+        Long awaited = loading.get(part);
+        return awaited != null && awaited == requestId;
+    }
+
+    /** The part is answered: it no longer loads. */
+    private Map<Part, Long> done(Part part, Map<Part, Long> from) {
+        Map<Part, Long> next = new HashMap<>(from);
+        next.remove(part);
+        return next;
+    }
+
+    private Map<Part, String> cleared(Part part) {
+        Map<Part, String> next = new HashMap<>(failures);
+        next.remove(part);
+        return next;
+    }
+
+    public PullScreen withHead(long requestId, PullRequest value) {
+        if (!awaits(Part.HEAD, requestId)) {
+            return this;
+        }
+        return new PullScreen(
+                number,
+                Optional.of(value),
+                reviews,
+                comments,
+                checks,
+                cleared(Part.HEAD),
+                done(Part.HEAD, loading),
+                cursor,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
+    }
+
+    public PullScreen withReviews(long requestId, List<Review> value) {
+        if (!awaits(Part.REVIEWS, requestId)) {
+            return this;
+        }
+        return new PullScreen(
+                number,
+                head,
+                Optional.of(value),
+                comments,
+                checks,
+                cleared(Part.REVIEWS),
+                done(Part.REVIEWS, loading),
+                cursor,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
     }
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
-    public PullScreen withDetail(PullDetail value) {
+    public PullScreen withComments(long requestId, List<Comment> value) {
+        if (!awaits(Part.COMMENTS, requestId)) {
+            return this;
+        }
         return new PullScreen(
-                number, Optional.of(value), Optional.empty(), cursor, proposed, running, note, fromDashboard);
+                number,
+                head,
+                reviews,
+                Optional.of(value),
+                checks,
+                cleared(Part.COMMENTS),
+                done(Part.COMMENTS, loading),
+                cursor,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
     }
 
-    public PullScreen withFailure(String message) {
-        return new PullScreen(number, detail, Optional.of(message), cursor, proposed, running, note, fromDashboard);
+    public PullScreen withChecks(long requestId, Checks value) {
+        if (!awaits(Part.CHECKS, requestId)) {
+            return this;
+        }
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                Optional.of(value),
+                cleared(Part.CHECKS),
+                done(Part.CHECKS, loading),
+                cursor,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
+    }
+
+    /** Every part at once, as one answer to {@code requestId}. */
+    public PullScreen withDetail(long requestId, PullDetail value) {
+        return withHead(requestId, value.pull())
+                .withReviews(requestId, value.reviews())
+                .withComments(requestId, value.comments())
+                .withChecks(requestId, value.checks());
+    }
+
+    /** A part could not be read. What was shown before stays, with the reason next to it. */
+    public PullScreen withFailure(long requestId, Part part, String message) {
+        if (!awaits(part, requestId)) {
+            return this;
+        }
+        Map<Part, String> next = new HashMap<>(failures);
+        next.put(part, message);
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                next,
+                done(part, loading),
+                cursor,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
     }
 
     public PullScreen withCursor(int value) {
-        return new PullScreen(number, detail, failure, value, proposed, running, note, fromDashboard);
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                value,
+                proposed,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
-        return new PullScreen(number, detail, failure, cursor, value, running, note, fromDashboard);
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                value,
+                running,
+                note,
+                fromDashboard,
+                updatedAt);
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
-        return new PullScreen(number, detail, failure, cursor, proposed, value, note, fromDashboard);
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                value,
+                note,
+                fromDashboard,
+                updatedAt);
     }
 
     public PullScreen withNote(Optional<Note> value) {
-        return new PullScreen(number, detail, failure, cursor, proposed, running, value, fromDashboard);
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                value,
+                fromDashboard,
+                updatedAt);
     }
 }

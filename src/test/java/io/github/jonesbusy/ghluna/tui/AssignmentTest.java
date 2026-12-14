@@ -22,8 +22,8 @@ class AssignmentTest {
 
     /** No pull requests of the user's own, one review request (#42) and one assigned issue (#7). */
     private static AppModel dashboard() {
-        AppModel model =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         Effect start = model.start();
         long id = ((Effect.Batch) start)
                 .effects().stream()
@@ -34,6 +34,9 @@ class AssignmentTest {
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(PullFixtures.item(42))));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 7))));
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboardDone(id, group);
+        }
         return model;
     }
 
@@ -154,9 +157,10 @@ class AssignmentTest {
     void anItemShowsInOneTileOnly() {
         WorkItem both = PullFixtures.item(42);
         Dashboard dashboard = Dashboard.initial()
-                .withItems(Dashboard.Group.MINE, new Items.Ready(List.of(both)))
-                .withItems(Dashboard.Group.REVIEW, new Items.Ready(List.of(both, PullFixtures.item(43))))
-                .withItems(Dashboard.Group.ASSIGNED, new Items.Ready(List.of(both, PullFixtures.item(43))));
+                .withItems(Dashboard.Group.MINE, new Items.Ready(List.of(both)), TestClock.NOW)
+                .withItems(Dashboard.Group.REVIEW, new Items.Ready(List.of(both, PullFixtures.item(43))), TestClock.NOW)
+                .withItems(
+                        Dashboard.Group.ASSIGNED, new Items.Ready(List.of(both, PullFixtures.item(43))), TestClock.NOW);
 
         assertEquals(List.of(both), dashboard.rows(Dashboard.Group.MINE));
         assertEquals(List.of(PullFixtures.item(43)), dashboard.rows(Dashboard.Group.ASSIGNED));

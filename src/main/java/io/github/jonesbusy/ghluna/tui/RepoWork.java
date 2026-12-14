@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -20,12 +21,21 @@ public record RepoWork(Section section, Pane pulls, Pane issues, Optional<PullSc
         return new RepoWork(value, pulls, issues, pull);
     }
 
-    public RepoWork withPulls(Items items) {
-        return new RepoWork(section, pulls.withItems(items), issues, pull);
+    public RepoWork withPulls(Items items, Instant readAt) {
+        return new RepoWork(section, pulls.withItems(items, readAt), issues, pull);
     }
 
-    public RepoWork withIssues(Items items) {
-        return new RepoWork(section, pulls, issues.withItems(items), pull);
+    public RepoWork withIssues(Items items, Instant readAt) {
+        return new RepoWork(section, pulls, issues.withItems(items, readAt), pull);
+    }
+
+    /** The filter of the list on the current tab. The overview has no list, so the filter is left as it is. */
+    public RepoWork withFilter(ListFilter value) {
+        return switch (section) {
+            case OVERVIEW -> this;
+            case PULLS -> new RepoWork(section, pulls.withFilter(value), issues, pull);
+            case ISSUES -> new RepoWork(section, pulls, issues.withFilter(value), pull);
+        };
     }
 
     public RepoWork withPull(Optional<PullScreen> value) {

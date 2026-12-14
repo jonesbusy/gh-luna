@@ -14,10 +14,12 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +37,7 @@ class PullClientTest {
 
     private HttpServer server;
     private final Map<String, Reply> replies = new HashMap<>();
-    private final List<String> requests = new ArrayList<>();
+    private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     private String lastBody;
 
     @BeforeEach
@@ -76,7 +78,8 @@ class PullClientTest {
                 {"number":42,"title":"Add the thing","state":"open","merged_at":null,"draft":false,
                  "mergeable":true,"mergeable_state":"blocked","user":{"login":"alice"},
                  "head":{"ref":"feature","sha":"abc123"},"base":{"ref":"main","repo":{"permissions":{"admin":true}}},
-                 "html_url":"https://github.com/octocat/gh-luna/pull/42"}""");
+                 "html_url":"https://github.com/octocat/gh-luna/pull/42",
+                 "labels":[{"name":"bug"},{"name":"performance"}]}""");
         reply("GET", PULL + "/reviews", 200, """
                 [{"user":{"login":"bob"},"state":"APPROVED","submitted_at":"2026-12-01T10:00:00Z"},
                  {"user":{"login":"bob"},"state":"CHANGES_REQUESTED","submitted_at":"2026-12-02T10:00:00Z"},
@@ -103,6 +106,7 @@ class PullClientTest {
         assertEquals(Optional.of(true), pull.mergeable());
         assertEquals("blocked", pull.mergeState());
         assertTrue(pull.adminAccess());
+        assertEquals(List.of("bug", "performance"), pull.labels());
 
         assertEquals(
                 List.of("erin", "dave"),
@@ -113,16 +117,19 @@ class PullClientTest {
 
         assertEquals(List.of("carol"), detail.reviewSummary().approvedBy());
         assertEquals(List.of("bob"), detail.reviewSummary().changesRequestedBy());
+        // The reads run side by side, so only the checks have an order: they need the head commit
         assertEquals(
-                List.of(
+                Set.of(
                         "GET " + PULL,
                         "GET " + PULL + "/reviews",
                         "GET /repos/octocat/gh-luna/issues/42/comments",
                         "GET " + PULL + "/comments",
                         "GET " + CHECK_RUNS,
                         "GET " + STATUSES),
-                requests,
-                "exactly six reads, the checks last");
+                Set.copyOf(requests),
+                "exactly six reads");
+        assertEquals(6, requests.size());
+        assertTrue(requests.indexOf("GET " + CHECK_RUNS) > requests.indexOf("GET " + PULL), requests.toString());
     }
 
     @Test

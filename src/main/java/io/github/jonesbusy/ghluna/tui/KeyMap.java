@@ -42,6 +42,12 @@ public final class KeyMap {
 
     /** {@code assignedTile} is whether the cursor is on the tile of items assigned to the user. */
     public static List<Hint> dashboardHints(boolean marked, boolean proposed, boolean assignedTile) {
+        return dashboardHints(marked, proposed, assignedTile, true);
+    }
+
+    /** {@code hidingStale} is whether the focused tile leaves stale items out: h then offers to show them. */
+    public static List<Hint> dashboardHints(
+            boolean marked, boolean proposed, boolean assignedTile, boolean hidingStale) {
         if (proposed) {
             return CONFIRM_HINTS;
         }
@@ -63,6 +69,8 @@ public final class KeyMap {
             hints.add(new Hint("esc", "clear"));
         }
         hints.add(new Hint("enter", "open"));
+        hints.add(new Hint("/", "filter"));
+        hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("tab", "repos"));
         hints.add(new Hint("pgup/dn", "tile"));
@@ -80,6 +88,17 @@ public final class KeyMap {
      */
     public static List<Hint> repositoryTabHints(
             Section section, Optional<RepoOperation> update, boolean clone, boolean syncFork, String homeLabel) {
+        return repositoryTabHints(section, update, clone, syncFork, homeLabel, true);
+    }
+
+    /** {@code hidingStale} is whether the tab leaves stale items out: h then offers to show them. */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("tab", section.next().label().toLowerCase()));
         hints.add(new Hint("esc", "back to " + homeLabel));
@@ -92,13 +111,14 @@ public final class KeyMap {
             if (syncFork) {
                 hints.add(new Hint("s", "sync fork"));
             }
-        } else {
-            hints.add(new Hint("↑↓", "move"));
         }
         hints.add(new Hint("r", "refresh"));
-        // After refresh: when the bar is narrow, the browser hint goes before refresh does
+        // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious
         if (section != Section.OVERVIEW) {
+            hints.add(new Hint("/", "filter"));
+            hints.add(new Hint("↑↓", "move"));
             hints.add(new Hint("o", "browser"));
+            hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
         }
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
@@ -175,14 +195,13 @@ public final class KeyMap {
             new Hint("o", "Open the selected item on GitHub"),
             new Hint("u", "Overview: update the clone from GitHub"),
             new Hint("← →", "Fold or unfold a group"),
-            new Hint("/", "Filter the repo list (esc clears)"),
+            new Hint("/", "Filter the list in view (esc clears)"),
+            new Hint("h", "Show or hide items idle for a month"),
             new Hint("c", "Repository list: scope; overview: clone"),
             new Hint("r", "Refresh what is on screen"),
             new Hint("s", "Overview: sync the fork from upstream"),
             new Hint("space", "Mark an item for a bulk change"),
-            new Hint("a", "Approve the pull request, or the marked ones"),
-            new Hint("m", "Merge the pull request, or the marked ones"),
-            new Hint("x", "Close the pull request, or the marked ones"),
+            new Hint("a m x", "Approve, merge or close (or the marked)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
@@ -295,6 +314,9 @@ public final class KeyMap {
         }
         if (event.isChar('i') || event.isChar('I')) {
             return Command.ASSIGN;
+        }
+        if (event.isChar('h') || event.isChar('H')) {
+            return Command.TOGGLE_STALE;
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;

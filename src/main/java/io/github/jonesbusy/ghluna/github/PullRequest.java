@@ -22,10 +22,46 @@ public record PullRequest(
         String mergeState,
         boolean adminAccess,
         String url,
-        List<String> assignees) {
+        List<String> assignees,
+        List<String> labels) {
 
     public PullRequest {
         assignees = List.copyOf(assignees);
+        labels = List.copyOf(labels);
+    }
+
+    /** A pull request with no labels. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url,
+            List<String> assignees) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                List.of());
     }
 
     /** A pull request nobody is assigned to. */
@@ -57,6 +93,7 @@ public record PullRequest(
                 mergeState,
                 adminAccess,
                 url,
+                List.of(),
                 List.of());
     }
 

@@ -2,8 +2,10 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -18,6 +20,8 @@ import java.util.function.Predicate;
  * @param cursors the cursor of each group, in {@link Group} order, kept while another tile has the focus
  * @param chosen whether the user moved the focus: until then it follows the results
  * @param bulk the pull requests marked with space, and the bulk change proposed or running on them
+ * @param filters the filter of each group, in {@link Group} order: its keyword, and whether stale items are hidden
+ * @param progress the searches of the latest load still running, and when the last load finished
  */
 public record Dashboard(
         long requestId,
@@ -27,7 +31,9 @@ public record Dashboard(
         Group focus,
         List<Integer> cursors,
         boolean chosen,
-        Bulk bulk) {
+        Bulk bulk,
+        List<ListFilter> filters,
+        Progress<Group> progress) {
 
     public enum Group {
         MINE("Your pull requests"),
@@ -141,6 +147,7 @@ public record Dashboard(
 
     public Dashboard {
         cursors = List.copyOf(cursors);
+        filters = List.copyOf(filters);
     }
 
     public static Dashboard initial() {
@@ -152,7 +159,9 @@ public record Dashboard(
                 Group.MINE,
                 List.of(0, 0, 0),
                 false,
-                Bulk.none());
+                Bulk.none(),
+                List.of(ListFilter.initial(), ListFilter.initial(), ListFilter.initial()),
+                Progress.idle());
     }
 
     public boolean loaded() {
@@ -173,15 +182,50 @@ public record Dashboard(
     }
 
     /**
-     * The rows a tile lists. An item shows in one tile only: your own pull requests first, then what is assigned to you,
-     * so assigning a review request to yourself moves it out of the review tile.
+     * The rows a tile lists: what its filter keeps, of the items no earlier tile shows. An item shows in one tile only:
+     * your own pull requests first, then what is assigned to you, so assigning a review request to yourself moves it
+     * out of the review tile.
      */
     public List<WorkItem> rows(Group group) {
+        return unfiltered(group).stream().filter(filter(group)::keeps).toList();
+    }
+
+    /** The items a tile would list before its filter. */
+    private List<WorkItem> unfiltered(Group group) {
         return switch (group) {
             case MINE -> allRows(Group.MINE);
             case ASSIGNED -> without(allRows(Group.ASSIGNED), List.of(Group.MINE));
             case REVIEW -> without(allRows(Group.REVIEW), List.of(Group.MINE, Group.ASSIGNED));
         };
+    }
+
+    public ListFilter filter(Group group) {
+        return filters.get(group.ordinal());
+    }
+
+    /** How many items the tile leaves out only because they are stale. */
+    public int staleHidden(Group group) {
+        ListFilter filter = filter(group);
+        return (int) unfiltered(group).stream()
+                .filter(item -> filter.hideStale() && filter.stale(item))
+                .count();
+    }
+
+    /** Whether the focused tile takes typed text: the keys go to its keyword. */
+    public boolean typing() {
+        return filter(focus).typing();
+    }
+
+    public Dashboard withFilter(Group group, ListFilter value) {
+        List<Integer> next = new ArrayList<>(cursors);
+        // A new keyword starts at the top of the tile; toggling stale keeps the place
+        if (!value.keyword().equals(filter(group).keyword())) {
+            next.set(group.ordinal(), 0);
+        }
+        List<ListFilter> nextFilters = new ArrayList<>(filters);
+        nextFilters.set(group.ordinal(), value);
+        // Filtering a tile is a choice: the focus stays where the user put it, even when the tile empties
+        return new Dashboard(requestId, mine, reviews, assigned, focus, next, true, bulk, nextFilters, progress);
     }
 
     private List<WorkItem> without(List<WorkItem> items, List<Group> earlier) {
@@ -209,7 +253,16 @@ public record Dashboard(
             next.add(0, item);
         }
         return new Dashboard(
-                requestId, mine, reviews, new Items.Ready(next, ready.notice()), focus, cursors, chosen, bulk);
+                requestId,
+                mine,
+                reviews,
+                new Items.Ready(next, ready.notice()),
+                focus,
+                cursors,
+                chosen,
+                bulk,
+                filters,
+                progress);
     }
 
     public boolean isMarked(WorkItem item) {
@@ -218,13 +271,30 @@ public record Dashboard(
 
     /**
      * Until the user moves the focus, it follows the results: a focused tile with nothing to select, still loading or
-     * empty, hands it to the first group that has items.
+     * empty, hands it to the first group that has items. {@code readAt} is when the list was read.
      */
-    public Dashboard withItems(Group group, Items value) {
+    public Dashboard withItems(Group group, Items value, Instant readAt) {
+        List<ListFilter> nextFilters = new ArrayList<>(filters);
+        nextFilters.set(group.ordinal(), filter(group).readAt(readAt));
         Dashboard next = (switch (group) {
-                    case MINE -> new Dashboard(requestId, value, reviews, assigned, focus, cursors, chosen, bulk);
-                    case REVIEW -> new Dashboard(requestId, mine, value, assigned, focus, cursors, chosen, bulk);
-                    case ASSIGNED -> new Dashboard(requestId, mine, reviews, value, focus, cursors, chosen, bulk);
+                    case MINE ->
+                        new Dashboard(
+                                requestId,
+                                value,
+                                reviews,
+                                assigned,
+                                focus,
+                                cursors,
+                                chosen,
+                                bulk,
+                                nextFilters,
+                                progress);
+                    case REVIEW ->
+                        new Dashboard(
+                                requestId, mine, value, assigned, focus, cursors, chosen, bulk, nextFilters, progress);
+                    case ASSIGNED ->
+                        new Dashboard(
+                                requestId, mine, reviews, value, focus, cursors, chosen, bulk, nextFilters, progress);
                 })
                 .pruned();
         if (!chosen && next.rows(focus).isEmpty()) {
@@ -250,7 +320,9 @@ public record Dashboard(
                 focus,
                 cursors,
                 chosen,
-                bulk.retaining(item -> !gone.test(item)));
+                bulk.retaining(item -> !gone.test(item)),
+                filters,
+                progress);
     }
 
     private static Items without(Items items, Predicate<WorkItem> gone) {
@@ -270,16 +342,33 @@ public record Dashboard(
         return Arrays.stream(Group.values()).anyMatch(group -> contains(group, item));
     }
 
+    /** A new load: the three searches start again, and the answers of any earlier load will be dropped. */
     public Dashboard withRequest(long id) {
-        return new Dashboard(id, mine, reviews, assigned, focus, cursors, chosen, bulk);
+        return new Dashboard(
+                id,
+                mine,
+                reviews,
+                assigned,
+                focus,
+                cursors,
+                chosen,
+                bulk,
+                filters,
+                progress.started(EnumSet.allOf(Group.class)));
+    }
+
+    /** The search of the group has given its last answer. */
+    public Dashboard withDone(Group group, Instant at) {
+        return new Dashboard(
+                requestId, mine, reviews, assigned, focus, cursors, chosen, bulk, filters, progress.done(group, at));
     }
 
     public Dashboard withFocus(Group group) {
-        return new Dashboard(requestId, mine, reviews, assigned, group, cursors, chosen, bulk);
+        return new Dashboard(requestId, mine, reviews, assigned, group, cursors, chosen, bulk, filters, progress);
     }
 
     public Dashboard withBulk(Bulk value) {
-        return new Dashboard(requestId, mine, reviews, assigned, focus, cursors, chosen, value);
+        return new Dashboard(requestId, mine, reviews, assigned, focus, cursors, chosen, value, filters, progress);
     }
 
     /** The cursor of the focused tile, inside its list. */
@@ -303,14 +392,14 @@ public record Dashboard(
         next.set(
                 focus.ordinal(),
                 clamp((long) clampedCursor() + delta, rows(focus).size()));
-        return new Dashboard(requestId, mine, reviews, assigned, focus, next, chosen, bulk);
+        return new Dashboard(requestId, mine, reviews, assigned, focus, next, chosen, bulk, filters, progress);
     }
 
     /** Focuses the next or previous tile, stopping at the first and the last. Empty tiles take the focus too. */
     public Dashboard movedTile(int delta) {
         Group[] all = Group.values();
         int index = Math.min(Math.max(focus.ordinal() + delta, 0), all.length - 1);
-        return new Dashboard(requestId, mine, reviews, assigned, all[index], cursors, true, bulk);
+        return new Dashboard(requestId, mine, reviews, assigned, all[index], cursors, true, bulk, filters, progress);
     }
 
     private static int clamp(long cursor, int size) {

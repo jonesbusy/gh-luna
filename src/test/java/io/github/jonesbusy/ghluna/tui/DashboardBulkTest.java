@@ -22,8 +22,8 @@ class DashboardBulkTest {
 
     /** The dashboard with two of the user's pull requests, and one assigned issue. */
     private static AppModel dashboard() {
-        AppModel model =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = find(model.start(), Effect.LoadDashboard.class).requestId();
         model.onDashboard(
                 id,
@@ -31,6 +31,9 @@ class DashboardBulkTest {
                 new Items.Ready(List.of(WorkNavigationTest.pull(GH_LUNA, 42), WorkNavigationTest.pull(GH_LUNA, 43))));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 7))));
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboardDone(id, group);
+        }
         return model;
     }
 

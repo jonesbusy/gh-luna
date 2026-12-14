@@ -69,8 +69,8 @@ final class PullFixtures {
 
     /** A repository on its pull requests tab, with #42 opened and GitHub's answer for it. */
     static AppModel openPull(PullDetail detail) {
-        AppModel model =
-                new AppModel(new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(GH_LUNA), false));
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(GH_LUNA), false), TestClock.FIXED);
         model.start();
         long id = model.state().open().requestId();
         model.onPulls(id, new Items.Ready(List.of(item(42))));
@@ -79,6 +79,41 @@ final class PullFixtures {
         model.update(Action.Command.OPEN);
         model.onPullDetail(model.state().open().requestId(), detail);
         return model;
+    }
+
+    /** #42 opened, with only the pull request itself answered: reviews, comments and checks still on their way. */
+    static AppModel openingPull(PullRequest head) {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(GH_LUNA), false), TestClock.FIXED);
+        model.start();
+        long id = model.state().open().requestId();
+        model.onPulls(id, new Items.Ready(List.of(item(42))));
+        model.onIssues(id, new Items.Ready(List.of()));
+        model.update(Action.Command.TAB_PULLS);
+        model.update(Action.Command.OPEN);
+        model.onPullHead(model.state().open().requestId(), head);
+        return model;
+    }
+
+    /** {@link #clean()} with labels. */
+    static PullRequest labelled(String... labels) {
+        PullRequest pull = clean();
+        return new PullRequest(
+                pull.repo(),
+                pull.number(),
+                pull.title(),
+                pull.author(),
+                pull.state(),
+                pull.draft(),
+                pull.base(),
+                pull.head(),
+                pull.headSha(),
+                pull.mergeable(),
+                pull.mergeState(),
+                pull.adminAccess(),
+                pull.url(),
+                pull.assignees(),
+                List.of(labels));
     }
 
     /** The pull request row as the pull requests tab lists it. */

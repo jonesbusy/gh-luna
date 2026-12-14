@@ -21,4 +21,4 @@
 │ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
 │ https://github.com/octocat/gh-luna/pull/42                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  i  assign me  enter  open  ?  help  q  quit
+  ↑↓  move  space  mark  i  assign me  enter  open  ?  help  q  quit    ✓ 13:00
