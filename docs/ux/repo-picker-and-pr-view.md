@@ -8,7 +8,7 @@ Status: planned. The picker part is implemented on `feat/repo-picker`; the PR vi
 - **Personal by default.** GitHub is asked only for the signed-in user's own repositories. Other owners are loaded on request.
 - **Nothing heavy without a warning.** Loading every repository the token can reach is behind an explicit choice and a confirmation.
 - **Enter goes somewhere useful.** Choosing a repository opens its pull requests, not a placeholder.
-- **Read-only in V0.** Nothing in this flow writes to GitHub.
+- **Writes only on confirm.** The pull request flow is read-only. The repository screen clones, pulls and syncs forks, each after a second Enter.
 
 ## Picker
 
@@ -81,6 +81,28 @@ Repositories are grouped in this order: **Cloned locally** (every repository wit
 - No token: local clones still show, with how to sign in (`gh auth login` or `GH_TOKEN`).
 - Rejected token: say which source was rejected and how to refresh it.
 - Unknown login or network error: show the message in the list header; the scope stays selected so `c` can change it.
+
+## Repository screen: clone, pull, fork sync
+
+Implemented in `feat/repo-actions`. Opening a repository from the picker shows its local clone, git state, fork status and the operations on offer. The pull request list described below comes next.
+
+```
+ octocat/gh-luna
+ Local clone  /home/me/git/gh-luna
+ Branch       feat/x tracks origin/feat/x, ↑2 ↓1 · 3 changed
+ Fork         fork of jenkins-infra/gh-luna · default branch main
+
+ Pull /home/me/git/gh-luna with git pull --ff-only?
+ enter confirms · esc cancels
+```
+
+- **Not cloned:** Enter proposes a clone into the scanned folder (`https://github.com/owner/name.git`). Pull and sync are refused with the reason.
+- **Cloned:** Enter proposes a pull (fast-forward only). `u` proposes a pull, `s` a fork sync.
+- **Fork sync** is shown only for forks. It asks GitHub to merge the upstream's default branch into the fork (`merge-upstream`), and needs a token that can write the fork's contents. Without a token the fork status says so.
+- **Every operation needs a second Enter.** Esc cancels the proposal. Nothing runs from a key alone.
+- **Reading** fetches the remotes first, so "behind" counts against GitHub now. A failed fetch (offline) is shown and the local state is still read.
+- Git never prompts (`GIT_TERMINAL_PROMPT=0`, `BatchMode` for ssh): a clone or pull that needs a password fails with git's message instead of freezing the screen.
+- `r` reads the repository again (refused while an operation runs).
 
 ## Enter opens the pull request view
 

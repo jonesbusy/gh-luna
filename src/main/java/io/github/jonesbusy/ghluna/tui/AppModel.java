@@ -1,12 +1,16 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
+import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
@@ -42,9 +46,31 @@ public final class AppModel {
          * same request id.
          */
         record Load(long requestId, Path root, RepoScope scope) implements Effect {}
+
+        /** Read the repository's facts from GitHub and, when there is a clone, its git status. */
+        record LoadRepo(long requestId, RepoRef repo, Optional<Path> path) implements Effect {}
+
+        /**
+         * Run a confirmed operation off the UI thread and report it with {@link #onOperationDone}. {@code defaultBranch}
+         * is empty when GitHub has not said.
+         */
+        record Run(
+                long requestId,
+                RepoOperation operation,
+                RepoRef repo,
+                Optional<Path> path,
+                Path root,
+                String defaultBranch)
+                implements Effect {}
+
+        /** Several effects, run in order. */
+        record Batch(List<Effect> effects) implements Effect {}
     }
 
     private AppState state;
+
+    /** Ids for repository loads and operations. Shared by all of them, so a result never matches a newer request. */
+    private long sequence;
 
     public AppModel(Startup startup) {
         Optional<RepoRef> current = startup.enclosing().map(LocalClone::repo);
@@ -54,11 +80,14 @@ public final class AppModel {
             Optional<Path> path = startup.enclosing()
                     .filter(clone -> clone.repo().equals(requested))
                     .map(LocalClone::path);
-            state = new AppState(Screen.REPOSITORY, new OpenRepo(requested, path), picker, false);
+            state = new AppState(Screen.REPOSITORY, OpenRepo.of(requested, path, startup.root()), picker, false);
         } else if (startup.enclosing().isPresent() && !startup.forcePicker()) {
             LocalClone clone = startup.enclosing().get();
             state = new AppState(
-                    Screen.REPOSITORY, new OpenRepo(clone.repo(), Optional.of(clone.path())), picker, false);
+                    Screen.REPOSITORY,
+                    OpenRepo.of(clone.repo(), Optional.of(clone.path()), startup.root()),
+                    picker,
+                    false);
         } else {
             state = new AppState(Screen.PICKER, null, picker, false);
         }
@@ -70,7 +99,11 @@ public final class AppModel {
 
     /** First load when the screen opens. */
     public Effect start() {
-        return load();
+        Effect picker = load();
+        if (state.screen() == Screen.REPOSITORY) {
+            return new Effect.Batch(List.of(picker, reloadRepo()));
+        }
+        return picker;
     }
 
     public Effect update(Action action) {
@@ -88,7 +121,7 @@ public final class AppModel {
     private Effect command(Command command, int pageRows) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case REFRESH -> load();
+            case REFRESH -> refresh();
             case TOGGLE_HELP -> {
                 state = withHelp(!state.helpVisible());
                 yield Effect.NONE;
@@ -111,6 +144,8 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case OPEN -> open();
+            case PULL -> repositoryCommand(RepoOperation.PULL);
+            case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
             case START_FILTER -> {
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
                     PickerState picker = state.picker();
@@ -269,8 +304,8 @@ public final class AppModel {
     }
 
     private Effect open() {
-        if (state.screen() != Screen.PICKER) {
-            return Effect.NONE;
+        if (state.screen() == Screen.REPOSITORY) {
+            return proposeOrRun();
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -286,12 +321,148 @@ public final class AppModel {
             return Effect.NONE;
         }
         Entry entry = selected.get();
+        OpenRepo open = OpenRepo.of(entry.repo(), entry.path(), picker.root());
         state = new AppState(
-                Screen.REPOSITORY,
-                new OpenRepo(entry.repo(), entry.path()),
-                picker.withFilter(picker.filter(), false, picker.clampedCursor()),
-                false);
+                Screen.REPOSITORY, open, picker.withFilter(picker.filter(), false, picker.clampedCursor()), false);
+        return reloadRepo();
+    }
+
+    /** Refresh on the picker rescans and reloads; on the repository screen it reads the repository again. */
+    private Effect refresh() {
+        if (state.screen() != Screen.REPOSITORY) {
+            return load();
+        }
+        if (state.open().running().isPresent()) {
+            return Effect.NONE;
+        }
+        return reloadRepo();
+    }
+
+    /** Asks GitHub and reads the clone again for the repository on screen. */
+    private Effect reloadRepo() {
+        OpenRepo open = state.open();
+        long id = nextId();
+        setOpen(open.withRequest(id));
+        return new Effect.LoadRepo(id, open.repo(), open.path());
+    }
+
+    /** Enter on the repository screen: proposes the main operation, or runs the one already proposed. */
+    private Effect proposeOrRun() {
+        OpenRepo open = state.open();
+        if (open.proposed().isPresent()) {
+            return start(open.proposed().get());
+        }
+        return propose(open.path().isPresent() ? RepoOperation.PULL : RepoOperation.CLONE);
+    }
+
+    /** The keys u and s on the repository screen: propose that operation. */
+    private Effect repositoryCommand(RepoOperation operation) {
+        return state.screen() == Screen.REPOSITORY ? propose(operation) : Effect.NONE;
+    }
+
+    /** Shows what the operation will do and waits for Enter. A refused operation says why instead. */
+    private Effect propose(RepoOperation operation) {
+        OpenRepo open = state.open();
+        if (open.running().isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = refusal(open, operation);
+        if (refusal.isPresent()) {
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+        } else {
+            setOpen(open.withProposed(Optional.of(operation)).withNote(Optional.empty()));
+        }
         return Effect.NONE;
+    }
+
+    /** Confirmed: the operation starts. The proposal is checked again, since the clone may have changed since. */
+    private Effect start(RepoOperation operation) {
+        OpenRepo open = state.open();
+        Optional<String> refusal = refusal(open, operation);
+        if (refusal.isPresent()) {
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withRequest(id)
+                .withProposed(Optional.empty())
+                .withRunning(Optional.of(operation))
+                .withNote(Optional.empty()));
+        String defaultBranch = open.info()
+                .filter(RepoInfo.Details.class::isInstance)
+                .map(info -> ((RepoInfo.Details) info).defaultBranch())
+                .orElse("");
+        return new Effect.Run(id, operation, open.repo(), open.path(), open.root(), defaultBranch);
+    }
+
+    private static Optional<String> refusal(OpenRepo open, RepoOperation operation) {
+        return switch (operation) {
+            case CLONE -> open.path().map(path -> "Already cloned at " + path);
+            case PULL ->
+                open.path().isEmpty() ? Optional.of("Not cloned yet: enter clones it first") : Optional.empty();
+            case SYNC_FORK -> syncRefusal(open.info());
+        };
+    }
+
+    private static Optional<String> syncRefusal(Optional<RepoInfo> info) {
+        if (info.isEmpty()) {
+            return Optional.of("Still asking GitHub whether this is a fork");
+        }
+        return switch (info.get()) {
+            case RepoInfo.Details details when details.fork() -> Optional.empty();
+            case RepoInfo.Details ignored -> Optional.of("Not a fork: nothing to sync");
+            case RepoInfo.Unavailable unavailable ->
+                Optional.of("Cannot tell whether this is a fork: " + unavailable.reason());
+        };
+    }
+
+    /** The facts from GitHub, for the repository on screen. Dropped when a newer load replaced it. */
+    public void onRepoInfo(long requestId, RepoInfo info) {
+        if (isCurrent(requestId)) {
+            setOpen(state.open().withInfo(info));
+        }
+    }
+
+    /** The clone's git status, for the repository on screen. */
+    public void onGitStatus(long requestId, GitStatus status) {
+        if (isCurrent(requestId)) {
+            setOpen(state.open().withGit(Optional.of(status)));
+        }
+    }
+
+    /** Reading the repository or its clone failed: say so on the screen. */
+    public void onRepoFailure(long requestId, String message) {
+        if (isCurrent(requestId)) {
+            setOpen(state.open().withNote(Optional.of(new Note(false, message))));
+        }
+    }
+
+    /**
+     * An operation finished. Its outcome becomes the note, and the repository is read again so the screen shows the
+     * new state.
+     */
+    public Effect onOperationDone(OperationResult result) {
+        if (!isCurrent(result.requestId())) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        setOpen(open.withRunning(Optional.empty())
+                .withPath(result.path().isPresent() ? result.path() : open.path())
+                .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        return reloadRepo();
+    }
+
+    private boolean isCurrent(long requestId) {
+        return state.open() != null && state.open().requestId() == requestId;
+    }
+
+    private long nextId() {
+        return ++sequence;
+    }
+
+    private void setOpen(OpenRepo open) {
+        state = new AppState(state.screen(), open, state.picker(), state.helpVisible());
     }
 
     private Effect backspace() {
@@ -314,6 +485,10 @@ public final class AppModel {
     private Effect closeOverlay() {
         if (state.helpVisible()) {
             state = withHelp(false);
+            return Effect.NONE;
+        }
+        if (state.screen() == Screen.REPOSITORY && state.open().proposed().isPresent()) {
+            setOpen(state.open().withProposed(Optional.empty()));
             return Effect.NONE;
         }
         PickerState picker = state.picker();

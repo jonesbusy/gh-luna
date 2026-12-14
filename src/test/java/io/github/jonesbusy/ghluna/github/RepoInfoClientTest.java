@@ -1,0 +1,121 @@
+package io.github.jonesbusy.ghluna.github;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.sun.net.httpserver.HttpServer;
+import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Runs the client against a local fake API: no network, no real token. */
+class RepoInfoClientTest {
+
+    private static final Token TOKEN = new Token("fake-test-token", "GH_TOKEN");
+    private static final RepoRef FORK = new RepoRef("octocat", "dotfiles");
+
+    private HttpServer server;
+    private int mergeStatus = 200;
+    private String mergeBody = "{\"message\":\"Successfully fetched and fast-forwarded from upstream\"}";
+    private final List<String> merges = new ArrayList<>();
+
+    @BeforeEach
+    void startServer() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            int status = 200;
+            String body;
+            if (path.equals("/repos/octocat/dotfiles")) {
+                body = forkJson();
+            } else if (path.equals("/repos/octocat/gh-luna/merge-upstream")) {
+                merges.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                status = mergeStatus;
+                body = mergeBody;
+            } else {
+                status = 404;
+                body = "{\"message\":\"Not Found\"}";
+            }
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+    }
+
+    @AfterEach
+    void stopServer() {
+        server.stop(0);
+    }
+
+    private RepoInfoClient client(Optional<Token> token) {
+        return new RepoInfoClient(
+                () -> token, "http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    private static String forkJson() {
+        return """
+                {"id":1,"name":"dotfiles","full_name":"octocat/dotfiles","private":false,"fork":true,
+                 "owner":{"login":"octocat","id":1,"type":"User"},
+                 "url":"https://api.github.com/repos/octocat/dotfiles","default_branch":"main",
+                 "parent":{"id":2,"name":"dotfiles","full_name":"someone/dotfiles","private":false,"fork":false,
+                   "owner":{"login":"someone","id":2,"type":"User"},
+                   "url":"https://api.github.com/repos/someone/dotfiles","default_branch":"trunk"}}""";
+    }
+
+    @Test
+    void aForkReportsItsParentAndDefaultBranch() {
+        RepoInfo info = client(Optional.of(TOKEN)).details(FORK);
+        RepoInfo.Details details = assertInstanceOf(RepoInfo.Details.class, info);
+        assertEquals(true, details.fork());
+        assertEquals(Optional.of(new RepoRef("someone", "dotfiles")), details.parent());
+        assertEquals("main", details.defaultBranch());
+    }
+
+    @Test
+    void withoutATokenNothingIsAskedAndTheReasonSaysSo() {
+        RepoInfo info = client(Optional.empty()).details(FORK);
+        assertInstanceOf(RepoInfo.Unavailable.class, info);
+    }
+
+    @Test
+    void syncPostsTheBranchAndReturnsGitHubsMessage() throws IOException {
+        String message = client(Optional.of(TOKEN)).syncFork(new RepoRef("octocat", "gh-luna"), "main");
+        assertEquals("Successfully fetched and fast-forwarded from upstream", message);
+        assertEquals(List.of("{\"branch\":\"main\"}"), merges);
+    }
+
+    @Test
+    void aConflictIsAReadableFailureNeverTheToken() {
+        mergeStatus = 409;
+        mergeBody = "{\"message\":\"Merge conflict\"}";
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).syncFork(new RepoRef("octocat", "gh-luna"), "main"));
+        assertEquals(true, failure.getMessage().contains("conflicts"), failure.getMessage());
+        assertFalse(failure.getMessage().contains("fake-test-token"));
+    }
+
+    @Test
+    void syncNeedsATokenBeforeAnyRequest() {
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.empty()).syncFork(new RepoRef("octocat", "gh-luna"), "main"));
+        assertEquals("Sign in to sync the fork", failure.getMessage());
+        assertEquals(List.of(), merges);
+    }
+}

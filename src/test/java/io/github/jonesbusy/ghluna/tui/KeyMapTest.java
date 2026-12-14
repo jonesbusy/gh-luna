@@ -102,4 +102,11 @@ class KeyMapTest {
         assertEquals(Command.FOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.FILTER));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.CONTEXT));
     }
+
+    @Test
+    void pullAndSyncKeysAreBoundWhileBrowsing() {
+        assertEquals(Command.PULL, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.SYNC_FORK, KeyMap.actionFor(KeyEvent.ofChar('s'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('u'), KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.FILTER));
+    }
 }

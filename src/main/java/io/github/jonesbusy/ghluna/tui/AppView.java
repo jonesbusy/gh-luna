@@ -16,9 +16,12 @@ import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.TextElement;
+import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
@@ -257,16 +260,98 @@ public final class AppView {
                 Span.styled(entry.source().label(), Style.EMPTY.dim()));
     }
 
+    /** The repository screen: where the clone is, its git state, its fork status, and the operations on offer. */
     private Element repository(AppState.OpenRepo open) {
         RepoRef repo = open.repo();
-        return lines(
-                line(repo.fullName(), Style.EMPTY.bold().fg(theme.accent())),
-                Line.empty(),
-                field("Local clone", open.path().map(Path::toString).orElse("not cloned under the scanned folder")),
-                field("Access", "read-only, gh-luna makes no changes on GitHub"),
-                Line.empty(),
-                line("Pull requests and issues come in the next phase.", Style.EMPTY.dim()),
-                line("Press p to choose another repository.", Style.EMPTY.dim()));
+        List<Line> lines = new ArrayList<>();
+        lines.add(line(repo.fullName(), Style.EMPTY.bold().fg(theme.accent())));
+        lines.add(Line.empty());
+        lines.add(field("Local clone", open.path().map(Path::toString).orElse("not cloned yet")));
+        lines.add(field("Branch", branchText(open)));
+        lines.add(field("Fork", forkText(open)));
+        lines.add(Line.empty());
+        lines.addAll(operationLines(open));
+        lines.add(Line.empty());
+        lines.add(
+                line("Pull and clone use git; sync uses GitHub and needs a token that can write.", Style.EMPTY.dim()));
+        return lines(lines.toArray(Line[]::new));
+    }
+
+    private String branchText(AppState.OpenRepo open) {
+        if (open.path().isEmpty()) {
+            return "no clone";
+        }
+        if (open.git().isEmpty()) {
+            return "reading git status";
+        }
+        GitStatus git = open.git().get();
+        StringBuilder text = new StringBuilder(git.detached() ? "detached HEAD" : git.branch());
+        git.upstream().ifPresent(upstream -> {
+            text.append(" tracks ").append(upstream);
+            if (git.ahead() == 0 && git.behind() == 0) {
+                text.append(", up to date");
+            } else {
+                text.append(git.ahead() > 0 ? " ↑" + git.ahead() : "");
+                text.append(git.behind() > 0 ? " ↓" + git.behind() : "");
+            }
+        });
+        text.append(" · ").append(git.clean() ? "clean" : git.changes() + " changed");
+        return text.toString();
+    }
+
+    private String forkText(AppState.OpenRepo open) {
+        if (open.info().isEmpty()) {
+            return "asking GitHub";
+        }
+        return switch (open.info().get()) {
+            case RepoInfo.Details details
+            when details.fork() ->
+                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream") + " · default branch "
+                        + details.defaultBranch();
+            case RepoInfo.Details ignored -> "not a fork";
+            case RepoInfo.Unavailable unavailable -> unavailable.reason();
+        };
+    }
+
+    /** What is happening, what is proposed and waiting for Enter, and the outcome of the last operation. */
+    private List<Line> operationLines(AppState.OpenRepo open) {
+        List<Line> lines = new ArrayList<>();
+        if (open.running().isPresent()) {
+            lines.add(line("⋯ " + open.running().get().label() + " running", Style.EMPTY.dim()));
+        } else if (open.proposed().isPresent()) {
+            lines.add(line(proposal(open, open.proposed().get()), Style.EMPTY.bold()));
+            lines.add(line("enter confirms · esc cancels", Style.EMPTY.dim()));
+        } else if (open.path().isEmpty()) {
+            lines.add(line(
+                    "enter clones it into " + open.root().resolve(open.repo().name()), Style.EMPTY.dim()));
+        } else {
+            lines.add(line("enter or u pulls the clone · s syncs the fork", Style.EMPTY.dim()));
+        }
+        open.note()
+                .ifPresent(note -> lines.add(Line.from(
+                        Span.styled(
+                                note.ok() ? "✓ " : "✗ ",
+                                Style.EMPTY
+                                        .fg(note.ok() ? theme.success() : theme.error())
+                                        .bold()),
+                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        return lines;
+    }
+
+    private static String proposal(AppState.OpenRepo open, RepoOperation operation) {
+        return switch (operation) {
+            case CLONE ->
+                "Clone https://github.com/" + open.repo().fullName() + ".git into "
+                        + open.root().resolve(open.repo().name()) + "?";
+            case PULL ->
+                "Pull " + open.path().map(Path::toString).orElse("the clone")
+                        + " with git pull --ff-only?"
+                        + open.git()
+                                .filter(git -> !git.clean())
+                                .map(git -> " (" + git.changes() + " local changes: pull may refuse)")
+                                .orElse("");
+            case SYNC_FORK -> "Sync " + open.repo().fullName() + " from its upstream on GitHub?";
+        };
     }
 
     private Element statusBar(AppState state) {
@@ -283,7 +368,7 @@ public final class AppView {
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
         if (state.screen() == Screen.REPOSITORY) {
-            return KeyMap.REPO_HINTS;
+            return state.open().proposed().isPresent() ? KeyMap.CONFIRM_HINTS : KeyMap.REPO_HINTS;
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {

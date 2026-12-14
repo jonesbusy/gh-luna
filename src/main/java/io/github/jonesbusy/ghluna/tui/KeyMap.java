@@ -42,8 +42,18 @@ public final class KeyMap {
             new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
 
     /** Status bar of a repository screen. */
-    public static final List<Hint> REPO_HINTS =
-            List.of(new Hint("p", "repositories"), new Hint("?", "help"), new Hint("q", "quit"));
+    public static final List<Hint> REPO_HINTS = List.of(
+            new Hint("enter", "clone or pull"),
+            new Hint("u", "pull"),
+            new Hint("s", "sync fork"),
+            new Hint("r", "refresh"),
+            new Hint("p", "repositories"),
+            new Hint("?", "help"),
+            new Hint("q", "quit"));
+
+    /** Status bar while an operation waits for Enter. */
+    public static final List<Hint> CONFIRM_HINTS =
+            List.of(new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
     /** Every binding, for the help overlay. */
     public static final List<Hint> ALL_HINTS = List.of(
@@ -56,6 +66,8 @@ public final class KeyMap {
             new Hint("c", "Change scope (organisation or login)"),
             new Hint("r", "Scan folders and ask GitHub again"),
             new Hint("p", "Back to the repository list"),
+            new Hint("u", "Repository: pull the clone (fast-forward only)"),
+            new Hint("s", "Repository: sync the fork from its upstream"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close help, clear the filter, or go back"),
             new Hint("q", "Quit"),
@@ -121,6 +133,12 @@ public final class KeyMap {
         }
         if (event.isChar('/')) {
             return Command.START_FILTER;
+        }
+        if (event.isChar('u') || event.isChar('U')) {
+            return Command.PULL;
+        }
+        if (event.isChar('s') || event.isChar('S')) {
+            return Command.SYNC_FORK;
         }
         if (event.isChar('c') || event.isChar('C')) {
             return Command.CHANGE_SCOPE;

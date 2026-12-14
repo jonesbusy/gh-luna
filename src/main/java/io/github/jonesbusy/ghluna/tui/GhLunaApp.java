@@ -7,10 +7,19 @@ import dev.tamboui.toolkit.event.EventResult;
 import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Glue between TamboUI and the screen: keys go through {@link KeyMap} to the {@link AppModel}, effects run here, and
@@ -22,12 +31,17 @@ public final class GhLunaApp extends ToolkitApp {
     private final AppModel model;
     private final CloneFinder finder;
     private final RepoLister lister;
+    private final RepoInfoClient infos;
+    private final Git git;
     private final AppView view;
 
-    public GhLunaApp(AppModel model, CloneFinder finder, RepoLister lister, AppView view) {
+    public GhLunaApp(
+            AppModel model, CloneFinder finder, RepoLister lister, RepoInfoClient infos, Git git, AppView view) {
         this.model = model;
         this.finder = finder;
         this.lister = lister;
+        this.infos = infos;
+        this.git = git;
         this.view = view;
     }
 
@@ -76,6 +90,11 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.Quit ignored -> quit();
             case AppModel.Effect.Load load ->
                 Thread.ofVirtual().name("gh-luna-load").start(() -> load(load));
+            case AppModel.Effect.LoadRepo load ->
+                Thread.ofVirtual().name("gh-luna-repo").start(() -> loadRepo(load));
+            case AppModel.Effect.Run operation ->
+                Thread.ofVirtual().name("gh-luna-operation").start(() -> perform(operation));
+            case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
             case AppModel.Effect.Nothing ignored -> {}
         }
     }
@@ -93,6 +112,79 @@ public final class GhLunaApp extends ToolkitApp {
         RepoListing listing = safely(() -> lister.list(
                 load.scope(), partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial))));
         runner().runOnRenderThread(() -> model.onRemote(load.requestId(), listing));
+    }
+
+    /** GitHub's facts, then the clone's git status. Each answer goes back to the screen as it arrives. */
+    private void loadRepo(AppModel.Effect.LoadRepo load) {
+        RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
+        runner().runOnRenderThread(() -> model.onRepoInfo(load.requestId(), info));
+        load.path().ifPresent(path -> {
+            // Fetch first, so the commits behind and ahead are counted against GitHub as it is now. A failed fetch
+            // (offline, no access) is shown, and the local state is still read.
+            try {
+                git.fetch(path);
+            } catch (IOException | RuntimeException failure) {
+                String message = "Could not fetch from GitHub: " + messageOf(failure);
+                runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
+            }
+            try {
+                GitStatus status = git.status(path);
+                runner().runOnRenderThread(() -> model.onGitStatus(load.requestId(), status));
+            } catch (IOException | RuntimeException failure) {
+                String message = "Could not read the clone: " + messageOf(failure);
+                runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
+            }
+        });
+    }
+
+    /** Runs a confirmed operation. Its outcome, success or failure, goes back to the model with the operation's id. */
+    private void perform(AppModel.Effect.Run operation) {
+        OperationResult result;
+        try {
+            result = switch (operation.operation()) {
+                case CLONE -> {
+                    Path destination = operation.root().resolve(operation.repo().name());
+                    git.clone("https://github.com/" + operation.repo().fullName() + ".git", destination);
+                    yield new OperationResult(
+                            operation.requestId(),
+                            RepoOperation.CLONE,
+                            true,
+                            "Cloned into " + destination,
+                            Optional.of(destination));
+                }
+                case PULL -> {
+                    String last = git.pull(operation.path().orElseThrow());
+                    yield new OperationResult(operation.requestId(), RepoOperation.PULL, true, last, Optional.empty());
+                }
+                case SYNC_FORK -> {
+                    String message = infos.syncFork(operation.repo(), operation.defaultBranch());
+                    yield new OperationResult(
+                            operation.requestId(), RepoOperation.SYNC_FORK, true, message, Optional.empty());
+                }
+            };
+        } catch (IOException | RuntimeException failure) {
+            result = new OperationResult(
+                    operation.requestId(),
+                    operation.operation(),
+                    false,
+                    operation.operation().label() + " failed: " + messageOf(failure),
+                    Optional.empty());
+        }
+        OperationResult done = result;
+        runner().runOnRenderThread(() -> run(model.onOperationDone(done)));
+    }
+
+    private static RepoInfo safelyInfo(Supplier<RepoInfo> call) {
+        try {
+            return call.get();
+        } catch (RuntimeException failure) {
+            return new RepoInfo.Unavailable(messageOf(failure));
+        }
+    }
+
+    private static String messageOf(Throwable failure) {
+        String message = failure.getMessage();
+        return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
     }
 
     /** Anything that escapes would leave the picker on "loading" forever, so it becomes a visible state. */
