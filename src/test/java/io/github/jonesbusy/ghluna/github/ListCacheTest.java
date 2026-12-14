@@ -136,14 +136,15 @@ class ListCacheTest {
 
     @Test
     void linuxUsesXdgCacheHomeOrDotCache() {
-        Path home = Path.of("/home/dev");
+        Path home = Path.of("home", "dev");
+        Path xdg = Path.of("srv", "cache").toAbsolutePath();
 
-        assertEquals(Path.of("/home/dev/.cache/gh-luna"), ListCache.defaultRoot(NONE, "Linux", home));
+        assertEquals(home.resolve(".cache").resolve("gh-luna"), ListCache.defaultRoot(NONE, "Linux", home));
         assertEquals(
-                Path.of("/srv/cache/gh-luna"),
-                ListCache.defaultRoot(Map.of("XDG_CACHE_HOME", "/srv/cache")::get, "Linux", home));
+                xdg.resolve("gh-luna"),
+                ListCache.defaultRoot(Map.of("XDG_CACHE_HOME", xdg.toString())::get, "Linux", home));
         assertEquals(
-                Path.of("/home/dev/.cache/gh-luna"),
+                home.resolve(".cache").resolve("gh-luna"),
                 ListCache.defaultRoot(Map.of("XDG_CACHE_HOME", "relative")::get, "Linux", home),
                 "a relative XDG_CACHE_HOME is ignored, as the XDG spec says");
     }
