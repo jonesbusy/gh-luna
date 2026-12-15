@@ -7,7 +7,11 @@
   HTTP client, one place for the headers, a 401 as `RejectedTokenException`, and GitHub's own `message` in the error.
   Do not build another HTTP client.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
-- The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), and on a
+- The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork
+  creation (`POST /repos/{repo}/forks`, with `organization` for an organisation, in `RepoInfoClient.createFork`, after
+  checking the destination has no repository of that name and no fork of it), deleting one of the user's own forks
+  (`DELETE /repos/{fork}` in `RepoInfoClient.deleteFork`, after GitHub confirms it is a fork owned by the user: never
+  another repository), and on a
   pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
   .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`

@@ -6,11 +6,11 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │ › ▾ Cloned locally (1)                                                       │
-│   ○ octocat/gh-luna                                  local · API             │
+│   ○ octocat/gh-luna                                                          │
 │   ▾ Personal (1)                                                             │
-│   ○ octocat/dotfiles                                 API                     │
+│   ○ octocat/dotfiles                                                         │
 │   ▾ jenkins-infra (1)                                                        │
-│   ○ jenkins-infra/plugin-modernizer                  API                     │
+│   ○ jenkins-infra/plugin-modernizer                                          │
 │                                                                              │
 │                                                                              │
 │                                                                              │

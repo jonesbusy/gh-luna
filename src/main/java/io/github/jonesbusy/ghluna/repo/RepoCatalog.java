@@ -21,20 +21,11 @@ public final class RepoCatalog {
     public static final String PERSONAL = "Personal";
     public static final String LOCAL_GROUP = "Cloned locally";
 
-    /** Where a repository was found. */
+    /** Where a repository was found. The picker's groups say it, so the rows do not. */
     public enum Source {
         LOCAL,
         API,
-        BOTH;
-
-        /** Short label for the picker row. */
-        public String label() {
-            return switch (this) {
-                case LOCAL -> "local";
-                case API -> "API";
-                case BOTH -> "local · API";
-            };
-        }
+        BOTH
     }
 
     /**

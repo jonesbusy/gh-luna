@@ -161,6 +161,15 @@ public final class AppModel {
         /** Reads one file of the clone for the file viewer, reported through {@link #onFile}. Read-only. */
         record ReadFile(long requestId, Path checkout, String path) implements Effect {}
 
+        /**
+         * Forks {@code repo} into {@code target}, the user or one of their organisations, after the user confirmed it.
+         * Reported through {@link #onRepoActionDone}.
+         */
+        record CreateFork(long requestId, RepoRef repo, String target, boolean organisation) implements Effect {}
+
+        /** Deletes the user's fork {@code repo}, after its name was typed. Reported through {@link #onRepoActionDone}. */
+        record DeleteFork(long requestId, RepoRef repo, String login) implements Effect {}
+
         /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
         record OpenUrl(String url) implements Effect {}
 
@@ -274,6 +283,7 @@ public final class AppModel {
         if (state.helpVisible()
                 || state.upstream().isPresent()
                 || state.reader().isPresent()
+                || state.repoAction().isPresent()
                 || state.detailPopup().isPresent()) {
             return Effect.NONE;
         }
@@ -322,6 +332,9 @@ public final class AppModel {
     }
 
     private Effect command(Command command, int pageRows) {
+        if (state.repoAction().isPresent()) {
+            return repoActionCommand(state.repoAction().get(), command);
+        }
         if (state.upstream().isPresent()) {
             return upstreamCommand(command);
         }
@@ -376,7 +389,11 @@ public final class AppModel {
                         ? proposeBulk(PullOperation.MERGE)
                         : repoPullList() ? proposeRepoBulk(PullOperation.MERGE) : proposeMerge();
             case MARK -> toggleMark();
+            case FORK -> state.screen() == Screen.PICKER ? proposeFork() : Effect.NONE;
             case CLOSE -> {
+                if (state.screen() == Screen.PICKER) {
+                    yield proposeDeleteFork();
+                }
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeDashboardClose();
                 }
@@ -931,6 +948,14 @@ public final class AppModel {
     private Effect type(int codePoint) {
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
+        if (state.typingRepoName()) {
+            RepoAction.Delete delete = (RepoAction.Delete) state.repoAction().orElseThrow();
+            // A GitHub name has no spaces: the name is typed as letters, digits and - . _ /
+            if (isLoginCharacter(codePoint) || codePoint == '/') {
+                state = state.withRepoAction(Optional.of(delete.withTyped(delete.typed() + text)));
+            }
+            return Effect.NONE;
+        }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
             return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
@@ -2532,6 +2557,137 @@ public final class AppModel {
         if (state.screen() == Screen.REPOSITORY) {
             state = new AppState(state.home(), state.home(), state.open(), picker, state.dashboard(), false);
         }
+        return Effect.NONE;
+    }
+
+    // Fork and delete on the repository list
+
+    /** The repository under the cursor of the list, when a row of one is selected and no dialog is open. */
+    private Optional<Entry> pickedRepository() {
+        PickerState picker = state.picker();
+        if (state.helpVisible() || picker.context().open() || picker.filtering()) {
+            return Optional.empty();
+        }
+        return picker.selected();
+    }
+
+    /**
+     * The key n on the list: forks the repository under the cursor into the user's account or one of their
+     * organisations, chosen in a popup. A repository the user owns is refused.
+     */
+    private Effect proposeFork() {
+        Optional<Entry> entry = pickedRepository();
+        if (entry.isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoRef repo = entry.get().repo();
+        Optional<String> login = state.picker().login();
+        RepoAction popup;
+        if (login.isEmpty()) {
+            popup = RepoAction.Fork.refused(repo, "Sign in first: GitHub has not said who you are yet");
+        } else if (repo.owner().equalsIgnoreCase(login.get())) {
+            popup = RepoAction.Fork.refused(repo, repo.fullName() + " is already yours: there is nothing to fork");
+        } else {
+            List<String> organisations = state.picker()
+                    .owners()
+                    .map(RepoListing.Owners::organisations)
+                    .orElse(List.of());
+            popup = RepoAction.Fork.choosing(repo, login.get(), organisations);
+        }
+        state = state.withRepoAction(Optional.of(popup));
+        return Effect.NONE;
+    }
+
+    /**
+     * The key x on the list: deletes the user's own fork under the cursor, once its name is typed. A repository that is
+     * not a fork, or that the user does not own, is refused: gh-luna never deletes one.
+     */
+    private Effect proposeDeleteFork() {
+        Optional<Entry> entry = pickedRepository();
+        if (entry.isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoRef repo = entry.get().repo();
+        Optional<String> login = state.picker().login();
+        RepoAction popup;
+        if (login.isEmpty() || !repo.owner().equalsIgnoreCase(login.get())) {
+            popup = RepoAction.Delete.refused(
+                    repo, "Only your own forks can be deleted, and " + repo.fullName() + " is not yours");
+        } else if (!entry.get().flags().fork()) {
+            popup = RepoAction.Delete.refused(repo, repo.fullName() + " is not a fork: gh-luna deletes forks only");
+        } else {
+            popup = RepoAction.Delete.asking(repo);
+        }
+        state = state.withRepoAction(Optional.of(popup));
+        return Effect.NONE;
+    }
+
+    /** The fork or delete popup takes the keys while it is open. Esc waits while the change runs. */
+    private Effect repoActionCommand(RepoAction action, Command command) {
+        if (command == Command.QUIT && !(action instanceof RepoAction.Delete delete && delete.typing())) {
+            return Effect.QUIT;
+        }
+        if (action.running().isPresent()) {
+            return Effect.NONE;
+        }
+        if (action.finished()) {
+            return command == Command.CLOSE_OVERLAY || command == Command.OPEN
+                    ? setRepoAction(Optional.empty())
+                    : Effect.NONE;
+        }
+        return switch (action) {
+            case RepoAction.Fork fork ->
+                switch (command) {
+                    case MOVE_UP -> setRepoAction(Optional.of(fork.moved(-1)));
+                    case MOVE_DOWN -> setRepoAction(Optional.of(fork.moved(1)));
+                    case CLOSE_OVERLAY -> setRepoAction(Optional.empty());
+                    case OPEN -> {
+                        long id = nextId();
+                        setRepoAction(Optional.of(fork.started(id)));
+                        yield new Effect.CreateFork(id, fork.repo(), fork.target(), fork.organisation());
+                    }
+                    default -> Effect.NONE;
+                };
+            case RepoAction.Delete delete ->
+                switch (command) {
+                    case BACKSPACE ->
+                        delete.typed().isEmpty()
+                                ? Effect.NONE
+                                : setRepoAction(Optional.of(delete.withTyped(delete.typed()
+                                        .substring(0, delete.typed().length() - 1))));
+                    case CLOSE_OVERLAY -> setRepoAction(Optional.empty());
+                    case OPEN -> {
+                        if (!delete.confirmed()) {
+                            yield Effect.NONE;
+                        }
+                        long id = nextId();
+                        setRepoAction(Optional.of(delete.started(id)));
+                        yield new Effect.DeleteFork(
+                                id, delete.repo(), state.picker().login().orElseThrow());
+                    }
+                    default -> Effect.NONE;
+                };
+        };
+    }
+
+    /** What GitHub answered a fork or a delete. After a change, the list is read again to show it. */
+    public Effect onRepoActionDone(long requestId, boolean ok, String message) {
+        Optional<RepoAction> action = state.repoAction()
+                .filter(open -> open.running().filter(id -> id == requestId).isPresent());
+        if (action.isEmpty()) {
+            return Effect.NONE;
+        }
+        Note note = new Note(ok, message);
+        RepoAction done = switch (action.get()) {
+            case RepoAction.Fork fork -> fork.done(note);
+            case RepoAction.Delete delete -> delete.done(note);
+        };
+        state = state.withRepoAction(Optional.of(done));
+        return ok ? load() : Effect.NONE;
+    }
+
+    private Effect setRepoAction(Optional<RepoAction> value) {
+        state = state.withRepoAction(value);
         return Effect.NONE;
     }
 

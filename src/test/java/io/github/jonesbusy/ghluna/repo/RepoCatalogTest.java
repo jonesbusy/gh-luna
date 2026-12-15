@@ -90,11 +90,4 @@ class RepoCatalogTest {
         assertTrue(find(entries, GH_LUNA).current());
         assertFalse(find(entries, DOTFILES).current());
     }
-
-    @Test
-    void sourceLabelsAreShortAndReadable() {
-        assertEquals("local", Source.LOCAL.label());
-        assertEquals("API", Source.API.label());
-        assertEquals("local · API", Source.BOTH.label());
-    }
 }

@@ -22,7 +22,20 @@ public record AppState(
         Dashboard dashboard,
         boolean helpVisible,
         Optional<Upstream> upstream,
-        Optional<Reader> reader) {
+        Optional<Reader> reader,
+        Optional<RepoAction> repoAction) {
+
+    public AppState(
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            boolean helpVisible,
+            Optional<Upstream> upstream,
+            Optional<Reader> reader) {
+        this(screen, home, open, picker, dashboard, helpVisible, upstream, reader, Optional.empty());
+    }
 
     public AppState(
             Screen screen,
@@ -103,31 +116,44 @@ public record AppState(
     }
 
     AppState withScreen(Screen value, Screen newHome) {
-        return new AppState(value, newHome, open, picker, dashboard, helpVisible, upstream, reader);
+        return new AppState(value, newHome, open, picker, dashboard, helpVisible, upstream, reader, repoAction);
     }
 
     AppState withOpen(OpenRepo value) {
-        return new AppState(screen, home, value, picker, dashboard, helpVisible, upstream, reader);
+        return new AppState(screen, home, value, picker, dashboard, helpVisible, upstream, reader, repoAction);
     }
 
     AppState withPicker(PickerState value) {
-        return new AppState(screen, home, open, value, dashboard, helpVisible, upstream, reader);
+        return new AppState(screen, home, open, value, dashboard, helpVisible, upstream, reader, repoAction);
     }
 
     AppState withDashboard(Dashboard value) {
-        return new AppState(screen, home, open, picker, value, helpVisible, upstream, reader);
+        return new AppState(screen, home, open, picker, value, helpVisible, upstream, reader, repoAction);
     }
 
     AppState withHelp(boolean value) {
-        return new AppState(screen, home, open, picker, dashboard, value, upstream, reader);
+        return new AppState(screen, home, open, picker, dashboard, value, upstream, reader, repoAction);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, value, reader);
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, value, reader, repoAction);
+    }
+
+    AppState withRepoAction(Optional<RepoAction> value) {
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, reader, value);
+    }
+
+    /** Whether the popup that deletes a fork takes typed text: its name, to confirm. */
+    public boolean typingRepoName() {
+        return repoAction
+                .filter(RepoAction.Delete.class::isInstance)
+                .map(RepoAction.Delete.class::cast)
+                .filter(RepoAction.Delete::typing)
+                .isPresent();
     }
 
     AppState withReader(Optional<Reader> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, value);
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, value, repoAction);
     }
 
     public enum Screen {

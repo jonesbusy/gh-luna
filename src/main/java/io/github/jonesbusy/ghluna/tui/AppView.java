@@ -10,6 +10,7 @@ import static dev.tamboui.toolkit.Toolkit.stack;
 import static dev.tamboui.toolkit.Toolkit.text;
 
 import dev.tamboui.layout.Padding;
+import dev.tamboui.style.Color;
 import dev.tamboui.style.Style;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
@@ -153,6 +154,9 @@ public final class AppView {
         Element screen = column(header(state, width), body, statusBar(state, width));
         if (state.helpVisible()) {
             return stack(screen, help(width, height));
+        }
+        if (state.repoAction().isPresent()) {
+            return stack(screen, repoActionDialog(state.repoAction().get()));
         }
         if (state.upstream().isPresent()) {
             Set<RepoRef> cloned =
@@ -449,21 +453,32 @@ public final class AppView {
                 inner);
     }
 
+    /**
+     * A repository of the list: its name, then what GitHub says about it, a fork or archived, each in its colour. Where
+     * it was found goes without saying: the group it sits under says it.
+     */
     private Line entryRow(Entry entry, boolean selected, int inner) {
-        String flags = entry.flags().label();
-        String source =
-                flags.isEmpty() ? entry.source().label() : entry.source().label() + " · " + flags;
-        int nameWidth = Math.max(20, Math.min(48, inner - 4 - source.length() - 2));
-        return selectable(
-                List.of(
-                        marker(selected),
-                        Span.styled(
-                                entry.current() ? "● " : "○ ",
-                                entry.current() ? Style.EMPTY.fg(theme.success()) : theme.label()),
-                        Span.styled(fit(entry.repo().fullName(), nameWidth) + " ", Style.EMPTY),
-                        Span.styled(source, theme.label())),
-                selected,
-                inner);
+        List<Span> flags = new ArrayList<>();
+        if (entry.flags().fork()) {
+            flags.add(Span.styled("fork", referenceStyle()));
+        }
+        if (entry.flags().archived()) {
+            if (!flags.isEmpty()) {
+                flags.add(quiet(" · "));
+            }
+            flags.add(Span.styled("archived", Style.EMPTY.fg(theme.warning())));
+        }
+        int flagWidth =
+                flags.stream().mapToInt(span -> CharWidth.of(span.content())).sum();
+        int nameWidth = Math.max(20, Math.min(48, inner - 4 - flagWidth - 2));
+        List<Span> spans = new ArrayList<>(List.of(
+                marker(selected),
+                Span.styled(
+                        entry.current() ? "● " : "○ ",
+                        entry.current() ? Style.EMPTY.fg(theme.success()) : theme.label()),
+                Span.styled(fit(entry.repo().fullName(), nameWidth) + " ", Style.EMPTY)));
+        spans.addAll(flags);
+        return selectable(spans, selected, inner);
     }
 
     // Repository
@@ -1448,7 +1463,7 @@ public final class AppView {
                         Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
                         Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
                         Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()),
-                        Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label())),
+                        Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now))),
                 selected,
                 inner);
     }
@@ -1470,7 +1485,7 @@ public final class AppView {
             spans.add(Span.raw(" "));
         }
         spans.add(Span.styled(pad(statusWord(item), 9), statusStyle(item)));
-        spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label()));
+        spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
         return selectable(spans, selected, inner);
     }
 
@@ -1537,6 +1552,24 @@ public final class AppView {
             row = row.append(Span.raw(" ".repeat(gap)));
         }
         return row.patchStyle(theme.selected());
+    }
+
+    /** Activity under a week, for {@link #ageStyle}. */
+    static final Duration RECENT = Duration.ofDays(7);
+
+    /** Past this, an item is idle: the same month as the stale filter ({@code h}). */
+    static final Duration IDLE = Duration.ofDays(30);
+
+    /** The last activity by how fresh it is: green within a week, yellow within a month, red after. */
+    private Style ageStyle(Instant updated, Instant now) {
+        if (!theme.color()) {
+            return theme.label();
+        }
+        Duration gap = Duration.between(updated, now);
+        Color color = gap.compareTo(RECENT) < 0
+                ? theme.success()
+                : gap.compareTo(IDLE) <= 0 ? theme.warning() : theme.error();
+        return Style.EMPTY.fg(color);
     }
 
     /** Short relative age, as in lists: now, 5m, 3h, 2d, 4mo, 1y. */
@@ -1757,6 +1790,13 @@ public final class AppView {
     }
 
     private static List<KeyMap.Hint> hintsFor(AppState state) {
+        if (state.repoAction().isPresent()) {
+            RepoAction action = state.repoAction().get();
+            if (action.finished()) {
+                return KeyMap.DONE_HINTS;
+            }
+            return action instanceof RepoAction.Fork ? KeyMap.FORK_HINTS : KeyMap.DELETE_HINTS;
+        }
         if (state.upstream().isPresent()) {
             return KeyMap.UPSTREAM_HINTS;
         }
@@ -1826,8 +1866,12 @@ public final class AppView {
         if (picker.filtering()) {
             return KeyMap.FILTER_HINTS;
         }
-        boolean fork = picker.selected().map(entry -> entry.flags().fork()).orElse(false);
-        return fork ? KeyMap.PICKER_FORK_HINTS : KeyMap.PICKER_HINTS;
+        Optional<Entry> selected = picker.selected();
+        boolean fork = selected.map(entry -> entry.flags().fork()).orElse(false);
+        boolean mine = selected.flatMap(entry -> picker.login().map(entry.repo().owner()::equalsIgnoreCase))
+                .orElse(false);
+        boolean known = picker.login().isPresent();
+        return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, fork && mine);
     }
 
     /** {@code narrow} is what a terminal under {@link #NARROW} columns shows: the symbol alone, one column, so the keys keep their room. */
@@ -2026,6 +2070,65 @@ public final class AppView {
                 .rounded()
                 .borderColor(theme.accent())
                 .width(56)
+                .length(rows.size() + 2);
+    }
+
+    /** The fork or delete popup: what will change, the choice or the name to type, then what GitHub answered. */
+    private Element repoActionDialog(RepoAction action) {
+        List<Element> rows = new ArrayList<>();
+        String title;
+        switch (action) {
+            case RepoAction.Fork fork -> {
+                title = " Fork ";
+                rows.add(lineElement(Line.from(
+                        quiet("Fork "),
+                        Span.styled(fork.repo().fullName(), referenceStyle().bold()),
+                        quiet(" into"))));
+                for (int index = 0; index < fork.targets().size(); index++) {
+                    boolean selected = index == fork.cursor();
+                    String target = fork.targets().get(index);
+                    rows.add(lineElement(selectable(
+                            List.of(
+                                    marker(selected),
+                                    Span.styled(target + "/" + fork.repo().name(), referenceStyle()),
+                                    quiet(index == 0 ? "  personal" : "  organisation")),
+                            selected,
+                            52)));
+                }
+                if (fork.running().isPresent()) {
+                    rows.add(lineElement(pending("Checking " + fork.target() + " has no copy yet, then forking")));
+                } else if (fork.outcome().isEmpty()) {
+                    rows.add(lineElement(line("Refused when the destination already has it.", theme.label())));
+                }
+            }
+            case RepoAction.Delete delete -> {
+                title = " Delete fork ";
+                rows.add(lineElement(Line.from(
+                        Span.styled("! ", Style.EMPTY.fg(theme.error()).bold()),
+                        Span.raw("Delete "),
+                        Span.styled(delete.repo().fullName(), referenceStyle().bold()),
+                        Span.raw(" on GitHub?"))));
+                if (delete.outcome().isEmpty()) {
+                    rows.add(lineElement(line(
+                            "It cannot be undone. A local clone stays as it is.", Style.EMPTY.fg(theme.warning()))));
+                    rows.add(lineElement(line("Type its full name to confirm:", theme.label())));
+                    Style typed =
+                            delete.confirmed() ? Style.EMPTY.fg(theme.error()).bold() : Style.EMPTY;
+                    rows.add(lineElement(Line.from(
+                            Span.styled("> ", Style.EMPTY.fg(theme.accent()).bold()),
+                            Span.styled(delete.typed(), typed),
+                            Span.styled(delete.typing() ? "▏" : "", Style.EMPTY.fg(theme.accent())))));
+                }
+                if (delete.running().isPresent()) {
+                    rows.add(lineElement(pending("Deleting " + delete.repo().fullName())));
+                }
+            }
+        }
+        action.outcome().ifPresent(note -> rows.add(lineElement(noteLine(note))));
+        return dialog(title, rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(action instanceof RepoAction.Delete ? theme.error() : theme.accent())
+                .width(60)
                 .length(rows.size() + 2);
     }
 

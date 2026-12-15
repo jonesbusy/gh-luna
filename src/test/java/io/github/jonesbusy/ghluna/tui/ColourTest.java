@@ -105,4 +105,66 @@ class ColourTest {
         assertEquals(THEME.label(), THEME.labelColor(Optional.empty()), "no colour from GitHub: secondary text");
         assertEquals(Theme.ANSI.label(), Theme.ANSI.labelColor(Optional.of(0xD73A4A)));
     }
+
+    @Test
+    void theLastActivityIsGreenWithinAWeekYellowWithinAMonthRedAfter() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(java.nio.file.Path.of("/work"), Optional.empty(), Optional.empty(), false),
+                TestClock.FIXED);
+        long id = ((AppModel.Effect.LoadDashboard)
+                        ((AppModel.Effect.Batch) model.start()).effects().get(1))
+                .requestId();
+        WorkItem base = PullFixtures.item(1);
+        List<WorkItem> items = List.of(
+                aged(base, 1, TestClock.NOW.minus(java.time.Duration.ofDays(2))),
+                aged(base, 2, TestClock.NOW.minus(java.time.Duration.ofDays(20))),
+                aged(base, 3, TestClock.NOW.minus(java.time.Duration.ofDays(90))));
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(items));
+        // Items idle for a month are hidden until h shows them
+        model.update(Command.TOGGLE_STALE);
+        Buffer buffer = render(model);
+        assertEquals(Optional.of(THEME.success()), styleOf(buffer, " 2d").fg());
+        assertEquals(Optional.of(THEME.warning()), styleOf(buffer, "20d").fg());
+        assertEquals(Optional.of(THEME.error()), styleOf(buffer, " 3mo").fg());
+    }
+
+    private static WorkItem aged(WorkItem base, int number, Instant updated) {
+        return new WorkItem(
+                base.kind(),
+                base.repo(),
+                number,
+                base.title() + " " + number,
+                base.author(),
+                base.state(),
+                false,
+                base.branch(),
+                List.of(),
+                updated,
+                base.url());
+    }
+
+    @Test
+    void aForkAndAnArchivedRepositoryEachHaveTheirColour() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(java.nio.file.Path.of("/work"), Optional.empty(), Optional.empty(), true),
+                TestClock.FIXED);
+        long id = ((AppModel.Effect.Load) model.start()).requestId();
+        model.onLocals(id, List.of());
+        io.github.jonesbusy.ghluna.repo.RepoRef fork = new io.github.jonesbusy.ghluna.repo.RepoRef("octocat", "copy");
+        io.github.jonesbusy.ghluna.repo.RepoRef old = new io.github.jonesbusy.ghluna.repo.RepoRef("octocat", "old");
+        model.onRemote(
+                id,
+                new io.github.jonesbusy.ghluna.github.RepoListing.Listed(
+                        "octocat",
+                        "GH_TOKEN",
+                        List.of(fork, old),
+                        Map.of(
+                                fork,
+                                new io.github.jonesbusy.ghluna.repo.RepoFlags(true, false),
+                                old,
+                                new io.github.jonesbusy.ghluna.repo.RepoFlags(false, true))));
+        Buffer buffer = render(model);
+        assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "fork ").fg());
+        assertEquals(Optional.of(THEME.warning()), styleOf(buffer, "archived").fg());
+    }
 }
