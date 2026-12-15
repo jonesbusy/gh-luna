@@ -441,6 +441,7 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case SORT -> sort();
+            case COMPLETE -> complete();
             case BACKSPACE -> backspace();
             case DELETE, SAVE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
@@ -1024,6 +1025,25 @@ public final class AppModel {
         }
         ListSort chosen = ListSort.choices(acrossRepos()).get(index);
         focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withSort(chosen)));
+    }
+
+    /** Tab while a filter is typed: the word being typed is completed to a qualifier the list knows. */
+    private Effect complete() {
+        PickerState picker = state.picker();
+        if (state.screen() == Screen.PICKER) {
+            if (picker.filtering() && !picker.context().open()) {
+                String completed = FilterQuery.complete(picker.filter(), PickerState.QUALIFIERS);
+                if (!completed.equals(picker.filter())) {
+                    setPicker(picker.withFilter(completed, true, 0));
+                }
+            }
+            return Effect.NONE;
+        }
+        focusedFilter()
+                .filter(ListFilter::typing)
+                .ifPresent(filter -> setFocusedFilter(
+                        filter.withKeyword(FilterQuery.complete(filter.keyword(), ListFilter.QUALIFIERS), true)));
+        return Effect.NONE;
     }
 
     private Effect type(int codePoint) {

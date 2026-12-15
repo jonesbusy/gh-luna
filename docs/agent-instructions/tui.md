@@ -35,6 +35,7 @@
 - `KeyMap` is the only place that turns a key into an `Action`. Do not match keys elsewhere.
 - `GhLunaApp` unbinds TamboUI's focus bindings, so Tab reaches `KeyMap`. Keep that when you change the app loop.
 - `Enter` confirms or navigates. It never starts a write by itself. Writes need a proposal, then `Enter` to confirm.
+- Tab in `Mode.FILTER` completes a qualifier (`Command.COMPLETE`), so a filter never loses the keyboard to it.
 - Text goes to the filter (`Mode.FILTER`), the scope dialog (`Mode.CONTEXT`) or the title editor (`Mode.EDIT`). In
   these modes letters are text, never commands, so `q` is typed and only Ctrl+C quits.
 - When you add or change a key, update the key table in `README.md` and the `KeyMapTest` cases.

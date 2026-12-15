@@ -204,7 +204,9 @@ the list was read, so rows do not move while you look at them; `r` reads the lis
 `/` takes a filter in the manner of GitHub's search box. Each word must appear somewhere in the item, `-` in front of
 a word or qualifier excludes what it matches, and double quotes keep spaces together (`label:"good first issue"`). A
 qualifier gh-luna does not know is matched as plain text. While you type, the filter line lists the qualifiers the list knows,
-and narrows them to the ones the word you are typing could become (`is:` shows `is:fork is:archived …`).
+and narrows them to the ones the word you are typing could become (`is:` shows `is:fork is:archived …`). `Tab`
+completes the word as far as those qualifiers agree (`is:f` becomes `is:fork`). A qualifier with no value yet, such as
+`label:` half typed, is left out, so the list does not empty while you type.
 
 | List | Qualifiers |
 | --- | --- |
@@ -263,7 +265,7 @@ made for a dark background.
 | `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request or an issue, through its description and comments; on the overview of a clone, through its files) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
-| `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs |
+| `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier |
 | `1` `2` `3` | Repository overview, pull requests, issues |
 | `d` | Dashboard |
 | `p` | Repository list |

@@ -4,12 +4,12 @@
 │ Scope     personal (octocat)   c to change                                   │
 │ Folder    /work · depth 3 · 0 clones                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Repositories 0 ──────────────────────────────────────────────────────────────╮
+╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │ / is:▏  is:fork is:archived is:private is:public is:cloned is:gone           │
-│ No repository matches "is:".                                                 │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+│ › ▾ Personal (3)                                                             │
+│   ○ octocat/fork                                     fork                    │
+│   ○ octocat/gh-luna                                                          │
+│   ○ octocat/old                                      archived                │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  type  to filter  enter  open  esc  clear                            ✓ 3 repos
+  type  to filter  tab  complete  enter  open  esc  clear             ✓ 3 repos

@@ -175,8 +175,10 @@ class KeyMapTest {
         assertEquals(
                 Command.PREVIOUS_TAB,
                 KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT), KeyMap.Mode.BROWSE));
-        // A filter or the login field must not lose the keyboard to a stray Tab
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.FILTER));
+        // A filter or the login field must not lose the keyboard to a stray Tab: in a filter it completes a qualifier
+        assertEquals(Command.COMPLETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.FILTER));
+        assertEquals(
+                Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT), KeyMap.Mode.FILTER));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.CONTEXT));
     }
 
@@ -212,7 +214,7 @@ class KeyMapTest {
 
     @Test
     void namedKeysAreNeverTyped() {
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.FILTER));
+        assertEquals(Command.COMPLETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.FILTER));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.F1), KeyMap.Mode.FILTER));
     }
 

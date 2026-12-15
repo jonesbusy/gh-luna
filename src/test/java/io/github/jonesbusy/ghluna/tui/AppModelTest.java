@@ -287,6 +287,19 @@ class AppModelTest {
     }
 
     @Test
+    void tabCompletesAQualifierAndAHalfTypedOneHidesNothing() {
+        AppModel model = loaded(picker());
+        int all = model.state().picker().visible().size();
+        model.update(Command.START_FILTER);
+        "is:".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertEquals(all, model.state().picker().visible().size());
+        model.update(new Action.Type('a'));
+        model.update(Command.COMPLETE);
+        assertEquals("is:archived ", model.state().picker().filter());
+        assertTrue(model.state().picker().filtering());
+    }
+
+    @Test
     void backspaceEditsTheTypedLogin() {
         AppModel model = loaded(picker());
         model.update(Command.CHANGE_SCOPE);
