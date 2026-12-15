@@ -441,9 +441,17 @@ class PullClientTest {
     @Test
     void closeIssueClosesItAsCompleted() throws IOException {
         reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");
-        client(Optional.of(TOKEN)).closeIssue(REPO, 7);
+        client(Optional.of(TOKEN)).closeIssue(REPO, 7, CloseReason.COMPLETED);
         assertEquals(List.of("PATCH /repos/octocat/gh-luna/issues/7"), requests);
         assertEquals("{\"state\":\"closed\",\"state_reason\":\"completed\"}", lastBody);
+    }
+
+    @Test
+    void closeIssueClosesItAsNotPlanned() throws IOException {
+        reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");
+        client(Optional.of(TOKEN)).closeIssue(REPO, 7, CloseReason.NOT_PLANNED);
+        assertEquals(List.of("PATCH /repos/octocat/gh-luna/issues/7"), requests);
+        assertEquals("{\"state\":\"closed\",\"state_reason\":\"not_planned\"}", lastBody);
     }
 
     @Test

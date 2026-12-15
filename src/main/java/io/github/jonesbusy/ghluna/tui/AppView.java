@@ -630,7 +630,7 @@ public final class AppView {
                                         section,
                                         visible.get(index),
                                         index == cursor,
-                                        section == Section.PULLS && bulk.isMarked(visible.get(index)),
+                                        bulk.isMarked(visible.get(index)),
                                         inner,
                                         now),
                                 Optional.empty(),
@@ -1099,7 +1099,10 @@ public final class AppView {
                     screen.proposed().get(),
                     screen.change().filter(ignored -> screen.proposed().get().edit()));
             lines.add(questionLine(question));
-            lines.add(confirmChips());
+            lines.add(
+                    screen.proposed().get().closes()
+                            ? confirmChips(reasonChip(screen.proposed().get()))
+                            : confirmChips());
         } else if (screen.head().isPresent()) {
             boolean assign = IssuePlan.refusal(screen.head(), PullOperation.ASSIGN, login)
                     .isEmpty();
@@ -1142,11 +1145,17 @@ public final class AppView {
 
     /** The keys under a question: Enter confirms, Esc cancels. */
     private Line confirmChips() {
-        return Line.from(
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" confirm   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel()));
+        return confirmChips(List.of());
+    }
+
+    /** Enter and Esc, with {@code middle} between them: another key the proposal accepts. */
+    private Line confirmChips(List<Span> middle) {
+        List<Span> spans = new ArrayList<>(
+                List.of(Span.styled(" enter ", theme.keyChip()), Span.styled(" confirm   ", theme.keyLabel())));
+        spans.addAll(middle);
+        spans.add(Span.styled(" esc ", theme.keyChip()));
+        spans.add(Span.styled(" cancel", theme.keyLabel()));
+        return Line.from(spans);
     }
 
     private Line noteLine(AppState.OpenRepo.Note note) {
@@ -1162,9 +1171,13 @@ public final class AppView {
                 Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())));
     }
 
+    private static List<KeyMap.Hint> bulkConfirmHints(Dashboard.Bulk.Proposal proposal) {
+        return KeyMap.confirmHints(proposal.operation(), namesIssues(proposal.items()));
+    }
+
     private static List<KeyMap.Hint> issueHints(IssueScreen issue, Optional<String> login) {
         if (issue.proposed().isPresent()) {
-            return KeyMap.CONFIRM_HINTS;
+            return KeyMap.confirmHints(issue.proposed().get(), true);
         }
         boolean idle = issue.running().isEmpty();
         KeyMap.Offers offers = !idle
@@ -1372,22 +1385,28 @@ public final class AppView {
     private Optional<Line> bulkStatus(Dashboard.Bulk bulk) {
         if (bulk.proposed().isPresent()) {
             Dashboard.Bulk.Proposal proposal = bulk.proposed().get();
-            return Optional.of(Line.from(
+            List<Span> spans = new ArrayList<>(List.of(
                     Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
                     Span.styled(bulkQuestion(proposal), Style.EMPTY.bold()),
                     Span.styled("   enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel()),
-                    Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" cancel", theme.keyLabel())));
+                    Span.styled(" confirm   ", theme.keyLabel())));
+            if (proposal.operation().closes() && namesIssues(proposal.items())) {
+                spans.addAll(reasonChip(proposal.operation()));
+            }
+            spans.add(Span.styled(" esc ", theme.keyChip()));
+            spans.add(Span.styled(" cancel", theme.keyLabel()));
+            return Optional.of(Line.from(spans));
         }
         if (bulk.running().isPresent()) {
             Dashboard.Bulk.Running running = bulk.running().get();
-            String verb = switch (running.operation()) {
-                case ASSIGN -> "Assigning you to ";
-                case UNASSIGN -> "Unassigning you from ";
-                default -> running.operation().progressive() + " ";
+            String counted = plural(String.valueOf(running.count()), running.noun());
+            String text = switch (running.operation()) {
+                case ASSIGN -> "Assigning you to " + counted;
+                case UNASSIGN -> "Unassigning you from " + counted;
+                case CLOSE_NOT_PLANNED -> "Closing " + counted + " as not planned";
+                default -> running.operation().progressive() + " " + counted;
             };
-            return Optional.of(pending(verb + plural(String.valueOf(running.count()), running.noun()) + " …"));
+            return Optional.of(pending(text + " …"));
         }
         return bulk.note()
                 .map(note -> Line.from(
@@ -1405,7 +1424,7 @@ public final class AppView {
         return switch (proposal.operation()) {
             case APPROVE -> "Approve " + pulls + " as your review?";
             case MERGE, ADMIN_MERGE -> "Merge " + pulls + " with a merge commit? Each is checked first.";
-            case CLOSE -> closeQuestion(proposal.items(), pulls);
+            case CLOSE, CLOSE_NOT_PLANNED -> closeQuestion(proposal.items(), pulls, proposal.operation());
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";
@@ -1414,17 +1433,31 @@ public final class AppView {
         };
     }
 
-    /** A pull request closes without merging, an issue as completed: the question says which applies. */
-    private static String closeQuestion(List<WorkItem> items, String named) {
+    /**
+     * A pull request closes without merging, an issue as completed or as not planned: the question says which applies.
+     */
+    private static String closeQuestion(List<WorkItem> items, String named, PullOperation operation) {
         boolean pulls = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
         boolean issues = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
+        String reason = operation == PullOperation.CLOSE_NOT_PLANNED ? "as not planned" : "as completed";
         if (pulls) {
             return "Close " + named + " without merging? Each is checked first.";
         }
         if (issues) {
-            return "Close " + named + " as completed?";
+            return "Close " + named + " " + reason + "?";
         }
-        return "Close " + named + "? Pull requests close without merging, issues as completed.";
+        return "Close " + named + "? Pull requests close without merging, issues " + reason + ".";
+    }
+
+    private static boolean namesIssues(List<WorkItem> items) {
+        return items.stream().anyMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
+    }
+
+    /** The chip that offers the other reason to close an issue: x switches between completed and not planned. */
+    private List<Span> reasonChip(PullOperation proposed) {
+        return List.of(
+                Span.styled(" x ", theme.keyChip()),
+                Span.styled(proposed == PullOperation.CLOSE ? " not planned   " : " completed   ", theme.keyLabel()));
     }
 
     /** "#42" for one item, otherwise a count with the right noun: pull requests, issues, or items when mixed. */
@@ -1844,6 +1877,9 @@ public final class AppView {
                 return KeyMap.FILTER_HINTS;
             }
             Dashboard.Bulk bulk = dashboard.bulk();
+            if (bulk.proposed().isPresent()) {
+                return bulkConfirmHints(bulk.proposed().get());
+            }
             return KeyMap.dashboardHints(
                     !bulk.marked().isEmpty(),
                     bulk.proposed().isPresent(),
@@ -1858,8 +1894,11 @@ public final class AppView {
             if (open.work().issue().isPresent()) {
                 return issueHints(open.work().issue().get(), state.picker().login());
             }
-            if (open.proposed().isPresent() || open.work().bulk().proposed().isPresent()) {
+            if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
+            }
+            if (open.work().bulk().proposed().isPresent()) {
+                return bulkConfirmHints(open.work().bulk().proposed().get());
             }
             if (state.filtering()) {
                 return KeyMap.FILTER_HINTS;

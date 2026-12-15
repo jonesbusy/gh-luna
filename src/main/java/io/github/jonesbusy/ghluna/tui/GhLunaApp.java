@@ -14,6 +14,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -697,9 +698,9 @@ public final class GhLunaApp extends ToolkitApp {
     /** The one place an issue changes on GitHub: only a change the user confirmed on the screen reaches it. */
     private void performIssue(AppModel.Effect.RunIssue run) {
         PullActionResult done = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
-            case CLOSE -> {
-                pulls.closeIssue(run.repo(), run.number());
-                yield "Closed #" + run.number();
+            case CLOSE, CLOSE_NOT_PLANNED -> {
+                pulls.closeIssue(run.repo(), run.number(), closeReason(run.operation()));
+                yield closedMessage(run.operation(), run.number());
             }
             case APPROVE, MERGE, ADMIN_MERGE ->
                 throw new IllegalStateException(run.operation().label() + " is for pull requests");
@@ -790,6 +791,7 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.close(run.repo(), run.number());
                 yield "Closed #" + run.number();
             }
+            case CLOSE_NOT_PLANNED -> throw new IllegalStateException("A pull request has no close reason");
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
         });
         runner().runOnRenderThread(() -> run(model.onPullActionDone(done)));
@@ -848,8 +850,19 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 };
             }
-            case APPROVE, MERGE, ADMIN_MERGE, CLOSE -> throw new IllegalStateException("Not a shared change");
+            case APPROVE, MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED ->
+                throw new IllegalStateException("Not a shared change");
         };
+    }
+
+    private static CloseReason closeReason(PullOperation operation) {
+        return operation == PullOperation.CLOSE_NOT_PLANNED ? CloseReason.NOT_PLANNED : CloseReason.COMPLETED;
+    }
+
+    private static String closedMessage(PullOperation operation, int number) {
+        return operation == PullOperation.CLOSE_NOT_PLANNED
+                ? "Closed #" + number + " as not planned"
+                : "Closed #" + number + " as completed";
     }
 
     /** Starts the browser off the render thread. If it cannot start, the screen says so and shows the link. */
@@ -907,9 +920,10 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.unassign(item.repo(), item.number());
                 return new BulkResult.Outcome(item.repo(), item.number(), true, "Unassigned #" + item.number());
             }
-            // An issue closes as completed; it is read first, as a pull request is, so a closed one is reported
+            // An issue closes as completed or as not planned; it is read first, as a pull request is, so a closed one
+            // is reported
             if (item.kind() == WorkItem.Kind.ISSUE) {
-                if (operation != PullOperation.CLOSE) {
+                if (!operation.closes()) {
                     return new BulkResult.Outcome(
                             item.repo(), item.number(), false, operation.label() + " is for pull requests");
                 }
@@ -918,16 +932,19 @@ public final class GhLunaApp extends ToolkitApp {
                     return new BulkResult.Outcome(
                             item.repo(), item.number(), false, "#" + item.number() + " is already closed");
                 }
-                pulls.closeIssue(item.repo(), item.number());
-                return new BulkResult.Outcome(item.repo(), item.number(), true, "Closed #" + item.number());
+                pulls.closeIssue(item.repo(), item.number(), closeReason(operation));
+                return new BulkResult.Outcome(
+                        item.repo(), item.number(), true, closedMessage(operation, item.number()));
             }
+            // A pull request has no close reason: marked with issues closed as not planned, it closes without merging
+            PullOperation change = operation.closes() ? PullOperation.CLOSE : operation;
             PullRequest pull = pulls.pull(item.repo(), item.number());
             PullDetail read = new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
-            Optional<String> refusal = PullPlan.refusal(Optional.of(read), operation);
+            Optional<String> refusal = PullPlan.refusal(Optional.of(read), change);
             if (refusal.isPresent()) {
                 return new BulkResult.Outcome(item.repo(), item.number(), false, refusal.get());
             }
-            String message = switch (operation) {
+            String message = switch (change) {
                 case APPROVE -> {
                     pulls.approve(item.repo(), item.number());
                     yield "Approved #" + item.number();
@@ -937,7 +954,7 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
                 }
-                case ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY ->
+                case CLOSE_NOT_PLANNED, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY ->
                     throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);

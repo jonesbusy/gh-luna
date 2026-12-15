@@ -15,8 +15,11 @@
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
-  pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The bulk proposal sits
-  on the status line until Enter confirms it or Esc cancels it. Keep the same confirm-first rule for any new change.
+  pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The
+  repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal sits on the status line
+  until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
+  between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). Keep the same confirm-first rule
+  for any new change.
 - `/` filters the list on screen and `h` shows or hides stale items, with one `ListFilter` per dashboard tile and per
   repository tab. The pull request screen loads its parts (`PullScreen.Part`) separately: keep each tile independent,
   and after a change, read again only the parts it changed.

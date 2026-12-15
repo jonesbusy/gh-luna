@@ -141,9 +141,12 @@ public class PullClient {
         return comments;
     }
 
-    /** Blocking. Closes the issue as completed. GitHub accepts it on a closed issue too, and nothing changes then. */
-    public void closeIssue(RepoRef repo, int number) throws IOException {
-        patch(repo, ISSUES, number, "state", "closed", "state_reason", "completed");
+    /**
+     * Blocking. Closes the issue as completed or as not planned. GitHub accepts it on a closed issue too, and only the
+     * reason changes then.
+     */
+    public void closeIssue(RepoRef repo, int number, CloseReason reason) throws IOException {
+        patch(repo, ISSUES, number, "state", "closed", "state_reason", reason.apiValue());
     }
 
     /** Blocking. Gives the issue a new title; nothing else about it changes. */

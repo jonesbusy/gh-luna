@@ -78,6 +78,9 @@ public final class PullPlan {
         if (detail.isEmpty()) {
             return Optional.of("Still loading the pull request");
         }
+        if (operation == PullOperation.CLOSE_NOT_PLANNED) {
+            return Optional.of("A pull request closes without a reason: not planned is for issues");
+        }
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
         // GitHub lets a closed or merged pull request be renamed and relabelled
@@ -127,7 +130,7 @@ public final class PullPlan {
             case MERGE -> "Merge #" + pull.number() + " into " + pull.base() + " with a merge commit?";
             case ADMIN_MERGE ->
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";
-            case CLOSE -> "Close #" + pull.number() + " without merging it?";
+            case CLOSE, CLOSE_NOT_PLANNED -> "Close #" + pull.number() + " without merging it?";
             case ASSIGN -> "Assign #" + pull.number() + " to you?";
             case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";
             case RENAME -> "Rename #" + pull.number() + "?";

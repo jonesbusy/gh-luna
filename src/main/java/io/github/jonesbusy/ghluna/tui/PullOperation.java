@@ -9,8 +9,10 @@ public enum PullOperation {
     MERGE("Merge", "Merging", "merged"),
     /** A merge past branch protection, which GitHub allows only to an admin. */
     ADMIN_MERGE("Admin merge", "Merging as an admin", "merged"),
-    /** Closes the pull request without merging it. */
+    /** Closes the pull request without merging it, or the issue as completed. */
     CLOSE("Close", "Closing", "closed"),
+    /** Closes the issue as not planned. A pull request has no reason: it closes without merging. */
+    CLOSE_NOT_PLANNED("Close as not planned", "Closing as not planned", "closed as not planned"),
     /** Adds the signed-in user as an assignee; the other assignees stay. */
     ASSIGN("Assign to you", "Assigning you", "assigned to you"),
     /** Removes the signed-in user from the assignees; the other assignees stay. */
@@ -44,6 +46,20 @@ public enum PullOperation {
     /** What the summary says once it is done. */
     public String pastTense() {
         return pastTense;
+    }
+
+    /** Whether the change closes the item, for either reason. */
+    public boolean closes() {
+        return this == CLOSE || this == CLOSE_NOT_PLANNED;
+    }
+
+    /** The other reason to close an issue: completed and not planned swap. Any other operation stays as it is. */
+    public PullOperation otherReason() {
+        return switch (this) {
+            case CLOSE -> CLOSE_NOT_PLANNED;
+            case CLOSE_NOT_PLANNED -> CLOSE;
+            default -> this;
+        };
     }
 
     /** Whether the change comes from an editor, which waits behind the confirm line with what it will write. */
