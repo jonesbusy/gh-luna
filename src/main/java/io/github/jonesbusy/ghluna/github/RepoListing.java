@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.github;
 
 import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -18,18 +19,31 @@ public sealed interface RepoListing {
 
         /** Fork and archived flags by repository; a repository missing from the map has neither. */
         Map<RepoRef, RepoFlags> flags();
+
+        /** When each repository was last pushed to; a repository missing from the map was never pushed. */
+        Map<RepoRef, Instant> pushed();
     }
 
     /**
      * The token's owner and every repository they can reach: their own, collaborator repositories and organisation
      * repositories where the token has access.
      */
-    record Listed(String login, String tokenSource, List<RepoRef> repos, Map<RepoRef, RepoFlags> flags)
+    record Listed(
+            String login,
+            String tokenSource,
+            List<RepoRef> repos,
+            Map<RepoRef, RepoFlags> flags,
+            Map<RepoRef, Instant> pushed)
             implements RepoListing, Found {
 
         public Listed {
             repos = List.copyOf(repos);
             flags = Map.copyOf(flags);
+            pushed = Map.copyOf(pushed);
+        }
+
+        public Listed(String login, String tokenSource, List<RepoRef> repos, Map<RepoRef, RepoFlags> flags) {
+            this(login, tokenSource, repos, flags, Map.of());
         }
 
         public Listed(String login, String tokenSource, List<RepoRef> repos) {
@@ -38,12 +52,22 @@ public sealed interface RepoListing {
     }
 
     /** Some pages are in, more are still coming. {@code repos} holds what has arrived so far. */
-    record Partial(String login, String tokenSource, List<RepoRef> repos, Map<RepoRef, RepoFlags> flags)
+    record Partial(
+            String login,
+            String tokenSource,
+            List<RepoRef> repos,
+            Map<RepoRef, RepoFlags> flags,
+            Map<RepoRef, Instant> pushed)
             implements RepoListing, Found {
 
         public Partial {
             repos = List.copyOf(repos);
             flags = Map.copyOf(flags);
+            pushed = Map.copyOf(pushed);
+        }
+
+        public Partial(String login, String tokenSource, List<RepoRef> repos, Map<RepoRef, RepoFlags> flags) {
+            this(login, tokenSource, repos, flags, Map.of());
         }
 
         public Partial(String login, String tokenSource, List<RepoRef> repos) {

@@ -8,6 +8,7 @@ import io.github.jonesbusy.ghluna.repo.RepoScope;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -85,6 +86,7 @@ public class RepoLister {
             }
             List<RepoRef> repos = new ArrayList<>();
             Map<RepoRef, RepoFlags> flags = new HashMap<>();
+            Map<RepoRef, Instant> pushed = new HashMap<>();
             for (GHRepository repository : source) {
                 RepoRef ref = toRef(repository);
                 repos.add(ref);
@@ -92,11 +94,12 @@ public class RepoLister {
                 if (found.any()) {
                     flags.put(ref, found);
                 }
+                Optional.ofNullable(repository.getPushedAt()).ifPresent(at -> pushed.put(ref, at));
                 if (repos.size() % PAGE_SIZE == 0) {
-                    progress.accept(new RepoListing.Partial(login, value.source(), List.copyOf(repos), flags));
+                    progress.accept(new RepoListing.Partial(login, value.source(), List.copyOf(repos), flags, pushed));
                 }
             }
-            return new RepoListing.Listed(login, value.source(), List.copyOf(repos), flags);
+            return new RepoListing.Listed(login, value.source(), List.copyOf(repos), flags, pushed);
         } catch (HttpException e) {
             return failed(e, value);
         } catch (IOException e) {

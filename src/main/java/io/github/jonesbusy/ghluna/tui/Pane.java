@@ -20,9 +20,9 @@ public record Pane(Items items, int cursor, ListFilter filter) {
         return items instanceof Items.Ready ready ? ready.items() : List.of();
     }
 
-    /** The items the filter keeps, in GitHub's order. */
+    /** The items the filter keeps, in the order it chose. */
     public List<WorkItem> rows() {
-        return allRows().stream().filter(filter::keeps).toList();
+        return filter.apply(allRows());
     }
 
     /** How many items are left out only because they are stale. */
@@ -66,7 +66,16 @@ public record Pane(Items items, int cursor, ListFilter filter) {
         return -1;
     }
 
+    /** A new keyword starts at the top; a new order keeps the cursor on the item it was on. */
     public Pane withFilter(ListFilter value) {
-        return new Pane(items, value.keyword().equals(filter.keyword()) ? cursor : 0, value);
+        if (!value.keyword().equals(filter.keyword())) {
+            return new Pane(items, 0, value);
+        }
+        Pane next = new Pane(items, cursor, value);
+        if (value.sort() == filter.sort()) {
+            return next;
+        }
+        int index = selected().map(item -> indexOf(next.rows(), item)).orElse(-1);
+        return index < 0 ? next : new Pane(items, index, value);
     }
 }

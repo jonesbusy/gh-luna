@@ -114,6 +114,16 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void dashboardSortedByNumberWithAQualifiedFilter() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.SORT);
+        model.update(Command.SORT);
+        model.update(Command.START_FILTER);
+        "-repo:dotfiles".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("dashboard-sorted-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void dashboardWithTheSelectionInTheLastGroup() throws IOException {
         AppModel model = dashboard();
         model.update(Command.PAGE_DOWN);

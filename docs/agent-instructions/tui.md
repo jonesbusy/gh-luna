@@ -20,9 +20,11 @@
   until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
   between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). Keep the same confirm-first rule
   for any new change.
-- `/` filters the list on screen and `h` shows or hides stale items, with one `ListFilter` per dashboard tile and per
-  repository tab. The pull request screen loads its parts (`PullScreen.Part`) separately: keep each tile independent,
-  and after a change, read again only the parts it changed.
+- `/` filters the list on screen, `h` shows or hides stale items and `S` goes to the next order, with one `ListFilter`
+  per dashboard tile and per repository tab (the picker keeps its own filter and `RepoSort`). The keyword is parsed by
+  `FilterQuery`; a new qualifier goes in the list's matcher and in the README's table. The pull request screen loads
+  its parts (`PullScreen.Part`) separately: keep each tile independent, and after a change, read again only the parts
+  it changed.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
   by side. Check both sizes when you change a layout.
 - The status bar lists the keys that work on the current screen. On a narrow terminal, drop the least useful hints
