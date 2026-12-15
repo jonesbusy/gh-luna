@@ -16,11 +16,13 @@ public final class KeyMap {
 
     public record Hint(String key, String label) {}
 
-    /** Which input the keys go to. Letters mean commands in {@link #BROWSE}, text in the other two modes. */
+    /** Which input the keys go to. Letters mean commands in {@link #BROWSE}, text in the other modes. */
     public enum Mode {
         BROWSE,
         FILTER,
-        CONTEXT
+        CONTEXT,
+        /** A one-line editor: the arrows, Home and End move in the text, Delete removes the next character. */
+        EDIT
     }
 
     public static final List<Hint> PICKER_HINTS = List.of(
@@ -43,6 +45,27 @@ public final class KeyMap {
 
     public static final List<Hint> READER_HINTS = List.of(
             new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page"), new Hint("esc", "close"), new Hint("q", "quit"));
+
+    public static final List<Hint> TITLE_HINTS = List.of(
+            new Hint("type", "the title"),
+            new Hint("←→", "move"),
+            new Hint("enter", "done"),
+            new Hint("esc", "cancel"));
+
+    public static final List<Hint> LABEL_HINTS = List.of(
+            new Hint("↑↓", "choose"),
+            new Hint("space", "tick"),
+            new Hint("enter", "done"),
+            new Hint("esc", "cancel"),
+            new Hint("q", "quit"));
+
+    public static final List<Hint> DIFF_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("←→", "file"),
+            new Hint("pgup/dn", "page"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
 
     public static final List<Hint> UPSTREAM_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
@@ -215,6 +238,19 @@ public final class KeyMap {
             boolean unassign,
             boolean fromDashboard,
             boolean read) {
+        return pullHints(approve, merge, close, assign, unassign, fromDashboard, read, false);
+    }
+
+    /** Same as above, plus v, e and l once the pull request has arrived: the diff, the title and the labels. */
+    public static List<Hint> pullHints(
+            boolean approve,
+            Optional<PullOperation> merge,
+            boolean close,
+            boolean assign,
+            boolean unassign,
+            boolean fromDashboard,
+            boolean read,
+            boolean edit) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -235,6 +271,11 @@ public final class KeyMap {
         hints.add(new Hint("↑↓", "comments"));
         if (read) {
             hints.add(new Hint("enter", "read"));
+        }
+        if (edit) {
+            hints.add(new Hint("v", "diff"));
+            hints.add(new Hint("e", "title"));
+            hints.add(new Hint("l", "labels"));
         }
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("r", "refresh"));
@@ -261,17 +302,17 @@ public final class KeyMap {
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o", "Open the selected item on GitHub"),
-            new Hint("u", "Overview: update the clone from GitHub"),
+            new Hint("u s", "Overview: update the clone, or sync the fork"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/", "Filter the list in view (esc clears)"),
             new Hint("h", "Show or hide items idle for a month"),
             new Hint("c", "Repository list: scope; overview: clone"),
             new Hint("r", "Refresh what is on screen"),
-            new Hint("s", "Overview: sync the fork from upstream"),
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x", "Approve, merge or close (or the marked)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
+            new Hint("v e l", "Pull request: diff, edit title, edit labels"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("q ctrl+c", "Quit"));
@@ -312,6 +353,18 @@ public final class KeyMap {
         }
         if (mode == Mode.FILTER) {
             return textKey(event, false);
+        }
+        if (mode == Mode.EDIT) {
+            if (event.isKey(KeyCode.HOME)) {
+                return Command.HOME;
+            }
+            if (event.isKey(KeyCode.END)) {
+                return Command.END;
+            }
+            if (event.isKey(KeyCode.DELETE)) {
+                return Command.DELETE;
+            }
+            return textKey(event, true);
         }
         if (event.isKey(KeyCode.PAGE_UP)) {
             return Command.PAGE_UP;
@@ -392,6 +445,15 @@ public final class KeyMap {
         }
         if (event.isChar('h') || event.isChar('H')) {
             return Command.TOGGLE_STALE;
+        }
+        if (event.isChar('e') || event.isChar('E')) {
+            return Command.EDIT_TITLE;
+        }
+        if (event.isChar('l') || event.isChar('L')) {
+            return Command.EDIT_LABELS;
+        }
+        if (event.isChar('v') || event.isChar('V')) {
+            return Command.VIEW_DIFF;
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;

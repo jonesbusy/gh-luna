@@ -116,6 +116,28 @@ final class PullFixtures {
                 List.of(labels));
     }
 
+    /** {@link #clean()} with a description. */
+    static PullRequest described(String body) {
+        PullRequest pull = clean();
+        return new PullRequest(
+                pull.repo(),
+                pull.number(),
+                pull.title(),
+                pull.author(),
+                pull.state(),
+                pull.draft(),
+                pull.base(),
+                pull.head(),
+                pull.headSha(),
+                pull.mergeable(),
+                pull.mergeState(),
+                pull.adminAccess(),
+                pull.url(),
+                pull.assignees(),
+                pull.labels(),
+                body);
+    }
+
     /** The pull request row as the pull requests tab lists it. */
     static WorkItem item(int number) {
         return new WorkItem(

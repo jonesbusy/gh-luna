@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0    v1.2.3
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Reviews   ✓ approved by carol                                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Checks 0 ────────────────────────────────────────────────────────────────────╮
+│ No checks reported for this commit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Next step ───────────────────────────────────────────────────────────────────╮
+│ ? Rename #42 to "Add the thing now"?                                         │
+│  enter  confirm    esc  cancel                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Comments 2 ──────────────────────────────────────────────────────────────────╮
+│ › Description    (no description)                                            │
+│   dave           Looks good to me                                       4h   │
+│   erin           Nit: rename this                                       1d   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

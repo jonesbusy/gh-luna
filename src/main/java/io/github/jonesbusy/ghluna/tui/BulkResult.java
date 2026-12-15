@@ -48,6 +48,8 @@ public record BulkResult(long requestId, PullOperation operation, List<Outcome> 
             case CLOSE -> "closed";
             case ASSIGN -> "assigned to you";
             case UNASSIGN -> "unassigned from you";
+            case RENAME -> "renamed";
+            case RELABEL -> "relabelled";
         };
     }
 }

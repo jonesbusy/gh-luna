@@ -25,6 +25,8 @@ import dev.tamboui.widgets.tree.TreeNode;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -91,6 +93,9 @@ public final class AppView {
     /** Rows of the checks tile before the list is cut short: the first ones are the ones that need attention. */
     private static final int MAX_CHECK_ROWS = 5;
 
+    /** Rows the comments tile keeps before the next step offers the diff and the editors on a line of its own. */
+    private static final int COMMENT_ROWS = 3;
+
     private static final int NUMBER_WIDTH = 7;
     private static final int AGE_WIDTH = 4;
     private static final int LABEL_WIDTH = 10;
@@ -155,6 +160,10 @@ public final class AppView {
         }
         if (state.reader().isPresent()) {
             return stack(screen, readerDialog(state.reader().get(), width, height, now));
+        }
+        if (state.pullPopup().isPresent()) {
+            PullScreen pull = state.open().work().pull().orElseThrow();
+            return stack(screen, pullPopup(state.pullPopup().get(), pull, width, height));
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
             return stack(screen, scopeDialog(state.picker(), height));
@@ -602,7 +611,7 @@ public final class AppView {
                 pull,
                 PullScreen.Part.CHECKS,
                 pull.checks().map(value -> String.valueOf(value.items().size())).orElse(""));
-        List<Line> next = pullNextStep(pull, login);
+        List<Line> next = pullNextStep(pull, login, false);
         // The checks get their own tile only when the tile and one comment row fit. A short terminal gets one line in
         // the header instead, so the merge status, the most important line, is never pushed off the screen.
         int tiles = TILE_ROWS * 4;
@@ -618,24 +627,34 @@ public final class AppView {
         // The tiles above the comments, each with its border: the comments keep what is left
         int room = Math.max(
                 1, bodyRows - summary.size() - checks.size() - next.size() - (ownTile ? tiles : tiles - TILE_ROWS));
+        // The keys v, e and l get a line of their own only while the comments keep a few rows; the help lists them
+        if (room > COMMENT_ROWS) {
+            List<Line> offered = pullNextStep(pull, login, true);
+            room -= offered.size() - next.size();
+            next = offered;
+        }
         List<Line> comments = new ArrayList<>();
         int count = pull.comments().map(List::size).orElse(0);
         pull.failure(PullScreen.Part.COMMENTS)
                 .ifPresent(message -> comments.add(warning("Cannot read the comments: " + message)));
+        // The description first, then the comments: the rows the cursor moves over, then what is still missing
+        List<Line> rows = new ArrayList<>();
+        List<Comment> conversation = pull.conversation();
+        for (int index = 0; index < conversation.size(); index++) {
+            boolean selected = index == pull.clampedCursor();
+            rows.add(
+                    pull.isDescription(index)
+                            ? descriptionRow(conversation.get(index), selected, inner)
+                            : commentRow(conversation.get(index), selected, inner, now));
+        }
         if (pull.comments().isEmpty()) {
             if (pull.failure(PullScreen.Part.COMMENTS).isEmpty()) {
-                comments.add(pending("Asking GitHub for the comments"));
+                rows.add(pending("Asking GitHub for the comments"));
             }
         } else if (count == 0) {
-            comments.add(line("No comments yet.", theme.label()));
-        } else {
-            List<Line> rows = new ArrayList<>();
-            List<Comment> list = pull.comments().get();
-            for (int index = 0; index < list.size(); index++) {
-                rows.add(commentRow(list.get(index), index == pull.clampedCursor(), inner, now));
-            }
-            comments.addAll(window(rows, pull.clampedCursor(), Math.max(1, room - comments.size())));
+            rows.add(line("No comments yet.", theme.label()));
         }
+        comments.addAll(window(rows, pull.clampedCursor(), Math.max(1, room - comments.size())));
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? String.valueOf(count) : "");
         Element commentTile =
@@ -820,17 +839,19 @@ public final class AppView {
     }
 
     /** Proposals and offers, as on a repository: a key is shown only when it would be accepted now. */
-    private List<Line> pullNextStep(PullScreen pull, Optional<String> login) {
+    private List<Line> pullNextStep(PullScreen pull, Optional<String> login, boolean editOffer) {
         List<Line> lines = new ArrayList<>();
         if (pull.running().isPresent()) {
             lines.add(pending(pull.running().get().label() + " running"));
         } else if (pull.proposed().isPresent() && pull.detail().isPresent()) {
+            String question = pull.change()
+                    .filter(ignored -> isEdit(pull.proposed().get()))
+                    .map(change -> PullPlan.question(pull.detail().get(), change))
+                    .orElseGet(() -> PullPlan.question(
+                            pull.detail().get(), pull.proposed().get()));
             lines.add(Line.from(
                     Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(
-                            PullPlan.question(
-                                    pull.detail().get(), pull.proposed().get()),
-                            Style.EMPTY.bold())));
+                    Span.styled(question, Style.EMPTY.bold())));
             lines.add(Line.from(
                     Span.styled(" enter ", theme.keyChip()),
                     Span.styled(" confirm   ", theme.keyLabel()),
@@ -854,6 +875,18 @@ public final class AppView {
                 lines.add(offerLine("x", "Close #" + pull.number() + " without merging"));
             }
             assignmentOffer(detail, login).ifPresent(lines::add);
+        }
+        if (editOffer
+                && pull.running().isEmpty()
+                && pull.proposed().isEmpty()
+                && pull.head().isPresent()) {
+            lines.add(Line.from(
+                    Span.styled(" v ", theme.keyChip()),
+                    Span.raw("     View the diff   "),
+                    Span.styled(" e ", theme.keyChip()),
+                    Span.raw(" Edit title   "),
+                    Span.styled(" l ", theme.keyChip()),
+                    Span.raw(" Edit labels")));
         }
         pull.note()
                 .ifPresent(note -> lines.add(Line.from(
@@ -899,8 +932,44 @@ public final class AppView {
         boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
         boolean unassign =
                 PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
-        boolean read = pull.comments().filter(list -> !list.isEmpty()).isPresent();
-        return KeyMap.pullHints(approve, merge, close, assign, unassign, pull.fromDashboard(), read);
+        boolean read = !pull.conversation().isEmpty();
+        return KeyMap.pullHints(
+                approve,
+                merge,
+                close,
+                assign,
+                unassign,
+                pull.fromDashboard(),
+                read,
+                pull.head().isPresent());
+    }
+
+    private static boolean isEdit(PullOperation operation) {
+        return operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+    }
+
+    /** The description, pinned above the comments: its first line of text, read in full with Enter. */
+    private Line descriptionRow(Comment description, boolean selected, int inner) {
+        int authorWidth = Math.min(16, Math.max(6, inner / 5));
+        int textWidth = Math.max(10, inner - 2 - authorWidth - AGE_WIDTH - 2);
+        String first = description.body().isBlank()
+                ? "(no description)"
+                : CommentText.layout(description.body(), 1000).stream()
+                        .map(CommentText.Row::text)
+                        .map(String::strip)
+                        .filter(text -> !text.isEmpty())
+                        .findFirst()
+                        .orElse("(no description)");
+        return selectable(
+                List.of(
+                        marker(selected),
+                        Span.styled(
+                                fit("Description", authorWidth - 1) + " ",
+                                Style.EMPTY.fg(theme.accent()).bold()),
+                        Span.styled(fit(first, textWidth - 1) + " ", Style.EMPTY),
+                        Span.raw(" ".repeat(AGE_WIDTH))),
+                selected,
+                inner);
     }
 
     /** One comment: its author, the first line of its text, and its age. The selected one is highlighted. */
@@ -1068,6 +1137,8 @@ public final class AppView {
                 case CLOSE -> "Closing ";
                 case ASSIGN -> "Assigning you to ";
                 case UNASSIGN -> "Unassigning you from ";
+                case RENAME -> "Renaming ";
+                case RELABEL -> "Relabelling ";
             };
             String noun = isAssignment(running.operation()) ? "item" : "pull request";
             return Optional.of(pending(verb + plural(String.valueOf(running.count()), noun) + " …"));
@@ -1095,6 +1166,8 @@ public final class AppView {
             case CLOSE -> "Close " + pulls + " without merging? Each is checked first.";
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
+            case RENAME -> "Rename " + pulls + "?";
+            case RELABEL -> "Change the labels of " + pulls + "?";
         };
     }
 
@@ -1430,6 +1503,13 @@ public final class AppView {
         if (state.reader().isPresent()) {
             return KeyMap.READER_HINTS;
         }
+        if (state.pullPopup().isPresent()) {
+            return switch (state.pullPopup().get()) {
+                case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
+                case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
+                case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
+            };
+        }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             if (dashboard.typing()) {
@@ -1680,12 +1760,11 @@ public final class AppView {
         int start = Math.min(Math.max(0, reader.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
         List<Element> elements = new ArrayList<>();
+        String about = reader.description()
+                ? " · description of the pull request"
+                : " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : "");
         elements.add(lineElement(Line.from(
-                Span.raw(" "),
-                Span.styled(comment.author(), Style.EMPTY.bold()),
-                Span.styled(
-                        " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : ""),
-                        theme.label()))));
+                Span.raw(" "), Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(about, theme.label()))));
         List<Line> text = new ArrayList<>();
         for (CommentText.Row row : rows.subList(start, end)) {
             Style style = switch (row.kind()) {
@@ -1699,11 +1778,141 @@ public final class AppView {
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         elements.add(lineElement(line(" ↑↓ scroll · esc close" + position, theme.label())));
-        return dialog(" Comment ", elements.toArray(Element[]::new))
+        return dialog(reader.description() ? " Description " : " Comment ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    private Element pullPopup(PullPopup popup, PullScreen pull, int width, int height) {
+        return switch (popup) {
+            case PullPopup.Title title -> titleDialog(title, pull, width);
+            case PullPopup.Labels labels -> labelDialog(labels, pull, width, height);
+            case PullPopup.Diff diff -> diffDialog(diff, pull, width, height);
+        };
+    }
+
+    /** The title editor: one line of text, scrolled sideways so the cursor stays in view. */
+    private Element titleDialog(PullPopup.Title title, PullScreen pull, int width) {
+        int room = readerTextWidth(width) - 1;
+        String before = title.text().substring(0, title.cursor());
+        String after = title.text().substring(title.cursor());
+        // Keep the cursor on screen: drop the start of a long title, then the end
+        while (CharWidth.of(before) > room - 1 && !before.isEmpty()) {
+            before = before.substring(before.offsetByCodePoints(0, 1));
+        }
+        String atCursor = after.isEmpty() ? " " : after.substring(0, after.offsetByCodePoints(0, 1));
+        String rest = after.isEmpty() ? "" : after.substring(atCursor.length());
+        int left = room - CharWidth.of(before) - CharWidth.of(atCursor);
+        rest = CharWidth.of(rest) > left ? fit(rest, Math.max(0, left)).stripTrailing() : rest;
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(line(" New title for #" + pull.number(), theme.label())));
+        rows.add(lineElement(Line.from(
+                Span.raw(" "),
+                Span.styled(before, Style.EMPTY.bold()),
+                Span.styled(atCursor, theme.selected()),
+                Span.styled(rest, Style.EMPTY.bold()))));
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(line(" enter done, then enter again to rename · esc cancel", theme.label())));
+        return dialog(" Edit title ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(rows.size() + 2);
+    }
+
+    /** The label picker: every label, the ticked ones marked, the cursor's row kept in view. */
+    private Element labelDialog(PullPopup.Labels labels, PullScreen pull, int width, int height) {
+        List<Element> rows = new ArrayList<>();
+        int inner = Math.min(readerTextWidth(width), 60);
+        rows.add(lineElement(
+                line(" Labels of #" + pull.number() + " · " + labels.chosen().size() + " ticked", theme.label())));
+        int visible = readerRows(height);
+        if (labels.failure().isPresent()) {
+            rows.add(lineElement(failure(labels.failure().get())));
+        } else if (labels.available().isEmpty()) {
+            rows.add(lineElement(pending("Asking GitHub for the labels")));
+        } else if (labels.available().get().isEmpty()) {
+            rows.add(lineElement(line(" This repository has no labels.", theme.label())));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            List<String> names = labels.available().get();
+            int cursor = Math.min(labels.cursor(), names.size() - 1);
+            for (int index = 0; index < names.size(); index++) {
+                String name = names.get(index);
+                boolean ticked = labels.chosen().contains(name);
+                boolean changed = ticked != labels.current().contains(name);
+                lines.add(selectable(
+                        List.of(
+                                marker(index == cursor),
+                                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                                Span.raw(fit(name, Math.max(4, inner - 12))),
+                                Span.styled(changed ? (ticked ? " +" : " -") : "", Style.EMPTY.fg(theme.warning()))),
+                        index == cursor,
+                        inner));
+            }
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+        }
+        rows.add(lineElement(line(" space tick · enter done · esc cancel", theme.label())));
+        return dialog(" Edit labels ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** The changed files: an index, then each patch, scrolled by the arrows; ← and → jump between files. */
+    private Element diffDialog(PullPopup.Diff diff, PullScreen pull, int width, int height) {
+        List<Element> elements = new ArrayList<>();
+        int visible = readerRows(height);
+        String position = "";
+        if (diff.files().isPresent()) {
+            List<FileDiff> files = diff.files().get();
+            int additions = files.stream().mapToInt(FileDiff::additions).sum();
+            int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
+            String more = files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
+            elements.add(lineElement(line(
+                    " #" + pull.number() + " · " + plural(String.valueOf(files.size()), "file") + more + " · +"
+                            + additions + " -" + deletions,
+                    theme.label())));
+            List<DiffText.Row> rows =
+                    DiffText.layout(files, readerTextWidth(width)).rows();
+            int start = Math.min(Math.max(0, diff.scroll()), Math.max(0, rows.size() - visible));
+            int end = Math.min(rows.size(), start + visible);
+            List<Line> text = new ArrayList<>();
+            for (DiffText.Row row : rows.subList(start, end)) {
+                text.add(Line.from(Span.raw(" "), Span.styled(row.text(), diffStyle(row.kind()))));
+            }
+            elements.add(lines(text));
+            position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        } else {
+            elements.add(lineElement(line(" #" + pull.number(), theme.label())));
+            elements.add(lines(List.of(diff.failure()
+                    .map(message -> failure("Cannot read the files: " + message))
+                    .orElseGet(() -> pending("Asking GitHub for the changed files")))));
+        }
+        diff.failure()
+                .filter(ignored -> diff.files().isPresent())
+                .ifPresent(message -> elements.add(lineElement(failure(message))));
+        elements.add(lineElement(line(" ↑↓ scroll · ←→ file · esc close" + position, theme.label())));
+        return dialog(" Diff ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    private Style diffStyle(DiffText.Kind kind) {
+        return switch (kind) {
+            case INDEX -> Style.EMPTY;
+            case FILE -> Style.EMPTY.fg(theme.accent()).bold();
+            case HUNK -> theme.label();
+            case ADDED -> Style.EMPTY.fg(theme.success());
+            case REMOVED -> Style.EMPTY.fg(theme.error());
+            case CONTEXT -> Style.EMPTY;
+            case NOTE -> theme.label().italic();
+        };
     }
 
     private static String optionLabel(RepoScope option, PickerState picker) {

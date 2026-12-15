@@ -12,9 +12,11 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -28,9 +30,9 @@ import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 /**
- * One pull request with its reviews and comments, and the writes a pull request screen or the dashboard can make:
- * approve, merge, close, and assign or unassign the signed-in user. Each runs only after the user confirms it on the
- * screen. Each list shows the first page GitHub returns.
+ * One pull request with its reviews, comments and changed files, and the writes a pull request screen or the dashboard
+ * can make: approve, merge, close, rename, add or remove labels, and assign or unassign the signed-in user. Each runs
+ * only after the user confirms it on the screen. Each list shows the first page GitHub returns.
  */
 @Singleton
 public class PullClient {
@@ -41,6 +43,9 @@ public class PullClient {
     /** Check runs and commit statuses per request: one page, so a busy commit shows its first hundred. */
     public static final int CHECKS_LIMIT = 100;
 
+    /** Changed files and repository labels per request: one page, the most GitHub returns at once. */
+    public static final int PAGE_LIMIT = 100;
+
     /** Thrown before any request when there is no token. */
     public static final class SignInRequired extends IOException {
         public SignInRequired() {
@@ -49,6 +54,9 @@ public class PullClient {
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** GitHub's message when the label to remove is not on the item. */
+    private static final String LABEL_GONE = "Label does not exist";
 
     private final Supplier<Optional<Token>> tokens;
     private final String endpoint;
@@ -245,6 +253,64 @@ public class PullClient {
         return body.toString();
     }
 
+    /**
+     * Blocking. The files the pull request changes, with their patches, in GitHub's order: the first {@link
+     * #PAGE_LIMIT}.
+     */
+    public List<FileDiff> files(RepoRef repo, int number) throws IOException {
+        JsonNode files =
+                send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/files?per_page=" + PAGE_LIMIT, null);
+        List<FileDiff> list = new ArrayList<>();
+        files.forEach(node -> list.add(new FileDiff(
+                text(node, "filename"),
+                text(node, "previous_filename"),
+                text(node, "status"),
+                node.path("additions").asInt(0),
+                node.path("deletions").asInt(0),
+                node.path("patch").isTextual() ? Optional.of(node.get("patch").asText()) : Optional.empty())));
+        return list;
+    }
+
+    /** Blocking. The names of the repository's labels, the first {@link #PAGE_LIMIT}, in GitHub's order. */
+    public List<String> labels(RepoRef repo) throws IOException {
+        return names(send("GET", "/repos/" + repo.fullName() + "/labels?per_page=" + PAGE_LIMIT, null));
+    }
+
+    /** Blocking. Gives the pull request a new title; nothing else about it changes. */
+    public void rename(RepoRef repo, int number, String title) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("title", title);
+        send("PATCH", "/repos/" + repo.fullName() + "/pulls/" + number, body.toString());
+    }
+
+    /**
+     * Blocking. Adds {@code added} to the labels of a pull request or an issue and removes {@code removed}. Labels not
+     * named stay as they are, so a label someone else added meanwhile is kept.
+     */
+    public void relabel(RepoRef repo, int number, List<String> added, List<String> removed) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/issues/" + number + "/labels";
+        if (!added.isEmpty()) {
+            ObjectNode body = JSON.createObjectNode();
+            added.forEach(body.putArray("labels")::add);
+            send("POST", path, body.toString());
+        }
+        for (String label : removed) {
+            try {
+                send("DELETE", path + "/" + segment(label), null);
+            } catch (IOException failure) {
+                // Already gone: someone removed it meanwhile, which is what was asked
+                if (!LABEL_GONE.equals(failure.getMessage())) {
+                    throw failure;
+                }
+            }
+        }
+    }
+
+    /** A label name as one path segment: a space, a slash or a colon would otherwise change the path. */
+    private static String segment(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
     /** Blocking. Closes the pull request without merging it. GitHub refuses it when it is already closed or merged. */
     public void close(RepoRef repo, int number) throws IOException {
         ObjectNode body = JSON.createObjectNode();
@@ -330,7 +396,8 @@ public class PullClient {
                 node.path("base").path("repo").path("permissions").path("admin").asBoolean(false),
                 node.path("html_url").asText(""),
                 logins(node.path("assignees")),
-                names(node.path("labels")));
+                names(node.path("labels")),
+                text(node, "body"));
     }
 
     /** The name of each label, in GitHub's order. */

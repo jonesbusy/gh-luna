@@ -5,8 +5,10 @@
 - Calls go through the Quarkiverse GitHub client (`org.kohsuke.github`), built in one place: `GitHubConnection.open`.
   Use it for every new call. Do not build a client elsewhere.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), and on a
-  pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`) and close (`PATCH
-  .../pulls/{n}`, state `closed`) in `PullClient`, and on a pull request or an issue, adding or removing the signed-in
+  pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`), close (`PATCH
+  .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
+  .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`
+  that replaces them all) in `PullClient`, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token).
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,

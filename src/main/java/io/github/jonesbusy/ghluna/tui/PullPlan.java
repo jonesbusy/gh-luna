@@ -3,6 +3,8 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -78,6 +80,10 @@ public final class PullPlan {
         }
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
+        // GitHub lets a closed or merged pull request be renamed and relabelled
+        if (operation == PullOperation.RENAME || operation == PullOperation.RELABEL) {
+            return Optional.empty();
+        }
         if (pull.state() != WorkItem.State.OPEN) {
             return Optional.of(
                     pull.state() == WorkItem.State.MERGED
@@ -124,6 +130,26 @@ public final class PullPlan {
             case CLOSE -> "Close #" + pull.number() + " without merging it?";
             case ASSIGN -> "Assign #" + pull.number() + " to you?";
             case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";
+            case RENAME -> "Rename #" + pull.number() + "?";
+            case RELABEL -> "Change the labels of #" + pull.number() + "?";
+        };
+    }
+
+    /** The question for a rename or a label change, naming what it writes. */
+    public static String question(PullDetail detail, PullChange change) {
+        int number = detail.pull().number();
+        return switch (change) {
+            case PullChange.Title title -> "Rename #" + number + " to \"" + title.title() + "\"?";
+            case PullChange.Labels labels -> {
+                List<String> parts = new ArrayList<>();
+                if (!labels.added().isEmpty()) {
+                    parts.add("add " + String.join(", ", labels.added()));
+                }
+                if (!labels.removed().isEmpty()) {
+                    parts.add("remove " + String.join(", ", labels.removed()));
+                }
+                yield "On #" + number + ", " + String.join(" and ", parts) + "?";
+            }
         };
     }
 

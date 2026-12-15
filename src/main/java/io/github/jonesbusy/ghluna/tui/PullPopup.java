@@ -1,0 +1,178 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.github.FileDiff;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+
+/** A popup over the pull request screen: the title editor, the label picker or the diff. One at a time. */
+public sealed interface PullPopup {
+
+    /**
+     * The title being edited. {@code cursor} is a char index that never splits a code point.
+     *
+     * @param original the title GitHub has, which Enter compares the edit with
+     */
+    record Title(String original, String text, int cursor) implements PullPopup {
+
+        public Title {
+            cursor = Math.min(Math.max(cursor, 0), text.length());
+        }
+
+        static Title of(String title) {
+            return new Title(title, title, title.length());
+        }
+
+        Title typed(String value) {
+            return new Title(
+                    original, text.substring(0, cursor) + value + text.substring(cursor), cursor + value.length());
+        }
+
+        Title backspace() {
+            if (cursor == 0) {
+                return this;
+            }
+            int start = text.offsetByCodePoints(cursor, -1);
+            return new Title(original, text.substring(0, start) + text.substring(cursor), start);
+        }
+
+        Title delete() {
+            if (cursor == text.length()) {
+                return this;
+            }
+            int end = text.offsetByCodePoints(cursor, 1);
+            return new Title(original, text.substring(0, cursor) + text.substring(end), cursor);
+        }
+
+        Title left() {
+            return cursor == 0 ? this : new Title(original, text, text.offsetByCodePoints(cursor, -1));
+        }
+
+        Title right() {
+            return cursor == text.length() ? this : new Title(original, text, text.offsetByCodePoints(cursor, 1));
+        }
+
+        Title home() {
+            return new Title(original, text, 0);
+        }
+
+        Title end() {
+            return new Title(original, text, text.length());
+        }
+
+        /** The new title, or empty when there is nothing to write: blank, or the same as GitHub's. */
+        Optional<PullChange> change() {
+            String title = text.strip();
+            return title.isEmpty() || title.equals(original.strip())
+                    ? Optional.empty()
+                    : Optional.of(new PullChange.Title(title));
+        }
+    }
+
+    /**
+     * The label picker. The repository's labels arrive after it opens; the pull request's own come first in the choice.
+     *
+     * @param requestId id of the label read: an answer with another id is dropped
+     * @param current the labels GitHub has on the pull request
+     * @param available every label to choose from, empty while GitHub is asked
+     * @param chosen the labels ticked now
+     */
+    record Labels(
+            long requestId,
+            List<String> current,
+            Optional<List<String>> available,
+            Set<String> chosen,
+            int cursor,
+            Optional<String> failure)
+            implements PullPopup {
+
+        public Labels {
+            current = List.copyOf(current);
+            available = available.map(List::copyOf);
+            chosen = Set.copyOf(chosen);
+        }
+
+        static Labels loading(long requestId, List<String> current) {
+            return new Labels(requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty());
+        }
+
+        /** The repository's labels, with the pull request's own added when the first page left them out. */
+        Labels withAvailable(List<String> repository) {
+            Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
+            names.addAll(repository);
+            names.addAll(current);
+            return new Labels(requestId, current, Optional.of(new ArrayList<>(names)), chosen, 0, Optional.empty());
+        }
+
+        Labels withFailure(String message) {
+            return new Labels(requestId, current, available, chosen, cursor, Optional.of(message));
+        }
+
+        Labels moved(int delta) {
+            int last = Math.max(0, available.map(List::size).orElse(0) - 1);
+            return new Labels(
+                    requestId, current, available, chosen, Math.min(Math.max(cursor + delta, 0), last), failure);
+        }
+
+        Labels toggled() {
+            if (available.isEmpty() || available.get().isEmpty()) {
+                return this;
+            }
+            String label = available.get().get(Math.min(cursor, available.get().size() - 1));
+            Set<String> next = new LinkedHashSet<>(chosen);
+            if (!next.remove(label)) {
+                next.add(label);
+            }
+            return new Labels(requestId, current, available, next, cursor, failure);
+        }
+
+        /** What to add and remove, in the picker's order, or empty when the choice is what GitHub has. */
+        Optional<PullChange> change() {
+            List<String> order = available.orElse(current);
+            List<String> added = order.stream()
+                    .filter(chosen::contains)
+                    .filter(name -> !current.contains(name))
+                    .toList();
+            List<String> removed =
+                    current.stream().filter(name -> !chosen.contains(name)).toList();
+            return added.isEmpty() && removed.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(new PullChange.Labels(added, removed));
+        }
+    }
+
+    /**
+     * The changed files and their patches, scrolled by the arrows.
+     *
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param files empty while GitHub is asked
+     * @param scroll the first row shown
+     */
+    record Diff(long requestId, Optional<List<FileDiff>> files, Optional<String> failure, int scroll)
+            implements PullPopup {
+
+        public Diff {
+            files = files.map(List::copyOf);
+        }
+
+        static Diff loading(long requestId) {
+            return new Diff(requestId, Optional.empty(), Optional.empty(), 0);
+        }
+
+        Diff withFiles(List<FileDiff> value) {
+            return new Diff(requestId, Optional.of(value), Optional.empty(), 0);
+        }
+
+        Diff withFailure(String message) {
+            return new Diff(requestId, files, Optional.of(message), scroll);
+        }
+
+        Diff scrolledTo(int row, int last) {
+            return new Diff(requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)));
+        }
+    }
+}

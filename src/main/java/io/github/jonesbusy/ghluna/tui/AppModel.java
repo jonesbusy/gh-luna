@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoForks;
@@ -29,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -87,9 +89,29 @@ public final class AppModel {
             }
         }
 
-        /** Runs a confirmed change on a pull request, reported through {@link #onPullActionDone}. */
-        record RunPull(long requestId, PullOperation operation, RepoRef repo, int number, String headSha)
-                implements Effect {}
+        /**
+         * Runs a confirmed change on a pull request, reported through {@link #onPullActionDone}. {@code change} holds
+         * the new title or the labels for a rename or a label change.
+         */
+        record RunPull(
+                long requestId,
+                PullOperation operation,
+                RepoRef repo,
+                int number,
+                String headSha,
+                Optional<PullChange> change)
+                implements Effect {
+
+            public RunPull(long requestId, PullOperation operation, RepoRef repo, int number, String headSha) {
+                this(requestId, operation, repo, number, headSha, Optional.empty());
+            }
+        }
+
+        /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
+        record LoadLabels(long requestId, RepoRef repo) implements Effect {}
+
+        /** The changed files of a pull request, reported through {@link #onDiff}. Read-only. */
+        record LoadDiff(long requestId, RepoRef repo, int number) implements Effect {}
 
         /**
          * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
@@ -197,7 +219,10 @@ public final class AppModel {
      * does nothing while a dialog, the help or a proposal is on screen.
      */
     private Effect pick(Action.Pick pick) {
-        if (state.helpVisible() || state.upstream().isPresent()) {
+        if (state.helpVisible()
+                || state.upstream().isPresent()
+                || state.reader().isPresent()
+                || state.pullPopup().isPresent()) {
             return Effect.NONE;
         }
         return switch (state.screen()) {
@@ -244,6 +269,9 @@ public final class AppModel {
         }
         if (state.reader().isPresent()) {
             return readerCommand(command);
+        }
+        if (state.pullPopup().isPresent()) {
+            return popupCommand(state.pullPopup().get(), command);
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -309,6 +337,10 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case BACKSPACE -> backspace();
+            case DELETE -> Effect.NONE;
+            case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
+            case EDIT_LABELS -> popupAllowed() ? openLabels() : Effect.NONE;
+            case VIEW_DIFF -> popupAllowed() ? openDiff() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
@@ -345,6 +377,183 @@ public final class AppModel {
             case CLOSE_OVERLAY, OPEN -> setReader(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /** A popup over the pull request takes the keys while it is open. */
+    private Effect popupCommand(PullPopup popup, Command command) {
+        return switch (popup) {
+            case PullPopup.Title title -> titleCommand(title, command);
+            case PullPopup.Labels labels -> labelsCommand(labels, command);
+            case PullPopup.Diff diff -> diffCommand(diff, command);
+        };
+    }
+
+    private Effect titleCommand(PullPopup.Title title, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case FOLD -> setPopup(Optional.of(title.left()));
+            case UNFOLD -> setPopup(Optional.of(title.right()));
+            case HOME -> setPopup(Optional.of(title.home()));
+            case END -> setPopup(Optional.of(title.end()));
+            case BACKSPACE -> setPopup(Optional.of(title.backspace()));
+            case DELETE -> setPopup(Optional.of(title.delete()));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN ->
+                finishEdit(
+                        title.change(),
+                        PullOperation.RENAME,
+                        title.text().isBlank() ? "A pull request needs a title" : "The title is unchanged");
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect labelsCommand(PullPopup.Labels labels, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 1);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(labels.moved(1)));
+            case PAGE_UP -> setPopup(Optional.of(labels.moved(-page)));
+            case PAGE_DOWN -> setPopup(Optional.of(labels.moved(page)));
+            case HOME -> setPopup(Optional.of(labels.moved(-FAR)));
+            case END -> setPopup(Optional.of(labels.moved(FAR)));
+            case MARK -> setPopup(Optional.of(labels.toggled()));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN ->
+                labels.available().isEmpty()
+                        ? setPopup(Optional.empty())
+                        : finishEdit(labels.change(), PullOperation.RELABEL, "The labels are unchanged");
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect diffCommand(PullPopup.Diff diff, Command command) {
+        DiffText.Layout layout = DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width));
+        int visible = AppView.readerRows(height);
+        int last = layout.rows().size() - visible;
+        int page = Math.max(1, visible - 1);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() - 1, last)));
+            case MOVE_DOWN -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() + 1, last)));
+            case PAGE_UP -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() - page, last)));
+            case PAGE_DOWN -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() + page, last)));
+            case HOME -> setPopup(Optional.of(diff.scrolledTo(0, last)));
+            case END -> setPopup(Optional.of(diff.scrolledTo(FAR, last)));
+            case FOLD -> setPopup(Optional.of(diff.scrolledTo(layout.previousFile(diff.scroll()), last)));
+            case UNFOLD -> setPopup(Optional.of(diff.scrolledTo(layout.nextFile(diff.scroll()), last)));
+            case OPEN_BROWSER ->
+                state.open()
+                        .work()
+                        .pull()
+                        .flatMap(PullScreen::head)
+                        .map(PullRequest::url)
+                        .filter(url -> !url.isBlank())
+                        .<Effect>map(url -> new Effect.OpenUrl(url + "/files"))
+                        .orElse(Effect.NONE);
+            case CLOSE_OVERLAY, OPEN -> setPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * Enter in an editor: the change becomes a proposal for a second Enter to confirm, and the editor waits behind it.
+     * Nothing to change closes the editor with the reason.
+     */
+    private Effect finishEdit(Optional<PullChange> change, PullOperation operation, String unchanged) {
+        if (change.isEmpty()) {
+            updatePull(pull -> pull.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, unchanged))));
+            return Effect.NONE;
+        }
+        return proposePull(operation);
+    }
+
+    /** The key e: the title editor, filled with the title GitHub has. */
+    private Effect openTitleEditor() {
+        return openEditor(pull -> {
+            updatePull(current -> current.withPopup(Optional.of(PullPopup.Title.of(pull.title()))));
+            return Effect.NONE;
+        });
+    }
+
+    /** The key l: the label picker, with the pull request's labels ticked while the repository's are read. */
+    private Effect openLabels() {
+        return openEditor(pull -> {
+            long id = nextId();
+            updatePull(current -> current.withPopup(Optional.of(PullPopup.Labels.loading(id, pull.labels()))));
+            return new Effect.LoadLabels(id, state.open().repo());
+        });
+    }
+
+    /** An editor opens once the pull request is on screen, and not while a change runs. */
+    private Effect openEditor(Function<PullRequest, Effect> open) {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (pull.head().isEmpty()) {
+            updatePull(current -> current.withNote(Optional.of(new Note(false, "Still loading the pull request"))));
+            return Effect.NONE;
+        }
+        if (isBusy(state.open())) {
+            updatePull(current ->
+                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        updatePull(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
+        return open.apply(pull.head().get());
+    }
+
+    /** The key v: the changed files, read from GitHub each time the diff opens. Nothing changes on GitHub. */
+    private Effect openDiff() {
+        long id = nextId();
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        updatePull(current -> current.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.Diff.loading(id))));
+        return new Effect.LoadDiff(id, state.open().repo(), pull.number());
+    }
+
+    /** The repository's labels, for the picker that asked for them. */
+    public void onLabels(long requestId, List<String> labels) {
+        updateLabels(requestId, picker -> picker.withAvailable(labels));
+    }
+
+    public void onLabelsFailure(long requestId, String message) {
+        updateLabels(requestId, picker -> picker.withFailure("Cannot read the labels: " + message));
+    }
+
+    private void updateLabels(long requestId, UnaryOperator<PullPopup.Labels> change) {
+        state.open()
+                .work()
+                .pull()
+                .flatMap(PullScreen::popup)
+                .filter(PullPopup.Labels.class::isInstance)
+                .map(PullPopup.Labels.class::cast)
+                .filter(picker -> picker.requestId() == requestId)
+                .ifPresent(picker -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(picker)))));
+    }
+
+    /** The changed files, for the diff that asked for them. */
+    public void onDiff(long requestId, List<FileDiff> files) {
+        updateDiff(requestId, diff -> diff.withFiles(files));
+    }
+
+    public void onDiffFailure(long requestId, String message) {
+        updateDiff(requestId, diff -> diff.withFailure(message));
+    }
+
+    private void updateDiff(long requestId, UnaryOperator<PullPopup.Diff> change) {
+        state.open()
+                .work()
+                .pull()
+                .flatMap(PullScreen::popup)
+                .filter(PullPopup.Diff.class::isInstance)
+                .map(PullPopup.Diff.class::cast)
+                .filter(diff -> diff.requestId() == requestId)
+                .ifPresent(diff -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(diff)))));
+    }
+
+    private Effect setPopup(Optional<? extends PullPopup> popup) {
+        updatePull(pull -> pull.withPopup(popup.map(PullPopup.class::cast)));
+        return Effect.NONE;
     }
 
     private Effect setReader(Optional<AppState.Reader> reader) {
@@ -571,6 +780,10 @@ public final class AppModel {
     private Effect type(int codePoint) {
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
+        if (state.editingText()) {
+            PullPopup.Title title = (PullPopup.Title) state.pullPopup().orElseThrow();
+            return setPopup(Optional.of(title.typed(text)));
+        }
         if (state.screen() == Screen.PICKER && picker.context().open()) {
             if (isLoginCharacter(codePoint)) {
                 Context context = picker.context();
@@ -853,7 +1066,8 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 if (state.open().work().pull().isPresent()) {
-                    if (state.open().work().pull().get().proposed().isPresent()) {
+                    PullScreen pull = state.open().work().pull().get();
+                    if (pull.proposed().isPresent() || pull.shownPopup().isPresent()) {
                         yield Effect.NONE;
                     }
                     OpenRepo open = state.open();
@@ -1480,9 +1694,15 @@ public final class AppModel {
         }
         Optional<String> refusal = PullPlan.refusal(
                 open.work().pull().get().detail(), operation, state.picker().login());
-        updatePull(pull -> refusal.isPresent()
-                ? pull.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get())))
-                : pull.withProposed(Optional.of(operation)).withNote(Optional.empty()));
+        // Another proposal drops a rename or label change waiting behind the confirm line, so Esc does not bring it
+        // back
+        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        updatePull(pull -> {
+            PullScreen kept = edit ? pull : pull.withPopup(Optional.empty());
+            return refusal.isPresent()
+                    ? kept.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get())))
+                    : kept.withProposed(Optional.of(operation)).withNote(Optional.empty());
+        });
         return Effect.NONE;
     }
 
@@ -1492,11 +1712,13 @@ public final class AppModel {
         if (pull.proposed().isPresent()) {
             return startPull(pull.proposed().get());
         }
-        // Without a proposal, Enter reads the comment under the cursor in full
-        return pull.comments()
-                .filter(list -> !list.isEmpty())
-                .map(list -> setReader(Optional.of(new AppState.Reader(list.get(pull.clampedCursor()), 0))))
-                .orElse(Effect.NONE);
+        // Without a proposal, Enter reads the description or the comment under the cursor in full
+        List<Comment> rows = pull.conversation();
+        if (rows.isEmpty()) {
+            return Effect.NONE;
+        }
+        int row = pull.clampedCursor();
+        return setReader(Optional.of(new AppState.Reader(rows.get(row), 0, pull.isDescription(row))));
     }
 
     private Effect startPull(PullOperation operation) {
@@ -1509,14 +1731,23 @@ public final class AppModel {
                     current.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
             return Effect.NONE;
         }
+        Optional<PullChange> change = pull.change();
+        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        if (edit && change.isEmpty()) {
+            updatePull(current -> current.withProposed(Optional.empty())
+                    .withPopup(Optional.empty())
+                    .withNote(Optional.of(new Note(false, "Nothing to change"))));
+            return Effect.NONE;
+        }
         long id = nextId();
         setOpen(open.withRequest(id));
         updatePull(current -> current.withProposed(Optional.empty())
+                .withPopup(Optional.empty())
                 .withRunning(Optional.of(operation))
                 .withNote(Optional.empty()));
         // The head sha the user was shown: GitHub refuses the merge if a newer commit has arrived since
         String headSha = pull.detail().orElseThrow().pull().headSha();
-        return new Effect.RunPull(id, operation, open.repo(), pull.number(), headSha);
+        return new Effect.RunPull(id, operation, open.repo(), pull.number(), headSha, edit ? change : Optional.empty());
     }
 
     /**
@@ -1569,7 +1800,7 @@ public final class AppModel {
         RepoRef repo = state.open().repo();
         if (result.ok() && isAssignment(result.operation())) {
             setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
-        } else if (result.ok() && result.operation() != PullOperation.APPROVE) {
+        } else if (result.ok() && leavesTheLists(result.operation())) {
             setDashboard(state.dashboard()
                     .withoutItems(item ->
                             item.number() == result.number() && item.repo().equals(repo)));
@@ -1580,8 +1811,17 @@ public final class AppModel {
         return switch (result.operation()) {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
-            case MERGE, ADMIN_MERGE, CLOSE ->
+            // The lists show titles and labels too
+            case MERGE, ADMIN_MERGE, CLOSE, RENAME, RELABEL ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
+        };
+    }
+
+    /** A merge or a close takes the pull request off the dashboard; an approval, a rename or new labels do not. */
+    private static boolean leavesTheLists(PullOperation operation) {
+        return switch (operation) {
+            case MERGE, ADMIN_MERGE, CLOSE -> true;
+            case APPROVE, ASSIGN, UNASSIGN, RENAME, RELABEL -> false;
         };
     }
 
@@ -1602,6 +1842,11 @@ public final class AppModel {
         if (state.open().work().pull().filter(pull -> pull.number() == number).isPresent()) {
             updatePull(change);
         }
+    }
+
+    /** A popup opens over the pull request, never under the help, where ? could not close the help. */
+    private boolean popupAllowed() {
+        return pullOpen() && !state.helpVisible();
     }
 
     private boolean pullOpen() {

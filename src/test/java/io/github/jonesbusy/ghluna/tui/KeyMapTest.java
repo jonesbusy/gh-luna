@@ -254,4 +254,41 @@ class KeyMapTest {
         // In the filter, u is text
         assertEquals(new Action.Type('u'), KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.FILTER));
     }
+
+    @Test
+    void eLAndVEditTheTitleOrTheLabelsOrShowTheDiff() {
+        assertEquals(Command.EDIT_TITLE, KeyMap.actionFor(KeyEvent.ofChar('e'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('l'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.VIEW_DIFF, KeyMap.actionFor(KeyEvent.ofChar('v'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('e'), KeyMap.actionFor(KeyEvent.ofChar('e'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void inTheEditorLettersAreTextAndTheArrowsMoveInIt() {
+        assertEquals(new Action.Type('q'), KeyMap.actionFor(KeyEvent.ofChar('q'), KeyMap.Mode.EDIT));
+        assertEquals(new Action.Type(' '), KeyMap.actionFor(KeyEvent.ofChar(' '), KeyMap.Mode.EDIT));
+        assertEquals(Command.FOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.EDIT));
+        assertEquals(Command.UNFOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.RIGHT), KeyMap.Mode.EDIT));
+        assertEquals(Command.HOME, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.HOME), KeyMap.Mode.EDIT));
+        assertEquals(Command.END, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.END), KeyMap.Mode.EDIT));
+        assertEquals(Command.DELETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DELETE), KeyMap.Mode.EDIT));
+        assertEquals(Command.BACKSPACE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.EDIT));
+        assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.EDIT));
+        assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.EDIT));
+        assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void thePullBarOffersDiffTitleAndLabelsOnceThePullRequestHasArrived() {
+        List<String> keys = KeyMap.pullHints(true, Optional.empty(), false, false, false, false, false, true).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(keys.containsAll(List.of("v", "e", "l")), keys.toString());
+        List<String> before =
+                KeyMap.pullHints(true, Optional.empty(), false, false, false, false, false, false).stream()
+                        .map(KeyMap.Hint::key)
+                        .toList();
+        assertFalse(before.contains("e"), before.toString());
+    }
 }

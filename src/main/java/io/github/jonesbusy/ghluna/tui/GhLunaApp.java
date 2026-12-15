@@ -13,6 +13,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -140,6 +141,8 @@ public final class GhLunaApp extends ToolkitApp {
     private static boolean overlay(AppState state) {
         return state.helpVisible()
                 || state.upstream().isPresent()
+                || state.reader().isPresent()
+                || state.pullPopup().isPresent()
                 || (state.screen() == AppState.Screen.PICKER
                         && state.picker().context().open());
     }
@@ -147,6 +150,9 @@ public final class GhLunaApp extends ToolkitApp {
     private static KeyMap.Mode modeOf(AppState state) {
         if (state.screen() == AppState.Screen.PICKER && state.picker().context().open()) {
             return KeyMap.Mode.CONTEXT;
+        }
+        if (state.editingText()) {
+            return KeyMap.Mode.EDIT;
         }
         return state.filtering() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
     }
@@ -171,6 +177,10 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadPull load -> loadPull(load);
             case AppModel.Effect.RunPull run ->
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
+            case AppModel.Effect.LoadLabels load ->
+                Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
+            case AppModel.Effect.LoadDiff load ->
+                Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
             case AppModel.Effect.FindUpstream find ->
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
             case AppModel.Effect.FindForks find ->
@@ -408,6 +418,26 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void loadLabels(AppModel.Effect.LoadLabels load) {
+        try {
+            List<String> labels = pulls.labels(load.repo());
+            runner().runOnRenderThread(() -> model.onLabels(load.requestId(), labels));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onLabelsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadDiff(AppModel.Effect.LoadDiff load) {
+        try {
+            List<FileDiff> files = pulls.files(load.repo(), load.number());
+            runner().runOnRenderThread(() -> model.onDiff(load.requestId(), files));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onDiffFailure(load.requestId(), message));
+        }
+    }
+
     private void loadChecks(AppModel.Effect.LoadPull load, String headSha) {
         try {
             PullDetail.Checks checks = pulls.checks(load.repo(), headSha);
@@ -460,6 +490,7 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.unassign(run.repo(), run.number());
                     yield "Removed you from the assignees of #" + run.number();
                 }
+                case RENAME, RELABEL -> applyChange(run);
             };
             result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
         } catch (IOException | RuntimeException failure) {
@@ -472,6 +503,21 @@ public final class GhLunaApp extends ToolkitApp {
         }
         PullActionResult done = result;
         runner().runOnRenderThread(() -> run(model.onPullActionDone(done)));
+    }
+
+    private String applyChange(AppModel.Effect.RunPull run) throws IOException {
+        PullChange change =
+                run.change().orElseThrow(() -> new IllegalStateException("Nothing to change on #" + run.number()));
+        return switch (change) {
+            case PullChange.Title title -> {
+                pulls.rename(run.repo(), run.number(), title.title());
+                yield "Renamed #" + run.number();
+            }
+            case PullChange.Labels labels -> {
+                pulls.relabel(run.repo(), run.number(), labels.added(), labels.removed());
+                yield "Changed the labels of #" + run.number();
+            }
+        };
     }
 
     /** Starts the browser off the render thread. If it cannot start, the screen says so and shows the link. */
@@ -533,7 +579,7 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
                 }
-                case ASSIGN, UNASSIGN -> throw new IllegalStateException("Handled above");
+                case ASSIGN, UNASSIGN, RENAME, RELABEL -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {
