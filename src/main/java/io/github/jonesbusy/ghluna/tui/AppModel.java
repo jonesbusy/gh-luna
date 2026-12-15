@@ -436,6 +436,7 @@ public final class AppModel {
                 focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
                 yield Effect.NONE;
             }
+            case SORT -> sort();
             case BACKSPACE -> backspace();
             case DELETE, SAVE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
@@ -960,6 +961,25 @@ public final class AppModel {
             }
             case REPOSITORY -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
         }
+        return Effect.NONE;
+    }
+
+    /** The key S: the list in view goes to its next order. The dashboard mixes repositories, a repository tab does not. */
+    private Effect sort() {
+        if (state.helpVisible()) {
+            return Effect.NONE;
+        }
+        if (state.screen() == Screen.PICKER) {
+            PickerState picker = state.picker();
+            if (!picker.context().open()) {
+                setPicker(picker.withSort(picker.sort().next()));
+            }
+            return Effect.NONE;
+        }
+        boolean acrossRepos = state.screen() == Screen.DASHBOARD;
+        focusedFilter()
+                .ifPresent(
+                        filter -> setFocusedFilter(filter.withSort(filter.sort().next(acrossRepos))));
         return Effect.NONE;
     }
 

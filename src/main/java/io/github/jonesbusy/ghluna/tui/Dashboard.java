@@ -20,7 +20,8 @@ import java.util.function.Predicate;
  * @param cursors the cursor of each group, in {@link Group} order, kept while another tile has the focus
  * @param chosen whether the user moved the focus: until then it follows the results
  * @param bulk the pull requests marked with space, and the bulk change proposed or running on them
- * @param filters the filter of each group, in {@link Group} order: its keyword, and whether stale items are hidden
+ * @param filters the filter of each group, in {@link Group} order: its keyword, whether stale items are hidden, and
+ *     its order
  * @param progress the searches of the latest load still running, and when the last load finished
  */
 public record Dashboard(
@@ -195,7 +196,7 @@ public record Dashboard(
      * out of the review tile.
      */
     public List<WorkItem> rows(Group group) {
-        return unfiltered(group).stream().filter(filter(group)::keeps).toList();
+        return filter(group).apply(unfiltered(group));
     }
 
     /** The items a tile would list before its filter. */
@@ -226,12 +227,18 @@ public record Dashboard(
 
     public Dashboard withFilter(Group group, ListFilter value) {
         List<Integer> next = new ArrayList<>(cursors);
-        // A new keyword starts at the top of the tile; toggling stale keeps the place
-        if (!value.keyword().equals(filter(group).keyword())) {
-            next.set(group.ordinal(), 0);
-        }
         List<ListFilter> nextFilters = new ArrayList<>(filters);
         nextFilters.set(group.ordinal(), value);
+        // A new keyword starts at the top of the tile; toggling stale keeps the place, and a new order keeps the item
+        if (!value.keyword().equals(filter(group).keyword())) {
+            next.set(group.ordinal(), 0);
+        } else if (value.sort() != filter(group).sort() && !rows(group).isEmpty()) {
+            WorkItem current = rows(group).get(cursor(group));
+            int index = Pane.indexOf(value.apply(unfiltered(group)), current);
+            if (index >= 0) {
+                next.set(group.ordinal(), index);
+            }
+        }
         // Filtering a tile is a choice: the focus stays where the user put it, even when the tile empties
         return new Dashboard(requestId, mine, reviews, assigned, focus, next, true, bulk, nextFilters, progress);
     }

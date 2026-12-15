@@ -34,6 +34,7 @@ public sealed interface Action {
         OPEN,
         START_FILTER,
         TOGGLE_STALE,
+        SORT,
         BACKSPACE,
         DELETE,
         SAVE,

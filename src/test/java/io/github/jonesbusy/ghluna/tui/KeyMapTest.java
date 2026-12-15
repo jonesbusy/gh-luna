@@ -285,6 +285,8 @@ class KeyMapTest {
     @Test
     void everyRepositoryActionHasItsOwnKeyAndEnterOnlyConfirms() {
         assertEquals(Command.SYNC_FORK, KeyMap.actionFor(KeyEvent.ofChar('s'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.SORT, KeyMap.actionFor(KeyEvent.ofChar('S'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('S'), KeyMap.actionFor(KeyEvent.ofChar('S'), KeyMap.Mode.FILTER));
         assertEquals(Command.UPDATE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
         // In the filter, u is text
         assertEquals(new Action.Type('u'), KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.FILTER));

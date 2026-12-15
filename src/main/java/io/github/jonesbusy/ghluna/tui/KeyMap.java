@@ -33,6 +33,7 @@ public final class KeyMap {
             new Hint("tab", "dashboard"),
             new Hint("/", "filter"),
             new Hint("c", "scope"),
+            new Hint("S", "sort"),
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
@@ -55,6 +56,7 @@ public final class KeyMap {
         hints.add(new Hint("tab", "dashboard"));
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("c", "scope"));
+        hints.add(new Hint("S", "sort"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
@@ -164,6 +166,7 @@ public final class KeyMap {
         // After Enter: the bar drops the middle hints first, and x on the cursor's item is less common than opening it
         hints.add(new Hint("x", "close"));
         hints.add(new Hint("/", "filter"));
+        hints.add(new Hint("S", "sort"));
         hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("tab", "repos"));
@@ -296,6 +299,7 @@ public final class KeyMap {
         // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious
         if (section != Section.OVERVIEW) {
             hints.add(new Hint("/", "filter"));
+            hints.add(new Hint("S", "sort"));
             hints.add(new Hint("↑↓", "move"));
             hints.add(new Hint("o", "browser"));
             hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
@@ -437,7 +441,7 @@ public final class KeyMap {
             new Hint("o", "Open the selected item on GitHub"),
             new Hint("u s b w", "Overview: update, sync, branch, reset"),
             new Hint("← →", "Fold or unfold a group or folder"),
-            new Hint("/", "Filter the list in view (esc clears)"),
+            new Hint("/ S", "Filter (esc clears), or sort the list in view"),
             new Hint("h", "Show or hide items idle for a month"),
             new Hint("c", "Scope; overview: clone; pulls: show closed"),
             new Hint("r", "Refresh what is on screen"),
@@ -556,8 +560,11 @@ public final class KeyMap {
         if (event.isChar('u') || event.isChar('U')) {
             return Command.UPDATE;
         }
-        if (event.isChar('s') || event.isChar('S')) {
+        if (event.isChar('s')) {
             return Command.SYNC_FORK;
+        }
+        if (event.isChar('S')) {
+            return Command.SORT;
         }
         if (event.isChar('a') || event.isChar('A')) {
             return Command.APPROVE;

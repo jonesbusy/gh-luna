@@ -313,7 +313,12 @@ public final class AppView {
             int room = Math.max(1, bodyRows - context.size() - 2 * TILE_ROWS - list.size());
             list.addAll(windowed(picker, rows, room, inner));
         }
-        String note = picker.locals().isEmpty() && picker.remote().isEmpty() ? "" : String.valueOf(entries(rows));
+        String note = picker.locals().isEmpty() && picker.remote().isEmpty()
+                ? ""
+                : entries(rows)
+                        + (picker.sort() == RepoSort.NAME
+                                ? ""
+                                : " · by " + picker.sort().label());
         return column(contextTile, tile("Repositories", note, true, lines(list)).fill())
                 .fill();
     }
@@ -423,6 +428,11 @@ public final class AppView {
     /** The count a tile shows after its title, and how many stale items it leaves out. */
     private static String hiddenNote(int staleHidden) {
         return staleHidden > 0 ? " · " + staleHidden + " stale hidden" : "";
+    }
+
+    /** The order of a list, after its count; GitHub's own order goes unsaid. */
+    private static String sortNote(ListFilter filter) {
+        return filter.sort() == ListSort.UPDATED ? "" : " · by " + filter.sort().label();
     }
 
     private List<Line> emptyList(PickerState picker) {
@@ -658,7 +668,10 @@ public final class AppView {
             case Items.Failed failed -> lines.add(failure(failed.message()));
         }
         notice.ifPresent(text -> lines.add(0, warning(text)));
-        String note = count(pane.items()) + (closed ? " · with closed" : "") + hiddenNote(pane.staleHidden());
+        String note = count(pane.items())
+                + (closed ? " · with closed" : "")
+                + hiddenNote(pane.staleHidden())
+                + sortNote(pane.filter());
         Element list = tile(section.label(), note, true, lines(lines)).fill();
         return (selected.isPresent() ? column(list, detail(selected.get(), now)) : column(list)).fill();
     }
@@ -1320,7 +1333,10 @@ public final class AppView {
      */
     private static String tileCount(Dashboard dashboard, Dashboard.Group group) {
         boolean more = dashboard.allRows(group).size() == WorkClient.LIMIT;
-        return dashboard.rows(group).size() + (more ? "+" : "") + hiddenNote(dashboard.staleHidden(group));
+        return dashboard.rows(group).size()
+                + (more ? "+" : "")
+                + hiddenNote(dashboard.staleHidden(group))
+                + sortNote(dashboard.filter(group));
     }
 
     /** The first items of a group the selection is not in, or what it shows instead of items. */

@@ -1,0 +1,104 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The qualifiers of a pull request or issue filter. */
+class ListQualifierTest {
+
+    private static final RepoRef LUNA = new RepoRef("octocat", "gh-luna");
+    private static final RepoRef DOTS = new RepoRef("jdoe", "dotfiles");
+    private static final Instant READ = Instant.parse("2026-12-15T00:00:00Z");
+
+    private static final WorkItem DRAFT = new WorkItem(
+            WorkItem.Kind.PULL_REQUEST,
+            LUNA,
+            1,
+            "Add sorting",
+            "octocat",
+            WorkItem.State.OPEN,
+            true,
+            Optional.of("feat/sort"),
+            List.of("enhancement", "good first issue"),
+            Instant.parse("2026-12-14T00:00:00Z"),
+            "u");
+    private static final WorkItem MERGED = new WorkItem(
+            WorkItem.Kind.PULL_REQUEST,
+            DOTS,
+            2,
+            "Fix login bug",
+            "jdoe",
+            WorkItem.State.MERGED,
+            false,
+            Optional.of("fix/login"),
+            List.of("bug"),
+            Instant.parse("2026-09-01T00:00:00Z"),
+            "u");
+    private static final WorkItem ISSUE = new WorkItem(
+            WorkItem.Kind.ISSUE,
+            LUNA,
+            3,
+            "Login is slow",
+            "jdoe",
+            WorkItem.State.OPEN,
+            false,
+            Optional.empty(),
+            List.of(),
+            Instant.parse("2026-12-10T00:00:00Z"),
+            "u");
+
+    private static List<Integer> kept(String keyword) {
+        ListFilter filter = new ListFilter(keyword, false, false, READ);
+        return filter.apply(List.of(DRAFT, MERGED, ISSUE)).stream()
+                .map(WorkItem::number)
+                .toList();
+    }
+
+    @Test
+    void everyWordMustMatchSomewhere() {
+        assertEquals(List.of(2, 3), kept("login"));
+        assertEquals(List.of(2), kept("login fix"));
+        assertEquals(List.of(), kept("\"login fix\""));
+        assertEquals(List.of(3), kept("#3"));
+    }
+
+    @Test
+    void qualifiersNarrowOnOneField() {
+        assertEquals(List.of(2), kept("label:bug"));
+        assertEquals(List.of(1), kept("label:\"good first\""));
+        assertEquals(List.of(2, 3), kept("author:jdoe"));
+        assertEquals(List.of(1, 3), kept("repo:gh-luna"));
+        assertEquals(List.of(1), kept("branch:feat"));
+        assertEquals(List.of(3), kept("no:label"));
+    }
+
+    @Test
+    void isNamesAKindAStateOrStaleness() {
+        assertEquals(List.of(1, 2), kept("is:pr"));
+        assertEquals(List.of(3), kept("is:issue"));
+        assertEquals(List.of(1, 3), kept("is:open"));
+        assertEquals(List.of(2), kept("is:closed"));
+        assertEquals(List.of(2), kept("is:merged"));
+        assertEquals(List.of(1), kept("is:draft"));
+        assertEquals(List.of(2), kept("is:stale"));
+    }
+
+    @Test
+    void aMinusExcludes() {
+        assertEquals(List.of(2, 3), kept("-is:draft"));
+        assertEquals(List.of(1, 3), kept("-label:bug"));
+        assertEquals(List.of(1), kept("-login"));
+    }
+
+    @Test
+    void anUnknownQualifierIsMatchedAsText() {
+        assertEquals(List.of(), kept("milestone:v1"));
+        assertEquals(List.of(), kept("is:unknown"));
+    }
+}

@@ -8,7 +8,9 @@ import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +36,7 @@ import java.util.Set;
  * @param folded names of the groups whose repositories are hidden
  * @param cursor index into {@link #rows()}
  * @param gone local clones whose repository GitHub answered "not found" for, in the latest load
+ * @param sort the order of the repositories inside each group
  */
 public record PickerState(
         Path root,
@@ -49,7 +52,8 @@ public record PickerState(
         boolean filtering,
         Set<String> folded,
         int cursor,
-        Set<RepoRef> gone) {
+        Set<RepoRef> gone,
+        RepoSort sort) {
 
     /**
      * The scope dialog.
@@ -87,6 +91,7 @@ public record PickerState(
         locals = List.copyOf(locals);
         folded = Set.copyOf(folded);
         gone = Set.copyOf(gone);
+        sort = sort == null ? RepoSort.NAME : sort;
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
@@ -104,7 +109,8 @@ public record PickerState(
                 false,
                 Set.of(),
                 0,
-                Set.of());
+                Set.of(),
+                RepoSort.NAME);
     }
 
     public PickerState withLoad(long newRequestId) {
@@ -122,20 +128,21 @@ public record PickerState(
                 filtering,
                 folded,
                 0,
-                Set.of());
+                Set.of(),
+                sort);
     }
 
     /** GitHub's "not found" for local clones of this load: their rows say the repository is gone. */
     public PickerState withGone(Set<RepoRef> value) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, value);
+                cursor, value, sort);
     }
 
     public PickerState withLocals(List<LocalClone> found) {
         return new PickerState(
                 root, requestId, true, found, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, gone);
+                cursor, gone, sort);
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -153,7 +160,8 @@ public record PickerState(
                 filtering,
                 folded,
                 cursor,
-                gone);
+                gone,
+                sort);
     }
 
     public PickerState withOwners(RepoListing.Owners found) {
@@ -171,37 +179,56 @@ public record PickerState(
                 filtering,
                 folded,
                 cursor,
-                gone);
+                gone,
+                sort);
     }
 
     public PickerState withContext(Context value) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, value, filter, filtering, folded,
-                cursor, gone);
+                cursor, gone, sort);
     }
 
     public PickerState withScope(RepoScope value) {
         return new PickerState(
                 root, requestId, scanned, locals, current, value, remote, owners, context, filter, filtering, folded, 0,
-                gone);
+                gone, sort);
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, context, value, typing, folded,
-                newCursor, gone);
+                newCursor, gone, sort);
     }
 
     public PickerState withFolded(Set<String> value) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, value,
-                cursor, gone);
+                cursor, gone, sort);
     }
 
     public PickerState withCursor(int newCursor) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
-                newCursor, gone);
+                newCursor, gone, sort);
+    }
+
+    /** A new order keeps the cursor on the repository it was on. */
+    public PickerState withSort(RepoSort value) {
+        Optional<RepoRef> before = selected().map(Entry::repo);
+        PickerState next = new PickerState(
+                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
+                cursor, gone, value);
+        if (before.isEmpty()) {
+            return next;
+        }
+        List<Row> rows = next.rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index) instanceof Row.Item item && item.entry().repo().equals(before.get())) {
+                return next.withCursor(index);
+            }
+        }
+        return next;
     }
 
     /** Signed-in user, when GitHub has answered. */
@@ -245,13 +272,44 @@ public record PickerState(
         return RepoCatalog.build(inScope, current, who, remoteRepos, flags);
     }
 
-    /** The repositories the picker shows: {@link #entries()} narrowed by the filter, case-insensitively, on the full name. */
+    /**
+     * The repositories the picker shows: {@link #entries()} narrowed by the filter, a {@link FilterQuery}. Plain words
+     * match the full name, case-insensitively; {@code owner:} matches the owner, and {@code is:} takes {@code fork},
+     * {@code archived}, {@code private}, {@code public}, {@code cloned} or {@code gone}.
+     */
     public List<Entry> visible() {
-        String needle = filter.toLowerCase(Locale.ROOT);
+        FilterQuery query = FilterQuery.parse(filter);
         return entries().stream()
-                .filter(entry -> needle.isEmpty()
-                        || entry.repo().fullName().toLowerCase(Locale.ROOT).contains(needle))
+                .filter(entry -> query.matches(entry, PickerState::matchesText, PickerState::matchesQualifier))
                 .toList();
+    }
+
+    private static boolean matchesText(Entry entry, FilterQuery.Term term) {
+        return entry.repo().fullName().toLowerCase(Locale.ROOT).contains(term.text());
+    }
+
+    private static Optional<Boolean> matchesQualifier(Entry entry, FilterQuery.Term term) {
+        String value = term.value();
+        return switch (term.key().orElseThrow()) {
+            case "owner" ->
+                Optional.of(entry.repo().owner().toLowerCase(Locale.ROOT).contains(value));
+            case "is" ->
+                switch (value) {
+                    case "fork" -> Optional.of(entry.flags().fork());
+                    case "archived" -> Optional.of(entry.flags().archived());
+                    case "private" -> Optional.of(entry.flags().privateRepo());
+                    case "public" -> Optional.of(!entry.flags().privateRepo());
+                    case "cloned" -> Optional.of(entry.path().isPresent());
+                    case "gone" -> Optional.of(entry.flags().gone());
+                    default -> Optional.empty();
+                };
+            default -> Optional.empty();
+        };
+    }
+
+    /** When GitHub says the repository was last pushed to, if it was listed. */
+    private Optional<Instant> pushed(Entry entry) {
+        return found().map(listing -> listing.pushed().get(entry.repo()));
     }
 
     /**
@@ -264,6 +322,12 @@ public record PickerState(
             groups.computeIfAbsent(entry.group(), group -> new ArrayList<>()).add(entry);
         }
         List<Row> rows = new ArrayList<>();
+        if (sort == RepoSort.PUSHED) {
+            // Never pushed, or not listed by GitHub: last, in name order
+            Comparator<Entry> byPush = Comparator.comparing(
+                    (Entry entry) -> pushed(entry).orElse(null), Comparator.nullsLast(Comparator.reverseOrder()));
+            groups.values().forEach(entries -> entries.sort(byPush));
+        }
         groups.forEach((group, entries) -> {
             boolean isFolded = folded.contains(group);
             rows.add(new Row.Header(group, entries.size(), isFolded));
