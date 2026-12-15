@@ -3,7 +3,10 @@
 ## Read-only by design
 
 - Calls go through the Quarkiverse GitHub client (`org.kohsuke.github`), built in one place: `GitHubConnection.open`.
-  Use it for every new call. Do not build a client elsewhere.
+  Where that client reads too much (lists, pull requests, issues, writes), REST calls go through `GitHubHttp`: one
+  HTTP client, one place for the headers, a 401 as `RejectedTokenException`, and GitHub's own `message` in the error.
+  Do not build another HTTP client.
+- A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), and on a
   pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
@@ -25,6 +28,8 @@
 ## Tokens
 
 - Lookup order: `GH_TOKEN`, then `gh auth token` run as a subprocess (`TokenSource`). Keep that order.
+- The token from `gh` is reused for `TokenSource.GH_REUSE`, so every request does not start `gh`. `GitHubHttp` drops it
+  when GitHub rejects it. A missing token is never reused.
 - A token is a `Token(value, source)`. Log or print only the `source`, never the value.
 - When GitHub answers 401, show the source so the user knows which token to fix.
 
