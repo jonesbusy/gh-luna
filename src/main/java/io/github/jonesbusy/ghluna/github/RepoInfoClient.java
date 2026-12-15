@@ -67,6 +67,8 @@ public class RepoInfoClient {
             }
             return new RepoInfo.Details(
                     repo, found.isFork(), parent, found.getDefaultBranch(), source, found.isArchived());
+        } catch (GHFileNotFoundException e) {
+            return new RepoInfo.Gone(repo);
         } catch (HttpException e) {
             return unavailable(GitHubConnection.failure(e, value), value);
         } catch (IOException e) {
@@ -245,8 +247,15 @@ public class RepoInfoClient {
         return new RepoInfo.Unavailable(reason(e, token));
     }
 
-    private static String reason(Exception e, Token token) {
+    /** The library puts the URL and GitHub's JSON body in its messages: only a short reason reaches the screen. */
+    static String reason(Exception e, Token token) {
         String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return message.replace(token.value(), "***").lines().findFirst().orElse(message);
+        String line = message.replace(token.value(), "***").lines().findFirst().orElse(message);
+        if (line.startsWith("http://") || line.startsWith("https://") || line.contains("{\"")) {
+            return e instanceof HttpException http && http.getResponseCode() > 0
+                    ? "GitHub answered HTTP " + http.getResponseCode()
+                    : "GitHub did not answer as expected";
+        }
+        return line;
     }
 }

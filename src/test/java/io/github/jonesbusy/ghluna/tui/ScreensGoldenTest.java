@@ -379,8 +379,30 @@ class ScreensGoldenTest {
     @Test
     void resetAwaitingEnter80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 1, 0, 2, 1));
-        model.update(Command.CLOSE);
+        model.update(Command.RESET);
         assertGolden("overview-reset-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void upToDateIsInformation80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Action.Command.UPDATE);
+        assertGolden("up-to-date-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void overviewOfAGoneRepository80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean(), new RepoInfo.Gone(PullFixtures.GH_LUNA));
+        assertGolden("overview-gone-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void deleteCloneAwaitingTheName80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(
+                new GitStatus("main", Optional.of("origin/main"), 1, 0, 2, 1), new RepoInfo.Gone(PullFixtures.GH_LUNA));
+        model.update(Action.Command.CLOSE);
+        "octocat/gh".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("delete-clone-80x24.txt", model, 80, 24);
     }
 
     @Test
@@ -525,6 +547,42 @@ class ScreensGoldenTest {
         AppModel model = pickerWithFlags();
         model.update(Command.MOVE_DOWN);
         assertGolden("picker-flags-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void pickerMarksClonesGoneFromGitHub80x24() throws IOException {
+        RepoRef deleted = new RepoRef("octocat", "deleted");
+        RepoRef archivedFork = new RepoRef("octocat", "old-fork");
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        long id = ((Effect.Load) model.start()).requestId();
+        Remote origin = new Remote("origin", "git@github.com:octocat/deleted.git");
+        model.onLocals(
+                id,
+                List.of(
+                        new LocalClone(deleted, ROOT.resolve("deleted"), new Match(origin, deleted)),
+                        new LocalClone(GH_LUNA, ROOT.resolve("gh-luna"), new Match(origin, GH_LUNA))));
+        model.onRemote(
+                id,
+                new RepoListing.Listed(
+                        "octocat",
+                        "GH_TOKEN",
+                        List.of(GH_LUNA, archivedFork),
+                        Map.of(archivedFork, new RepoFlags(true, true))));
+        model.onGone(id, java.util.Set.of(deleted));
+        assertGolden("picker-gone-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void aGoneAnswerOfAnOlderLoadIsDropped() {
+        RepoRef deleted = new RepoRef("octocat", "deleted");
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        long id = ((Effect.Load) model.start()).requestId();
+        model.onGone(id - 1, java.util.Set.of(deleted));
+        assertTrue(model.state().picker().gone().isEmpty());
+        model.onGone(id, java.util.Set.of(deleted));
+        assertEquals(java.util.Set.of(deleted), model.state().picker().gone());
     }
 
     @Test

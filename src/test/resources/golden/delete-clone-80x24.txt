@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1    v1.2.3
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, 1 ahead origin/main                                          │
+│ Changes   2 changed files, 1 untracked file, not committed                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ─╭ Delete local clone ──────────────────────────────────────╮─────────╮
+│ Fork    │! Delete the folder /work/gh-luna?                        │         │
+│ Default │GitHub has no copy any more: this is the last one of      │         │
+│ Open    │  · every branch, commit and stash in it                  │         │
+╰─────────│  · 2 changed files not committed                         │─────────╯
+╭ Next ste│  · 1 untracked file                                      │─────────╮
+│  w      │  · ignored files, such as build output or local settings │d commit │
+│  x      │It cannot be undone.                                      │t        │
+│ GitHub n│Type octocat/gh-luna to confirm:                          │m        │
+╰─────────│> octocat/gh▏                                             │─────────╯
+╭ Files 2 ╰──────────────────────────────────────────────────────────╯─────────╮
+│ ▶ src/                                                                       │
+│ README.md                                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  delete  esc  cancel                                            ✓ 13:00

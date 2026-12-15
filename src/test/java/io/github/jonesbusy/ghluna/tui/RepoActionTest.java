@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** Forking a repository of the list, and deleting one of the user's own forks, each from a popup. */
@@ -142,6 +143,56 @@ class RepoActionTest {
         assertEquals(MY_FORK, run.repo());
         assertEquals("octocat", run.login());
         assertInstanceOf(Effect.Load.class, model.onRepoActionDone(run.requestId(), true, "Deleted octocat/fork"));
+    }
+
+    /** Opens {@code repo} from the list, on its overview, with GitHub's answer about it. */
+    private static AppModel overview(RepoRef repo, boolean fork) {
+        AppModel model = list();
+        select(model, repo);
+        model.update(Command.OPEN);
+        model.onRepoInfo(
+                model.state().open().requestId(),
+                new io.github.jonesbusy.ghluna.github.RepoInfo.Details(
+                        repo, fork, fork ? Optional.of(UPSTREAM) : Optional.empty(), "main"));
+        return model;
+    }
+
+    @Test
+    void xOnTheOverviewOfTheUsersForkDeletesItThenReadsItAgain() {
+        AppModel model = overview(MY_FORK, true);
+        assertEquals(AppState.Screen.REPOSITORY, model.state().screen());
+        model.update(Command.CLOSE);
+        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        assertTrue(delete.typing());
+        assertTrue(delete.folder().isEmpty());
+
+        type(model, "octocat/fork");
+        Effect.DeleteFork run = assertInstanceOf(Effect.DeleteFork.class, model.update(Command.OPEN));
+        assertEquals(MY_FORK, run.repo());
+
+        Effect.Batch after = assertInstanceOf(
+                Effect.Batch.class, model.onRepoActionDone(run.requestId(), true, "Deleted octocat/fork"));
+        assertTrue(after.effects().stream().anyMatch(Effect.Load.class::isInstance));
+        assertTrue(after.effects().stream()
+                .flatMap(effect -> effect instanceof Effect.Batch batch ? batch.effects().stream() : Stream.of(effect))
+                .anyMatch(Effect.LoadRepo.class::isInstance));
+    }
+
+    @Test
+    void xOnTheOverviewOfARepositoryThatIsNotAForkIsRefused() {
+        AppModel model = overview(MINE, false);
+        model.update(Command.CLOSE);
+        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        assertTrue(delete.finished());
+        assertTrue(delete.outcome().orElseThrow().text().contains("not a fork"));
+    }
+
+    @Test
+    void xOnTheOverviewOfSomeoneElsesForkIsRefused() {
+        AppModel model = overview(UPSTREAM, true);
+        model.update(Command.CLOSE);
+        assertTrue(popup(model).finished());
+        assertTrue(popup(model).outcome().orElseThrow().text().contains("not yours"));
     }
 
     @Test

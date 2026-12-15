@@ -33,6 +33,7 @@ import java.util.Set;
  * @param filtering the filter takes typed text
  * @param folded names of the groups whose repositories are hidden
  * @param cursor index into {@link #rows()}
+ * @param gone local clones whose repository GitHub answered "not found" for, in the latest load
  */
 public record PickerState(
         Path root,
@@ -47,7 +48,8 @@ public record PickerState(
         String filter,
         boolean filtering,
         Set<String> folded,
-        int cursor) {
+        int cursor,
+        Set<RepoRef> gone) {
 
     /**
      * The scope dialog.
@@ -84,6 +86,7 @@ public record PickerState(
     public PickerState {
         locals = List.copyOf(locals);
         folded = Set.copyOf(folded);
+        gone = Set.copyOf(gone);
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
@@ -100,7 +103,8 @@ public record PickerState(
                 "",
                 false,
                 Set.of(),
-                0);
+                0,
+                Set.of());
     }
 
     public PickerState withLoad(long newRequestId) {
@@ -117,13 +121,21 @@ public record PickerState(
                 filter,
                 filtering,
                 folded,
-                0);
+                0,
+                Set.of());
+    }
+
+    /** GitHub's "not found" for local clones of this load: their rows say the repository is gone. */
+    public PickerState withGone(Set<RepoRef> value) {
+        return new PickerState(
+                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
+                cursor, value);
     }
 
     public PickerState withLocals(List<LocalClone> found) {
         return new PickerState(
                 root, requestId, true, found, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor);
+                cursor, gone);
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -140,7 +152,8 @@ public record PickerState(
                 filter,
                 filtering,
                 folded,
-                cursor);
+                cursor,
+                gone);
     }
 
     public PickerState withOwners(RepoListing.Owners found) {
@@ -157,37 +170,38 @@ public record PickerState(
                 filter,
                 filtering,
                 folded,
-                cursor);
+                cursor,
+                gone);
     }
 
     public PickerState withContext(Context value) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, value, filter, filtering, folded,
-                cursor);
+                cursor, gone);
     }
 
     public PickerState withScope(RepoScope value) {
         return new PickerState(
-                root, requestId, scanned, locals, current, value, remote, owners, context, filter, filtering, folded,
-                0);
+                root, requestId, scanned, locals, current, value, remote, owners, context, filter, filtering, folded, 0,
+                gone);
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, context, value, typing, folded,
-                newCursor);
+                newCursor, gone);
     }
 
     public PickerState withFolded(Set<String> value) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, value,
-                cursor);
+                cursor, gone);
     }
 
     public PickerState withCursor(int newCursor) {
         return new PickerState(
                 root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
-                newCursor);
+                newCursor, gone);
     }
 
     /** Signed-in user, when GitHub has answered. */
@@ -225,7 +239,9 @@ public record PickerState(
                 .filter(clone -> RepoScope.includes(scope, clone.repo(), who))
                 .toList();
         List<RepoRef> remoteRepos = found().map(RepoListing.Found::repos).orElse(List.of());
-        Map<RepoRef, RepoFlags> flags = found().map(RepoListing.Found::flags).orElse(Map.of());
+        Map<RepoRef, RepoFlags> flags =
+                new LinkedHashMap<>(found().map(RepoListing.Found::flags).orElse(Map.of()));
+        gone.forEach(repo -> flags.merge(repo, RepoFlags.NONE.withGone(), (known, ignored) -> known.withGone()));
         return RepoCatalog.build(inScope, current, who, remoteRepos, flags);
     }
 

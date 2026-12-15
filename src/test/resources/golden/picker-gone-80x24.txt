@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ✓ signed in as octocat · 2 repositories in this scope · token from GH_TOKEN  │
+│ Scope     personal (octocat)   c to change                                   │
+│ Folder    /work · depth 3 · 2 clones                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
+│ › ▾ Cloned locally (2)                                                       │
+│   ○ octocat/deleted                                  ✗ not on GitHub         │
+│   ○ octocat/gh-luna                                                          │
+│   ▾ Personal (1)                                                             │
+│   ○ octocat/old-fork                                 fork · archived         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  open  tab  dashboard  /  filter  c  scope  ?  help  q  quit  ✓ 2 repos

@@ -29,6 +29,8 @@ import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
+import io.github.jonesbusy.ghluna.repo.CloneRemover;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
@@ -199,6 +201,45 @@ public final class GhLunaApp extends ToolkitApp {
         runner().runOnRenderThread(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
     }
 
+    /**
+     * Deletes a local clone: the one place files are removed from the disk, after its name was typed. Just before, GitHub
+     * must still answer "not found" and git must fail to reach the clone's remote, so a repository that came back, or
+     * that only looked gone, keeps its clone.
+     */
+    private void deleteClone(AppModel.Effect.DeleteClone delete) {
+        boolean ok;
+        String message;
+        try {
+            message = removeClone(delete);
+            ok = true;
+        } catch (IOException | RuntimeException failure) {
+            ok = false;
+            message = "Nothing deleted: " + messageOf(failure);
+        }
+        boolean done = ok;
+        String text = message;
+        runner().runOnRenderThread(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
+    }
+
+    private String removeClone(AppModel.Effect.DeleteClone delete) throws IOException {
+        RepoInfo info = safelyInfo(() -> infos.details(delete.repo()));
+        if (!(info instanceof RepoInfo.Gone)) {
+            throw new IOException("GitHub did not confirm that " + delete.repo().fullName() + " is gone");
+        }
+        Optional<GitHubRemotes.Match> remote =
+                GitHubRemotes.choose(finder.remotes().read(delete.folder()));
+        if (remote.isEmpty() || !remote.get().repo().equals(delete.repo())) {
+            throw new IOException(
+                    delete.folder() + " is not a clone of " + delete.repo().fullName() + " any more");
+        }
+        if (git.reachable(delete.folder(), remote.get().remote().name())) {
+            throw new IOException(
+                    "git can still reach the remote " + remote.get().remote().name());
+        }
+        new CloneRemover(finder.remotes()).remove(delete.folder(), delete.root(), delete.repo());
+        return "Deleted " + delete.folder() + ".";
+    }
+
     private static KeyMap.Mode modeOf(AppState state) {
         if (state.typingRepoName()) {
             return KeyMap.Mode.CONTEXT;
@@ -251,6 +292,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-fork").start(() -> createFork(fork));
             case AppModel.Effect.DeleteFork delete ->
                 Thread.ofVirtual().name("gh-luna-delete").start(() -> deleteFork(delete));
+            case AppModel.Effect.DeleteClone delete ->
+                Thread.ofVirtual().name("gh-luna-delete-clone").start(() -> deleteClone(delete));
             case AppModel.Effect.OpenUrl open ->
                 Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
             case AppModel.Effect.RunBulk bulk ->
@@ -283,6 +326,51 @@ public final class GhLunaApp extends ToolkitApp {
         RepoListing listing = safely(() -> lister.list(
                 load.scope(), partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial))));
         runner().runOnRenderThread(() -> model.onRemote(load.requestId(), listing));
+        if (listing instanceof RepoListing.Listed listed) {
+            Set<RepoRef> gone = findGone(locals, listed, load.scope());
+            runner().runOnRenderThread(() -> model.onGone(load.requestId(), gone));
+        }
+    }
+
+    /** Clones checked at once against GitHub: quick for a folder of clones, polite to the rate limit. */
+    static final int GONE_PARALLELISM = 8;
+
+    /**
+     * The clones in scope that GitHub's list left out and that GitHub answers "not found" for. A clone the list holds is
+     * never asked about, and any other answer (a network error, a rejected token) keeps a clone off the result.
+     */
+    private Set<RepoRef> findGone(List<CloneFinder.LocalClone> locals, RepoListing.Listed listed, RepoScope scope) {
+        Set<RepoRef> listedRepos = Set.copyOf(listed.repos());
+        List<RepoRef> unknown = locals.stream()
+                .map(CloneFinder.LocalClone::repo)
+                .filter(repo -> !listedRepos.contains(repo))
+                .filter(repo -> RepoScope.includes(scope, repo, Optional.of(listed.login())))
+                .distinct()
+                .toList();
+        if (unknown.isEmpty()) {
+            return Set.of();
+        }
+        Semaphore slots = new Semaphore(GONE_PARALLELISM);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<CompletableFuture<Optional<RepoRef>>> checks = unknown.stream()
+                    .map(repo -> CompletableFuture.supplyAsync(
+                            () -> {
+                                slots.acquireUninterruptibly();
+                                try {
+                                    return safelyInfo(() -> infos.details(repo)) instanceof RepoInfo.Gone
+                                            ? Optional.of(repo)
+                                            : Optional.<RepoRef>empty();
+                                } finally {
+                                    slots.release();
+                                }
+                            },
+                            pool))
+                    .toList();
+            return checks.stream()
+                    .map(CompletableFuture::join)
+                    .flatMap(Optional::stream)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        }
     }
 
     /** Each list is reported on its own, so a failed one does not hide the other. */

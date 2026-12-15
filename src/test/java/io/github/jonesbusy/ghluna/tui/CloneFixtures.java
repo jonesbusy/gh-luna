@@ -18,13 +18,17 @@ final class CloneFixtures {
     private CloneFixtures() {}
 
     static AppModel insideAClone(GitStatus status) {
+        return insideAClone(status, new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "main"));
+    }
+
+    static AppModel insideAClone(GitStatus status, RepoInfo info) {
         Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
         LocalClone clone = new LocalClone(PullFixtures.GH_LUNA, CLONE, new Match(remote, PullFixtures.GH_LUNA));
         AppModel model =
                 new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false), TestClock.FIXED);
         model.start();
         long id = model.state().open().requestId();
-        model.onRepoInfo(id, new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "main"));
+        model.onRepoInfo(id, info);
         model.onGitStatus(id, status);
         model.onFiles(id, List.of("README.md", "src/App.java"));
         model.onPulls(id, new Items.Ready(List.of(PullFixtures.item(42))));

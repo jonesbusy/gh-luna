@@ -17,12 +17,17 @@ import java.util.Optional;
  * @param cloneOffer the c action, present only when there is no clone yet: so u never starts a clone
  * @param syncFork the fork sync, present only when GitHub says the repository is a fork
  * @param blocked why there is no {@code update}, in words for the user
+ * @param settled whether {@code blocked} is good news: the branch is already up to date, so nothing is wrong
  */
 public record RepoPlan(
-        Optional<Offer> update, Optional<Offer> cloneOffer, Optional<Offer> syncFork, Optional<String> blocked) {
+        Optional<Offer> update,
+        Optional<Offer> cloneOffer,
+        Optional<Offer> syncFork,
+        Optional<String> blocked,
+        boolean settled) {
 
     RepoPlan(Optional<Offer> update, Optional<Offer> syncFork, Optional<String> blocked) {
-        this(update, Optional.empty(), syncFork, blocked);
+        this(update, Optional.empty(), syncFork, blocked, false);
     }
 
     /**
@@ -44,6 +49,13 @@ public record RepoPlan(
                                 + fork.parent().map(RepoRef::fullName).orElse("its upstream")
                                 + " on GitHub (the clone is not changed)"));
 
+        if (open.path().isEmpty()
+                && open.info().filter(RepoInfo.Gone.class::isInstance).isPresent()) {
+            return new RepoPlan(
+                    Optional.empty(),
+                    sync,
+                    Optional.of("GitHub no longer has " + open.repo().fullName() + ": there is nothing to clone"));
+        }
         if (open.path().isEmpty()) {
             Path destination = open.root().resolve(open.repo().name());
             return new RepoPlan(
@@ -51,10 +63,18 @@ public record RepoPlan(
                     Optional.of(new Offer(
                             RepoOperation.CLONE, "Clone " + open.repo().fullName() + " into " + destination)),
                     sync,
-                    Optional.empty());
+                    Optional.empty(),
+                    false);
         }
         if (open.git().isEmpty()) {
             return new RepoPlan(Optional.empty(), sync, Optional.of("Reading the clone"));
+        }
+        if (cloneGone(open)) {
+            return new RepoPlan(
+                    Optional.empty(),
+                    sync,
+                    Optional.of(
+                            "GitHub no longer has " + open.repo().fullName() + ": there is nothing to update from"));
         }
         GitStatus git = open.git().get();
         if (!git.clean()) {
@@ -74,7 +94,7 @@ public record RepoPlan(
     public static final String RESET_KEEPS = "Untracked files stay. Dropped changes cannot be recovered.";
 
     /**
-     * The x action: make the branch match its upstream. Offered only when it would drop something, changes to tracked
+     * The w action: make the branch match its upstream. Offered only when it would drop something, changes to tracked
      * files or commits not pushed, and the offer says what. Untracked files are kept, so they do not count.
      */
     public static Optional<Offer> reset(AppState.OpenRepo open) {
@@ -94,7 +114,91 @@ public record RepoPlan(
                 "Reset to " + git.upstream().orElseThrow() + ", dropping " + String.join(" and ", lost)));
     }
 
-    /** Why x offers no reset now, in words: empty when it does. */
+    /**
+     * Why x on the overview does not delete the fork on GitHub, in words: empty when it does. Only the signed-in user's
+     * own fork, as GitHub described it, is offered.
+     */
+    public static Optional<String> deleteForkRefusal(AppState.OpenRepo open, Optional<String> login) {
+        if (open.info().isEmpty()) {
+            return Optional.of("Still asking GitHub about " + open.repo().fullName());
+        }
+        if (!(open.info().get() instanceof RepoInfo.Details details)) {
+            return Optional.of("GitHub did not describe " + open.repo().fullName() + ": nothing to delete");
+        }
+        if (login.isEmpty() || !open.repo().owner().equalsIgnoreCase(login.get())) {
+            return Optional.of(
+                    "Only your own forks can be deleted, and " + open.repo().fullName() + " is not yours");
+        }
+        if (!details.fork()) {
+            return Optional.of(open.repo().fullName() + " is not a fork: gh-luna deletes forks only");
+        }
+        return Optional.empty();
+    }
+
+    /** Whether GitHub answered that the repository of this clone does not exist: then x deletes the clone. */
+    public static boolean cloneGone(AppState.OpenRepo open) {
+        return open.path().isPresent()
+                && open.info().filter(RepoInfo.Gone.class::isInstance).isPresent();
+    }
+
+    /** What GitHub's "not found" means, in words for the user. */
+    public static String goneWords(RepoInfo.Gone gone) {
+        return "GitHub has no " + gone.repo().fullName() + " any more, or the token cannot see it";
+    }
+
+    /** The x action on a clone whose repository is gone, for the overview. Empty otherwise. */
+    public static Optional<String> deleteCloneOffer(AppState.OpenRepo open) {
+        if (!cloneGone(open) || deleteCloneRefusal(open).isPresent()) {
+            return Optional.empty();
+        }
+        return Optional.of("Delete the local clone " + open.path().get() + ": GitHub no longer has it");
+    }
+
+    /**
+     * Why the clone cannot be deleted from here, in words: empty when it can. The clone must sit strictly inside the
+     * folder gh-luna scans, so a clone it was started in, or one outside that folder, is never deleted.
+     */
+    public static Optional<String> deleteCloneRefusal(AppState.OpenRepo open) {
+        if (!cloneGone(open)) {
+            return Optional.of("Only a clone of a repository GitHub no longer has can be deleted");
+        }
+        Path clone = open.path().get().toAbsolutePath().normalize();
+        Path root = open.root().toAbsolutePath().normalize();
+        if (!clone.startsWith(root) || clone.equals(root)) {
+            return Optional.of(clone + " is not inside " + root + ": start gh-luna from the folder that holds it");
+        }
+        if (open.git().isEmpty()) {
+            return Optional.of("Reading the clone");
+        }
+        return Optional.empty();
+    }
+
+    /** What the clone holds that exists nowhere else, now that GitHub has no copy: the warning names each. */
+    public static List<String> cloneLosses(AppState.OpenRepo open) {
+        List<String> lost = new ArrayList<>();
+        lost.add("every branch, commit and stash in it");
+        open.git().ifPresent(git -> {
+            if (git.changed() > 0) {
+                lost.add(plural(git.changed(), "changed file") + " not committed");
+            }
+            if (git.untracked() > 0) {
+                lost.add(plural(git.untracked(), "untracked file"));
+            }
+        });
+        lost.add("ignored files, such as build output or local settings");
+        return List.copyOf(lost);
+    }
+
+    /** Whether w finds nothing to reset because the branch already matches its upstream: good news, not a failure. */
+    public static boolean alreadyReset(AppState.OpenRepo open) {
+        return cloneRefusal(open).isEmpty()
+                && open.git()
+                        .filter(git -> !git.detached() && git.upstream().isPresent())
+                        .filter(git -> git.changed() == 0 && git.ahead() == 0)
+                        .isPresent();
+    }
+
+    /** Why w offers no reset now, in words: empty when it does. */
     public static Optional<String> resetRefusal(AppState.OpenRepo open) {
         Optional<String> clone = cloneRefusal(open);
         if (clone.isPresent()) {
@@ -175,7 +279,12 @@ public record RepoPlan(
                     sync,
                     Optional.of(plural(git.ahead(), "commit") + " on " + branch + " not pushed to " + upstream));
         }
-        return new RepoPlan(Optional.empty(), sync, Optional.of(branch + " is up to date with " + upstream));
+        return new RepoPlan(
+                Optional.empty(),
+                Optional.empty(),
+                sync,
+                Optional.of(branch + " is up to date with " + upstream),
+                true);
     }
 
     private static String behindWords(GitStatus git) {

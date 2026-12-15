@@ -2,13 +2,15 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * A change to a repository of the list, in a popup over it: forking one into the user's account or an organisation,
- * or deleting one of the user's own forks. Each waits for Enter, then shows what GitHub answered.
+ * deleting one of the user's own forks, or deleting the local clone of a repository GitHub no longer has. Each waits
+ * for Enter, then shows the outcome.
  */
 public sealed interface RepoAction {
 
@@ -70,16 +72,36 @@ public sealed interface RepoAction {
     }
 
     /**
-     * Deletes the user's fork {@code repo}, once its full name is typed: a deleted repository cannot be brought back.
+     * Deletes the user's fork {@code repo} on GitHub, or with {@code folder} the local clone of a repository GitHub no
+     * longer has, once its full name is typed: neither can be brought back.
+     *
+     * @param folder the folder to delete from the disk; empty to delete the fork on GitHub
+     * @param lost what the clone holds that exists nowhere else, in words, for the warning
      */
-    record Delete(RepoRef repo, String typed, Optional<Long> running, Optional<Note> outcome) implements RepoAction {
+    record Delete(
+            RepoRef repo,
+            Optional<Path> folder,
+            List<String> lost,
+            String typed,
+            Optional<Long> running,
+            Optional<Note> outcome)
+            implements RepoAction {
+
+        public Delete {
+            lost = List.copyOf(lost);
+        }
 
         static Delete asking(RepoRef repo) {
-            return new Delete(repo, "", Optional.empty(), Optional.empty());
+            return new Delete(repo, Optional.empty(), List.of(), "", Optional.empty(), Optional.empty());
+        }
+
+        static Delete askingClone(RepoRef repo, Path clone, List<String> lost) {
+            return new Delete(repo, Optional.of(clone), lost, "", Optional.empty(), Optional.empty());
         }
 
         static Delete refused(RepoRef repo, String reason) {
-            return new Delete(repo, "", Optional.empty(), Optional.of(new Note(false, reason)));
+            return new Delete(
+                    repo, Optional.empty(), List.of(), "", Optional.empty(), Optional.of(new Note(false, reason)));
         }
 
         /** Whether the typed name is the repository's: only then does Enter delete it. GitHub names ignore case. */
@@ -93,15 +115,15 @@ public sealed interface RepoAction {
         }
 
         Delete withTyped(String value) {
-            return new Delete(repo, value, running, outcome);
+            return new Delete(repo, folder, lost, value, running, outcome);
         }
 
         Delete started(long id) {
-            return new Delete(repo, typed, Optional.of(id), Optional.empty());
+            return new Delete(repo, folder, lost, typed, Optional.of(id), Optional.empty());
         }
 
         Delete done(Note note) {
-            return new Delete(repo, typed, Optional.empty(), Optional.of(note));
+            return new Delete(repo, folder, lost, typed, Optional.empty(), Optional.of(note));
         }
     }
 }

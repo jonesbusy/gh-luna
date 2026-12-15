@@ -156,6 +156,22 @@ public class Git {
                 .toList();
     }
 
+    /**
+     * Whether git can still read {@code remote}, with the user's own git credentials. Any failure counts as not
+     * reachable: a caller that deletes on "not reachable" must have its own proof that the remote is gone.
+     */
+    public boolean reachable(Path repository, String remote) {
+        if (remote.isBlank() || remote.startsWith("-")) {
+            return false;
+        }
+        try {
+            run(repository, List.of("ls-remote", "--quiet", remote, "HEAD"), NETWORK_TIMEOUT);
+            return true;
+        } catch (IOException unreachable) {
+            return false;
+        }
+    }
+
     /** Whether the checked-out branch tracks an upstream, so a pull has somewhere to read from. */
     public boolean hasUpstream(Path repository) {
         try {

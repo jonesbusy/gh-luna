@@ -13,7 +13,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * On the overview of a clone, x resets the branch to its upstream, b switches to another branch, and Enter on a file
+ * On the overview of a clone, w resets the branch to its upstream, b switches to another branch, and Enter on a file
  * shows it. Each git change waits for Enter on its confirm line.
  */
 class CloneOperationsTest {
@@ -27,9 +27,9 @@ class CloneOperationsTest {
     }
 
     @Test
-    void xProposesAResetThatNamesWhatItDrops() {
+    void wProposesAResetThatNamesWhatItDrops() {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 2, 0, 3, 1));
-        model.update(Command.CLOSE);
+        model.update(Command.RESET);
         assertEquals(Optional.of(RepoOperation.RESET), open(model).proposed());
         String offer = RepoPlan.reset(open(model)).orElseThrow().text();
         assertEquals("Reset to origin/main, dropping 3 changed files and 2 unpushed commits", offer);
@@ -42,7 +42,7 @@ class CloneOperationsTest {
     @Test
     void aResetWithNothingToDropIsRefused() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
-        model.update(Command.CLOSE);
+        model.update(Command.RESET);
         assertTrue(open(model).proposed().isEmpty());
         assertEquals(
                 "main already matches origin/main: nothing to reset",
@@ -52,7 +52,7 @@ class CloneOperationsTest {
     @Test
     void aResetNeedsAnUpstream() {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("solo", Optional.empty(), 0, 0, 1, 0));
-        model.update(Command.CLOSE);
+        model.update(Command.RESET);
         assertEquals(
                 "solo has no upstream branch to reset to",
                 open(model).note().orElseThrow().text());

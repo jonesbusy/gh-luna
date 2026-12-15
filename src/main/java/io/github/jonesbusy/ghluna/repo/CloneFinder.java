@@ -52,6 +52,11 @@ public final class CloneFinder {
         this.remotes = remotes;
     }
 
+    /** How this finder reads a clone's remotes. */
+    public RemoteReader remotes() {
+        return remotes;
+    }
+
     /**
      * Every clone with a GitHub remote under {@code root}, down to {@code maxDepth}. A repository that appears more
      * than once (for example a worktree and its main clone) is listed once, at the path of its main clone when there

@@ -233,10 +233,24 @@ public final class KeyMap {
             boolean files,
             boolean closedPulls) {
         return repositoryTabHints(
-                section, update, clone, syncFork, homeLabel, hidingStale, upstream, files, closedPulls, false, false);
+                section,
+                update,
+                clone,
+                syncFork,
+                homeLabel,
+                hidingStale,
+                upstream,
+                files,
+                closedPulls,
+                false,
+                false,
+                Optional.empty());
     }
 
-    /** {@code reset} and {@code branches} are whether x and b would be accepted on the overview now. */
+    /**
+     * {@code reset} and {@code branches} are whether w and b would be accepted on the overview now; {@code delete} names
+     * what x deletes there, when anything.
+     */
     public static List<Hint> repositoryTabHints(
             Section section,
             Optional<RepoOperation> update,
@@ -248,7 +262,8 @@ public final class KeyMap {
             boolean files,
             boolean closedPulls,
             boolean reset,
-            boolean branches) {
+            boolean branches,
+            Optional<String> delete) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("tab", section.next().label().toLowerCase()));
         hints.add(new Hint("esc", "back to " + homeLabel));
@@ -265,8 +280,9 @@ public final class KeyMap {
                 hints.add(new Hint("s", "sync fork"));
             }
             if (reset) {
-                hints.add(new Hint("x", "reset"));
+                hints.add(new Hint("w", "reset"));
             }
+            delete.ifPresent(what -> hints.add(new Hint("x", what)));
             if (upstream) {
                 hints.add(new Hint("f", "upstream"));
             }
@@ -402,7 +418,7 @@ public final class KeyMap {
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o", "Open the selected item on GitHub"),
-            new Hint("u s b x", "Overview: update, sync, branch, reset"),
+            new Hint("u s b w", "Overview: update, sync, branch, reset"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/", "Filter the list in view (esc clears)"),
             new Hint("h", "Show or hide items idle for a month"),
@@ -543,6 +559,9 @@ public final class KeyMap {
         }
         if (event.isChar('x') || event.isChar('X')) {
             return Command.CLOSE;
+        }
+        if (event.isChar('w') || event.isChar('W')) {
+            return Command.RESET;
         }
         if (event.isChar('i') || event.isChar('I')) {
             return Command.ASSIGN;
