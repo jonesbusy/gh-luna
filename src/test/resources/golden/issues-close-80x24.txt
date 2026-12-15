@@ -1,7 +1,7 @@
  ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1    v1.2.3
 ╭ Issues 1 ────────────────────────────────────────────────────────────────────╮
 │ ? Close #7 as completed?   enter  confirm    x  not planned    esc  cancel   │
-│ › ● #7     Crash on start                       bug            open      11d │
+│ › ● #7     Crash on start                          bug         open      11d │
 │                                                                              │
 │                                                                              │
 │                                                                              │
