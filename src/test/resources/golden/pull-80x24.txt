@@ -14,11 +14,11 @@
 │  m      Merge into main                                                      │
 │  x      Close #42 without merging                                            │
 │  i      Assign you    u  Unassign you                                        │
+│  v      View the diff    e  Edit title    l  Edit labels                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Comments 2 ──────────────────────────────────────────────────────────────────╮
-│ › dave           Looks good to me                                       4h   │
+│ › Description    (no description)                                            │
+│   dave           Looks good to me                                       4h   │
 │   erin           Nit: rename this                                       1d   │
-│                                                                              │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   esc  back to pulls  a  approve  m  merge  x  close  ?  help  q  quit  ✓ 13:00

@@ -14,7 +14,11 @@ public enum PullOperation {
     /** Adds the signed-in user as an assignee; the other assignees stay. */
     ASSIGN("Assign to you"),
     /** Removes the signed-in user from the assignees; the other assignees stay. */
-    UNASSIGN("Unassign you");
+    UNASSIGN("Unassign you"),
+    /** Gives the pull request the title typed in the editor. */
+    RENAME("Rename"),
+    /** Adds and removes the labels changed in the picker; the others stay. */
+    RELABEL("Change labels");
 
     private final String label;
 

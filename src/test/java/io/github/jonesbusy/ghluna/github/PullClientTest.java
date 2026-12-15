@@ -45,7 +45,7 @@ class PullClientTest {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             String key =
-                    exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath();
+                    exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawPath();
             requests.add(key);
             lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"));
@@ -303,5 +303,93 @@ class PullClientTest {
                 assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123"));
         assertFalse(failure.getMessage().contains(TOKEN.value()), failure.getMessage());
         assertEquals("GitHub answered HTTP 500 for /repos/octocat/gh-luna/pulls/42/merge", failure.getMessage());
+    }
+
+    @Test
+    void thePullRequestCarriesItsDescription() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","user":{"login":"alice"},
+                 "body":"## Why\\nIt was missing","head":{"ref":"feature","sha":"abc123"},"base":{"ref":"main"}}
+                """);
+        assertEquals(
+                "## Why\nIt was missing",
+                client(Optional.of(TOKEN)).pull(REPO, 42).body());
+    }
+
+    @Test
+    void aPullRequestWithoutADescriptionHasAnEmptyBody() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","user":{"login":"alice"},"body":null,
+                 "head":{"ref":"feature","sha":"abc123"},"base":{"ref":"main"}}
+                """);
+        assertEquals("", client(Optional.of(TOKEN)).pull(REPO, 42).body());
+    }
+
+    @Test
+    void filesListsEachChangedFileWithItsPatch() throws IOException {
+        reply("GET", PULL + "/files", 200, """
+                [{"filename":"src/App.java","status":"modified","additions":2,"deletions":1,
+                  "patch":"@@ -1,2 +1,3 @@\\n-old\\n+new\\n+more"},
+                 {"filename":"logo.png","status":"added","additions":0,"deletions":0},
+                 {"filename":"b.txt","previous_filename":"a.txt","status":"renamed","additions":0,"deletions":0}]
+                """);
+        List<FileDiff> files = client(Optional.of(TOKEN)).files(REPO, 42);
+        assertEquals(3, files.size());
+        assertEquals(
+                new FileDiff("src/App.java", "", "modified", 2, 1, Optional.of("@@ -1,2 +1,3 @@\n-old\n+new\n+more")),
+                files.get(0));
+        assertTrue(files.get(1).patch().isEmpty());
+        assertEquals("a.txt", files.get(2).previousPath());
+    }
+
+    @Test
+    void labelsListsTheRepositorysLabelNames() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/labels", 200, """
+                [{"name":"bug","color":"d73a4a"},{"name":"needs review","color":"ededed"}]
+                """);
+        assertEquals(List.of("bug", "needs review"), client(Optional.of(TOKEN)).labels(REPO));
+    }
+
+    @Test
+    void renameSendsOnlyTheNewTitle() throws IOException {
+        reply("PATCH", PULL, 200, "{}");
+        client(Optional.of(TOKEN)).rename(REPO, 42, "A \"quoted\" title");
+        assertEquals(List.of("PATCH " + PULL), requests);
+        assertEquals("{\"title\":\"A \\\"quoted\\\" title\"}", lastBody);
+    }
+
+    @Test
+    void relabelAddsAndRemovesOnlyTheChangedLabels() throws IOException {
+        String labels = "/repos/octocat/gh-luna/issues/42/labels";
+        reply("POST", labels, 200, "[]");
+        reply("DELETE", labels + "/needs%20review", 200, "[]");
+        reply("DELETE", labels + "/area%2Fui", 200, "[]");
+        client(Optional.of(TOKEN)).relabel(REPO, 42, List.of("bug"), List.of("needs review", "area/ui"));
+        assertEquals(
+                List.of("POST " + labels, "DELETE " + labels + "/needs%20review", "DELETE " + labels + "/area%2Fui"),
+                requests);
+    }
+
+    @Test
+    void relabelSendsTheAddedLabelsInOneRequest() throws IOException {
+        String labels = "/repos/octocat/gh-luna/issues/42/labels";
+        reply("POST", labels, 200, "[]");
+        client(Optional.of(TOKEN)).relabel(REPO, 42, List.of("bug", "ui"), List.of());
+        assertEquals(List.of("POST " + labels), requests);
+        assertEquals("{\"labels\":[\"bug\",\"ui\"]}", lastBody);
+    }
+
+    @Test
+    void removingALabelSomeoneElseAlreadyRemovedIsNotAFailure() throws IOException {
+        reply("DELETE", "/repos/octocat/gh-luna/issues/42/labels/bug", 404, "{\"message\":\"Label does not exist\"}");
+        client(Optional.of(TOKEN)).relabel(REPO, 42, List.of(), List.of("bug"));
+    }
+
+    @Test
+    void anyOtherRefusalToRemoveALabelIsReported() {
+        reply("DELETE", "/repos/octocat/gh-luna/issues/42/labels/bug", 403, "{\"message\":\"Must have admin rights\"}");
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).relabel(REPO, 42, List.of(), List.of("bug")));
+        assertEquals("Must have admin rights", failure.getMessage());
     }
 }

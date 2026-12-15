@@ -184,12 +184,13 @@ class PullModelTest {
     }
 
     @Test
-    void theCursorMovesOverTheCommentsAndStaysInTheList() {
+    void theCursorMovesOverTheDescriptionAndTheCommentsAndStaysInTheList() {
         AppModel model = openWith(PullFixtures.clean());
         for (int i = 0; i < 5; i++) {
             model.update(Command.MOVE_DOWN);
         }
-        assertEquals(1, model.state().open().work().pull().orElseThrow().clampedCursor());
+        // The description, then two comments
+        assertEquals(2, model.state().open().work().pull().orElseThrow().clampedCursor());
         model.update(Command.MOVE_UP);
         model.update(Command.MOVE_UP);
         model.update(Command.MOVE_UP);

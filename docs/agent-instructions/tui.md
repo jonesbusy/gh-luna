@@ -4,7 +4,9 @@
 
 - Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues).
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
-  status, reviews, checks, comments, and the proposals `a` and `m`. Esc goes back to the tab, or to the dashboard when
+  status, reviews, checks, the description and the comments, and the proposals `a` and `m`. Over it, one popup at a
+  time (`PullPopup`): the diff (`v`), the title editor (`e`) and the label picker (`l`). An edit becomes a proposal on
+  Enter, and its editor waits behind the confirm line, so Esc goes back to it. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
@@ -23,6 +25,8 @@
 - `KeyMap` is the only place that turns a key into an `Action`. Do not match keys elsewhere.
 - `GhLunaApp` unbinds TamboUI's focus bindings, so Tab reaches `KeyMap`. Keep that when you change the app loop.
 - `Enter` confirms or navigates. It never starts a write by itself. Writes need a proposal, then `Enter` to confirm.
+- Text goes to the filter (`Mode.FILTER`), the scope dialog (`Mode.CONTEXT`) or the title editor (`Mode.EDIT`). In
+  these modes letters are text, never commands, so `q` is typed and only Ctrl+C quits.
 - When you add or change a key, update the key table in `README.md` and the `KeyMapTest` cases.
 - `MouseMap` is the only place that turns a mouse event into an `Action`. The view marks clickable tabs, rows and
   links with `MouseMap.clicking` or `MouseMap.picking`; a click reads the mark from the rendered frame. A click never

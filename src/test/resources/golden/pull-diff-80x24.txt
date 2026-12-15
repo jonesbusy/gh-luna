@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0    v1.2.3
+╭ ╭ Diff ────────────────────────────────────────────────────────────────────╮─╮
+│ │ #42 · 2 files · +2 -1                                                    │ │
+│ │ M src/main/java/App.java +2 -1                                           │ │
+│ │ A docs/logo.png +0 -0                                                    │ │
+│ │                                                                          │ │
+│ │ ▌ src/main/java/App.java  +2 -1                                          │ │
+╰─│ @@ -10,4 +10,5 @@ class App {                                            │─╯
+╭ │      void run() {                                                        │─╮
+│ │ -        old();                                                          │ │
+╰─│ +        thing();                                                        │─╯
+╭ │ +        more();                                                         │─╮
+│ │      }                                                                   │ │
+│ │                                                                          │ │
+│ │ ▌ docs/logo.png  +0 -0                                                   │ │
+│ │ No text diff: a binary file, or too large to show here. Press o to see   │ │
+│ │ it on GitHub.                                                            │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · ←→ file · esc close                                          │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  ←→  file  pgup/dn  page  o  browser  esc  close  q  quit  ✓ 13:00

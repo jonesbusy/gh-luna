@@ -17,8 +17,8 @@
 │  i      Assign you    u  Unassign you                                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Comments ────────────────────────────────────────────────────────────────────╮
+│ › Description    (no description)                                            │
 │ ⋯ Asking GitHub for the comments                                             │
-│                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   esc  back to pulls  a  approve  m  merge  ?  help  q  quit          ⋯ loading

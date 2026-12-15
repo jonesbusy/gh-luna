@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -156,6 +157,8 @@ class ScreensGoldenTest {
                         ```
                         <!-- bot metadata -->
                         """, "2026-12-12T09:00:00Z")), List.of()));
+        // Below the description
+        model.update(Command.MOVE_DOWN);
         model.update(Command.OPEN);
         assertGolden("pull-comment-80x24.txt", model, 80, 24);
     }
@@ -222,6 +225,87 @@ class ScreensGoldenTest {
         AppModel model = PullFixtures.openPull(readyPull());
         model.update(Command.MERGE);
         assertGolden("pull-proposal-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void titleEditor80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(readyPull());
+        model.update(Command.EDIT_TITLE);
+        model.update(Command.HOME);
+        "fix: ".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("pull-title-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void renameAwaitingEnter80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(readyPull());
+        model.update(Command.EDIT_TITLE);
+        " now".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        model.update(Command.OPEN);
+        assertGolden("pull-rename-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void labelPicker80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.labelled("bug")));
+        AppModel.Effect.LoadLabels load = (AppModel.Effect.LoadLabels) model.update(Command.EDIT_LABELS);
+        model.onLabels(load.requestId(), List.of("bug", "docs", "good first issue", "ui"));
+        model.update(Command.MARK);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertGolden("pull-labels-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void diff80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(readyPull());
+        AppModel.Effect.LoadDiff load = (AppModel.Effect.LoadDiff) model.update(Command.VIEW_DIFF);
+        model.onDiff(
+                load.requestId(),
+                List.of(
+                        new FileDiff(
+                                "src/main/java/App.java",
+                                "",
+                                "modified",
+                                2,
+                                1,
+                                Optional.of(
+                                        "@@ -10,4 +10,5 @@ class App {\n     void run() {\n-        old();\n+        thing();\n+        more();\n     }")),
+                        new FileDiff("docs/logo.png", "", "added", 0, 0, Optional.empty())));
+        assertGolden("pull-diff-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void thePopupsStayReadableAtTheMinimumSize() {
+        AppModel model = PullFixtures.openPull(readyPull());
+        model.update(Command.EDIT_TITLE);
+        String tail = " and keep the end of a long title in view";
+        tail.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("long title in view"), frame);
+        assertTrue(frame.contains("esc"), frame);
+        model.update(Command.HOME);
+        frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("Add the thing"), frame);
+        model.update(Command.CLOSE_OVERLAY);
+
+        AppModel.Effect.LoadLabels labels = (AppModel.Effect.LoadLabels) model.update(Command.EDIT_LABELS);
+        model.onLabels(
+                labels.requestId(),
+                java.util.stream.IntStream.rangeClosed(1, 30)
+                        .mapToObj(index -> "label-" + index)
+                        .toList());
+        model.update(Command.END, 10, 60, 16);
+        frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("label-9"), frame);
+        assertTrue(frame.contains("space tick"), frame);
+        model.update(Command.CLOSE_OVERLAY);
+
+        AppModel.Effect.LoadDiff diff = (AppModel.Effect.LoadDiff) model.update(Command.VIEW_DIFF);
+        model.onDiff(diff.requestId(), List.of(new FileDiff("a.txt", "", "modified", 1, 0, Optional.of("+x"))));
+        frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("a.txt"), frame);
+        assertTrue(frame.contains("esc close"), frame);
     }
 
     @Test

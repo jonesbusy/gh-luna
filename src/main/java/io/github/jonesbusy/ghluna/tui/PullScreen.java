@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +23,8 @@ import java.util.Set;
  *
  * @param head the pull request itself: title, state, merge status, assignees and labels
  * @param failures why a part could not be read, by part
- * @param cursor the comment under the cursor
+ * @param cursor the row under the cursor in the conversation: the description, then the comments
+ * @param popup the title editor, the label picker or the diff, over the screen
  * @param updatedAt when the last read of the screen finished: every part it asked for had answered
  */
 public record PullScreen(
@@ -37,6 +39,7 @@ public record PullScreen(
         Optional<PullOperation> proposed,
         Optional<PullOperation> running,
         Optional<Note> note,
+        Optional<PullPopup> popup,
         boolean fromDashboard,
         Optional<Instant> updatedAt) {
 
@@ -69,6 +72,7 @@ public record PullScreen(
                 Map.of(),
                 Map.of(),
                 0,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -112,6 +116,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 Optional.of(value));
     }
@@ -121,18 +126,18 @@ public record PullScreen(
         return loading.containsKey(part);
     }
 
-    /** Moves the cursor over the comments, clamped to the list: the same clamping a list gets. */
+    /** Moves the cursor over the conversation, clamped to it: the same clamping a list gets. */
     public PullScreen moved(int delta) {
-        int last = Math.max(0, commentCount() - 1);
+        int last = Math.max(0, rowCount() - 1);
         return withCursor(Math.min(Math.max(clampedCursor() + delta, 0), last));
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, commentCount() - 1));
+        return Math.min(Math.max(cursor, 0), Math.max(0, rowCount() - 1));
     }
 
-    private int commentCount() {
-        return comments.map(List::size).orElse(0);
+    private int rowCount() {
+        return (head.isPresent() ? 1 : 0) + comments.map(List::size).orElse(0);
     }
 
     /** Asks for the parts again under {@code requestId}: only that request's answers are taken for them. */
@@ -151,6 +156,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -189,6 +195,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -209,6 +216,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -230,6 +238,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -250,6 +259,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -281,6 +291,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -298,6 +309,7 @@ public record PullScreen(
                 proposed,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -315,6 +327,7 @@ public record PullScreen(
                 value,
                 running,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -332,6 +345,7 @@ public record PullScreen(
                 proposed,
                 value,
                 note,
+                popup,
                 fromDashboard,
                 updatedAt);
     }
@@ -349,7 +363,59 @@ public record PullScreen(
                 proposed,
                 running,
                 value,
+                popup,
                 fromDashboard,
                 updatedAt);
+    }
+
+    public PullScreen withPopup(Optional<PullPopup> value) {
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                value,
+                fromDashboard,
+                updatedAt);
+    }
+
+    /**
+     * The popup the keys go to: the diff, or an editor that has not been turned into a proposal yet. While a rename or
+     * a label change waits for Enter, its editor stays behind the confirm line, and Esc brings it back.
+     */
+    public Optional<PullPopup> shownPopup() {
+        return popup.filter(value -> value instanceof PullPopup.Diff || proposed.isEmpty());
+    }
+
+    /** The rename or label change the editor holds: what a confirmed proposal writes. */
+    public Optional<PullChange> change() {
+        return popup.flatMap(value -> switch (value) {
+            case PullPopup.Title title -> title.change();
+            case PullPopup.Labels labels -> labels.change();
+            case PullPopup.Diff ignored -> Optional.<PullChange>empty();
+        });
+    }
+
+    /**
+     * The rows of the comments tile: the description first, once the pull request has arrived, then the comments. The
+     * description reads as a comment by the author.
+     */
+    public List<Comment> conversation() {
+        List<Comment> rows = new ArrayList<>();
+        head.ifPresent(pull -> rows.add(new Comment(pull.author(), Instant.EPOCH, pull.body(), false)));
+        comments.ifPresent(rows::addAll);
+        return rows;
+    }
+
+    /** Whether the row is the description rather than a comment. */
+    public boolean isDescription(int row) {
+        return row == 0 && head.isPresent();
     }
 }

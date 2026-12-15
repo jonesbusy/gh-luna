@@ -14,9 +14,9 @@
 │ │ │ Is the cache needed at all?                                            │ │
 │ │                                                                          │ │
 │ │   int answer = compute(42);                                              │ │
+│ │                                                                          │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ ↑↓ scroll · esc close                                                    │ │

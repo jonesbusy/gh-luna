@@ -86,14 +86,19 @@ public record AppState(
     }
 
     /**
-     * The popup that shows one pull request comment in full, wrapped to the terminal.
+     * The popup that shows one pull request comment, or its description, in full, wrapped to the terminal.
      *
      * @param scroll the first row shown
+     * @param description whether the text is the pull request's description rather than a comment
      */
-    public record Reader(Comment comment, int scroll) {
+    public record Reader(Comment comment, int scroll, boolean description) {
+
+        public Reader(Comment comment, int scroll) {
+            this(comment, scroll, false);
+        }
 
         Reader scrolled(int delta, int last) {
-            return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)));
+            return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)), description);
         }
     }
 
@@ -101,6 +106,19 @@ public record AppState(
         DASHBOARD,
         PICKER,
         REPOSITORY
+    }
+
+    /** The popup over the open pull request that the keys go to, if any. */
+    public Optional<PullPopup> pullPopup() {
+        if (screen != Screen.REPOSITORY || open == null) {
+            return Optional.empty();
+        }
+        return open.work().pull().flatMap(PullScreen::shownPopup);
+    }
+
+    /** Whether the title editor is open: the keys are then text, not commands. */
+    public boolean editingText() {
+        return pullPopup().filter(PullPopup.Title.class::isInstance).isPresent();
     }
 
     /** Whether the list on screen takes typed text: the keys are then the keyword, not commands. */
