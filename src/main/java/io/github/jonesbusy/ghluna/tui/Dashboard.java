@@ -304,7 +304,8 @@ public record Dashboard(
                         new Dashboard(
                                 requestId, mine, reviews, value, focus, cursors, chosen, bulk, nextFilters, progress);
                 })
-                .pruned();
+                .pruned()
+                .anchoredTo(this);
         if (!chosen && next.rows(focus).isEmpty()) {
             for (Group candidate : Group.values()) {
                 if (!next.rows(candidate).isEmpty()) {
@@ -377,6 +378,21 @@ public record Dashboard(
 
     public Dashboard withBulk(Bulk value) {
         return new Dashboard(requestId, mine, reviews, assigned, focus, cursors, chosen, value, filters, progress);
+    }
+
+    /** Each tile's cursor stays on the item it was on before, wherever the new results put it. */
+    private Dashboard anchoredTo(Dashboard before) {
+        List<Integer> next = new ArrayList<>(cursors);
+        for (Group group : Group.values()) {
+            List<WorkItem> old = before.rows(group);
+            if (!old.isEmpty()) {
+                int index = Pane.indexOf(rows(group), old.get(before.cursor(group)));
+                if (index >= 0) {
+                    next.set(group.ordinal(), index);
+                }
+            }
+        }
+        return new Dashboard(requestId, mine, reviews, assigned, focus, next, chosen, bulk, filters, progress);
     }
 
     /** The cursor of the focused tile, inside its list. */

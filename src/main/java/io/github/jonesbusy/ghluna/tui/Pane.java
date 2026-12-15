@@ -45,9 +45,25 @@ public record Pane(Items items, int cursor, ListFilter filter) {
         return new Pane(items, clampedCursor() + delta, filter);
     }
 
-    /** New items from GitHub: the filter is kept, and the lists are read now. */
+    /**
+     * New items from GitHub: the filter is kept, and the lists are read now. The cursor stays on the item it was on, so
+     * an item that moved up does not leave space or Enter acting on another one.
+     */
     public Pane withItems(Items value, Instant readAt) {
-        return new Pane(value, cursor, filter.readAt(readAt));
+        Pane next = new Pane(value, cursor, filter.readAt(readAt));
+        int index = selected().map(item -> indexOf(next.rows(), item)).orElse(-1);
+        return index < 0 ? next : new Pane(value, index, next.filter());
+    }
+
+    /** Where the same pull request or issue is in {@code rows}, whatever changed about it, or -1. */
+    static int indexOf(List<WorkItem> rows, WorkItem item) {
+        for (int index = 0; index < rows.size(); index++) {
+            WorkItem row = rows.get(index);
+            if (row.number() == item.number() && row.repo().equals(item.repo())) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     public Pane withFilter(ListFilter value) {
