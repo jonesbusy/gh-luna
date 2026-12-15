@@ -410,8 +410,11 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
-    public static final List<Hint> FILTER_HINTS =
-            List.of(new Hint("type", "to filter"), new Hint("enter", "open"), new Hint("esc", "clear"));
+    public static final List<Hint> FILTER_HINTS = List.of(
+            new Hint("type", "to filter"),
+            new Hint("tab", "complete"),
+            new Hint("enter", "open"),
+            new Hint("esc", "clear"));
 
     public static final List<Hint> CONTEXT_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
@@ -472,6 +475,10 @@ public final class KeyMap {
         }
         // Matched by key, not by TamboUI's focus bindings: GhLunaApp unbinds those so Tab reaches us at all
         if (event.isKey(KeyCode.TAB)) {
+            // While a filter is typed, Tab completes a qualifier; the login field keeps it from leaving
+            if (mode == Mode.FILTER && !event.hasShift()) {
+                return Command.COMPLETE;
+            }
             if (mode != Mode.BROWSE) {
                 return Command.NONE;
             }

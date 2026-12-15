@@ -272,6 +272,10 @@ public record PickerState(
         return RepoCatalog.build(inScope, current, who, remoteRepos, flags);
     }
 
+    /** The qualifiers {@link #matchesQualifier} knows, suggested while the filter is typed. */
+    public static final List<String> QUALIFIERS =
+            List.of("owner:", "is:fork", "is:archived", "is:private", "is:public", "is:cloned", "is:gone");
+
     /**
      * The repositories the picker shows: {@link #entries()} narrowed by the filter, a {@link FilterQuery}. Plain words
      * match the full name, case-insensitively; {@code owner:} matches the owner, and {@code is:} takes {@code fork},

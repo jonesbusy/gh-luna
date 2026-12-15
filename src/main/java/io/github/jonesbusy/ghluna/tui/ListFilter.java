@@ -25,6 +25,21 @@ import java.util.Optional;
  */
 public record ListFilter(String keyword, boolean typing, boolean hideStale, Instant asOf, ListSort sort) {
 
+    /** The qualifiers {@link #matchesQualifier} knows, suggested while the keyword is typed. */
+    public static final List<String> QUALIFIERS = List.of(
+            "label:",
+            "author:",
+            "repo:",
+            "branch:",
+            "is:pr",
+            "is:issue",
+            "is:open",
+            "is:closed",
+            "is:merged",
+            "is:draft",
+            "is:stale",
+            "no:label");
+
     public ListFilter {
         keyword = keyword == null ? "" : keyword;
         sort = sort == null ? ListSort.UPDATED : sort;

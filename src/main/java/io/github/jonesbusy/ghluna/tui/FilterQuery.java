@@ -1,8 +1,10 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
@@ -10,7 +12,8 @@ import java.util.function.BiPredicate;
 /**
  * A filter keyword split into terms, in the manner of GitHub's search box: words are matched one by one, {@code
  * key:value} narrows on one field, a leading {@code -} excludes, and double quotes keep spaces in a word. Every term
- * must hold. A key the list does not know is matched as plain text, so a typed colon never hides everything.
+ * must hold. A key the list does not know is matched as plain text, so a typed colon never hides everything, and a key
+ * with no value yet ({@code label:} half typed) is left out until its value is typed.
  *
  * @param terms the terms, lowercased
  */
@@ -41,6 +44,9 @@ public record FilterQuery(List<Term> terms) {
             boolean negated = word.startsWith("-") && word.length() > 1;
             String body = negated ? word.substring(1) : word;
             int colon = body.indexOf(':');
+            if (colon > 0 && colon == body.length() - 1) {
+                continue;
+            }
             Optional<String> key =
                     colon > 0 && colon < body.length() - 1 ? Optional.of(body.substring(0, colon)) : Optional.empty();
             String value = key.isPresent() ? unquote(body.substring(colon + 1)) : unquote(body);
@@ -49,6 +55,62 @@ public record FilterQuery(List<Term> terms) {
             }
         }
         return new FilterQuery(terms);
+    }
+
+    /**
+     * The qualifiers to show while the keyword is typed. With no word started, the keys of {@code vocabulary}, one per
+     * key ({@code is:pr} and {@code is:draft} give {@code is:}); otherwise the qualifiers the last word, without its
+     * minus sign, could still become.
+     *
+     * @param vocabulary every qualifier the list knows, as typed: {@code label:} for a key that takes any value,
+     *     {@code is:draft} for a fixed one
+     */
+    public static List<String> suggestions(String keyword, List<String> vocabulary) {
+        String word = keyword.substring(keyword.lastIndexOf(' ') + 1).toLowerCase(Locale.ROOT);
+        if (word.startsWith("-")) {
+            word = word.substring(1);
+        }
+        if (word.isEmpty()) {
+            Map<String, List<String>> byKey = new LinkedHashMap<>();
+            for (String qualifier : vocabulary) {
+                String key = qualifier.substring(0, qualifier.indexOf(':') + 1);
+                byKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(qualifier);
+            }
+            return byKey.entrySet().stream()
+                    .map(entry -> entry.getValue().size() > 1
+                            ? entry.getKey()
+                            : entry.getValue().getFirst())
+                    .toList();
+        }
+        String started = word;
+        return vocabulary.stream()
+                .filter(qualifier -> qualifier.startsWith(started) && !qualifier.equals(started))
+                .toList();
+    }
+
+    /**
+     * The keyword after Tab: the last word, when started, completed as far as every qualifier it could become agrees. A
+     * single qualifier is completed in full, and a space follows it unless it still waits for a value ({@code label:}).
+     * The keyword is unchanged when no qualifier fits.
+     */
+    public static String complete(String keyword, List<String> vocabulary) {
+        int start = keyword.lastIndexOf(' ') + 1;
+        String word = keyword.substring(start);
+        String sign = word.startsWith("-") ? "-" : "";
+        List<String> options = suggestions(keyword, vocabulary);
+        if (word.length() == sign.length() || options.isEmpty()) {
+            return keyword;
+        }
+        String common = options.getFirst();
+        for (String option : options) {
+            int same = 0;
+            while (same < common.length() && same < option.length() && common.charAt(same) == option.charAt(same)) {
+                same++;
+            }
+            common = common.substring(0, same);
+        }
+        boolean whole = options.size() == 1 && !common.endsWith(":");
+        return keyword.substring(0, start) + sign + common + (whole ? " " : "");
     }
 
     public boolean isEmpty() {

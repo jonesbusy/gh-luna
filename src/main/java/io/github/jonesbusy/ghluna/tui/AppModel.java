@@ -441,6 +441,7 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case SORT -> sort();
+            case COMPLETE -> complete();
             case BACKSPACE -> backspace();
             case DELETE, SAVE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
@@ -1024,6 +1025,25 @@ public final class AppModel {
         }
         ListSort chosen = ListSort.choices(acrossRepos()).get(index);
         focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withSort(chosen)));
+    }
+
+    /** Tab while a filter is typed: the word being typed is completed to a qualifier the list knows. */
+    private Effect complete() {
+        PickerState picker = state.picker();
+        if (state.screen() == Screen.PICKER) {
+            if (picker.filtering() && !picker.context().open()) {
+                String completed = FilterQuery.complete(picker.filter(), PickerState.QUALIFIERS);
+                if (!completed.equals(picker.filter())) {
+                    setPicker(picker.withFilter(completed, true, 0));
+                }
+            }
+            return Effect.NONE;
+        }
+        focusedFilter()
+                .filter(ListFilter::typing)
+                .ifPresent(filter -> setFocusedFilter(
+                        filter.withKeyword(FilterQuery.complete(filter.keyword(), ListFilter.QUALIFIERS), true)));
+        return Effect.NONE;
     }
 
     private Effect type(int codePoint) {
@@ -2658,19 +2678,19 @@ public final class AppModel {
                 slug = slug.substring(0, slug.offsetByCodePoints(slug.length(), -1));
                 setPicker(picker.withContext(new Context(true, context.cursor(), slug, "", false)));
             }
-        } else if (state.screen() == Screen.PICKER
-                && picker.filtering()
-                && !picker.filter().isEmpty()) {
-            String filter = picker.filter();
-            int last = filter.offsetByCodePoints(filter.length(), -1);
-            setPicker(picker.withFilter(filter.substring(0, last), true, 0));
+        } else if (state.screen() == Screen.PICKER) {
+            // The picker keeps its own filter: an empty one has nothing to erase
+            if (picker.filtering() && !picker.filter().isEmpty()) {
+                String filter = picker.filter();
+                int last = filter.offsetByCodePoints(filter.length(), -1);
+                setPicker(picker.withFilter(filter.substring(0, last), true, 0));
+            }
         } else if (state.filtering()) {
-            ListFilter filter = focusedFilter().orElseThrow();
-            if (!filter.keyword().isEmpty()) {
+            focusedFilter().filter(filter -> !filter.keyword().isEmpty()).ifPresent(filter -> {
                 String keyword = filter.keyword();
                 keyword = keyword.substring(0, keyword.offsetByCodePoints(keyword.length(), -1));
                 setFocusedFilter(filter.withKeyword(keyword, true));
-            }
+            });
         }
         return Effect.NONE;
     }
