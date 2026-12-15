@@ -1,0 +1,222 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.repo.RepoFlags;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** Forking a repository of the list, and deleting one of the user's own forks, each from a popup. */
+class RepoActionTest {
+
+    private static final RepoRef UPSTREAM = new RepoRef("jenkinsci", "plugin");
+    private static final RepoRef MY_FORK = new RepoRef("octocat", "fork");
+    private static final RepoRef MINE = new RepoRef("octocat", "gh-luna");
+
+    /** The list in the everything scope: someone else's repository, the user's fork, and the user's own repository. */
+    private static AppModel list() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        long id = ((Effect.Load) model.start()).requestId();
+        model.onLocals(id, List.of());
+        model.onOwners(id, new RepoListing.Owners("octocat", "GH_TOKEN", List.of("my-org", "jenkinsci")));
+        model.onRemote(
+                id,
+                new RepoListing.Listed(
+                        "octocat",
+                        "GH_TOKEN",
+                        List.of(UPSTREAM, MY_FORK, MINE),
+                        Map.of(MY_FORK, new RepoFlags(true, false))));
+        return model;
+    }
+
+    /** Moves the cursor to the row of {@code repo}. */
+    private static void select(AppModel model, RepoRef repo) {
+        model.update(Command.HOME);
+        for (int step = 0; step < 20; step++) {
+            if (model.state()
+                    .picker()
+                    .selected()
+                    .map(entry -> entry.repo().equals(repo))
+                    .orElse(false)) {
+                return;
+            }
+            model.update(Command.MOVE_DOWN);
+        }
+        throw new AssertionError("Not in the list: " + repo);
+    }
+
+    private static RepoAction popup(AppModel model) {
+        return model.state().repoAction().orElseThrow();
+    }
+
+    private static void type(AppModel model, String text) {
+        text.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+    }
+
+    @Test
+    void nOffersTheUserFirstThenTheirOrganisationsButNotTheOwner() {
+        AppModel model = list();
+        select(model, UPSTREAM);
+
+        assertEquals(Effect.NONE, model.update(Command.FORK));
+
+        RepoAction.Fork fork = assertInstanceOf(RepoAction.Fork.class, popup(model));
+        assertEquals(List.of("octocat", "my-org"), fork.targets(), "jenkinsci owns it: no fork into itself");
+        assertEquals("octocat", fork.target(), "personal by default");
+    }
+
+    @Test
+    void enterForksIntoTheChosenTargetAndTheListIsReadAgainAfter() {
+        AppModel model = list();
+        select(model, UPSTREAM);
+        model.update(Command.FORK);
+        model.update(Command.MOVE_DOWN);
+
+        Effect.CreateFork create = assertInstanceOf(Effect.CreateFork.class, model.update(Command.OPEN));
+
+        assertEquals(UPSTREAM, create.repo());
+        assertEquals("my-org", create.target());
+        assertTrue(create.organisation());
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY), "esc waits while the fork runs");
+        assertTrue(model.state().repoAction().isPresent());
+
+        Effect after = model.onRepoActionDone(create.requestId(), true, "Forked into my-org/plugin");
+
+        assertInstanceOf(Effect.Load.class, after);
+        assertTrue(popup(model).outcome().orElseThrow().ok());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoAction().isEmpty());
+    }
+
+    @Test
+    void aFailedForkSaysWhyAndReadsNothing() {
+        AppModel model = list();
+        select(model, UPSTREAM);
+        model.update(Command.FORK);
+        Effect.CreateFork create = (Effect.CreateFork) model.update(Command.OPEN);
+
+        assertEquals(Effect.NONE, model.onRepoActionDone(create.requestId(), false, "octocat/plugin already exists"));
+
+        assertFalse(popup(model).outcome().orElseThrow().ok());
+    }
+
+    @Test
+    void theUsersOwnRepositoryIsNotForked() {
+        AppModel model = list();
+        select(model, MINE);
+
+        model.update(Command.FORK);
+
+        assertTrue(popup(model).finished());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+    }
+
+    @Test
+    void xDeletesTheUsersForkOnlyOnceItsNameIsTyped() {
+        AppModel model = list();
+        select(model, MY_FORK);
+        model.update(Command.CLOSE);
+        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        assertTrue(delete.typing());
+        assertTrue(model.state().typingRepoName());
+
+        type(model, "octocat/for");
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "a partial name never deletes");
+        type(model, "q");
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "letters are text, q does not quit");
+        model.update(Command.BACKSPACE);
+        type(model, "k");
+
+        Effect.DeleteFork run = assertInstanceOf(Effect.DeleteFork.class, model.update(Command.OPEN));
+        assertEquals(MY_FORK, run.repo());
+        assertEquals("octocat", run.login());
+        assertInstanceOf(Effect.Load.class, model.onRepoActionDone(run.requestId(), true, "Deleted octocat/fork"));
+    }
+
+    @Test
+    void aRepositoryThatIsNotAForkIsNeverOfferedForDeletion() {
+        AppModel model = list();
+        select(model, MINE);
+
+        model.update(Command.CLOSE);
+
+        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        assertTrue(delete.finished());
+        assertTrue(delete.outcome().orElseThrow().text().contains("not a fork"));
+    }
+
+    @Test
+    void someoneElsesRepositoryIsNeverOfferedForDeletion() {
+        AppModel model = list();
+        select(model, UPSTREAM);
+
+        model.update(Command.CLOSE);
+
+        assertTrue(popup(model).finished());
+    }
+
+    @Test
+    void escClosesThePopupBeforeAnythingRuns() {
+        AppModel model = list();
+        select(model, MY_FORK);
+        model.update(Command.CLOSE);
+
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertTrue(model.state().repoAction().isEmpty());
+    }
+
+    @Test
+    void anAnswerForAnotherRunIsDropped() {
+        AppModel model = list();
+        select(model, UPSTREAM);
+        model.update(Command.FORK);
+        Effect.CreateFork create = (Effect.CreateFork) model.update(Command.OPEN);
+
+        assertEquals(Effect.NONE, model.onRepoActionDone(create.requestId() + 1, true, "elsewhere"));
+
+        assertTrue(popup(model).running().isPresent());
+    }
+
+    private static String frame(AppModel model, int width, int height) {
+        AppView view = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
+        return Frames.toPlainText(Frames.render(view.render(model.state(), width, height), width, height));
+    }
+
+    @Test
+    void theForkPopupNamesEachDestinationAndFitsTheMinimumSize() {
+        AppModel model = list();
+        select(model, UPSTREAM);
+        model.update(Command.FORK);
+        for (int[] size : new int[][] {{80, 24}, {60, 16}}) {
+            String frame = frame(model, size[0], size[1]);
+            assertTrue(frame.contains("Fork jenkinsci/plugin into"), frame);
+            assertTrue(frame.contains("octocat/plugin"), frame);
+            assertTrue(frame.contains("my-org/plugin"), frame);
+            assertTrue(frame.contains("enter"), frame);
+        }
+    }
+
+    @Test
+    void theDeletePopupWarnsAndShowsWhatIsTyped() {
+        AppModel model = list();
+        select(model, MY_FORK);
+        model.update(Command.CLOSE);
+        type(model, "octo");
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("Delete octocat/fork on GitHub?"), frame);
+        assertTrue(frame.contains("cannot be undone"), frame);
+        assertTrue(frame.contains("> octo"), frame);
+    }
+}

@@ -28,6 +28,7 @@ public sealed interface Action {
         OPEN_BROWSER,
         UPSTREAM,
         FORKS,
+        FORK,
         CHANGE_SCOPE,
         OPEN,
         START_FILTER,

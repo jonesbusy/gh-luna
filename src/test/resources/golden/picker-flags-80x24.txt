@@ -6,9 +6,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork                                     API · fork              │
-│   ○ octocat/gh-luna                                  API                     │
-│   ○ octocat/old                                      API · archived          │
+│ › ○ octocat/fork                                     fork                    │
+│   ○ octocat/gh-luna                                                          │
+│   ○ octocat/old                                      archived                │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  open  f  upstream  tab  dashboard  ?  help  q  quit          ✓ 3 repos
+  enter  open  f  upstream  x  delete fork  ?  help  q  quit          ✓ 3 repos

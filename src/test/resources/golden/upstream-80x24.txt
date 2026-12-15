@@ -6,9 +6,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork                                     API · fork              │
+│ › ○ octocat/fork                                     fork                    │
 │   ○ octoca╭ Upstream ────────────────────────────────────────────╮           │
-│   ○ octoca│Fork octocat/fork                                     │d          │
+│   ○ octoca│Fork octocat/fork                                     │           │
 │           │› parent  someone/fork                                │           │
 │           │  source  origin/fork                                 │           │
 │           │enter open · esc close                                │           │

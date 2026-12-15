@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.github;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
@@ -149,6 +150,95 @@ public class RepoInfoClient {
             case 409 -> throw new IOException("Sync conflicts with the upstream: resolve it on GitHub or locally");
             default -> throw new IOException(message.isEmpty() ? "GitHub answered HTTP " + response.status() : message);
         };
+    }
+
+    /**
+     * Blocking. Forks {@code repo} into {@code target}: the signed-in user, or one of their organisations. Refused before
+     * anything is written when {@code target} already has a repository of that name or a fork of {@code repo} under
+     * another name: GitHub would otherwise answer with the existing fork, or quietly pick another name.
+     *
+     * @param organisation whether {@code target} is an organisation rather than the signed-in user
+     * @return the new fork
+     */
+    public RepoRef createFork(RepoRef repo, String target, boolean organisation) throws IOException {
+        if (repo.owner().equalsIgnoreCase(target)) {
+            throw new IOException(repo.fullName() + " already belongs to " + target);
+        }
+        Token token = http.token();
+        RepoRef sameName = new RepoRef(target, repo.name());
+        GitHubHttp.Response existing = http.exchange(
+                token, "GET", "/repos/" + sameName.fullName(), Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (existing.ok()) {
+            throw new IOException(sameName.fullName() + " already exists: nothing was forked");
+        }
+        // Only a clear "not found" lets the fork go ahead: any other answer leaves the question open
+        if (existing.status() != 404) {
+            throw GitHubHttp.failure(existing, "/repos/" + sameName.fullName());
+        }
+        Optional<RepoRef> fork = existingFork(repo, target);
+        if (fork.isPresent()) {
+            throw new IOException(target + " already has a fork of " + repo.fullName() + ": "
+                    + fork.get().fullName());
+        }
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        if (organisation) {
+            body.put("organization", target);
+        }
+        GitHubHttp.Response response = http.exchange(
+                token, "POST", "/repos/" + repo.fullName() + "/forks", Optional.of(body), Map.of(), SYNC_TIMEOUT);
+        if (!response.ok()) {
+            String message = response.message();
+            throw new IOException(
+                    switch (response.status()) {
+                        case 403 ->
+                            "GitHub refused the fork: " + (message.isEmpty() ? "the token cannot create it" : message);
+                        case 404 -> "GitHub cannot find " + repo.fullName() + " or " + target;
+                        default -> message.isEmpty() ? "GitHub answered HTTP " + response.status() : message;
+                    });
+        }
+        return RepoRef.parse(response.json().path("full_name").asText(""))
+                .orElseThrow(() -> new IOException("GitHub did not say where the fork is"));
+    }
+
+    /** A fork of {@code repo} owned by {@code owner}, among the first {@link #FORK_LIMIT} GitHub lists. */
+    private Optional<RepoRef> existingFork(RepoRef repo, String owner) throws IOException {
+        for (int page = 1; page <= FORK_LIMIT / 100; page++) {
+            JsonNode forks = http.send(
+                    "GET", "/repos/" + repo.fullName() + "/forks?per_page=100&page=" + page, Optional.empty());
+            for (JsonNode fork : forks) {
+                if (owner.equalsIgnoreCase(fork.path("owner").path("login").asText(""))) {
+                    return RepoRef.parse(fork.path("full_name").asText(""));
+                }
+            }
+            if (forks.size() < 100) {
+                break;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Blocking. Deletes {@code fork}, after GitHub confirms it is a fork owned by {@code login}: a repository that is not
+     * a fork, or that someone else owns, is never deleted. GitHub needs the token's {@code delete_repo} scope.
+     */
+    public void deleteFork(RepoRef fork, String login) throws IOException {
+        JsonNode found = http.send("GET", "/repos/" + fork.fullName(), Optional.empty());
+        if (!found.path("fork").asBoolean(false)) {
+            throw new IOException(fork.fullName() + " is not a fork: gh-luna deletes forks only");
+        }
+        if (!login.equalsIgnoreCase(found.path("owner").path("login").asText(""))) {
+            throw new IOException(fork.fullName() + " is not yours: gh-luna deletes your own forks only");
+        }
+        GitHubHttp.Response response = http.exchange(
+                http.token(), "DELETE", "/repos/" + fork.fullName(), Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.ok()) {
+            return;
+        }
+        if (response.status() == 403 || response.status() == 404) {
+            throw new IOException("GitHub refused to delete " + fork.fullName()
+                    + ": the token needs the delete_repo scope. Run gh auth refresh -s delete_repo");
+        }
+        throw GitHubHttp.failure(response, "/repos/" + fork.fullName());
     }
 
     private static RepoInfo unavailable(Exception e, Token token) {

@@ -35,7 +35,14 @@ when you confirm a change.
   Assigned to you, and `u` there takes you off it again.
 - **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
   the `local` scope to see the clones only, which asks GitHub for nothing and works without a token.
-  Each row marks a fork with `fork` and an archived repository with `archived`, in words so they show without colour.
+  Each row marks a private repository with `private`, a fork with `fork` and an archived repository with `archived`, in
+  words so they show without colour.
+  The groups say where a repository was found (`Cloned locally`, `Personal`, an organisation), so the rows do not.
+- **Fork and clean up from the list:** `n` forks another owner's repository into your account or one of your
+  organisations, chosen in a popup (your account first). It is refused when the destination already has a repository
+  of that name or a fork of it. `x` deletes one of your own forks once you type its full name; a repository that is not
+  a fork, or that someone else owns, is never deleted. Deleting needs the `delete_repo` scope:
+  `gh auth refresh -s delete_repo`.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
   open issues. `c` on the pull requests tab lists closed and merged ones too (off at first), and `c` again goes back to
   open ones only. `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. For a cloned
@@ -77,7 +84,7 @@ when you confirm a change.
   dashboard for the marked items (pull requests and issues) or the one under the cursor. Other assignees are never
   changed.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, switch a clone to another
-  branch, reset a clone to its upstream, sync a fork, approve a pull request, merge one (as an admin when branch
+  branch, reset a clone to its upstream, sync a fork, fork a repository, delete one of your own forks, approve a pull request, merge one (as an admin when branch
   protection blocks it), close one without merging, close an issue, rename a pull request or an issue, edit its
   description, change its labels, or add or remove yourself as an assignee of a pull request or an issue. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
@@ -85,7 +92,9 @@ when you confirm a change.
 
 > [!IMPORTANT]
 > gh-luna only writes what you confirm: clone, update a branch, switch a clone to another branch, reset a clone to its
-> upstream (dropping local changes to tracked files and unpushed commits), sync a fork, approve a pull request, merge a
+> upstream (dropping local changes to tracked files and unpushed commits), sync a fork, fork a repository into your
+> account or one of your organisations, delete one of your own forks (never a repository that is not a fork, and only
+> once you type its name), approve a pull request, merge a
 > pull request, close a pull request without merging it, close an issue as completed, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, and add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue. The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
@@ -186,7 +195,9 @@ GH_LUNA_THEME=dracula gh-luna
 ```
 
 Labels keep the colours they have on GitHub, lightened when one is too dark to read on a dark screen. Branch and
-repository names have a colour of their own, and statuses are green, yellow or red by what they mean. In the file tree,
+repository names have a colour of their own, and statuses are green, yellow or red by what they mean. In the lists,
+the last activity is green within a week, yellow within a month, and red after (items idle for a month are hidden until
+`h` shows them). On the repository list, `private`, `fork` and `archived` have their own colours. In the file tree,
 folders stand out from files, and dotfiles step back.
 
 A terminal with `COLORTERM=truecolor` shows the palette as it is, one with 256 colours its nearest match, and others
@@ -215,7 +226,7 @@ made for a dark background.
 | `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change. Repository pull requests tab: the same for the pull request under the cursor |
 | `i` | Pull request or issue: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
-| `x` | Pull request: propose closing it without merging. Issue, or the issues tab: propose closing the issue as completed. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. Repository pull requests tab: propose closing the marked pull requests. Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
+| `x` | Pull request: propose closing it without merging. Issue, or the issues tab: propose closing the issue as completed. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. Repository pull requests tab: propose closing the marked pull requests. Overview of a clone: propose resetting the branch to its upstream, naming what it drops. Repository list, on one of your own forks: delete it, once you type its full name. `Enter` sends it |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
@@ -228,6 +239,7 @@ made for a dark background.
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard and repository pull requests tab: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
+| `n` | Repository list, on another owner's repository: fork it. A popup lists your account first, then your organisations; `↑` `↓` choose, `Enter` forks, `Esc` cancels. Refused when the destination already has a repository of that name or a fork of it. The list is read again after |
 | `F` | Repository list or overview: open your fork of the repository. gh-luna looks up your fork under your login, then the first 300 forks GitHub lists, and keeps yours and the ones cloned under the folder. One opens at once, with its local clone when there is one; several go to a popup, yours first. Read-only |
 | `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request or an issue, that one). Nothing changes on GitHub |
 | `r` | Refresh the current screen. On a pull request or an issue, only that one is read again. The right of the status bar shows `⋯ refreshing` until every part has answered, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer. While a refresh runs, `r` does nothing |

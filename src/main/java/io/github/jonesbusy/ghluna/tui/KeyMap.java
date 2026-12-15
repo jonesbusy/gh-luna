@@ -36,15 +36,39 @@ public final class KeyMap {
             new Hint("?", "help"),
             new Hint("q", "quit"));
 
-    /** The picker's bar when the selected repository is a fork: f goes to its upstream. */
-    public static final List<Hint> PICKER_FORK_HINTS = List.of(
-            new Hint("enter", "open"),
-            new Hint("f", "upstream"),
-            new Hint("tab", "dashboard"),
-            new Hint("/", "filter"),
-            new Hint("c", "scope"),
-            new Hint("?", "help"),
-            new Hint("q", "quit"));
+    /**
+     * The picker's bar: f when the selected repository is a fork, n when it can be forked (another owner's), and x when
+     * it is the user's own fork, which can be deleted.
+     */
+    public static List<Hint> pickerHints(boolean upstream, boolean forkable, boolean deletable) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("enter", "open"));
+        if (upstream) {
+            hints.add(new Hint("f", "upstream"));
+        }
+        if (forkable) {
+            hints.add(new Hint("n", "fork"));
+        }
+        if (deletable) {
+            hints.add(new Hint("x", "delete fork"));
+        }
+        hints.add(new Hint("tab", "dashboard"));
+        hints.add(new Hint("/", "filter"));
+        hints.add(new Hint("c", "scope"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
+    /** The fork popup's bar: choose where the fork goes. */
+    public static final List<Hint> FORK_HINTS =
+            List.of(new Hint("↑↓", "where"), new Hint("enter", "fork"), new Hint("esc", "cancel"));
+
+    /** The delete popup's bar: the name is typed, then Enter deletes. */
+    public static final List<Hint> DELETE_HINTS = List.of(new Hint("enter", "delete"), new Hint("esc", "cancel"));
+
+    /** A finished fork or delete waits to be closed. */
+    public static final List<Hint> DONE_HINTS = List.of(new Hint("enter", "close"), new Hint("esc", "close"));
 
     public static final List<Hint> READER_HINTS = List.of(
             new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page"), new Hint("esc", "close"), new Hint("q", "quit"));
@@ -372,8 +396,7 @@ public final class KeyMap {
 
     public static final List<Hint> ALL_HINTS = List.of(
             new Hint("↑ ↓ j k", "Move the selection"),
-            new Hint("PgUp PgDn", "Previous or next page, or dashboard tile"),
-            new Hint("Home End", "First or last row"),
+            new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d p", "Dashboard, or the repository list"),
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
@@ -386,6 +409,7 @@ public final class KeyMap {
             new Hint("c", "Scope; overview: clone; pulls: show closed"),
             new Hint("r", "Refresh what is on screen"),
             new Hint("f F", "Open the upstream, or your fork"),
+            new Hint("n x", "Repository list: fork it, or delete your fork"),
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x", "Approve, merge or close (x: issues too)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
@@ -528,6 +552,9 @@ public final class KeyMap {
         }
         if (event.isChar('F')) {
             return Command.FORKS;
+        }
+        if (event.isChar('n') || event.isChar('N')) {
+            return Command.FORK;
         }
         if (event.isChar('h') || event.isChar('H')) {
             return Command.TOGGLE_STALE;

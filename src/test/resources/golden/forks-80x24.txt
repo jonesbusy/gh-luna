@@ -6,9 +6,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork                                     API · fork              │
+│ › ○ octocat/fork                                     fork                    │
 │   ○ octoca╭ Forks ───────────────────────────────────────────────╮           │
-│   ○ octoca│Forks of octocat/fork                                 │d          │
+│   ○ octoca│Forks of octocat/fork                                 │           │
 │           │› yours          octocat/gh-luna-fork                 │           │
 │           │  yours          OctoCat/gh-luna-2                    │           │
 │           │enter open · esc close                                │           │

@@ -86,10 +86,10 @@ class AppViewTest {
     }
 
     @Test
-    void eachRepositoryShowsItsSource() {
+    void eachRepositorySitsUnderTheGroupThatSaysWhereItWasFound() {
         String frame = frame(picker(Optional.of(listed())), 80, 24);
         assertTrue(frame.contains("octocat/gh-luna"), frame);
-        assertTrue(frame.contains("local · API"), frame);
+        assertFalse(frame.contains("local · API"), "the group says it: " + frame);
         assertTrue(frame.contains("jenkins-infra/plugin-modernizer"), frame);
         assertTrue(frame.contains("▾ Cloned locally (1)"), frame);
         assertTrue(frame.contains("▾ Personal (1)"), frame);

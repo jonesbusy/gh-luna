@@ -153,6 +153,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private static boolean overlay(AppState state) {
         return state.helpVisible()
+                || state.repoAction().isPresent()
                 || state.upstream().isPresent()
                 || state.reader().isPresent()
                 || state.detailPopup().isPresent()
@@ -164,7 +165,44 @@ public final class GhLunaApp extends ToolkitApp {
         return model.state();
     }
 
+    /** Forks into the chosen account: the one place a repository is created on GitHub, after the user confirmed it. */
+    private void createFork(AppModel.Effect.CreateFork fork) {
+        boolean ok;
+        String message;
+        try {
+            RepoRef created = infos.createFork(fork.repo(), fork.target(), fork.organisation());
+            ok = true;
+            message = "Forked into " + created.fullName() + ". GitHub may take a moment to fill it.";
+        } catch (IOException | RuntimeException failure) {
+            ok = false;
+            message = "Fork failed: " + messageOf(failure);
+        }
+        boolean done = ok;
+        String text = message;
+        runner().runOnRenderThread(() -> run(model.onRepoActionDone(fork.requestId(), done, text)));
+    }
+
+    /** Deletes the user's own fork: the one place a repository is deleted, after its name was typed. */
+    private void deleteFork(AppModel.Effect.DeleteFork delete) {
+        boolean ok;
+        String message;
+        try {
+            infos.deleteFork(delete.repo(), delete.login());
+            ok = true;
+            message = "Deleted " + delete.repo().fullName() + ". A local clone of it stays as it is.";
+        } catch (IOException | RuntimeException failure) {
+            ok = false;
+            message = "Delete failed: " + messageOf(failure);
+        }
+        boolean done = ok;
+        String text = message;
+        runner().runOnRenderThread(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
+    }
+
     private static KeyMap.Mode modeOf(AppState state) {
+        if (state.typingRepoName()) {
+            return KeyMap.Mode.CONTEXT;
+        }
         if (state.screen() == AppState.Screen.PICKER && state.picker().context().open()) {
             return KeyMap.Mode.CONTEXT;
         }
@@ -209,6 +247,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
             case AppModel.Effect.FindForks find ->
                 Thread.ofVirtual().name("gh-luna-forks").start(() -> findForks(find));
+            case AppModel.Effect.CreateFork fork ->
+                Thread.ofVirtual().name("gh-luna-fork").start(() -> createFork(fork));
+            case AppModel.Effect.DeleteFork delete ->
+                Thread.ofVirtual().name("gh-luna-delete").start(() -> deleteFork(delete));
             case AppModel.Effect.OpenUrl open ->
                 Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
             case AppModel.Effect.RunBulk bulk ->

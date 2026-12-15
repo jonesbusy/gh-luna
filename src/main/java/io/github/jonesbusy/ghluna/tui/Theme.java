@@ -101,6 +101,11 @@ public record Theme(Depth depth, Palette palette) {
         return pick(palette.reference(), Color.CYAN);
     }
 
+    /** What only some can see: a private repository. */
+    public Color restricted() {
+        return pick(palette.restricted(), Color.MAGENTA);
+    }
+
     /**
      * A label in GitHub's colour, as its text. GitHub draws the colour as a badge behind dark or light text; here it is
      * the text on a dark screen, so a colour too dark to read is lightened first. The 16 colours and no colour show
