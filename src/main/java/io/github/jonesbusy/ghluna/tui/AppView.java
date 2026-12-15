@@ -408,13 +408,28 @@ public final class AppView {
     }
 
     private Line filterLine(PickerState picker) {
-        return filterLine(picker.filter(), picker.filtering());
+        return filterLine(picker.filter(), picker.filtering(), PickerState.QUALIFIERS);
     }
 
-    /** The keyword of a list, with a caret while it takes typed text. */
-    private Line filterLine(String keyword, boolean typing) {
+    private Line filterLine(ListFilter filter) {
+        return filterLine(filter.keyword(), filter.typing(), ListFilter.QUALIFIERS);
+    }
+
+    /**
+     * The keyword of a list, with a caret while it takes typed text. While typing, the qualifiers the list knows follow
+     * it, narrowed to those the word being typed could become, so they can be found without the README.
+     */
+    private Line filterLine(String keyword, boolean typing, List<String> qualifiers) {
         Style accent = Style.EMPTY.fg(theme.accent()).bold();
-        return Line.from(Span.styled("/ ", accent), Span.raw(keyword), Span.styled(typing ? "▏" : "", accent));
+        List<Span> spans = new ArrayList<>(
+                List.of(Span.styled("/ ", accent), Span.raw(keyword), Span.styled(typing ? "▏" : "", accent)));
+        if (typing) {
+            List<String> suggestions = FilterQuery.suggestions(keyword, qualifiers);
+            if (!suggestions.isEmpty()) {
+                spans.add(Span.styled("  " + String.join(" ", suggestions), theme.label()));
+            }
+        }
+        return Line.from(spans);
     }
 
     /** What a filtered list shows when nothing is left: why, and how to see the items again. */
@@ -632,7 +647,7 @@ public final class AppView {
             case Items.Ready ready -> {
                 ListFilter filter = pane.filter();
                 if (filter.active()) {
-                    lines.add(filterLine(filter.keyword(), filter.typing()));
+                    lines.add(filterLine(filter));
                 }
                 List<WorkItem> visible = pane.rows();
                 if (visible.isEmpty()) {
@@ -1323,7 +1338,7 @@ public final class AppView {
                 lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
             }
             if (filter.active()) {
-                lines.add(0, filterLine(filter.keyword(), filter.typing()));
+                lines.add(0, filterLine(filter));
             }
             parts.add(tile(group.label(), note, true, lines(lines)).fill());
         }

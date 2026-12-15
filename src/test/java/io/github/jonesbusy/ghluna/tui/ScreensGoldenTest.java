@@ -576,6 +576,14 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void pickerSuggestsTheQualifiersWhileTheFilterIsTyped80x24() throws IOException {
+        AppModel model = pickerWithFlags();
+        model.update(Command.START_FILTER);
+        "is:".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("picker-filter-suggestions-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void pickerMarksClonesGoneFromGitHub80x24() throws IOException {
         RepoRef deleted = new RepoRef("octocat", "deleted");
         RepoRef archivedFork = new RepoRef("octocat", "old-fork");

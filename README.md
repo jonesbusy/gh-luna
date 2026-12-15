@@ -203,7 +203,8 @@ the list was read, so rows do not move while you look at them; `r` reads the lis
 
 `/` takes a filter in the manner of GitHub's search box. Each word must appear somewhere in the item, `-` in front of
 a word or qualifier excludes what it matches, and double quotes keep spaces together (`label:"good first issue"`). A
-qualifier gh-luna does not know is matched as plain text.
+qualifier gh-luna does not know is matched as plain text. While you type, the filter line lists the qualifiers the list knows,
+and narrows them to the ones the word you are typing could become (`is:` shows `is:fork is:archived …`).
 
 | List | Qualifiers |
 | --- | --- |

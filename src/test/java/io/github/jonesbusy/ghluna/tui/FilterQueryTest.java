@@ -43,4 +43,24 @@ class FilterQueryTest {
     void anEmptyKeywordHasNoTerms() {
         assertTrue(FilterQuery.parse("   ").isEmpty());
     }
+
+    @Test
+    void withNoWordStartedTheSuggestionsAreTheKeys() {
+        assertEquals(
+                List.of("label:", "author:", "repo:", "branch:", "is:", "no:label"),
+                FilterQuery.suggestions("", ListFilter.QUALIFIERS));
+        assertEquals(List.of("owner:", "is:"), FilterQuery.suggestions("gh-luna ", PickerState.QUALIFIERS));
+    }
+
+    @Test
+    void theWordBeingTypedNarrowsTheSuggestions() {
+        assertEquals(
+                List.of("is:fork", "is:archived", "is:private", "is:public", "is:cloned", "is:gone"),
+                FilterQuery.suggestions("is:", PickerState.QUALIFIERS));
+        assertEquals(List.of("is:private", "is:public"), FilterQuery.suggestions("luna -is:p", PickerState.QUALIFIERS));
+        assertEquals(List.of("label:"), FilterQuery.suggestions("LA", ListFilter.QUALIFIERS));
+        // A qualifier typed in full, or a word no qualifier starts with, suggests nothing
+        assertEquals(List.of(), FilterQuery.suggestions("is:draft", ListFilter.QUALIFIERS));
+        assertEquals(List.of(), FilterQuery.suggestions("fix", ListFilter.QUALIFIERS));
+    }
 }

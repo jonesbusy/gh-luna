@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ✓ signed in as octocat · 3 repositories in this scope · token from GH_TOKEN  │
+│ Scope     personal (octocat)   c to change                                   │
+│ Folder    /work · depth 3 · 0 clones                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Repositories 0 ──────────────────────────────────────────────────────────────╮
+│ / is:▏  is:fork is:archived is:private is:public is:cloned is:gone           │
+│ No repository matches "is:".                                                 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  type  to filter  enter  open  esc  clear                            ✓ 3 repos

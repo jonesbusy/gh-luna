@@ -1,8 +1,10 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
@@ -49,6 +51,37 @@ public record FilterQuery(List<Term> terms) {
             }
         }
         return new FilterQuery(terms);
+    }
+
+    /**
+     * The qualifiers to show while the keyword is typed. With no word started, the keys of {@code vocabulary}, one per
+     * key ({@code is:pr} and {@code is:draft} give {@code is:}); otherwise the qualifiers the last word, without its
+     * minus sign, could still become.
+     *
+     * @param vocabulary every qualifier the list knows, as typed: {@code label:} for a key that takes any value,
+     *     {@code is:draft} for a fixed one
+     */
+    public static List<String> suggestions(String keyword, List<String> vocabulary) {
+        String word = keyword.substring(keyword.lastIndexOf(' ') + 1).toLowerCase(Locale.ROOT);
+        if (word.startsWith("-")) {
+            word = word.substring(1);
+        }
+        if (word.isEmpty()) {
+            Map<String, List<String>> byKey = new LinkedHashMap<>();
+            for (String qualifier : vocabulary) {
+                String key = qualifier.substring(0, qualifier.indexOf(':') + 1);
+                byKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(qualifier);
+            }
+            return byKey.entrySet().stream()
+                    .map(entry -> entry.getValue().size() > 1
+                            ? entry.getKey()
+                            : entry.getValue().getFirst())
+                    .toList();
+        }
+        String started = word;
+        return vocabulary.stream()
+                .filter(qualifier -> qualifier.startsWith(started) && !qualifier.equals(started))
+                .toList();
     }
 
     public boolean isEmpty() {

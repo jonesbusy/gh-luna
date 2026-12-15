@@ -22,7 +22,7 @@
   for any new change.
 - `/` filters the list on screen, `h` shows or hides stale items and `S` opens the sort popup (`AppState.SortMenu`), with one `ListFilter`
   per dashboard tile and per repository tab (the picker keeps its own filter and `RepoSort`). The keyword is parsed by
-  `FilterQuery`; a new qualifier goes in the list's matcher and in the README's table. The pull request screen loads
+  `FilterQuery`; a new qualifier goes in the list's matcher, in its `QUALIFIERS` (suggested while typing) and in the README's table. The pull request screen loads
   its parts (`PullScreen.Part`) separately: keep each tile independent, and after a change, read again only the parts
   it changed.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
