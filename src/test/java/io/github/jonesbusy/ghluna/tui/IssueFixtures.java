@@ -62,10 +62,15 @@ final class IssueFixtures {
         return model;
     }
 
+    /** The request the open issue waits for: answers must carry it. */
+    static long request(AppModel model) {
+        return model.state().open().work().issue().orElseThrow().loading().get(IssueScreen.Part.HEAD);
+    }
+
     /** #7 opened, with GitHub's answer for the issue and its comments. */
     static AppModel opened(Issue issue, List<Comment> comments) {
         AppModel model = opening();
-        long id = model.state().open().requestId();
+        long id = request(model);
         model.onIssueHead(id, issue);
         model.onIssueComments(id, 7, comments);
         return model;

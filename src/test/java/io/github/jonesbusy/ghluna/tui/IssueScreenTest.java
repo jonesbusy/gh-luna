@@ -76,14 +76,30 @@ class IssueScreenTest {
     @Test
     void anAnswerToAnOlderRequestIsDropped() {
         AppModel model = IssueFixtures.opening();
-        model.onIssueHead(model.state().open().requestId() - 1, IssueFixtures.open());
+        model.onIssueHead(IssueFixtures.request(model) - 1, IssueFixtures.open());
         assertTrue(issue(model).head().isEmpty());
+    }
+
+    @Test
+    void aSlowReadFromAnEarlierOpeningDoesNotFillTheReopenedIssue() {
+        AppModel model = IssueFixtures.opening();
+        long first = IssueFixtures.request(model);
+        model.update(Command.CLOSE_OVERLAY);
+        Effect.LoadIssue reopened = assertInstanceOf(Effect.LoadIssue.class, model.update(Command.OPEN));
+        assertTrue(reopened.requestId() != first, "each opening asks under its own id");
+
+        model.onIssueHead(first, IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), "stale"));
+        assertTrue(issue(model).head().isEmpty(), "the earlier read is dropped");
+
+        model.onIssueHead(reopened.requestId(), IssueFixtures.open());
+        assertEquals(
+                "It crashes **every** time.", issue(model).head().orElseThrow().body());
     }
 
     @Test
     void theScreenIsUpToDateOnceEveryPartAnswered() {
         AppModel model = IssueFixtures.opening();
-        long id = model.state().open().requestId();
+        long id = IssueFixtures.request(model);
         model.onIssueHead(id, IssueFixtures.open());
         assertTrue(issue(model).updatedAt().isEmpty());
         model.onIssueComments(id, 7, COMMENTS);
@@ -94,7 +110,7 @@ class IssueScreenTest {
     @Test
     void aFailedPartIsShownAndTheRestStays() {
         AppModel model = IssueFixtures.opening();
-        long id = model.state().open().requestId();
+        long id = IssueFixtures.request(model);
         model.onIssueHead(id, IssueFixtures.open());
         model.onIssueFailure(id, 7, IssueScreen.Part.COMMENTS, "Not Found");
         assertEquals(Optional.of("Not Found"), issue(model).failure(IssueScreen.Part.COMMENTS));

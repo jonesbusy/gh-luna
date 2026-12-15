@@ -1943,7 +1943,8 @@ public final class AppModel {
         }
         setOpen(open.withWork(open.work()
                 .withIssue(Optional.of(IssueScreen.opening(selected.get().number(), false)))));
-        return loadIssue(IssueScreen.Part.all(), open.requestId());
+        // A fresh id per opening: a slow read from an earlier opening of the same issue must not fill this one
+        return loadIssue(IssueScreen.Part.all());
     }
 
     /** Reads only the given parts of the open issue: the rest stays on screen as it is. */
