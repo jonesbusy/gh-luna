@@ -16,7 +16,9 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -125,7 +127,8 @@ public class PullClient {
                 text(node, "html_url"),
                 logins(node.path("assignees")),
                 names(node.path("labels")),
-                text(node, "body"));
+                text(node, "body"),
+                colors(node.path("labels")));
     }
 
     /** Blocking. The comments of an issue, newest first: the first page GitHub returns. */
@@ -284,9 +287,19 @@ public class PullClient {
         return list;
     }
 
-    /** Blocking. The names of the repository's labels, the first {@link #PAGE_LIMIT}, in GitHub's order. */
-    public List<String> labels(RepoRef repo) throws IOException {
-        return names(send("GET", "/repos/" + repo.fullName() + "/labels?per_page=" + PAGE_LIMIT, null));
+    /** The repository's labels in GitHub's order, and GitHub's colour of each, as {@code 0xRRGGBB}. */
+    public record RepoLabels(List<String> names, Map<String, Integer> colors) {
+
+        public RepoLabels {
+            names = List.copyOf(names);
+            colors = Map.copyOf(colors);
+        }
+    }
+
+    /** Blocking. The repository's labels, the first {@link #PAGE_LIMIT}, in GitHub's order, with their colours. */
+    public RepoLabels labels(RepoRef repo) throws IOException {
+        JsonNode labels = send("GET", "/repos/" + repo.fullName() + "/labels?per_page=" + PAGE_LIMIT, null);
+        return new RepoLabels(names(labels), colors(labels));
     }
 
     /** Blocking. Replaces the description of the pull request; nothing else about it changes. */
@@ -398,7 +411,21 @@ public class PullClient {
                 node.path("html_url").asText(""),
                 logins(node.path("assignees")),
                 names(node.path("labels")),
-                text(node, "body"));
+                text(node, "body"),
+                colors(node.path("labels")));
+    }
+
+    /** GitHub's colour of each label, by name: six hex digits without a hash. A label without one is left out. */
+    static Map<String, Integer> colors(JsonNode labels) {
+        Map<String, Integer> colors = new LinkedHashMap<>();
+        labels.forEach(label -> {
+            String name = text(label, "name");
+            String hex = text(label, "color");
+            if (!name.isEmpty() && hex.matches("[0-9A-Fa-f]{6}")) {
+                colors.put(name, Integer.parseInt(hex, 16));
+            }
+        });
+        return colors;
     }
 
     /** The name of each label, in GitHub's order. */

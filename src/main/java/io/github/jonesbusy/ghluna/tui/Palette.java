@@ -19,6 +19,7 @@ import java.util.Optional;
  * @param merged merged pull requests, as on GitHub
  * @param border the tiles that do not hold the selection
  * @param muted labels and secondary text
+ * @param reference names the user acts on: a branch, a repository, an upstream
  * @param band the background of the header
  * @param bandText the text of the header
  * @param chip the background of a key in the status bar
@@ -39,6 +40,7 @@ public record Palette(
         int merged,
         int border,
         int muted,
+        int reference,
         int band,
         int bandText,
         int chip,
@@ -59,6 +61,7 @@ public record Palette(
             .merged(0xC099FF)
             .border(0x3B4261)
             .muted(0x828BB8)
+            .reference(0x86E1FC)
             .band(0x1E2030)
             .bandText(0xC8D3F5)
             .chip(0x3E68D7)
@@ -80,6 +83,7 @@ public record Palette(
             .merged(0xFF79C6)
             .border(0x44475A)
             .muted(0x6272A4)
+            .reference(0x8BE9FD)
             .band(0x21222C)
             .bandText(0xF8F8F2)
             .chip(0xBD93F9)
@@ -101,6 +105,7 @@ public record Palette(
             .merged(0xCBA6F7)
             .border(0x45475A)
             .muted(0x9399B2)
+            .reference(0x94E2D5)
             .band(0x181825)
             .bandText(0xCDD6F4)
             .chip(0x89B4FA)
@@ -122,6 +127,7 @@ public record Palette(
             .merged(0xB48CE6)
             .border(0x4B5563)
             .muted(0x8C96A5)
+            .reference(0x9CCFD8)
             .band(0x1E293B)
             .bandText(0xA0AFBE)
             .chip(0x2D69A0)
@@ -143,6 +149,7 @@ public record Palette(
             .merged(0xB48EAD)
             .border(0x3B4252)
             .muted(0x78849B)
+            .reference(0x8FBCBB)
             .band(0x232731)
             .bandText(0xD8DEE9)
             .chip(0x88C0D0)
@@ -164,6 +171,7 @@ public record Palette(
             .merged(0xBE95FF)
             .border(0x525253)
             .muted(0x6E6F70)
+            .reference(0x33B1FF)
             .band(0x161616)
             .bandText(0xF2F4F8)
             .chip(0x78A9FF)
@@ -239,6 +247,10 @@ public record Palette(
             return set("muted", rgb);
         }
 
+        public Builder reference(int rgb) {
+            return set("reference", rgb);
+        }
+
         public Builder band(int rgb) {
             return set("band", rgb);
         }
@@ -305,6 +317,7 @@ public record Palette(
                     get("merged"),
                     get("border"),
                     get("muted"),
+                    get("reference"),
                     get("band"),
                     get("bandText"),
                     get("chip"),

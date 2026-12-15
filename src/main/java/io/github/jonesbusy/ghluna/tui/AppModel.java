@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -661,7 +662,12 @@ public final class AppModel {
 
     /** The repository's labels, for the picker that asked for them. */
     public void onLabels(long requestId, List<String> labels) {
-        updateLabels(requestId, picker -> picker.withAvailable(labels));
+        onLabels(requestId, labels, Map.of());
+    }
+
+    /** The repository's labels with GitHub's colour of each, for the picker that asked for them. */
+    public void onLabels(long requestId, List<String> labels, Map<String, Integer> colors) {
+        updateLabels(requestId, picker -> picker.withAvailable(labels, colors));
     }
 
     public void onLabelsFailure(long requestId, String message) {

@@ -351,7 +351,9 @@ class PullClientTest {
         reply("GET", "/repos/octocat/gh-luna/labels", 200, """
                 [{"name":"bug","color":"d73a4a"},{"name":"needs review","color":"ededed"}]
                 """);
-        assertEquals(List.of("bug", "needs review"), client(Optional.of(TOKEN)).labels(REPO));
+        PullClient.RepoLabels labels = client(Optional.of(TOKEN)).labels(REPO);
+        assertEquals(List.of("bug", "needs review"), labels.names());
+        assertEquals(Map.of("bug", 0xD73A4A, "needs review", 0xEDEDED), labels.colors());
     }
 
     @Test

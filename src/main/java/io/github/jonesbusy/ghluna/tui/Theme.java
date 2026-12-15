@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import dev.tamboui.style.Color;
 import dev.tamboui.style.Style;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -93,6 +94,52 @@ public record Theme(Depth depth, Palette palette) {
     /** Labels and secondary text. */
     public Color muted() {
         return pick(palette.muted(), Color.GRAY);
+    }
+
+    /** Names the user acts on: a branch, a repository, an upstream. */
+    public Color reference() {
+        return pick(palette.reference(), Color.CYAN);
+    }
+
+    /**
+     * A label in GitHub's colour, as its text. GitHub draws the colour as a badge behind dark or light text; here it is
+     * the text on a dark screen, so a colour too dark to read is lightened first. The 16 colours and no colour show
+     * the label as secondary text.
+     */
+    public Style labelColor(Optional<Integer> rgb) {
+        if (rgb.isEmpty() || depth == Depth.ANSI || depth == Depth.MONO) {
+            return label();
+        }
+        return Style.EMPTY.fg(pick(readable(rgb.get()), Color.GRAY));
+    }
+
+    /** The lowest relative luminance a label's colour keeps as text: below it, it is mixed with white. */
+    static final double LABEL_LUMINANCE = 0.15;
+
+    /** {@code rgb} mixed with white in small steps until it is light enough to read on a dark background. */
+    static int readable(int rgb) {
+        int mixed = rgb;
+        for (int step = 1; luminance(mixed) < LABEL_LUMINANCE && step <= 10; step++) {
+            mixed = mix(rgb, 0xFFFFFF, step / 10.0);
+        }
+        return mixed;
+    }
+
+    private static int mix(int rgb, int other, double share) {
+        int red = (int) Math.round(((rgb >> 16) & 0xFF) * (1 - share) + ((other >> 16) & 0xFF) * share);
+        int green = (int) Math.round(((rgb >> 8) & 0xFF) * (1 - share) + ((other >> 8) & 0xFF) * share);
+        int blue = (int) Math.round((rgb & 0xFF) * (1 - share) + (other & 0xFF) * share);
+        return (red << 16) | (green << 8) | blue;
+    }
+
+    /** The WCAG relative luminance, from 0 for black to 1 for white. */
+    static double luminance(int rgb) {
+        return 0.2126 * linear((rgb >> 16) & 0xFF) + 0.7152 * linear((rgb >> 8) & 0xFF) + 0.0722 * linear(rgb & 0xFF);
+    }
+
+    private static double linear(int channel) {
+        double value = channel / 255.0;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
     }
 
     // The file viewer's tokens

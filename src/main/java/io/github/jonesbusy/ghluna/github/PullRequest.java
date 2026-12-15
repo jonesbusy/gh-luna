@@ -2,12 +2,14 @@ package io.github.jonesbusy.ghluna.github;
 
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * One pull request as GitHub reports it. {@code mergeable} is empty while GitHub is still computing it, and {@code
  * mergeState} is GitHub's word for the merge: clean, blocked, behind, dirty, unstable, draft, has_hooks or unknown.
- * {@code body} is the description, in Markdown, empty when there is none.
+ * {@code body} is the description, in Markdown, empty when there is none. {@code labelColors} holds GitHub's colour of
+ * each label, as {@code 0xRRGGBB}.
  */
 public record PullRequest(
         RepoRef repo,
@@ -25,12 +27,52 @@ public record PullRequest(
         String url,
         List<String> assignees,
         List<String> labels,
-        String body) {
+        String body,
+        Map<String, Integer> labelColors) {
 
     public PullRequest {
+        labelColors = Map.copyOf(labelColors);
         assignees = List.copyOf(assignees);
         labels = List.copyOf(labels);
         body = body == null ? "" : body;
+    }
+
+    /** A pull request whose labels come without GitHub's colours. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                Map.of());
     }
 
     /** A pull request without a description. */

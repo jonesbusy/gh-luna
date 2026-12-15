@@ -526,8 +526,8 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadLabels(AppModel.Effect.LoadLabels load) {
         try {
-            List<String> labels = pulls.labels(load.repo());
-            runner().runOnRenderThread(() -> model.onLabels(load.requestId(), labels));
+            PullClient.RepoLabels labels = pulls.labels(load.repo());
+            runner().runOnRenderThread(() -> model.onLabels(load.requestId(), labels.names(), labels.colors()));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             runner().runOnRenderThread(() -> model.onLabelsFailure(load.requestId(), message));

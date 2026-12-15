@@ -257,7 +257,8 @@ public class WorkClient {
                         : Optional.empty(),
                 labels,
                 PullClient.instant(node, "updated_at"),
-                node.path("html_url").asText(""));
+                node.path("html_url").asText(""),
+                PullClient.colors(node.path("labels")));
     }
 
     /** Owner and name from the repository address of a search result. */

@@ -18,10 +18,6 @@ import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
-import dev.tamboui.toolkit.elements.TreeElement;
-import dev.tamboui.widgets.common.ScrollBarPolicy;
-import dev.tamboui.widgets.tree.GuideStyle;
-import dev.tamboui.widgets.tree.TreeNode;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -42,7 +38,6 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -484,26 +479,31 @@ public final class AppView {
             return issueScreen(work.issue().get(), login, bodyRows, inner, now);
         }
         return switch (work.section()) {
-            case OVERVIEW -> overview(open, width);
+            case OVERVIEW -> overview(open, width, bodyRows);
             case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now, work.closedPulls());
             case ISSUES -> itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, false);
         };
     }
 
     /** Two tiles of facts, the clone and GitHub, side by side when there is room, then the next step. */
-    private Column overview(AppState.OpenRepo open, int width) {
+    private Column overview(AppState.OpenRepo open, int width, int bodyRows) {
         RepoPlan plan = RepoPlan.of(open);
         List<Line> clone = List.of(
-                field("Path", open.path().map(Path::toString).orElse("not cloned yet")),
-                field("Branch", branchText(open)),
-                field("Changes", changesText(open)));
+                open.path().isPresent()
+                        ? field("Path", open.path().get().toString())
+                        : field("Path", List.of(Span.styled("not cloned yet", theme.label()))),
+                field("Branch", branchSpans(open)),
+                field("Changes", changesSpans(open)));
         List<Line> github = List.of(
-                field("Fork", forkText(open)),
-                field("Default", defaultBranch(open)),
+                field("Fork", forkSpans(open)),
+                field("Default", List.of(Span.styled(defaultBranch(open), referenceStyle()))),
                 field("Open", workText(open.work())));
         Element facts;
+        int factRows = width >= WIDE
+                ? Math.max(clone.size(), github.size()) + TILE_ROWS
+                : clone.size() + github.size() + 2 * TILE_ROWS;
         if (width >= WIDE) {
-            int rows = Math.max(clone.size(), github.size()) + TILE_ROWS;
+            int rows = factRows;
             facts = row(
                             fitted("Local clone", "", false, clone).fill(),
                             fitted("GitHub", "", false, github).fill())
@@ -517,35 +517,58 @@ public final class AppView {
         if (open.path().isEmpty() || files.isEmpty()) {
             return column(facts, fitted("Next step", "", true, next), spacer()).fill();
         }
-        return column(facts, fitted("Next step", "", false, next), fileTile(files))
+        int room = Math.max(1, bodyRows - factRows - next.size() - 2 * TILE_ROWS);
+        return column(facts, fitted("Next step", "", false, next), fileTile(files, width - TILE_COLUMNS, room))
                 .fill();
     }
 
-    /** The clone's files in TamboUI's tree, built afresh from the state: the tree keeps no state of its own. */
-    private Element fileTile(FileTree files) {
-        TreeElement<String> tree = new TreeElement<String>()
-                .guideStyle(GuideStyle.UNICODE)
-                .highlightStyle(theme.selected())
-                .highlightSymbol("")
-                .indentWidth(2)
-                .scrollbar(ScrollBarPolicy.NONE);
-        for (FileTree.Node node : files.root().children()) {
-            tree.add(treeNode(node, files));
+    /**
+     * The clone's files as a tree, drawn here rather than by TamboUI's tree so each part has its colour: the guides and
+     * arrows stay quiet, folders stand out from files, and dotfiles step back. The cursor's row is kept in view.
+     */
+    private Element fileTile(FileTree files, int inner, int room) {
+        List<Line> rows = new ArrayList<>();
+        treeLines(files.root().children(), "", true, files, rows);
+        int cursor = files.clampedCursor();
+        List<Line> shown = new ArrayList<>();
+        for (int index = 0; index < rows.size(); index++) {
+            shown.add(selectable(rows.get(index).spans(), index == cursor, inner));
         }
-        tree.selected(files.clampedCursor());
-        return tile("Files", String.valueOf(files.rows().size()), true, tree.fill())
+        return tile("Files", String.valueOf(files.rows().size()), true, lines(window(shown, cursor, room)))
                 .fill();
     }
 
-    private static TreeNode<String> treeNode(FileTree.Node node, FileTree files) {
-        if (!node.directory()) {
-            return TreeNode.<String>of(node.name(), node.path()).leaf();
+    /** A folder in the accent colour, bold; a dotfile or dot folder as secondary text; any other file as plain text. */
+    private Style treeStyle(String label) {
+        boolean hidden = label.startsWith(".");
+        if (!label.endsWith("/")) {
+            return hidden ? theme.label() : Style.EMPTY;
         }
-        TreeNode<String> folder = TreeNode.of(node.name() + "/", node.path());
-        for (FileTree.Node child : node.children()) {
-            folder.add(treeNode(child, files));
+        return hidden ? theme.label().bold() : Style.EMPTY.fg(theme.accent()).bold();
+    }
+
+    /** One line per row of {@link FileTree#rows()}, in the same order: a node, then its children when it is open. */
+    private void treeLines(List<FileTree.Node> nodes, String indent, boolean top, FileTree files, List<Line> lines) {
+        for (int index = 0; index < nodes.size(); index++) {
+            FileTree.Node node = nodes.get(index);
+            boolean last = index == nodes.size() - 1;
+            boolean open = node.directory() && files.expanded().contains(node.path());
+            List<Span> spans = new ArrayList<>();
+            String guide = top ? "" : indent + (last ? "└─" : "├─");
+            if (!guide.isEmpty()) {
+                spans.add(Span.styled(guide, Style.EMPTY.fg(theme.border())));
+            }
+            if (node.directory()) {
+                spans.add(Span.styled(open ? "▼ " : "▶ ", Style.EMPTY.fg(open ? theme.accent() : theme.muted())));
+                spans.add(Span.styled(node.name() + "/", treeStyle(node.name() + "/")));
+            } else {
+                spans.add(Span.styled(node.name(), treeStyle(node.name())));
+            }
+            lines.add(Line.from(spans));
+            if (open) {
+                treeLines(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, lines);
+            }
         }
-        return folder.expanded(files.expanded().contains(node.path()));
     }
 
     /** The list of the tab, its selected item in full in a tile underneath. */
@@ -782,13 +805,14 @@ public final class AppView {
         PullRequest request = pull.head().get();
         List<Line> lines = new ArrayList<>();
         lines.add(line("#" + request.number() + "  " + request.title(), Style.EMPTY.bold()));
-        lines.add(line(
-                request.repo().fullName() + " · by " + request.author() + " · " + request.head() + " into "
-                        + request.base(),
-                theme.label()));
+        lines.add(Line.from(
+                quiet(request.repo().fullName() + " · by " + request.author() + " · "),
+                Span.styled(request.head(), referenceStyle()),
+                quiet(" into "),
+                Span.styled(request.base(), referenceStyle())));
         // Labels only when there are some: a line saying "none" would push the comments down for nothing
         if (!request.labels().isEmpty()) {
-            lines.add(field("Labels", String.join(", ", request.labels())));
+            lines.add(field("Labels", labelSpans(request.labels(), request.labelColors())));
         }
         // The same link the list's detail shows, so it can be opened from here too
         lines.add(link(request.url()));
@@ -1026,7 +1050,7 @@ public final class AppView {
                 Span.styled(status.symbol() + " " + status.text(), toneStyle(status.tone()))));
         // Labels and assignees only when there are some: a line saying "none" would push the comments down
         if (!issue.labels().isEmpty()) {
-            lines.add(field("Labels", String.join(", ", issue.labels())));
+            lines.add(field("Labels", labelSpans(issue.labels(), issue.labelColors())));
         }
         if (!issue.assignees().isEmpty()) {
             lines.add(field("Assignees", String.join(", ", issue.assignees())));
@@ -1431,20 +1455,23 @@ public final class AppView {
 
     /** A pull request shows its branch, an issue its labels; the status and the age are the same for both. */
     private Line listRow(Section section, WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
-        String middle = section == Section.PULLS ? item.branch().orElse("") : String.join(", ", item.labels());
         int middleWidth = Math.min(24, Math.max(10, inner / 5));
         int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - middleWidth - 9 - AGE_WIDTH);
-        return selectable(
-                List.of(
-                        Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
-                        kindIcon(item),
-                        Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
-                        Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
-                        Span.styled(fit(middle, middleWidth - 1) + " ", theme.label()),
-                        Span.styled(pad(statusWord(item), 9), statusStyle(item)),
-                        Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label())),
-                selected,
-                inner);
+        List<Span> spans = new ArrayList<>(List.of(
+                Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
+                kindIcon(item),
+                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
+                Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY)));
+        // A pull request's branch is a name to act on; an issue's labels keep GitHub's colours
+        if (section == Section.PULLS) {
+            spans.add(Span.styled(pad(fit(item.branch().orElse(""), middleWidth - 1), middleWidth), referenceStyle()));
+        } else {
+            spans.addAll(labelSpans(item.labels(), item.labelColors(), middleWidth - 1));
+            spans.add(Span.raw(" "));
+        }
+        spans.add(Span.styled(pad(statusWord(item), 9), statusStyle(item)));
+        spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label()));
+        return selectable(spans, selected, inner);
     }
 
     /** The state as a symbol, so it reads without colour too. */
@@ -1548,50 +1575,78 @@ public final class AppView {
         return count + " " + noun + ("1".equals(count) ? "" : "s");
     }
 
-    private String branchText(AppState.OpenRepo open) {
+    /** A branch, a repository or an upstream: what the user acts on, in its own colour. */
+    private Style referenceStyle() {
+        return Style.EMPTY.fg(theme.reference());
+    }
+
+    private Span quiet(String text) {
+        return Span.styled(text, theme.label());
+    }
+
+    /** The branch by name, then how it stands against its upstream: up to date, or ahead and behind. */
+    private List<Span> branchSpans(AppState.OpenRepo open) {
         if (open.path().isEmpty() || open.git().isEmpty()) {
-            return open.path().isEmpty() ? "no clone" : "reading";
+            return List.of(quiet(open.path().isEmpty() ? "no clone" : "reading"));
         }
         GitStatus git = open.git().get();
         if (git.detached()) {
-            return "not on a branch (detached HEAD)";
+            return List.of(Span.styled("not on a branch (detached HEAD)", Style.EMPTY.fg(theme.warning())));
         }
+        Span branch = Span.styled(git.branch(), referenceStyle().bold());
         if (git.upstream().isEmpty()) {
-            return git.branch() + ", no upstream branch";
+            return List.of(branch, quiet(", "), Span.styled("no upstream branch", Style.EMPTY.fg(theme.warning())));
         }
-        String upstream = git.upstream().get();
+        Span upstream = Span.styled(git.upstream().get(), referenceStyle());
         if (git.ahead() == 0 && git.behind() == 0) {
-            return git.branch() + ", up to date with " + upstream;
+            return List.of(
+                    branch,
+                    quiet(", "),
+                    Span.styled("up to date", Style.EMPTY.fg(theme.success())),
+                    quiet(" with "),
+                    upstream);
         }
-        return git.branch() + ", " + (git.ahead() > 0 ? git.ahead() + " ahead" : "")
+        String moved = (git.ahead() > 0 ? git.ahead() + " ahead" : "")
                 + (git.ahead() > 0 && git.behind() > 0 ? ", " : "")
-                + (git.behind() > 0 ? git.behind() + " behind" : "") + " " + upstream;
+                + (git.behind() > 0 ? git.behind() + " behind" : "");
+        return List.of(branch, quiet(", "), Span.styled(moved, Style.EMPTY.fg(theme.warning())), quiet(" "), upstream);
     }
 
-    private String changesText(AppState.OpenRepo open) {
+    /** No change reads as done; uncommitted changes as something to look at. */
+    private List<Span> changesSpans(AppState.OpenRepo open) {
         if (open.git().isEmpty()) {
-            return open.path().isEmpty() ? "" : "reading";
+            return List.of(quiet(open.path().isEmpty() ? "" : "reading"));
         }
         GitStatus git = open.git().get();
         if (git.clean()) {
-            return "none";
+            return List.of(Span.styled("none", Style.EMPTY.fg(theme.success())));
         }
-        return RepoPlan.changesWords(git) + ", not committed";
+        return List.of(
+                Span.styled(RepoPlan.changesWords(git), Style.EMPTY.fg(theme.warning())), quiet(", not committed"));
     }
 
-    private static String forkText(AppState.OpenRepo open) {
+    /** A fork names its upstream; not being one is a plain fact, so it reads as secondary text. */
+    private List<Span> forkSpans(AppState.OpenRepo open) {
         if (open.info().isEmpty()) {
-            return "asking GitHub";
+            return List.of(quiet("asking GitHub"));
         }
-        return switch (open.info().get()) {
+        List<Span> spans = new ArrayList<>();
+        switch (open.info().get()) {
             case RepoInfo.Details details
-            when details.fork() ->
-                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream")
-                        + (details.archived() ? " · archived" : "");
-            case RepoInfo.Details details when details.archived() -> "not a fork · archived";
-            case RepoInfo.Details ignored -> "not a fork";
-            case RepoInfo.Unavailable unavailable -> unavailable.reason();
-        };
+            when details.fork() -> {
+                spans.add(Span.raw("fork of "));
+                spans.add(
+                        Span.styled(details.parent().map(RepoRef::fullName).orElse("its upstream"), referenceStyle()));
+            }
+            case RepoInfo.Details ignored -> spans.add(quiet("not a fork"));
+            case RepoInfo.Unavailable unavailable ->
+                spans.add(Span.styled(unavailable.reason(), Style.EMPTY.fg(theme.error())));
+        }
+        if (open.info().get() instanceof RepoInfo.Details details && details.archived()) {
+            spans.add(quiet(" · "));
+            spans.add(Span.styled("archived", Style.EMPTY.fg(theme.warning())));
+        }
+        return spans;
     }
 
     private static String defaultBranch(AppState.OpenRepo open) {
@@ -2210,7 +2265,10 @@ public final class AppView {
                         List.of(
                                 marker(index == cursor),
                                 Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
-                                Span.raw(fit(name, Math.max(4, inner - 12))),
+                                Span.styled(
+                                        fit(name, Math.max(4, inner - 12)),
+                                        theme.labelColor(Optional.ofNullable(
+                                                labels.colors().get(name)))),
                                 Span.styled(changed ? (ticked ? " +" : " -") : "", Style.EMPTY.fg(theme.warning()))),
                         index == cursor,
                         inner));
@@ -2336,6 +2394,44 @@ public final class AppView {
 
     private Line field(String label, String value) {
         return Line.from(Span.styled(pad(label, LABEL_WIDTH), theme.label()), Span.raw(value));
+    }
+
+    private Line field(String label, List<Span> value) {
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.styled(pad(label, LABEL_WIDTH), theme.label()));
+        spans.addAll(value);
+        return Line.from(spans);
+    }
+
+    /** Each label in GitHub's colour, separated by commas. */
+    private List<Span> labelSpans(List<String> names, Map<String, Integer> colors) {
+        List<Span> spans = new ArrayList<>();
+        for (String name : names) {
+            if (!spans.isEmpty()) {
+                spans.add(quiet(", "));
+            }
+            spans.add(Span.styled(name, theme.labelColor(Optional.ofNullable(colors.get(name)))));
+        }
+        return spans;
+    }
+
+    /** {@link #labelSpans} cut to {@code width} cells and padded to it, so the columns after it stay aligned. */
+    private List<Span> labelSpans(List<String> names, Map<String, Integer> colors, int width) {
+        List<Span> fitted = new ArrayList<>();
+        int left = width;
+        for (Span span : labelSpans(names, colors)) {
+            if (left <= 0) {
+                break;
+            }
+            int cells = CharWidth.of(span.content());
+            String shown = cells <= left ? span.content() : fit(span.content(), left);
+            fitted.add(Span.styled(shown, span.style()));
+            left -= CharWidth.of(shown);
+        }
+        if (left > 0) {
+            fitted.add(Span.raw(" ".repeat(left)));
+        }
+        return fitted;
     }
 
     private Line failure(String message) {

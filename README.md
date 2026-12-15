@@ -185,6 +185,10 @@ While a part is read again, the previous answer stays on screen and its tile is 
 GH_LUNA_THEME=dracula gh-luna
 ```
 
+Labels keep the colours they have on GitHub, lightened when one is too dark to read on a dark screen. Branch and
+repository names have a colour of their own, and statuses are green, yellow or red by what they mean. In the file tree,
+folders stand out from files, and dotfiles step back.
+
 A terminal with `COLORTERM=truecolor` shows the palette as it is, one with 256 colours its nearest match, and others
 the 16 ANSI colours. `NO_COLOR` gives a monochrome screen, where every status still carries a symbol. All palettes are
 made for a dark background.
