@@ -25,8 +25,20 @@ final class GitHubHttp {
     /** How long one answer may take; a fork sync gets more, since GitHub merges before it answers. */
     static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-    private static final HttpClient CLIENT =
-            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    /**
+     * Shared by every caller, and built on first use rather than in a static initializer: native-image would otherwise
+     * run the initializer at build time and fail on an {@link HttpClient} in the image heap.
+     */
+    private static HttpClient client;
+
+    private static synchronized HttpClient client() {
+        if (client == null) {
+            client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(15))
+                    .build();
+        }
+        return client;
+    }
 
     /** An answer, whatever its status. */
     record Response(int status, Optional<String> etag, String body) {
@@ -88,7 +100,7 @@ final class GitHubHttp {
         headers.forEach(request::header);
         HttpResponse<String> response;
         try {
-            response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            response = client().send(request.build(), HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("The request to GitHub was interrupted", e);
