@@ -690,7 +690,8 @@ public final class GhLunaApp extends ToolkitApp {
         } finally {
             pool.shutdown();
         }
-        BulkResult done = new BulkResult(run.requestId(), run.operation(), outcomes, noun(run));
+        BulkResult done =
+                new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
         runner().runOnRenderThread(() -> run(model.onBulkDone(done)));
     }
 
@@ -743,17 +744,6 @@ public final class GhLunaApp extends ToolkitApp {
             return new BulkResult.Outcome(
                     item.repo(), item.number(), false, operation.label() + " failed: " + messageOf(failure));
         }
-    }
-
-    /** How the summary names the items: by their kind, or items when the run mixes them or is an assignment. */
-    private static String noun(AppModel.Effect.RunBulk run) {
-        boolean pulls = run.items().stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
-        boolean issues = run.items().stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
-        boolean assignment = run.operation() == PullOperation.ASSIGN || run.operation() == PullOperation.UNASSIGN;
-        if (assignment && !issues) {
-            return "items";
-        }
-        return pulls ? "pull requests" : issues ? "issues" : "items";
     }
 
     /** Pull requests changed at once in a bulk run: enough to finish a batch quickly, few enough to stay polite to GitHub. */

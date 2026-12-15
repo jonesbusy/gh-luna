@@ -191,4 +191,19 @@ class RepoBulkTest {
                 "1 of 1 items assigned to you.",
                 model.state().open().work().bulk().note().orElseThrow().text());
     }
+
+    @Test
+    void aClickNeverConfirmsTheProposedBulkChange() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        model.update(Command.MERGE);
+        assertTrue(model.state().open().work().bulk().proposed().isPresent());
+
+        Effect effect = model.update(new Action.Pick(Optional.empty(), 1));
+
+        assertEquals(Effect.NONE, effect);
+        assertTrue(model.state().open().work().bulk().proposed().isPresent());
+        assertTrue(model.state().open().work().bulk().running().isEmpty());
+    }
 }

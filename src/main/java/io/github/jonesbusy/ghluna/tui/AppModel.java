@@ -299,7 +299,10 @@ public final class AppModel {
             }
             case REPOSITORY -> {
                 RepoWork work = state.open().work();
-                if (state.open().proposed().isPresent() || work.detailOpen()) {
+                // A click never confirms: Enter on a list confirms the bulk change proposed there
+                if (state.open().proposed().isPresent()
+                        || work.detailOpen()
+                        || work.bulk().proposed().isPresent()) {
                     yield Effect.NONE;
                 }
                 yield switch (work.section()) {

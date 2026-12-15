@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -69,5 +70,15 @@ class TextEditTest {
     void proseBreaksAfterTheLastSpaceAndALongWordIsSplit() {
         assertEquals(List.of(0, 6), TextEdit.starts("hello world", 8));
         assertEquals(List.of(0, 4, 8), TextEdit.starts("abcdefghij", 4));
+    }
+
+    @Test
+    void everyKindOfLineEndingIsOneLineBreak() {
+        assertEquals("a\nb\nc", TextEdit.of("a\r\nb\rc").text());
+    }
+
+    @Test
+    void aDescriptionWithOldLineEndingsIsNotChangedByOpeningIt() {
+        assertFalse(PullPopup.Body.of("a\rb\r\nc").changed());
     }
 }

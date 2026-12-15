@@ -553,7 +553,8 @@ public final class AppView {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
         List<Line> lines = new ArrayList<>();
         Optional<WorkItem> selected = Optional.empty();
-        bulkStatus(bulk).ifPresent(text -> lines.add(text));
+        Optional<Line> status = bulkStatus(bulk);
+        status.ifPresent(lines::add);
         Optional<String> notice = notice(pane.items());
         switch (pane.items()) {
             case Items.Ready ready
@@ -588,6 +589,7 @@ public final class AppView {
                                     - TILE_ROWS
                                     - DETAIL_ROWS
                                     - (notice.isPresent() ? 1 : 0)
+                                    - (status.isPresent() ? 1 : 0)
                                     - (filter.active() ? 1 : 0));
                     lines.addAll(window(rows, cursor, room));
                     selected = Optional.of(visible.get(cursor));
@@ -859,7 +861,7 @@ public final class AppView {
     private List<Line> pullNextStep(PullScreen pull, Optional<String> login, boolean editOffer) {
         List<Line> lines = new ArrayList<>();
         if (pull.running().isPresent()) {
-            lines.add(pending(pull.running().get().label() + " running"));
+            lines.add(pending(pull.running().get().progressive() + " …"));
         } else if (pull.proposed().isPresent() && pull.detail().isPresent()) {
             String question = pull.change()
                     .filter(ignored -> isEdit(pull.proposed().get()))
@@ -1035,7 +1037,7 @@ public final class AppView {
     private List<Line> issueNextStep(IssueScreen screen, Optional<String> login) {
         List<Line> lines = new ArrayList<>();
         if (screen.running().isPresent()) {
-            lines.add(pending(screen.running().get().label() + " running"));
+            lines.add(pending(screen.running().get().progressive() + " …"));
         } else if (screen.proposed().isPresent() && screen.head().isPresent()) {
             String question = IssuePlan.question(
                     screen.head().get(),
@@ -1300,17 +1302,11 @@ public final class AppView {
         if (bulk.running().isPresent()) {
             Dashboard.Bulk.Running running = bulk.running().get();
             String verb = switch (running.operation()) {
-                case APPROVE -> "Approving ";
-                case MERGE, ADMIN_MERGE -> "Merging ";
-                case CLOSE -> "Closing ";
                 case ASSIGN -> "Assigning you to ";
                 case UNASSIGN -> "Unassigning you from ";
-                case RENAME -> "Renaming ";
-                case RELABEL -> "Relabelling ";
-                case EDIT_BODY -> "Editing ";
+                default -> running.operation().progressive() + " ";
             };
-            String noun = isAssignment(running.operation()) ? "item" : "pull request";
-            return Optional.of(pending(verb + plural(String.valueOf(running.count()), noun) + " …"));
+            return Optional.of(pending(verb + plural(String.valueOf(running.count()), running.noun()) + " …"));
         }
         return bulk.note()
                 .map(note -> Line.from(
@@ -1320,10 +1316,6 @@ public final class AppView {
                                         .fg(note.ok() ? theme.success() : theme.error())
                                         .bold()),
                         Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error()))));
-    }
-
-    private static boolean isAssignment(PullOperation operation) {
-        return operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN;
     }
 
     /** One item is named by its number; several are counted. */
@@ -1363,9 +1355,7 @@ public final class AppView {
     }
 
     private static String noun(List<WorkItem> items) {
-        boolean pulls = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
-        boolean issues = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
-        return pulls ? "pull request" : issues ? "issue" : "item";
+        return Dashboard.Bulk.noun(items);
     }
 
     /** Shown when items are marked and nothing else needs the line: the keys that act on them are in the bar. */
@@ -1665,7 +1655,7 @@ public final class AppView {
                         .or(() -> plan.syncFork()
                                 .filter(offer -> offer.operation() == operation)
                                 .map(RepoPlan.Offer::text))
-                        .orElse(operation.label() + " " + open.repo().fullName() + "?")
+                        .orElse(operation.label() + " " + open.repo().fullName())
                 + "?";
     }
 
@@ -1980,7 +1970,7 @@ public final class AppView {
         int end = Math.min(rows.size(), start + visible);
         List<Element> elements = new ArrayList<>();
         String about = reader.description()
-                ? " · description of the pull request"
+                ? " · description"
                 : " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : "");
         elements.add(lineElement(Line.from(
                 Span.raw(" "), Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(about, theme.label()))));

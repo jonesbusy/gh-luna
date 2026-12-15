@@ -19,8 +19,12 @@ public record TextEdit(List<String> lines, int row, int column) {
 
     /** The text, with the cursor at its start. Windows line endings become plain line breaks. */
     public static TextEdit of(String text) {
-        return new TextEdit(
-                List.of(text.replace("\r\n", "\n").replace("\r", "\n").split("\n", -1)), 0, 0);
+        return new TextEdit(List.of(normalised(text).split("\n", -1)), 0, 0);
+    }
+
+    /** The text with Windows and old Mac line endings as plain line breaks, as the editor holds it. */
+    static String normalised(String text) {
+        return text.replace("\r\n", "\n").replace("\r", "\n");
     }
 
     public String text() {

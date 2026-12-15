@@ -72,7 +72,7 @@ final class CodeView {
     /** One line per line of the text, tabs as four spaces, coloured when the language is known. */
     static List<Line> lines(String text, Optional<String> language, Theme theme) {
         // A file that ends with a line break has no last line to show
-        String plain = text.replace("\t", "    ");
+        String plain = TextEdit.normalised(text).replace("\t", "    ");
         if (plain.endsWith("\n")) {
             plain = plain.substring(0, plain.length() - 1);
         }

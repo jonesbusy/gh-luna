@@ -45,24 +45,11 @@ public record BulkResult(long requestId, PullOperation operation, List<Outcome> 
     /** One line for the dashboard: how many changed, and the first reasons why the rest did not. */
     public String summary() {
         long done = outcomes.stream().filter(Outcome::ok).count();
-        String head = done + " of " + outcomes.size() + " " + noun + " " + pastTense(operation) + ".";
+        String head = done + " of " + outcomes.size() + " " + noun + " " + operation.pastTense() + ".";
         List<String> failed = outcomes.stream()
                 .filter(outcome -> !outcome.ok())
                 .map(outcome -> outcome.reference() + ": " + outcome.message())
                 .toList();
         return failed.isEmpty() ? head : head + " Not done: " + String.join("; ", failed);
-    }
-
-    private static String pastTense(PullOperation operation) {
-        return switch (operation) {
-            case APPROVE -> "approved";
-            case MERGE, ADMIN_MERGE -> "merged";
-            case CLOSE -> "closed";
-            case ASSIGN -> "assigned to you";
-            case UNASSIGN -> "unassigned from you";
-            case RENAME -> "renamed";
-            case RELABEL -> "relabelled";
-            case EDIT_BODY -> "edited";
-        };
     }
 }

@@ -69,7 +69,15 @@ public record Dashboard(
         }
 
         /** A bulk change in progress: {@code requestId} tells its result apart from any other. */
-        public record Running(long requestId, PullOperation operation, int count) {}
+        /** {@code noun} names one of the items: pull request, issue, or item when they are mixed. */
+        public record Running(long requestId, PullOperation operation, int count, String noun) {}
+
+        /** What one of the items is called: pull request, issue, or item when they are mixed. */
+        public static String noun(List<WorkItem> items) {
+            boolean pulls = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
+            boolean issues = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
+            return pulls ? "pull request" : issues ? "issue" : "item";
+        }
 
         public Bulk {
             marked = List.copyOf(marked);
@@ -115,7 +123,7 @@ public record Dashboard(
                     marked,
                     Optional.empty(),
                     Optional.of(new Running(
-                            requestId, proposal.operation(), proposal.items().size())),
+                            requestId, proposal.operation(), proposal.items().size(), noun(proposal.items()))),
                     Optional.empty());
         }
 

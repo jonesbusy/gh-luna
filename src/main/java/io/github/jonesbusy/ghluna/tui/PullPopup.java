@@ -89,7 +89,7 @@ public sealed interface PullPopup {
         }
 
         public boolean changed() {
-            return !edit.text().equals(original.replace("\r\n", "\n"));
+            return !edit.text().equals(TextEdit.normalised(original));
         }
 
         Body with(TextEdit value) {
