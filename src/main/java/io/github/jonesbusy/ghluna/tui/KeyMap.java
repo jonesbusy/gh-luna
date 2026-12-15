@@ -272,70 +272,40 @@ public final class KeyMap {
     }
 
     /**
-     * Status bar of an open pull request: a key appears only when it would be accepted now. Esc goes back to the
-     * pull requests tab, and the bar keeps help and quit when it is narrow.
+     * The changes a pull request or an issue screen would accept now: only these keys go in its status bar.
+     *
+     * @param merge the merge the screen offers, an admin merge where only branch protection blocks it
      */
-    public static List<Hint> pullHints(boolean approve, Optional<PullOperation> merge) {
-        return pullHints(approve, merge, false, false);
+    public record Offers(
+            boolean approve, Optional<PullOperation> merge, boolean close, boolean assign, boolean unassign) {
+
+        public static final Offers NONE = new Offers(false, Optional.empty(), false, false, false);
     }
 
     /**
-     * Same as {@link #pullHints(boolean, Optional)}, plus the close key, and Esc names the dashboard when the pull request
-     * was opened from it.
+     * Status bar of an open pull request. Esc comes first, naming where it goes back to, and the bar keeps help and quit
+     * when it is narrow.
+     *
+     * @param read whether there is a row under the cursor to read in full
+     * @param edit whether the pull request has arrived, so its diff, title and labels can be opened
      */
-    public static List<Hint> pullHints(
-            boolean approve, Optional<PullOperation> merge, boolean close, boolean fromDashboard) {
-        return pullHints(approve, merge, close, false, false, fromDashboard);
-    }
-
-    /** Same as above, plus i or u: whichever of assign and unassign would be accepted now. */
-    public static List<Hint> pullHints(
-            boolean approve,
-            Optional<PullOperation> merge,
-            boolean close,
-            boolean assign,
-            boolean unassign,
-            boolean fromDashboard) {
-        return pullHints(approve, merge, close, assign, unassign, fromDashboard, false);
-    }
-
-    /** Same as above, plus Enter when there is a comment under the cursor to read in full. */
-    public static List<Hint> pullHints(
-            boolean approve,
-            Optional<PullOperation> merge,
-            boolean close,
-            boolean assign,
-            boolean unassign,
-            boolean fromDashboard,
-            boolean read) {
-        return pullHints(approve, merge, close, assign, unassign, fromDashboard, read, false);
-    }
-
-    /** Same as above, plus v, e and l once the pull request has arrived: the diff, the title and the labels. */
-    public static List<Hint> pullHints(
-            boolean approve,
-            Optional<PullOperation> merge,
-            boolean close,
-            boolean assign,
-            boolean unassign,
-            boolean fromDashboard,
-            boolean read,
-            boolean edit) {
+    public static List<Hint> pullHints(Offers offers, boolean fromDashboard, boolean read, boolean edit) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
-        if (approve) {
+        if (offers.approve()) {
             hints.add(new Hint("a", "approve"));
         }
-        merge.ifPresent(operation ->
-                hints.add(new Hint("m", operation == PullOperation.ADMIN_MERGE ? "admin merge" : "merge")));
-        if (close) {
+        offers.merge()
+                .ifPresent(operation ->
+                        hints.add(new Hint("m", operation == PullOperation.ADMIN_MERGE ? "admin merge" : "merge")));
+        if (offers.close()) {
             hints.add(new Hint("x", "close"));
         }
-        if (assign) {
+        if (offers.assign()) {
             hints.add(new Hint("i", "assign me"));
         }
-        if (unassign) {
+        if (offers.unassign()) {
             hints.add(new Hint("u", "unassign me"));
         }
         hints.add(new Hint("↑↓", "comments"));
@@ -361,23 +331,16 @@ public final class KeyMap {
      * @param read whether there is a row under the cursor to read in full
      * @param edit whether the issue has arrived, so its title and labels can be edited
      */
-    public static List<Hint> issueHints(
-            boolean assign, boolean unassign, boolean fromDashboard, boolean read, boolean edit) {
-        return issueHints(assign, unassign, fromDashboard, read, edit, false);
-    }
-
-    /** Same as above, plus x when the issue is open and can be closed. */
-    public static List<Hint> issueHints(
-            boolean assign, boolean unassign, boolean fromDashboard, boolean read, boolean edit, boolean close) {
+    public static List<Hint> issueHints(Offers offers, boolean fromDashboard, boolean read, boolean edit) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to issues"));
-        if (close) {
+        if (offers.close()) {
             hints.add(new Hint("x", "close"));
         }
-        if (assign) {
+        if (offers.assign()) {
             hints.add(new Hint("i", "assign me"));
         }
-        if (unassign) {
+        if (offers.unassign()) {
             hints.add(new Hint("u", "unassign me"));
         }
         if (edit) {

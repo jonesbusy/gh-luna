@@ -293,4 +293,22 @@ class AppViewTest {
             assertEquals("│", buffer.get(79, y).symbol(), "right border on row " + y);
         }
     }
+
+    @Test
+    void whileAChangeRunsTheBarOffersNoOtherChange() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        assertTrue(lastLine(frame(model, 120, 24)).contains("approve"), frame(model, 120, 24));
+        model.update(Action.Command.APPROVE);
+        model.update(Action.Command.OPEN);
+
+        String bar = lastLine(frame(model, 120, 24));
+        assertFalse(bar.contains("approve"), bar);
+        assertFalse(bar.contains("merge"), bar);
+        assertTrue(frame(model, 120, 24).contains("Approving …"), frame(model, 120, 24));
+    }
+
+    private static String lastLine(String frame) {
+        List<String> lines = frame.lines().filter(line -> !line.isBlank()).toList();
+        return lines.getLast();
+    }
 }

@@ -864,18 +864,12 @@ public final class AppView {
             lines.add(pending(pull.running().get().progressive() + " …"));
         } else if (pull.proposed().isPresent() && pull.detail().isPresent()) {
             String question = pull.change()
-                    .filter(ignored -> isEdit(pull.proposed().get()))
+                    .filter(ignored -> pull.proposed().get().edit())
                     .map(change -> PullPlan.question(pull.detail().get(), change))
                     .orElseGet(() -> PullPlan.question(
                             pull.detail().get(), pull.proposed().get()));
-            lines.add(Line.from(
-                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(question, Style.EMPTY.bold())));
-            lines.add(Line.from(
-                    Span.styled(" enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel()),
-                    Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" cancel", theme.keyLabel())));
+            lines.add(questionLine(question));
+            lines.add(confirmChips());
         } else if (pull.detail().isPresent()) {
             Optional<PullDetail> detail = pull.detail();
             if (PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty()) {
@@ -907,16 +901,12 @@ public final class AppView {
                     Span.styled(" l ", theme.keyChip()),
                     Span.raw(" Edit labels")));
         }
-        pull.note()
-                .ifPresent(note -> lines.add(Line.from(
-                        Span.styled(
-                                note.ok() ? "✓ " : "✗ ",
-                                Style.EMPTY
-                                        .fg(note.ok() ? theme.success() : theme.error())
-                                        .bold()),
-                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        pull.note().ifPresent(note -> lines.add(noteLine(note)));
         if (lines.isEmpty()) {
-            lines.add(line("Nothing to do.", theme.label()));
+            lines.add(
+                    pull.head().isPresent()
+                            ? line("Nothing to do.", theme.label())
+                            : pending("Asking GitHub for the pull request"));
         }
         return lines;
     }
@@ -943,24 +933,24 @@ public final class AppView {
         if (pull.proposed().isPresent()) {
             return KeyMap.CONFIRM_HINTS;
         }
+        // While a change runs, the keys that propose another one are refused: the bar does not offer them
+        boolean idle = pull.running().isEmpty();
         Optional<PullDetail> detail = pull.detail();
-        boolean approve = PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty();
-        Optional<PullOperation> merge = detail.map(PullPlan::mergeOperation)
-                .filter(operation -> PullPlan.refusal(detail, operation).isEmpty());
-        boolean close = PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty();
-        boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
-        boolean unassign =
-                PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
-        boolean read = !pull.conversation().isEmpty();
+        KeyMap.Offers offers = !idle
+                ? KeyMap.Offers.NONE
+                : new KeyMap.Offers(
+                        PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty(),
+                        detail.map(PullPlan::mergeOperation)
+                                .filter(operation ->
+                                        PullPlan.refusal(detail, operation).isEmpty()),
+                        PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty(),
+                        PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
+                        PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty());
         return KeyMap.pullHints(
-                approve,
-                merge,
-                close,
-                assign,
-                unassign,
+                offers,
                 pull.fromDashboard(),
-                read,
-                pull.head().isPresent());
+                !pull.conversation().isEmpty(),
+                idle && pull.head().isPresent());
     }
 
     // Issue
@@ -1042,15 +1032,9 @@ public final class AppView {
             String question = IssuePlan.question(
                     screen.head().get(),
                     screen.proposed().get(),
-                    screen.change().filter(ignored -> isEdit(screen.proposed().get())));
-            lines.add(Line.from(
-                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(question, Style.EMPTY.bold())));
-            lines.add(Line.from(
-                    Span.styled(" enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel()),
-                    Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" cancel", theme.keyLabel())));
+                    screen.change().filter(ignored -> screen.proposed().get().edit()));
+            lines.add(questionLine(question));
+            lines.add(confirmChips());
         } else if (screen.head().isPresent()) {
             boolean assign = IssuePlan.refusal(screen.head(), PullOperation.ASSIGN, login)
                     .isEmpty();
@@ -1085,6 +1069,21 @@ public final class AppView {
         return lines;
     }
 
+    /** A question waiting for Enter. */
+    private Line questionLine(String question) {
+        return Line.from(
+                Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()), Span.styled(question, Style.EMPTY.bold()));
+    }
+
+    /** The keys under a question: Enter confirms, Esc cancels. */
+    private Line confirmChips() {
+        return Line.from(
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" confirm   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel()));
+    }
+
     private Line noteLine(AppState.OpenRepo.Note note) {
         return Line.from(
                 Span.styled(
@@ -1099,23 +1098,23 @@ public final class AppView {
         if (issue.proposed().isPresent()) {
             return KeyMap.CONFIRM_HINTS;
         }
-        boolean assign =
-                IssuePlan.refusal(issue.head(), PullOperation.ASSIGN, login).isEmpty();
-        boolean unassign =
-                IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login).isEmpty();
-        boolean close =
-                IssuePlan.refusal(issue.head(), PullOperation.CLOSE, login).isEmpty();
+        boolean idle = issue.running().isEmpty();
+        KeyMap.Offers offers = !idle
+                ? KeyMap.Offers.NONE
+                : new KeyMap.Offers(
+                        false,
+                        Optional.empty(),
+                        IssuePlan.refusal(issue.head(), PullOperation.CLOSE, login)
+                                .isEmpty(),
+                        IssuePlan.refusal(issue.head(), PullOperation.ASSIGN, login)
+                                .isEmpty(),
+                        IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login)
+                                .isEmpty());
         return KeyMap.issueHints(
-                assign,
-                unassign,
+                offers,
                 issue.fromDashboard(),
                 !issue.conversation().isEmpty(),
-                issue.head().isPresent(),
-                close);
-    }
-
-    private static boolean isEdit(PullOperation operation) {
-        return operation.edit();
+                idle && issue.head().isPresent());
     }
 
     /** The description, pinned above the comments: its first line of text, read in full with Enter. */
@@ -1586,17 +1585,11 @@ public final class AppView {
         if (open.running().isPresent()) {
             lines.add(pending(open.running().get().label() + " running"));
         } else if (open.proposed().isPresent()) {
-            lines.add(Line.from(
-                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(proposal(open, plan, open.proposed().get()), Style.EMPTY.bold())));
+            lines.add(questionLine(proposal(open, plan, open.proposed().get())));
             if (open.proposed().get() == RepoOperation.RESET) {
                 lines.add(line("  " + RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
             }
-            lines.add(Line.from(
-                    Span.styled(" enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel()),
-                    Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" cancel", theme.keyLabel())));
+            lines.add(confirmChips());
         } else {
             plan.update().ifPresent(offer -> lines.add(offerLine("u", offer.text())));
             plan.cloneOffer().ifPresent(offer -> lines.add(offerLine("c", offer.text())));
@@ -1614,14 +1607,7 @@ public final class AppView {
                 plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
             }
         }
-        open.note()
-                .ifPresent(note -> lines.add(Line.from(
-                        Span.styled(
-                                note.ok() ? "✓ " : "✗ ",
-                                Style.EMPTY
-                                        .fg(note.ok() ? theme.success() : theme.error())
-                                        .bold()),
-                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        open.note().ifPresent(note -> lines.add(noteLine(note)));
         if (lines.isEmpty()) {
             lines.add(line("Nothing to do.", theme.label()));
         }
