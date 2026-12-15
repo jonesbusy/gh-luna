@@ -306,7 +306,9 @@ public final class KeyMap {
                 hints.add(new Hint("i u", "assign or unassign me"));
             }
             if (section == Section.ISSUES) {
+                hints.add(new Hint("space", "mark"));
                 hints.add(new Hint("x", "close"));
+                hints.add(new Hint("i u", "assign or unassign me"));
             }
         }
         hints.add(new Hint("?", "help"));
@@ -410,6 +412,21 @@ public final class KeyMap {
     public static final List<Hint> CONFIRM_HINTS =
             List.of(new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
+    /**
+     * The confirm bar of a proposed close that names an issue: x switches the reason, so the hint names the other one.
+     * Any other proposal gets {@link #CONFIRM_HINTS}.
+     */
+    public static List<Hint> confirmHints(PullOperation proposed, boolean issues) {
+        if (!proposed.closes() || !issues) {
+            return CONFIRM_HINTS;
+        }
+        return List.of(
+                new Hint("enter", "confirm"),
+                new Hint("x", proposed == PullOperation.CLOSE ? "not planned" : "completed"),
+                new Hint("esc", "cancel"),
+                new Hint("q", "quit"));
+    }
+
     public static final List<Hint> ALL_HINTS = List.of(
             new Hint("↑ ↓ j k", "Move the selection"),
             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
@@ -427,7 +444,7 @@ public final class KeyMap {
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("n x", "Repository list: fork it, or delete your fork"),
             new Hint("space", "Mark an item for a bulk change"),
-            new Hint("a m x", "Approve, merge or close (x: issues too)"),
+            new Hint("a m x", "Approve, merge or close; x again: not planned"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("v e l", "Diff (pull request), edit title, edit labels"),
             new Hint("?", "Show or hide this help"),

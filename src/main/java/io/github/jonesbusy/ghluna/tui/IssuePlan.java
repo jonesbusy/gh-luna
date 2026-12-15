@@ -37,7 +37,7 @@ public final class IssuePlan {
         String name = "#" + issue.get().number();
         return switch (operation) {
             case RENAME, RELABEL, EDIT_BODY -> Optional.empty();
-            case CLOSE ->
+            case CLOSE, CLOSE_NOT_PLANNED ->
                 issue.get().state() == WorkItem.State.OPEN
                         ? Optional.empty()
                         : Optional.of(name + " is already closed");
@@ -59,6 +59,7 @@ public final class IssuePlan {
         return switch (operation) {
             case ASSIGN -> "Assign #" + issue.number() + " to you?";
             case CLOSE -> "Close #" + issue.number() + " as completed?";
+            case CLOSE_NOT_PLANNED -> "Close #" + issue.number() + " as not planned?";
             case UNASSIGN -> "Remove you from the assignees of #" + issue.number() + "?";
             default -> operation.label() + " #" + issue.number() + "?";
         };

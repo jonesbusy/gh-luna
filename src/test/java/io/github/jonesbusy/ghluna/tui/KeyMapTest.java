@@ -120,6 +120,34 @@ class KeyMapTest {
     }
 
     @Test
+    void aProposedIssueCloseOffersTheOtherReason() {
+        assertEquals(
+                List.of("enter", "x", "esc", "q"),
+                KeyMap.confirmHints(PullOperation.CLOSE, true).stream()
+                        .map(KeyMap.Hint::key)
+                        .toList());
+        assertEquals(
+                "not planned",
+                KeyMap.confirmHints(PullOperation.CLOSE, true).get(1).label());
+        assertEquals(
+                "completed",
+                KeyMap.confirmHints(PullOperation.CLOSE_NOT_PLANNED, true)
+                        .get(1)
+                        .label());
+        assertEquals(KeyMap.CONFIRM_HINTS, KeyMap.confirmHints(PullOperation.CLOSE, false));
+        assertEquals(KeyMap.CONFIRM_HINTS, KeyMap.confirmHints(PullOperation.ASSIGN, true));
+    }
+
+    @Test
+    void theIssuesTabOffersMarkingCloseAndAssignment() {
+        List<String> keys =
+                KeyMap.repositoryTabHints(Section.ISSUES, Optional.empty(), false, false, "dashboard").stream()
+                        .map(KeyMap.Hint::key)
+                        .toList();
+        assertTrue(keys.containsAll(List.of("space", "x", "i u")), keys.toString());
+    }
+
+    @Test
     void pullHintsOnlyOfferWhatWouldBeAccepted() {
         List<String> none = KeyMap.pullHints(KeyMap.Offers.NONE, false, false, false).stream()
                 .map(KeyMap.Hint::key)

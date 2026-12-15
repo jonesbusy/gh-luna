@@ -381,9 +381,7 @@ public final class AppModel {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeAssignment(PullOperation.UNASSIGN);
                 }
-                if (state.screen() == Screen.REPOSITORY
-                        && state.open().work().section() == Section.PULLS
-                        && state.open().work().pull().isEmpty()) {
+                if (repoPullList() || repoIssueList()) {
                     yield proposeRepoAssignment(PullOperation.UNASSIGN);
                 }
                 yield detailOpen() ? proposeDetail(PullOperation.UNASSIGN) : proposeUpdate();
@@ -401,6 +399,9 @@ public final class AppModel {
             case MARK -> toggleMark();
             case FORK -> state.screen() == Screen.PICKER ? proposeFork() : Effect.NONE;
             case CLOSE -> {
+                if (switchCloseReason()) {
+                    yield Effect.NONE;
+                }
                 if (state.screen() == Screen.PICKER) {
                     yield proposeDeleteFork();
                 }
@@ -411,7 +412,7 @@ public final class AppModel {
                     yield proposeRepoBulk(PullOperation.CLOSE);
                 }
                 if (repoIssueList()) {
-                    yield proposeRepoIssueClose();
+                    yield proposeRepoClose();
                 }
                 if (onOverview()) {
                     yield RepoPlan.cloneGone(state.open()) ? proposeDeleteClone() : proposeDeleteOpenFork();
@@ -422,7 +423,7 @@ public final class AppModel {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeAssignment(PullOperation.ASSIGN);
                 }
-                if (repoPullList()) {
+                if (repoPullList() || repoIssueList()) {
                     yield proposeRepoAssignment(PullOperation.ASSIGN);
                 }
                 yield detailOpen() ? proposeDetail(PullOperation.ASSIGN) : Effect.NONE;
@@ -1436,15 +1437,59 @@ public final class AppModel {
                             setDashboard(dashboard.withBulk(dashboard.bulk().toggled(row.item()))));
             return Effect.NONE;
         }
-        if (repoPullList()) {
+        if (repoPullList() || repoIssueList()) {
             OpenRepo open = state.open();
             RepoWork work = open.work();
-            work.pulls()
-                    .selected()
+            work.pane()
+                    .flatMap(Pane::selected)
                     .ifPresent(item ->
                             setOpen(open.withWork(work.withBulk(work.bulk().toggled(item)))));
         }
         return Effect.NONE;
+    }
+
+    /**
+     * x again while a close waits for Enter: an issue closes as not planned instead of completed, or the other way
+     * round. A proposal that names no issue has no reason to change, so x proposes the close afresh as before.
+     */
+    private boolean switchCloseReason() {
+        if (state.screen() == Screen.DASHBOARD) {
+            Dashboard dashboard = state.dashboard();
+            Optional<Dashboard.Bulk> next = switchedReason(dashboard.bulk());
+            next.ifPresent(bulk -> setDashboard(dashboard.withBulk(bulk)));
+            return next.isPresent();
+        }
+        if (state.screen() != Screen.REPOSITORY) {
+            return false;
+        }
+        OpenRepo open = state.open();
+        if (open.work().issue().isPresent()) {
+            IssueScreen issue = open.work().issue().get();
+            Optional<PullOperation> proposed = issue.proposed().filter(PullOperation::closes);
+            proposed.ifPresent(
+                    operation -> updateIssue(screen -> screen.withProposed(Optional.of(operation.otherReason()))));
+            return proposed.isPresent();
+        }
+        if (open.work().detailOpen()) {
+            return false;
+        }
+        Optional<Dashboard.Bulk> next = switchedReason(open.work().bulk());
+        next.ifPresent(bulk -> setOpen(open.withWork(open.work().withBulk(bulk))));
+        return next.isPresent();
+    }
+
+    private static Optional<Dashboard.Bulk> switchedReason(Dashboard.Bulk bulk) {
+        return bulk.proposed()
+                .filter(proposal -> proposal.operation().closes())
+                .filter(proposal -> proposal.items().stream().anyMatch(item -> item.kind() == WorkItem.Kind.ISSUE))
+                .map(proposal -> bulk.proposing(proposal.operation().otherReason(), proposal.items()));
+    }
+
+    /** The marks that count on the repository tab on screen: pull requests on the pull requests tab, issues on the other. */
+    private List<WorkItem> repoMarks() {
+        RepoWork work = state.open().work();
+        WorkItem.Kind kind = work.section() == Section.ISSUES ? WorkItem.Kind.ISSUE : WorkItem.Kind.PULL_REQUEST;
+        return work.bulk().marked().stream().filter(item -> item.kind() == kind).toList();
     }
 
     /**
@@ -1467,11 +1512,18 @@ public final class AppModel {
                 && !state.open().work().detailOpen();
     }
 
-    /** x on the issues tab: proposes closing the issue under the cursor, for Enter to confirm. */
-    private Effect proposeRepoIssueClose() {
+    /**
+     * x on the issues tab: proposes closing the marked issues as completed, or the issue under the cursor when nothing
+     * is marked, for Enter to confirm. x again on the proposal closes them as not planned.
+     */
+    private Effect proposeRepoClose() {
         OpenRepo open = state.open();
         if (open.work().bulk().running().isPresent()) {
             return refuseRepoBulk("Wait for the running operation to finish");
+        }
+        List<WorkItem> marked = repoMarks();
+        if (!marked.isEmpty()) {
+            return proposeRepoOn(PullOperation.CLOSE, marked);
         }
         Optional<WorkItem> item = open.work().issues().selected();
         if (item.isEmpty()) {
@@ -1485,7 +1537,7 @@ public final class AppModel {
 
     /**
      * x on the dashboard: closes the marked pull requests and issues, or the item under the cursor when nothing is
-     * marked. A pull request closes without merging, an issue as completed.
+     * marked. A pull request closes without merging, an issue as completed, or as not planned after x again.
      */
     private Effect proposeDashboardClose() {
         Dashboard dashboard = state.dashboard();
@@ -1566,17 +1618,14 @@ public final class AppModel {
     }
 
     private Effect proposeRepoBulk(PullOperation operation) {
-        Dashboard.Bulk bulk = state.open().work().bulk();
-        if (bulk.running().isPresent()) {
+        if (state.open().work().bulk().running().isPresent()) {
             return refuseRepoBulk("Wait for the running operation to finish");
         }
-        if (bulk.marked().isEmpty()) {
+        List<WorkItem> marked = repoMarks();
+        if (marked.isEmpty()) {
             return refuseRepoBulk("Mark pull requests with space first");
         }
-        if (bulk.marked().stream().anyMatch(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)) {
-            return refuseRepoBulk(operation.label() + " is for pull requests: unmark the issues first");
-        }
-        return proposeRepoOn(operation, bulk.marked());
+        return proposeRepoOn(operation, marked);
     }
 
     private Effect proposeRepoAssignment(PullOperation operation) {
@@ -1585,10 +1634,11 @@ public final class AppModel {
         if (bulk.running().isPresent()) {
             return refuseRepoBulk("Wait for the running operation to finish");
         }
-        if (!bulk.marked().isEmpty()) {
-            return proposeRepoOn(operation, bulk.marked());
+        List<WorkItem> marked = repoMarks();
+        if (!marked.isEmpty()) {
+            return proposeRepoOn(operation, marked);
         }
-        Optional<WorkItem> item = open.work().pulls().selected();
+        Optional<WorkItem> item = open.work().pane().flatMap(Pane::selected);
         if (item.isEmpty()) {
             return refuseRepoBulk("Nothing selected");
         }
@@ -2312,7 +2362,7 @@ public final class AppModel {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
-            case MERGE, ADMIN_MERGE, CLOSE, RENAME, RELABEL, EDIT_BODY ->
+            case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
     }
@@ -2320,7 +2370,7 @@ public final class AppModel {
     /** A merge or a close takes the pull request off the dashboard; an approval, a rename or new labels do not. */
     private static boolean leavesTheLists(PullOperation operation) {
         return switch (operation) {
-            case MERGE, ADMIN_MERGE, CLOSE -> true;
+            case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
             case APPROVE, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY -> false;
         };
     }

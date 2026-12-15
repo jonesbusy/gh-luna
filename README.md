@@ -91,17 +91,20 @@ when you confirm a change.
   100 of the repository. In the description editor, Enter breaks the line and `Ctrl+S` finishes. Enter turns the edit into a proposal that names the change, and a
   second Enter sends it. A label change adds and removes only the labels you changed, so a label someone else added
   meanwhile stays.
-- **Close issues:** `x` closes an issue as completed: on its screen, on the issues tab, or on the dashboard, where it
-  closes the marked items or the one under the cursor.
+- **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back),
+  as GitHub offers. It works on the issue's screen, on the issues tab, or on the dashboard, for the marked items or the
+  one under the cursor.
 - **Bulk approve, merge and close:** on the dashboard or the repository pull requests tab, mark pull requests with `space`, then approve, merge or close
   all of them at once. Each one is read again and checked before its change, five at a time, and a merge is never an admin merge.
-- **Assign and unassign yourself:** `i` adds you to the assignees and `u` removes you, on a pull request, or on the
-  dashboard for the marked items (pull requests and issues) or the one under the cursor. Other assignees are never
-  changed.
+  On the issues tab, mark issues with `space`, then close them (as completed or not planned) or assign them. Each tab
+  acts on its own marks.
+- **Assign and unassign yourself:** `i` adds you to the assignees and `u` removes you, on a pull request or an issue,
+  or on the dashboard and the pull requests and issues tabs for the marked items or the one under the cursor. Other
+  assignees are never changed.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, switch a clone to another
   branch, reset a clone to its upstream, delete the clone of a repository GitHub no longer has, sync a fork, fork a
   repository, delete one of your own forks, approve a pull request, merge one (as an admin when branch
-  protection blocks it), close one without merging, close an issue, rename a pull request or an issue, edit its
+  protection blocks it), close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
   description, change its labels, or add or remove yourself as an assignee of a pull request or an issue. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
   `GH_LUNA_THEME` picks a palette, and `NO_COLOR` gives a monochrome screen.
@@ -112,10 +115,10 @@ when you confirm a change.
 > repository GitHub no longer has (only once you type its name), sync a fork, fork a repository into your
 > account or one of your organisations, delete one of your own forks (never a repository that is not a fork, and only
 > once you type its name), approve a pull request, merge a
-> pull request, close a pull request without merging it, close an issue as completed, rename or edit the description of
+> pull request, close a pull request without merging it, close an issue as completed or as not planned, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, and add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue. The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
-> the dashboard. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
+> the dashboard or on a repository's pull requests and issues tabs. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
 > only from an admin, and it stays on the pull request screen. It never comments, reopens or re-runs anything.
 
 ## Install
@@ -240,10 +243,10 @@ made for a dark background.
 | `d` | Dashboard |
 | `p` | Repository list |
 | `Enter` | Open the item or repository, or confirm a proposal. On a pull request or an issue without a proposal, show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `Esc` or `Enter` closes it). On the overview of a clone, open or close the folder under the cursor, or show the file under it (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll; `←` `→` shift long lines; `Esc` closes). It never starts an operation by itself |
-| `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change. Repository pull requests tab: the same for the pull request under the cursor |
-| `i` | Pull request or issue: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
+| `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change. Repository pull requests or issues tab: the same for the item under the cursor. Each tab acts on its own marks |
+| `i` | Pull request or issue: propose assigning it to you. Dashboard, or the repository pull requests or issues tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
-| `x` | Pull request: propose closing it without merging. Issue, or the issues tab: propose closing the issue as completed. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. Repository pull requests tab: propose closing the marked pull requests. Repository list or overview of one of your own forks: delete the fork on GitHub, once you type its full name; the overview then shows it gone. Overview of a clone whose repository GitHub no longer has: delete the clone from the disk, once you type the repository's full name. `Enter` sends it |
+| `x` | Pull request: propose closing it without merging. Issue: propose closing it as completed. Issues tab: the same for the marked issues, or the one under the cursor. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. On a proposed close that names an issue, `x` again switches between completed and not planned (pull requests still close without merging). Repository pull requests tab: propose closing the marked pull requests. Repository list or overview of one of your own forks: delete the fork on GitHub, once you type its full name; the overview then shows it gone. Overview of a clone whose repository GitHub no longer has: delete the clone from the disk, once you type the repository's full name. `Enter` sends it |
 | `w` | Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
@@ -254,7 +257,7 @@ made for a dark background.
 | `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone into the scanned folder, over SSH or HTTPS as most of your clones are (with none, as `gh config get git_protocol` says). A folder of that name that is already a clone of the repository is used as it is; any other folder in the way is left alone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
-| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard and repository pull requests tab: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
+| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard, and the repository pull requests and issues tabs: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
 | `n` | Repository list, on another owner's repository: fork it. A popup lists your account first, then your organisations; `↑` `↓` choose, `Enter` forks, `Esc` cancels. Refused when the destination already has a repository of that name or a fork of it. The list is read again after |
