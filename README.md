@@ -52,6 +52,9 @@ when you confirm a change.
   repository, the overview also shows a file navigator: the working tree as git lists it (tracked and untracked files,
   without `.git` and what `.gitignore` excludes). Enter on a file shows it, read-only, with syntax colours for common
   languages; files over 1 MB, binary files and files that are not UTF-8 are not shown.
+- **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do. A clone
+  already in the scanned folder under the repository's name is found when you open the repository and used as it is,
+  even when the scan missed it. When git cannot log in, the error says how to fix it.
 - **Git on a clone:** besides `u` (update the branch, or switch to the default branch and update it), `b` picks any
   local or remote branch, filtered as you type, to switch to and update, and `w` resets the branch to its upstream
   (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped, untracked files stay.
@@ -250,7 +253,7 @@ made for a dark background.
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
-| `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
+| `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone into the scanned folder, over SSH or HTTPS as most of your clones are (with none, as `gh config get git_protocol` says). A folder of that name that is already a clone of the repository is used as it is; any other folder in the way is left alone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard and repository pull requests tab: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |

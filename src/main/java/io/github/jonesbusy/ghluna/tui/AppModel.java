@@ -12,6 +12,8 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -69,7 +71,8 @@ public final class AppModel {
          */
         record Load(long requestId, Path root, RepoScope scope) implements Effect {}
 
-        record LoadRepo(long requestId, RepoRef repo, Optional<Path> path) implements Effect {}
+        /** {@code root} is the scanned folder: a clone of {@code repo} found there is used when {@code path} is empty. */
+        record LoadRepo(long requestId, RepoRef repo, Optional<Path> path, Path root) implements Effect {}
 
         /**
          * The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. With
@@ -1754,7 +1757,7 @@ public final class AppModel {
         long id = nextId();
         setOpen(open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class))));
         List<Effect> effects = new ArrayList<>(List.of(
-                new Effect.LoadRepo(id, open.repo(), open.path()),
+                new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
                 new Effect.LoadWork(id, open.repo(), open.work().closedPulls())));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
@@ -2103,7 +2106,35 @@ public final class AppModel {
         setOpen(open.withRunning(Optional.empty())
                 .withPath(result.path().isPresent() ? result.path() : open.path())
                 .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        result.path().ifPresent(path -> rememberClone(open.repo(), path));
         return reloadRepo();
+    }
+
+    /**
+     * A clone of the open repository already sits in the scanned folder: the overview uses it instead of offering a
+     * clone that git would refuse.
+     */
+    public Effect onFoundClone(long requestId, Path path) {
+        if (!isCurrent(requestId) || state.open().path().isPresent()) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        setOpen(open.withPath(Optional.of(path))
+                .withNote(
+                        Optional.of(Note.info("Found a clone of " + open.repo().fullName() + " in " + path))));
+        rememberClone(open.repo(), path);
+        return reloadRepo();
+    }
+
+    /** The list learns of a clone made or found here, so opening the repository again finds it without a new scan. */
+    private void rememberClone(RepoRef repo, Path path) {
+        PickerState picker = state.picker();
+        List<LocalClone> locals = new ArrayList<>(picker.locals().stream()
+                .filter(clone -> !clone.repo().equals(repo))
+                .toList());
+        Remote origin = new Remote("origin", "https://github.com/" + repo.fullName() + ".git");
+        locals.add(new LocalClone(repo, path, new Match(origin, repo)));
+        setPicker(picker.withLocals(locals));
     }
 
     /** Enter on a pull request in the list: opens it and asks GitHub for its details. Nothing changes on GitHub. */
