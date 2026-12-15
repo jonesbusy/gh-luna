@@ -27,6 +27,10 @@ class WorkNavigationTest {
     private static final RepoRef DOTFILES = new RepoRef("octocat", "dotfiles");
 
     static WorkItem pull(RepoRef repo, int number) {
+        return pull(repo, number, List.of());
+    }
+
+    static WorkItem pull(RepoRef repo, int number, List<String> labels) {
         return new WorkItem(
                 WorkItem.Kind.PULL_REQUEST,
                 repo,
@@ -36,7 +40,7 @@ class WorkNavigationTest {
                 WorkItem.State.OPEN,
                 false,
                 Optional.of("feat/" + number),
-                List.of(),
+                labels,
                 Instant.parse("2026-12-12T10:00:00Z"),
                 "https://github.com/" + repo.fullName() + "/pull/" + number);
     }

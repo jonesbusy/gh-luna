@@ -1505,16 +1505,31 @@ public final class AppView {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
         int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH);
         String mark = (selected ? "›" : " ") + (marked ? "+" : " ");
-        return selectable(
-                List.of(
-                        Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
-                        kindIcon(item),
-                        Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
-                        Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
-                        Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()),
-                        Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now))),
-                selected,
-                inner);
+        List<Span> spans = new ArrayList<>(List.of(
+                Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
+                kindIcon(item),
+                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label())));
+        spans.addAll(titleWithLabels(item, titleWidth));
+        spans.add(Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()));
+        spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
+        return selectable(spans, selected, inner);
+    }
+
+    /**
+     * The title, then the labels in GitHub's colours, in exactly {@code width} cells. The labels take at most half, so a
+     * long list does not hide the title, and more when the title is short.
+     */
+    private List<Span> titleWithLabels(WorkItem item, int width) {
+        if (item.labels().isEmpty()) {
+            return List.of(Span.raw(fit(item.title(), width - 1) + " "));
+        }
+        int labels = Math.min(CharWidth.of(String.join(", ", item.labels())), width / 2);
+        int title = Math.max(0, Math.min(CharWidth.of(item.title()), width - 2 - labels));
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.raw(fit(item.title(), title) + " "));
+        spans.addAll(labelSpans(item.labels(), item.labelColors(), width - title - 2));
+        spans.add(Span.raw(" "));
+        return spans;
     }
 
     /** A pull request shows its branch, an issue its labels; the status and the age are the same for both. */
@@ -1524,12 +1539,14 @@ public final class AppView {
         List<Span> spans = new ArrayList<>(List.of(
                 Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                 kindIcon(item),
-                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
-                Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY)));
-        // A pull request's branch is a name to act on; an issue's labels keep GitHub's colours
+                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label())));
+        // A pull request's branch is a name to act on; an issue's labels keep GitHub's colours. The branch takes the
+        // column, so a pull request's labels follow its title
         if (section == Section.PULLS) {
+            spans.addAll(titleWithLabels(item, titleWidth));
             spans.add(Span.styled(pad(fit(item.branch().orElse(""), middleWidth - 1), middleWidth), referenceStyle()));
         } else {
+            spans.add(Span.raw(fit(item.title(), titleWidth - 1) + " "));
             spans.addAll(labelSpans(item.labels(), item.labelColors(), middleWidth - 1));
             spans.add(Span.raw(" "));
         }
@@ -1553,8 +1570,14 @@ public final class AppView {
         String kind = item.kind() == WorkItem.Kind.PULL_REQUEST ? "pull request" : "issue";
         String ago = age(item.updatedAt(), now);
         String updated = ago.equals("now") ? "just now" : ago + " ago";
+        List<Span> heading =
+                new ArrayList<>(List.of(Span.styled("#" + item.number() + "  " + item.title(), Style.EMPTY.bold())));
+        if (!item.labels().isEmpty()) {
+            heading.add(Span.raw("  "));
+            heading.addAll(labelSpans(item.labels(), item.labelColors()));
+        }
         List<Line> lines = List.of(
-                line("#" + item.number() + "  " + item.title(), Style.EMPTY.bold()),
+                Line.from(heading),
                 Line.from(
                         Span.styled(statusWord(item), statusStyle(item).bold()),
                         Span.styled(
