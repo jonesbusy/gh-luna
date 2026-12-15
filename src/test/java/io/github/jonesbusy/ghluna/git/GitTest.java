@@ -246,4 +246,22 @@ class GitTest {
         assertEquals("main", git.status(clone).branch());
         assertEquals("mine\n", Files.readString(clone.resolve("new.txt")));
     }
+
+    @Test
+    void aBranchNameGitCouldReadAsAnOptionIsNeverOffered() {
+        assertEquals(
+                List.of("a"),
+                Git.branchNames(List.of("refs/heads/a", "refs/remotes/origin/--orphan=evil", "refs/heads/-x")));
+    }
+
+    @Test
+    void aSwitchToANameThatLooksLikeAnOptionIsRefused() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+
+        assertThrows(IOException.class, () -> git.switchTo(clone, "--orphan=evil"));
+
+        assertEquals("main", git.status(clone).branch());
+    }
 }

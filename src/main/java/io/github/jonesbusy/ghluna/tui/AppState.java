@@ -102,6 +102,34 @@ public record AppState(
         }
     }
 
+    AppState withScreen(Screen value, Screen newHome) {
+        return new AppState(value, newHome, open, picker, dashboard, helpVisible, upstream, reader);
+    }
+
+    AppState withOpen(OpenRepo value) {
+        return new AppState(screen, home, value, picker, dashboard, helpVisible, upstream, reader);
+    }
+
+    AppState withPicker(PickerState value) {
+        return new AppState(screen, home, open, value, dashboard, helpVisible, upstream, reader);
+    }
+
+    AppState withDashboard(Dashboard value) {
+        return new AppState(screen, home, open, picker, value, helpVisible, upstream, reader);
+    }
+
+    AppState withHelp(boolean value) {
+        return new AppState(screen, home, open, picker, dashboard, value, upstream, reader);
+    }
+
+    AppState withUpstream(Optional<Upstream> value) {
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, value, reader);
+    }
+
+    AppState withReader(Optional<Reader> value) {
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, value);
+    }
+
     public enum Screen {
         DASHBOARD,
         PICKER,
@@ -161,7 +189,12 @@ public record AppState(
     }
 
     /**
-     * @param requestId id of the latest load or operation: results with another id are dropped
+     * Each kind of answer carries its own id, so a newer request of one kind never drops the answers of another: a
+     * change confirmed while the repository loads does not lose the clone's status or the lists.
+     *
+     * @param requestId id of the latest read of GitHub's facts and the clone: answers with another id are dropped
+     * @param listsId id of the latest read of the two lists
+     * @param actionId id of the latest change: on the clone, the fork, the pull request or the issue
      * @param progress the parts of the latest load still running, and when the last load finished
      */
     public record OpenRepo(
@@ -169,6 +202,8 @@ public record AppState(
             Optional<Path> path,
             Path root,
             long requestId,
+            long listsId,
+            long actionId,
             Optional<RepoInfo> info,
             Optional<GitStatus> git,
             Optional<Note> note,
@@ -191,6 +226,8 @@ public record AppState(
                     path,
                     root,
                     0,
+                    0,
+                    0,
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
@@ -200,43 +237,101 @@ public record AppState(
                     Progress.idle());
         }
 
-        /** A new id drops the answers of every earlier request, so their parts no longer count as running. */
+        /** A new read of everything: answers of every earlier read are dropped, so their parts no longer count. */
         public OpenRepo withRequest(long id) {
             return new OpenRepo(
-                    repo, path, root, id, info, git, note, proposed, running, work, progress.started(Set.of()));
+                    repo,
+                    path,
+                    root,
+                    id,
+                    id,
+                    actionId,
+                    info,
+                    git,
+                    note,
+                    proposed,
+                    running,
+                    work,
+                    progress.started(Set.of()));
+        }
+
+        /** A new read of the two lists alone: a read of GitHub's facts and the clone still on its way still counts. */
+        public OpenRepo withListsRequest(long id) {
+            return new OpenRepo(
+                    repo,
+                    path,
+                    root,
+                    requestId,
+                    id,
+                    actionId,
+                    info,
+                    git,
+                    note,
+                    proposed,
+                    running,
+                    work,
+                    progress.adding(Set.of(Part.LISTS)));
+        }
+
+        public OpenRepo withAction(long id) {
+            return new OpenRepo(
+                    repo, path, root, requestId, listsId, id, info, git, note, proposed, running, work, progress);
         }
 
         public OpenRepo withProgress(Progress<Part> value) {
-            return new OpenRepo(repo, path, root, requestId, info, git, note, proposed, running, work, value);
+            return new OpenRepo(
+                    repo, path, root, requestId, listsId, actionId, info, git, note, proposed, running, work, value);
         }
 
         public OpenRepo withInfo(RepoInfo value) {
             return new OpenRepo(
-                    repo, path, root, requestId, Optional.of(value), git, note, proposed, running, work, progress);
+                    repo,
+                    path,
+                    root,
+                    requestId,
+                    listsId,
+                    actionId,
+                    Optional.of(value),
+                    git,
+                    note,
+                    proposed,
+                    running,
+                    work,
+                    progress);
         }
 
         public OpenRepo withGit(Optional<GitStatus> value) {
-            return new OpenRepo(repo, path, root, requestId, info, value, note, proposed, running, work, progress);
+            return new OpenRepo(
+                    repo, path, root, requestId, listsId, actionId, info, value, note, proposed, running, work,
+                    progress);
         }
 
         public OpenRepo withNote(Optional<Note> value) {
-            return new OpenRepo(repo, path, root, requestId, info, git, value, proposed, running, work, progress);
+            return new OpenRepo(
+                    repo, path, root, requestId, listsId, actionId, info, git, value, proposed, running, work,
+                    progress);
         }
 
         public OpenRepo withProposed(Optional<RepoOperation> value) {
-            return new OpenRepo(repo, path, root, requestId, info, git, note, value, running, work, progress);
+            return new OpenRepo(
+                    repo, path, root, requestId, listsId, actionId, info, git, note, value, running, work, progress);
         }
 
         public OpenRepo withRunning(Optional<RepoOperation> value) {
-            return new OpenRepo(repo, path, root, requestId, info, git, note, proposed, value, work, progress);
+            return new OpenRepo(
+                    repo, path, root, requestId, listsId, actionId, info, git, note, proposed, value, work, progress);
         }
 
         public OpenRepo withPath(Optional<Path> value) {
-            return new OpenRepo(repo, value, root, requestId, info, git, note, proposed, running, work, progress);
+            return new OpenRepo(
+                    repo, value, root, requestId, listsId, actionId, info, git, note, proposed, running, work,
+                    progress);
         }
 
         public OpenRepo withWork(RepoWork value) {
-            return new OpenRepo(repo, path, root, requestId, info, git, note, proposed, running, value, progress);
+            return new OpenRepo(
+                    repo, path, root, requestId, listsId, actionId, info, git, note, proposed, running, value,
+                    progress);
         }
     }
 }

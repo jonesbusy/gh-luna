@@ -72,7 +72,7 @@ final class CodeView {
     /** One line per line of the text, tabs as four spaces, coloured when the language is known. */
     static List<Line> lines(String text, Optional<String> language, Theme theme) {
         // A file that ends with a line break has no last line to show
-        String plain = text.replace("\t", "    ");
+        String plain = TextEdit.normalised(text).replace("\t", "    ");
         if (plain.endsWith("\n")) {
             plain = plain.substring(0, plain.length() - 1);
         }
@@ -102,17 +102,17 @@ final class CodeView {
         for (TokenType type : TokenType.values()) {
             builder.token(type, Style.EMPTY);
         }
-        builder.token(TokenType.KEYWORD, Style.EMPTY.fg(theme.accent()).bold());
+        builder.token(TokenType.KEYWORD, Style.EMPTY.fg(theme.keyword()).bold());
         builder.token(TokenType.COMMENT, theme.label().italic());
         if (theme.color()) {
-            builder.token(TokenType.STRING, Style.EMPTY.fg(theme.success()));
-            builder.token(TokenType.NUMBER, Style.EMPTY.fg(theme.warning()));
-            builder.token(TokenType.CONSTANT, Style.EMPTY.fg(theme.warning()));
-            builder.token(TokenType.TYPE, Style.EMPTY.fg(theme.merged()));
+            builder.token(TokenType.STRING, Style.EMPTY.fg(theme.string()));
+            builder.token(TokenType.NUMBER, Style.EMPTY.fg(theme.number()));
+            builder.token(TokenType.CONSTANT, Style.EMPTY.fg(theme.number()));
+            builder.token(TokenType.TYPE, Style.EMPTY.fg(theme.type()));
             builder.token(TokenType.ANNOTATION, Style.EMPTY.fg(theme.warning()));
-            builder.token(TokenType.TAG, Style.EMPTY.fg(theme.accent()));
+            builder.token(TokenType.TAG, Style.EMPTY.fg(theme.function()));
             builder.token(TokenType.ATTRIBUTE, Style.EMPTY.fg(theme.warning()));
-            builder.token(TokenType.FUNCTION, Style.EMPTY.fg(theme.accent()));
+            builder.token(TokenType.FUNCTION, Style.EMPTY.fg(theme.function()));
         }
         return builder.build();
     }

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -89,7 +90,7 @@ public sealed interface PullPopup {
         }
 
         public boolean changed() {
-            return !edit.text().equals(original.replace("\r\n", "\n"));
+            return !edit.text().equals(TextEdit.normalised(original));
         }
 
         Body with(TextEdit value) {
@@ -120,35 +121,49 @@ public sealed interface PullPopup {
             Optional<List<String>> available,
             Set<String> chosen,
             int cursor,
-            Optional<String> failure)
+            Optional<String> failure,
+            Map<String, Integer> colors)
             implements PullPopup {
 
         public Labels {
+            colors = Map.copyOf(colors);
             current = List.copyOf(current);
             available = available.map(List::copyOf);
             chosen = Set.copyOf(chosen);
         }
 
         static Labels loading(long requestId, List<String> current) {
-            return new Labels(requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty());
+            return new Labels(requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty(), Map.of());
         }
 
         /** The repository's labels, with the pull request's own added when the first page left them out. */
         Labels withAvailable(List<String> repository) {
+            return withAvailable(repository, colors);
+        }
+
+        /** The repository's labels with GitHub's colour of each. */
+        Labels withAvailable(List<String> repository, Map<String, Integer> value) {
             Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
             names.addAll(repository);
             names.addAll(current);
-            return new Labels(requestId, current, Optional.of(new ArrayList<>(names)), chosen, 0, Optional.empty());
+            return new Labels(
+                    requestId, current, Optional.of(new ArrayList<>(names)), chosen, 0, Optional.empty(), value);
         }
 
         Labels withFailure(String message) {
-            return new Labels(requestId, current, available, chosen, cursor, Optional.of(message));
+            return new Labels(requestId, current, available, chosen, cursor, Optional.of(message), colors);
         }
 
         Labels moved(int delta) {
             int last = Math.max(0, available.map(List::size).orElse(0) - 1);
             return new Labels(
-                    requestId, current, available, chosen, Math.min(Math.max(cursor + delta, 0), last), failure);
+                    requestId,
+                    current,
+                    available,
+                    chosen,
+                    Math.min(Math.max(cursor + delta, 0), last),
+                    failure,
+                    colors);
         }
 
         Labels toggled() {
@@ -160,7 +175,7 @@ public sealed interface PullPopup {
             if (!next.remove(label)) {
                 next.add(label);
             }
-            return new Labels(requestId, current, available, next, cursor, failure);
+            return new Labels(requestId, current, available, next, cursor, failure, colors);
         }
 
         /** What to add and remove, in the picker's order, or empty when the choice is what GitHub has. */

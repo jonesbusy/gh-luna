@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -81,8 +82,10 @@ public final class AppModel {
             }
         }
 
-        /** The three dashboard searches, reported through {@link #onDashboard}. */
-        /** {@code refresh} asks GitHub even when the saved searches are recent: set by {@code r}. */
+        /**
+         * The three dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
+         * saved searches are recent: set by {@code r}.
+         */
         record LoadDashboard(long requestId, boolean refresh) implements Effect {}
 
         /**
@@ -297,7 +300,10 @@ public final class AppModel {
             }
             case REPOSITORY -> {
                 RepoWork work = state.open().work();
-                if (state.open().proposed().isPresent() || work.detailOpen()) {
+                // A click never confirms: Enter on a list confirms the bulk change proposed there
+                if (state.open().proposed().isPresent()
+                        || work.detailOpen()
+                        || work.bulk().proposed().isPresent()) {
                     yield Effect.NONE;
                 }
                 yield switch (work.section()) {
@@ -338,7 +344,7 @@ public final class AppModel {
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
             case TOGGLE_HELP -> {
-                state = withHelp(!state.helpVisible());
+                state = state.withHelp(!state.helpVisible());
                 yield Effect.NONE;
             }
             case CLOSE_OVERLAY -> closeOverlay();
@@ -656,7 +662,12 @@ public final class AppModel {
 
     /** The repository's labels, for the picker that asked for them. */
     public void onLabels(long requestId, List<String> labels) {
-        updateLabels(requestId, picker -> picker.withAvailable(labels));
+        onLabels(requestId, labels, Map.of());
+    }
+
+    /** The repository's labels with GitHub's colour of each, for the picker that asked for them. */
+    public void onLabels(long requestId, List<String> labels, Map<String, Integer> colors) {
+        updateLabels(requestId, picker -> picker.withAvailable(labels, colors));
     }
 
     public void onLabelsFailure(long requestId, String message) {
@@ -713,15 +724,7 @@ public final class AppModel {
     }
 
     private Effect setReader(Optional<AppState.Reader> reader) {
-        state = new AppState(
-                state.screen(),
-                state.home(),
-                state.open(),
-                state.picker(),
-                state.dashboard(),
-                state.helpVisible(),
-                state.upstream(),
-                reader);
+        state = state.withReader(reader);
         return Effect.NONE;
     }
 
@@ -902,15 +905,7 @@ public final class AppModel {
     }
 
     private Effect setUpstream(Optional<AppState.Upstream> upstream) {
-        state = new AppState(
-                state.screen(),
-                state.home(),
-                state.open(),
-                state.picker(),
-                state.dashboard(),
-                state.helpVisible(),
-                upstream,
-                state.reader());
+        state = state.withUpstream(upstream);
         return Effect.NONE;
     }
 
@@ -1044,19 +1039,19 @@ public final class AppModel {
 
     /** Both lists of the repository have given their last answer. */
     public void onWorkDone(long requestId) {
-        if (isCurrent(requestId)) {
+        if (isCurrentLists(requestId)) {
             setOpen(state.open().withProgress(state.open().progress().done(OpenRepo.Part.LISTS, now())));
         }
     }
 
     public void onPulls(long requestId, Items items) {
-        if (isCurrent(requestId)) {
+        if (isCurrentLists(requestId)) {
             setOpen(state.open().withWork(state.open().work().withPulls(items, now())));
         }
     }
 
     public void onIssues(long requestId, Items items) {
-        if (isCurrent(requestId)) {
+        if (isCurrentLists(requestId)) {
             setOpen(state.open().withWork(state.open().work().withIssues(items, now())));
         }
     }
@@ -1590,41 +1585,48 @@ public final class AppModel {
      * them back.
      */
     public Effect onBulkDone(BulkResult result) {
-        if (state.screen() == Screen.REPOSITORY) {
-            OpenRepo open = state.open();
-            RepoWork work = open.work();
-            Dashboard.Bulk bulk = work.bulk();
-            if (bulk.running()
-                    .filter(running -> running.requestId() == result.requestId())
-                    .isEmpty()) {
-                return Effect.NONE;
-            }
-            boolean allDone = result.outcomes().stream().allMatch(BulkResult.Outcome::ok);
-            Note note = new Note(allDone, result.summary());
-            if (isAssignment(result.operation())) {
-                setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
-                return Effect.NONE;
-            }
-            if (result.operation() != PullOperation.APPROVE) {
-                // A closed or merged item leaves the open lists now; with closed pull requests shown, the reload
-                // brings it back with its new state
-                Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
-                setOpen(open.withWork(work.withPulls(without(work.pulls().items(), result), now())
-                        .withIssues(without(work.issues().items(), result), now())
-                        .withBulk(retainedBulk.finished(retainedBulk.marked(), note))));
-            } else {
-                setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
-            }
-            return reloadRepo();
+        // Matched by id, not by the screen: the user may have left the screen the change was started from
+        if (runs(state.dashboard().bulk(), result)) {
+            return onDashboardBulkDone(result);
         }
-        Dashboard dashboard = state.dashboard();
-        Dashboard.Bulk bulk = dashboard.bulk();
-        if (bulk.running()
+        if (state.open() != null && runs(state.open().work().bulk(), result)) {
+            return onRepoBulkDone(result);
+        }
+        return Effect.NONE;
+    }
+
+    private static boolean runs(Dashboard.Bulk bulk, BulkResult result) {
+        return bulk.running()
                 .filter(running -> running.requestId() == result.requestId())
-                .isEmpty()) {
+                .isPresent();
+    }
+
+    private Effect onRepoBulkDone(BulkResult result) {
+        OpenRepo open = state.open();
+        RepoWork work = open.work();
+        Dashboard.Bulk bulk = work.bulk();
+        Note note = new Note(result.allOk(), result.summary());
+        if (isAssignment(result.operation())) {
+            setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
             return Effect.NONE;
         }
-        boolean allDone = result.outcomes().stream().allMatch(BulkResult.Outcome::ok);
+        if (result.operation() != PullOperation.APPROVE) {
+            // A closed or merged item leaves the open lists now; with closed pull requests shown, the reload
+            // brings it back with its new state
+            Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
+            setOpen(open.withWork(work.withPulls(without(work.pulls().items(), result), now())
+                    .withIssues(without(work.issues().items(), result), now())
+                    .withBulk(retainedBulk.finished(retainedBulk.marked(), note))));
+        } else {
+            setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
+        }
+        return reloadRepo();
+    }
+
+    private Effect onDashboardBulkDone(BulkResult result) {
+        Dashboard dashboard = state.dashboard();
+        Dashboard.Bulk bulk = dashboard.bulk();
+        Note note = new Note(result.allOk(), result.summary());
         if (isAssignment(result.operation())) {
             Dashboard changed = dashboard;
             for (BulkResult.Outcome outcome : result.outcomes()) {
@@ -1632,14 +1634,13 @@ public final class AppModel {
                     changed = moved(changed, outcome.repo(), outcome.number(), result.operation());
                 }
             }
-            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), new Note(allDone, result.summary()))));
+            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), note)));
             return Effect.NONE;
         }
         // A merged pull request is gone from the lists now, not when GitHub's search catches up
         Dashboard changed = dashboard.withoutItems(
                 item -> result.operation() != PullOperation.APPROVE && result.succeeded(item.repo(), item.number()));
-        setDashboard(changed.withBulk(
-                changed.bulk().finished(changed.bulk().marked(), new Note(allDone, result.summary()))));
+        setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
         return loadDashboard(true);
     }
 
@@ -1668,7 +1669,6 @@ public final class AppModel {
                 .orElse(dashboard);
     }
 
-    /** Refresh reloads what is on screen: the scan and GitHub on the picker, the searches on the dashboard. */
     /**
      * The key r reads the screen again. While a read of the screen is still running, r does nothing: the status bar
      * already says it is refreshing, and a second read would only repeat the first.
@@ -1733,13 +1733,10 @@ public final class AppModel {
     /** The pull requests and issues of the repository, read again after a merge or a close changed them. */
     private Effect loadWork() {
         long id = nextId();
-        OpenRepo open = state.open().withRequest(id);
-        setOpen(open.withProgress(open.progress().started(Set.of(OpenRepo.Part.LISTS))));
+        setOpen(state.open().withListsRequest(id));
         return new Effect.LoadWork(id, state.open().repo(), state.open().work().closedPulls());
     }
 
-    /** Enter proposes the plan's update, or runs the proposal already on screen. */
-    /** Enter only confirms: every operation is proposed by its own key (u, c, s), never by Enter. */
     /** Whether the arrows go to the file tree: the overview of a clone, with nothing proposed or open over it. */
     private boolean onFiles() {
         return state.screen() == Screen.REPOSITORY
@@ -1813,7 +1810,7 @@ public final class AppModel {
         }
         long id = nextId();
         Optional<String> branch = chosenBranch(open);
-        setOpen(open.withRequest(id)
+        setOpen(open.withAction(id)
                 .withProposed(Optional.empty())
                 .withRunning(Optional.of(operation))
                 .withNote(Optional.empty())
@@ -2048,7 +2045,7 @@ public final class AppModel {
     }
 
     public Effect onOperationDone(OperationResult result) {
-        if (!isCurrent(result.requestId())) {
+        if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
         OpenRepo open = state.open();
@@ -2067,7 +2064,8 @@ public final class AppModel {
         }
         int number = selected.get().number();
         setOpen(open.withWork(open.work().withPull(Optional.of(PullScreen.opening(number, false)))));
-        return loadPull(PullScreen.Part.all(), open.requestId());
+        // A fresh id per opening: a slow read from an earlier opening of the same pull request must not fill this one
+        return loadPull(PullScreen.Part.all());
     }
 
     /**
@@ -2160,7 +2158,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setOpen(open.withRequest(id));
+        setOpen(open.withAction(id));
         updatePull(current -> current.withProposed(Optional.empty())
                 .withPopup(Optional.empty())
                 .withRunning(Optional.of(operation))
@@ -2210,7 +2208,7 @@ public final class AppModel {
      * merged or closed pull request leaves it, and an assigned one moves to the assigned tile.
      */
     public Effect onPullActionDone(PullActionResult result) {
-        if (!isCurrent(result.requestId())) {
+        if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
         updatePullNumbered(
@@ -2353,7 +2351,7 @@ public final class AppModel {
         }
         long id = nextId();
         OpenRepo open = state.open();
-        setOpen(open.withRequest(id));
+        setOpen(open.withAction(id));
         updateIssue(current -> current.withProposed(Optional.empty())
                 .withPopup(Optional.empty())
                 .withRunning(Optional.of(operation))
@@ -2378,7 +2376,7 @@ public final class AppModel {
      * the issue and the lists after a rename or a label change, since the lists show titles and labels too.
      */
     public Effect onIssueActionDone(PullActionResult result) {
-        if (!isCurrent(result.requestId())) {
+        if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
         updateIssueNumbered(
@@ -2436,32 +2434,24 @@ public final class AppModel {
         return state.open() != null && state.open().requestId() == requestId;
     }
 
+    private boolean isCurrentLists(long requestId) {
+        return state.open() != null && state.open().listsId() == requestId;
+    }
+
+    private boolean isCurrentAction(long requestId) {
+        return state.open() != null && state.open().actionId() == requestId;
+    }
+
     private long nextId() {
         return ++sequence;
     }
 
     private void setOpen(OpenRepo open) {
-        state = new AppState(
-                state.screen(),
-                state.home(),
-                open,
-                state.picker(),
-                state.dashboard(),
-                state.helpVisible(),
-                state.upstream(),
-                state.reader());
+        state = state.withOpen(open);
     }
 
     private void setDashboard(Dashboard dashboard) {
-        state = new AppState(
-                state.screen(),
-                state.home(),
-                state.open(),
-                state.picker(),
-                dashboard,
-                state.helpVisible(),
-                state.upstream(),
-                state.reader());
+        state = state.withDashboard(dashboard);
     }
 
     private Effect backspace() {
@@ -2493,7 +2483,7 @@ public final class AppModel {
     /** Esc closes the first thing open: help, a proposal, the scope dialog, the filter. A repository then goes home. */
     private Effect closeOverlay() {
         if (state.helpVisible()) {
-            state = withHelp(false);
+            state = state.withHelp(false);
             return Effect.NONE;
         }
         if (state.screen() == Screen.DASHBOARD && state.dashboard().bulk().escapable()) {
@@ -2554,27 +2544,7 @@ public final class AppModel {
                 || codePoint == '_';
     }
 
-    private AppState withHelp(boolean visible) {
-        return new AppState(
-                state.screen(),
-                state.home(),
-                state.open(),
-                state.picker(),
-                state.dashboard(),
-                visible,
-                state.upstream(),
-                state.reader());
-    }
-
     private void setPicker(PickerState picker) {
-        state = new AppState(
-                state.screen(),
-                state.home(),
-                state.open(),
-                picker,
-                state.dashboard(),
-                state.helpVisible(),
-                state.upstream(),
-                state.reader());
+        state = state.withPicker(picker);
     }
 }

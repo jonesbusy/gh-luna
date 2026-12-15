@@ -67,6 +67,22 @@ final class PullFixtures {
         return new Review(author, state, Instant.parse("2026-12-01T10:00:00Z"));
     }
 
+    /** The id the pull request was opened under: its answers carry it. */
+    static long openedPull(AppModel.Effect effect) {
+        if (effect instanceof AppModel.Effect.LoadPull load) {
+            return load.requestId();
+        }
+        if (effect instanceof AppModel.Effect.Batch batch) {
+            return batch.effects().stream()
+                    .filter(AppModel.Effect.LoadPull.class::isInstance)
+                    .map(AppModel.Effect.LoadPull.class::cast)
+                    .findFirst()
+                    .orElseThrow()
+                    .requestId();
+        }
+        throw new AssertionError("No pull request was read: " + effect);
+    }
+
     /** A repository on its pull requests tab, with #42 opened and GitHub's answer for it. */
     static AppModel openPull(PullDetail detail) {
         AppModel model = new AppModel(
@@ -76,8 +92,8 @@ final class PullFixtures {
         model.onPulls(id, new Items.Ready(List.of(item(42))));
         model.onIssues(id, new Items.Ready(List.of()));
         model.update(Action.Command.TAB_PULLS);
-        model.update(Action.Command.OPEN);
-        model.onPullDetail(model.state().open().requestId(), detail);
+        long pull = openedPull(model.update(Action.Command.OPEN));
+        model.onPullDetail(pull, detail);
         return model;
     }
 
@@ -90,8 +106,8 @@ final class PullFixtures {
         model.onPulls(id, new Items.Ready(List.of(item(42))));
         model.onIssues(id, new Items.Ready(List.of()));
         model.update(Action.Command.TAB_PULLS);
-        model.update(Action.Command.OPEN);
-        model.onPullHead(model.state().open().requestId(), head);
+        long pull = openedPull(model.update(Action.Command.OPEN));
+        model.onPullHead(pull, head);
         return model;
     }
 

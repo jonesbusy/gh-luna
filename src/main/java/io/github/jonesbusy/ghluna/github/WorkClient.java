@@ -1,23 +1,19 @@
 package io.github.jonesbusy.ghluna.github;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
-import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -60,13 +56,6 @@ public class WorkClient {
         }
     }
 
-    /** Thrown before any request when there is no token. */
-    public static final class SignInRequired extends IOException {
-        public SignInRequired() {
-            super("No GitHub token");
-        }
-    }
-
     /**
      * One report of a list. {@code savedAt} is set when the items come from a saved copy. {@code failure} is set when
      * GitHub could not answer, and then the items are that saved copy. A saved copy with no failure is shown while
@@ -79,33 +68,22 @@ public class WorkClient {
         }
     }
 
-    private static final ObjectMapper JSON = new ObjectMapper();
-
-    private final Supplier<Optional<Token>> tokens;
-    private final String endpoint;
-    private final HttpClient http;
+    private final GitHubHttp http;
     private final ListCache cache;
 
     @Inject
     public WorkClient(TokenSource tokens, ListCache cache) {
-        this(tokens::find, GitHubViewerClient.DEFAULT_ENDPOINT, cache);
+        this.http = new GitHubHttp(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
+        this.cache = cache;
     }
 
     WorkClient(Supplier<Optional<Token>> tokens, String endpoint, ListCache cache) {
-        this.tokens = tokens;
-        this.endpoint = endpoint;
+        this.http = new GitHubHttp(tokens, () -> {}, endpoint);
         this.cache = cache;
-        this.http =
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
-    }
-
-    /** Blocking: call it off the UI thread. Newest first. Reports a saved copy first, when there is one. */
-    public void pullRequests(RepoRef repo, Consumer<Listed> reporter) throws IOException {
-        pullRequests(repo, false, reporter);
     }
 
     /**
-     * Blocking. With {@code closed}, closed and merged pull requests are listed too, the most recently updated first.
+     * Blocking: call it off the UI thread. Reports a saved copy first, when there is one. With {@code closed}, closed and merged pull requests are listed too, the most recently updated first.
      * Each listing is saved on its own, since its address differs.
      */
     public void pullRequests(RepoRef repo, boolean closed, Consumer<Listed> reporter) throws IOException {
@@ -160,7 +138,7 @@ public class WorkClient {
             boolean showSaved,
             Consumer<Listed> reporter)
             throws IOException {
-        Token token = tokens.get().orElseThrow(SignInRequired::new);
+        Token token = http.token();
         Optional<ListCache.Entry> saved = cache.read(token, path);
         if (showSaved) {
             saved.ifPresent(entry -> reporter.accept(new Listed(
@@ -190,37 +168,23 @@ public class WorkClient {
      * answer replaces the saved copy.
      */
     private JsonNode fetch(Token token, String path, Optional<ListCache.Entry> saved) throws IOException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(endpoint + path))
-                .timeout(Duration.ofSeconds(30))
-                .header("Accept", "application/vnd.github+json")
-                .header("Authorization", "Bearer " + token.value())
-                .header("X-GitHub-Api-Version", "2022-11-28")
-                .GET();
-        saved.flatMap(ListCache.Entry::etag).ifPresent(etag -> request.header("If-None-Match", etag));
-        HttpResponse<String> response;
-        try {
-            response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("The request to GitHub was interrupted", e);
-        }
+        Map<String, String> headers = saved.flatMap(ListCache.Entry::etag)
+                .map(etag -> Map.of("If-None-Match", etag))
+                .orElse(Map.of());
+        GitHubHttp.Response response = http.exchange(token, "GET", path, Optional.empty(), headers, GitHubHttp.TIMEOUT);
         Instant now = Instant.now();
-        if (response.statusCode() == 304 && saved.isPresent()) {
+        if (response.status() == 304 && saved.isPresent()) {
             ListCache.Entry entry = saved.get();
             cache.write(token, path, new ListCache.Entry(entry.etag(), now, entry.body()));
             return entry.body();
         }
-        return switch (response.statusCode()) {
-            case 200 -> {
-                JsonNode body = JSON.readTree(response.body());
-                cache.write(token, path, new ListCache.Entry(response.headers().firstValue("ETag"), now, body));
-                yield body;
-            }
-            case 401 ->
-                throw new ViewerClient.RejectedTokenException("GitHub rejected the token from " + token.source());
-            default ->
-                throw new IOException("GitHub answered HTTP " + response.statusCode() + " for " + path.split("\\?")[0]);
-        };
+        if (response.status() != 200) {
+            // GitHub's message says why, such as a search rate limit
+            throw GitHubHttp.listFailure(response, path);
+        }
+        JsonNode body = response.json();
+        cache.write(token, path, new ListCache.Entry(response.etag(), now, body));
+        return body;
     }
 
     private static boolean isRecent(Instant confirmedAt, Duration reuseFor) {
@@ -255,7 +219,11 @@ public class WorkClient {
             }
             Optional<RepoRef> owner = repo.or(() -> repositoryOf(node));
             if (owner.isPresent()) {
-                items.add(item(node, owner.get(), pullRequest));
+                try {
+                    items.add(item(node, owner.get(), pullRequest));
+                } catch (RuntimeException broken) {
+                    // Left out, as the comment above says: one odd item must not hide the list
+                }
             }
         }
         return items;
@@ -271,23 +239,26 @@ public class WorkClient {
                 : "closed".equals(text(node, "state")) ? WorkItem.State.CLOSED : WorkItem.State.OPEN;
         List<String> labels = new ArrayList<>();
         for (JsonNode label : node.path("labels")) {
-            labels.add(label.path("name").asText());
+            String name = label.path("name").asText("");
+            if (!name.isEmpty()) {
+                labels.add(name);
+            }
         }
-        String author = node.path("user").path("login").asText("");
         return new WorkItem(
                 pullRequest ? WorkItem.Kind.PULL_REQUEST : WorkItem.Kind.ISSUE,
                 repo,
                 node.path("number").asInt(),
                 node.path("title").asText(""),
-                author.isEmpty() ? "ghost" : author,
+                PullClient.author(node),
                 state,
                 pullRequest && node.path("draft").asBoolean(false),
                 node.hasNonNull("head")
                         ? Optional.of(node.path("head").path("ref").asText())
                         : Optional.empty(),
                 labels,
-                Instant.parse(node.path("updated_at").asText("1970-01-01T00:00:00Z")),
-                node.path("html_url").asText(""));
+                PullClient.instant(node, "updated_at"),
+                node.path("html_url").asText(""),
+                PullClient.colors(node.path("labels")));
     }
 
     /** Owner and name from the repository address of a search result. */
@@ -297,6 +268,7 @@ public class WorkClient {
         return at < 0 ? Optional.empty() : RepoRef.parse(address.substring(at + "/repos/".length()));
     }
 
+    /** The field's text, or null when it is missing or null: a merge time is either there or not. */
     private static String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asText();

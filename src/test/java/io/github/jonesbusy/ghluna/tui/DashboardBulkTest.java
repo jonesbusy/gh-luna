@@ -277,10 +277,12 @@ class DashboardBulkTest {
     void aPullRequestMergedFromItsScreenLeavesTheDashboard() {
         AppModel model = dashboard();
         selectPull(model, 42);
-        model.update(Command.OPEN);
-        long id = model.state().open().requestId();
+        long pull = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullDetail(pull, PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.MERGE);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
 
-        model.onPullActionDone(new PullActionResult(id, PullOperation.MERGE, 42, true, "Merged #42"));
+        model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.MERGE, 42, true, "Merged #42"));
 
         assertEquals(List.of(43), rowNumbers(model));
     }

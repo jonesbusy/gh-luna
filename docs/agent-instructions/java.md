@@ -3,7 +3,10 @@
 ## Layout
 
 - Packages under `io.github.jonesbusy.ghluna`: `cli` (picocli commands), `auth` (token lookup), `github` (read-only
-  GitHub calls), `repo` (remotes, clone scan, catalog), `git` (local git status), `tui` (state, keys, views, loop).
+  GitHub calls), `repo` (remotes, clone scan, catalog), `git` (local git status), `process` (running `git` and `gh`
+  with a deadline), `tui` (state, keys, views, loop).
+- Run a local command through `Processes.run`: it reads the output on its own thread and stops the command and its
+  children at the deadline. Never read a process's output before waiting for it with a timeout.
 - Put a new class in the package that owns its concern. Do not add a package without a clear new concern.
 
 ## State and views
@@ -13,6 +16,9 @@
   constructor, as `Token` does with its blank check.
 - Long calls run off the UI thread. Each request carries an id, and a result for an older request is dropped, so a
   slow response never overwrites a newer screen.
+- Give each kind of request its own id (`OpenRepo` keeps one for the details, one for the lists, one for a change), so
+  a newer request of one kind never drops the answers of another. Match a result by its id, not by the screen on view:
+  the user may have left that screen.
 
 ## Quarkus wiring
 
@@ -22,7 +28,7 @@
 
 ## Errors
 
-- Map HTTP errors in one place (`GitHubConnection.failure`). A 401 becomes `RejectedTokenException`. Other errors
+- Map HTTP errors in one place: `GitHubConnection.failure` for the client library, `GitHubHttp` for REST calls. A 401 becomes `RejectedTokenException`. Other errors
   become an `IOException` that names the status and the URL without its query string.
 - Report rate limits as errors. Do not wait for them. This is set in `GitHubConnection.open`.
 - Strip a secret from any message that a library builds. The code already does this in `AccountLookup` and

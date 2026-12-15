@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -77,7 +78,7 @@ class PullModelTest {
         Effect effect = model.update(Command.OPEN);
         Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, effect);
         assertEquals(42, load.number());
-        assertEquals(model.state().open().requestId(), load.requestId());
+        assertNotEquals(model.state().open().requestId(), load.requestId(), "a fresh id per opening");
         assertEquals(Screen.REPOSITORY, model.state().screen());
         assertEquals(42, model.state().open().work().pull().orElseThrow().number());
     }

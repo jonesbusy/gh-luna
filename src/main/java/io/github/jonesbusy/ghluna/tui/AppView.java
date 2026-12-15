@@ -18,10 +18,6 @@ import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
-import dev.tamboui.toolkit.elements.TreeElement;
-import dev.tamboui.widgets.common.ScrollBarPolicy;
-import dev.tamboui.widgets.tree.GuideStyle;
-import dev.tamboui.widgets.tree.TreeNode;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -42,14 +38,15 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -155,7 +152,7 @@ public final class AppView {
         };
         Element screen = column(header(state, width), body, statusBar(state, width));
         if (state.helpVisible()) {
-            return stack(screen, help());
+            return stack(screen, help(width, height));
         }
         if (state.upstream().isPresent()) {
             Set<RepoRef> cloned =
@@ -482,26 +479,31 @@ public final class AppView {
             return issueScreen(work.issue().get(), login, bodyRows, inner, now);
         }
         return switch (work.section()) {
-            case OVERVIEW -> overview(open, width);
+            case OVERVIEW -> overview(open, width, bodyRows);
             case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now, work.closedPulls());
             case ISSUES -> itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, false);
         };
     }
 
     /** Two tiles of facts, the clone and GitHub, side by side when there is room, then the next step. */
-    private Column overview(AppState.OpenRepo open, int width) {
+    private Column overview(AppState.OpenRepo open, int width, int bodyRows) {
         RepoPlan plan = RepoPlan.of(open);
         List<Line> clone = List.of(
-                field("Path", open.path().map(Path::toString).orElse("not cloned yet")),
-                field("Branch", branchText(open)),
-                field("Changes", changesText(open)));
+                open.path().isPresent()
+                        ? field("Path", open.path().get().toString())
+                        : field("Path", List.of(Span.styled("not cloned yet", theme.label()))),
+                field("Branch", branchSpans(open)),
+                field("Changes", changesSpans(open)));
         List<Line> github = List.of(
-                field("Fork", forkText(open)),
-                field("Default", defaultBranch(open)),
+                field("Fork", forkSpans(open)),
+                field("Default", List.of(Span.styled(defaultBranch(open), referenceStyle()))),
                 field("Open", workText(open.work())));
         Element facts;
+        int factRows = width >= WIDE
+                ? Math.max(clone.size(), github.size()) + TILE_ROWS
+                : clone.size() + github.size() + 2 * TILE_ROWS;
         if (width >= WIDE) {
-            int rows = Math.max(clone.size(), github.size()) + TILE_ROWS;
+            int rows = factRows;
             facts = row(
                             fitted("Local clone", "", false, clone).fill(),
                             fitted("GitHub", "", false, github).fill())
@@ -515,35 +517,58 @@ public final class AppView {
         if (open.path().isEmpty() || files.isEmpty()) {
             return column(facts, fitted("Next step", "", true, next), spacer()).fill();
         }
-        return column(facts, fitted("Next step", "", false, next), fileTile(files))
+        int room = Math.max(1, bodyRows - factRows - next.size() - 2 * TILE_ROWS);
+        return column(facts, fitted("Next step", "", false, next), fileTile(files, width - TILE_COLUMNS, room))
                 .fill();
     }
 
-    /** The clone's files in TamboUI's tree, built afresh from the state: the tree keeps no state of its own. */
-    private Element fileTile(FileTree files) {
-        TreeElement<String> tree = new TreeElement<String>()
-                .guideStyle(GuideStyle.UNICODE)
-                .highlightStyle(theme.selected())
-                .highlightSymbol("")
-                .indentWidth(2)
-                .scrollbar(ScrollBarPolicy.NONE);
-        for (FileTree.Node node : files.root().children()) {
-            tree.add(treeNode(node, files));
+    /**
+     * The clone's files as a tree, drawn here rather than by TamboUI's tree so each part has its colour: the guides and
+     * arrows stay quiet, folders stand out from files, and dotfiles step back. The cursor's row is kept in view.
+     */
+    private Element fileTile(FileTree files, int inner, int room) {
+        List<Line> rows = new ArrayList<>();
+        treeLines(files.root().children(), "", true, files, rows);
+        int cursor = files.clampedCursor();
+        List<Line> shown = new ArrayList<>();
+        for (int index = 0; index < rows.size(); index++) {
+            shown.add(selectable(rows.get(index).spans(), index == cursor, inner));
         }
-        tree.selected(files.clampedCursor());
-        return tile("Files", String.valueOf(files.rows().size()), true, tree.fill())
+        return tile("Files", String.valueOf(files.rows().size()), true, lines(window(shown, cursor, room)))
                 .fill();
     }
 
-    private static TreeNode<String> treeNode(FileTree.Node node, FileTree files) {
-        if (!node.directory()) {
-            return TreeNode.<String>of(node.name(), node.path()).leaf();
+    /** A folder in the accent colour, bold; a dotfile or dot folder as secondary text; any other file as plain text. */
+    private Style treeStyle(String label) {
+        boolean hidden = label.startsWith(".");
+        if (!label.endsWith("/")) {
+            return hidden ? theme.label() : Style.EMPTY;
         }
-        TreeNode<String> folder = TreeNode.of(node.name() + "/", node.path());
-        for (FileTree.Node child : node.children()) {
-            folder.add(treeNode(child, files));
+        return hidden ? theme.label().bold() : Style.EMPTY.fg(theme.accent()).bold();
+    }
+
+    /** One line per row of {@link FileTree#rows()}, in the same order: a node, then its children when it is open. */
+    private void treeLines(List<FileTree.Node> nodes, String indent, boolean top, FileTree files, List<Line> lines) {
+        for (int index = 0; index < nodes.size(); index++) {
+            FileTree.Node node = nodes.get(index);
+            boolean last = index == nodes.size() - 1;
+            boolean open = node.directory() && files.expanded().contains(node.path());
+            List<Span> spans = new ArrayList<>();
+            String guide = top ? "" : indent + (last ? "└─" : "├─");
+            if (!guide.isEmpty()) {
+                spans.add(Span.styled(guide, Style.EMPTY.fg(theme.border())));
+            }
+            if (node.directory()) {
+                spans.add(Span.styled(open ? "▼ " : "▶ ", Style.EMPTY.fg(open ? theme.accent() : theme.muted())));
+                spans.add(Span.styled(node.name() + "/", treeStyle(node.name() + "/")));
+            } else {
+                spans.add(Span.styled(node.name(), treeStyle(node.name())));
+            }
+            lines.add(Line.from(spans));
+            if (open) {
+                treeLines(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, lines);
+            }
         }
-        return folder.expanded(files.expanded().contains(node.path()));
     }
 
     /** The list of the tab, its selected item in full in a tile underneath. */
@@ -553,7 +578,8 @@ public final class AppView {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
         List<Line> lines = new ArrayList<>();
         Optional<WorkItem> selected = Optional.empty();
-        bulkStatus(bulk).ifPresent(text -> lines.add(text));
+        Optional<Line> status = bulkStatus(bulk);
+        status.ifPresent(lines::add);
         Optional<String> notice = notice(pane.items());
         switch (pane.items()) {
             case Items.Ready ready
@@ -588,6 +614,7 @@ public final class AppView {
                                     - TILE_ROWS
                                     - DETAIL_ROWS
                                     - (notice.isPresent() ? 1 : 0)
+                                    - (status.isPresent() ? 1 : 0)
                                     - (filter.active() ? 1 : 0));
                     lines.addAll(window(rows, cursor, room));
                     selected = Optional.of(visible.get(cursor));
@@ -641,41 +668,19 @@ public final class AppView {
                             .orElseGet(() -> pending("Asking GitHub for the checks"))));
             checks = List.of();
         }
-        // The tiles above the comments, each with its border: the comments keep what is left
-        int room = Math.max(
-                1, bodyRows - summary.size() - checks.size() - next.size() - (ownTile ? tiles : tiles - TILE_ROWS));
+        // The tiles above the comments, each with its border: the comments keep what is left, and at least one row
+        int room = squeezed(summary, next, bodyRows - checks.size() - (ownTile ? tiles : tiles - TILE_ROWS));
         // The keys v, e and l get a line of their own only while the comments keep a few rows; the help lists them
         if (room > COMMENT_ROWS) {
             List<Line> offered = pullNextStep(pull, login, true);
             room -= offered.size() - next.size();
             next = offered;
         }
-        List<Line> comments = new ArrayList<>();
         int count = pull.comments().map(List::size).orElse(0);
-        pull.failure(PullScreen.Part.COMMENTS)
-                .ifPresent(message -> comments.add(warning("Cannot read the comments: " + message)));
-        // The description first, then the comments: the rows the cursor moves over, then what is still missing
-        List<Line> rows = new ArrayList<>();
-        List<Comment> conversation = pull.conversation();
-        for (int index = 0; index < conversation.size(); index++) {
-            boolean selected = index == pull.clampedCursor();
-            rows.add(
-                    pull.isDescription(index)
-                            ? descriptionRow(conversation.get(index), selected, inner)
-                            : commentRow(conversation.get(index), selected, inner, now));
-        }
-        if (pull.comments().isEmpty()) {
-            if (pull.failure(PullScreen.Part.COMMENTS).isEmpty()) {
-                rows.add(pending("Asking GitHub for the comments"));
-            }
-        } else if (count == 0) {
-            rows.add(line("No comments yet.", theme.label()));
-        }
-        comments.addAll(window(rows, pull.clampedCursor(), Math.max(1, room - comments.size())));
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? String.valueOf(count) : "");
-        Element commentTile =
-                tile("Comments", commentNote, true, lines(comments)).fill();
+        Element commentTile = conversationTile(
+                pull, pull.comments(), pull.failure(PullScreen.Part.COMMENTS), commentNote, room, inner, now);
         List<Element> parts = new ArrayList<>();
         parts.add(fitted("Pull request", refreshing(pull, PullScreen.Part.HEAD, ""), false, summary));
         if (ownTile) {
@@ -800,13 +805,14 @@ public final class AppView {
         PullRequest request = pull.head().get();
         List<Line> lines = new ArrayList<>();
         lines.add(line("#" + request.number() + "  " + request.title(), Style.EMPTY.bold()));
-        lines.add(line(
-                request.repo().fullName() + " · by " + request.author() + " · " + request.head() + " into "
-                        + request.base(),
-                theme.label()));
+        lines.add(Line.from(
+                quiet(request.repo().fullName() + " · by " + request.author() + " · "),
+                Span.styled(request.head(), referenceStyle()),
+                quiet(" into "),
+                Span.styled(request.base(), referenceStyle())));
         // Labels only when there are some: a line saying "none" would push the comments down for nothing
         if (!request.labels().isEmpty()) {
-            lines.add(field("Labels", String.join(", ", request.labels())));
+            lines.add(field("Labels", labelSpans(request.labels(), request.labelColors())));
         }
         // The same link the list's detail shows, so it can be opened from here too
         lines.add(link(request.url()));
@@ -859,21 +865,15 @@ public final class AppView {
     private List<Line> pullNextStep(PullScreen pull, Optional<String> login, boolean editOffer) {
         List<Line> lines = new ArrayList<>();
         if (pull.running().isPresent()) {
-            lines.add(pending(pull.running().get().label() + " running"));
+            lines.add(pending(pull.running().get().progressive() + " …"));
         } else if (pull.proposed().isPresent() && pull.detail().isPresent()) {
             String question = pull.change()
-                    .filter(ignored -> isEdit(pull.proposed().get()))
+                    .filter(ignored -> pull.proposed().get().edit())
                     .map(change -> PullPlan.question(pull.detail().get(), change))
                     .orElseGet(() -> PullPlan.question(
                             pull.detail().get(), pull.proposed().get()));
-            lines.add(Line.from(
-                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(question, Style.EMPTY.bold())));
-            lines.add(Line.from(
-                    Span.styled(" enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel()),
-                    Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" cancel", theme.keyLabel())));
+            lines.add(questionLine(question));
+            lines.add(confirmChips());
         } else if (pull.detail().isPresent()) {
             Optional<PullDetail> detail = pull.detail();
             if (PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty()) {
@@ -905,16 +905,12 @@ public final class AppView {
                     Span.styled(" l ", theme.keyChip()),
                     Span.raw(" Edit labels")));
         }
-        pull.note()
-                .ifPresent(note -> lines.add(Line.from(
-                        Span.styled(
-                                note.ok() ? "✓ " : "✗ ",
-                                Style.EMPTY
-                                        .fg(note.ok() ? theme.success() : theme.error())
-                                        .bold()),
-                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        pull.note().ifPresent(note -> lines.add(noteLine(note)));
         if (lines.isEmpty()) {
-            lines.add(line("Nothing to do.", theme.label()));
+            lines.add(
+                    pull.head().isPresent()
+                            ? line("Nothing to do.", theme.label())
+                            : pending("Asking GitHub for the pull request"));
         }
         return lines;
     }
@@ -941,24 +937,24 @@ public final class AppView {
         if (pull.proposed().isPresent()) {
             return KeyMap.CONFIRM_HINTS;
         }
+        // While a change runs, the keys that propose another one are refused: the bar does not offer them
+        boolean idle = pull.running().isEmpty();
         Optional<PullDetail> detail = pull.detail();
-        boolean approve = PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty();
-        Optional<PullOperation> merge = detail.map(PullPlan::mergeOperation)
-                .filter(operation -> PullPlan.refusal(detail, operation).isEmpty());
-        boolean close = PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty();
-        boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
-        boolean unassign =
-                PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
-        boolean read = !pull.conversation().isEmpty();
+        KeyMap.Offers offers = !idle
+                ? KeyMap.Offers.NONE
+                : new KeyMap.Offers(
+                        PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty(),
+                        detail.map(PullPlan::mergeOperation)
+                                .filter(operation ->
+                                        PullPlan.refusal(detail, operation).isEmpty()),
+                        PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty(),
+                        PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
+                        PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty());
         return KeyMap.pullHints(
-                approve,
-                merge,
-                close,
-                assign,
-                unassign,
+                offers,
                 pull.fromDashboard(),
-                read,
-                pull.head().isPresent());
+                !pull.conversation().isEmpty(),
+                idle && pull.head().isPresent());
     }
 
     // Issue
@@ -968,29 +964,9 @@ public final class AppView {
      * comments, with the cursor's row kept in view.
      */
     private Column issueScreen(IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
-        List<Line> summary = issueHead(issue, now);
+        List<Line> summary = new ArrayList<>(issueHead(issue, now));
         List<Line> next = issueNextStep(issue, login);
-        int room = Math.max(1, bodyRows - summary.size() - next.size() - TILE_ROWS * 3);
-        List<Line> comments = new ArrayList<>();
-        issue.failure(IssueScreen.Part.COMMENTS)
-                .ifPresent(message -> comments.add(warning("Cannot read the comments: " + message)));
-        List<Line> rows = new ArrayList<>();
-        List<Comment> conversation = issue.conversation();
-        for (int index = 0; index < conversation.size(); index++) {
-            boolean selected = index == issue.clampedCursor();
-            rows.add(
-                    issue.isDescription(index)
-                            ? descriptionRow(conversation.get(index), selected, inner)
-                            : commentRow(conversation.get(index), selected, inner, now));
-        }
-        if (issue.comments().isEmpty()) {
-            if (issue.failure(IssueScreen.Part.COMMENTS).isEmpty()) {
-                rows.add(pending("Asking GitHub for the comments"));
-            }
-        } else if (issue.comments().get().isEmpty()) {
-            rows.add(line("No comments yet.", theme.label()));
-        }
-        comments.addAll(window(rows, issue.clampedCursor(), Math.max(1, room - comments.size())));
+        int room = squeezed(summary, next, bodyRows - TILE_ROWS * 3);
         String count = issue.comments().map(list -> String.valueOf(list.size())).orElse("");
         String commentNote =
                 issue.comments().isPresent() && issue.loading(IssueScreen.Part.COMMENTS) ? count + " ⋯" : count;
@@ -998,8 +974,61 @@ public final class AppView {
         return column(
                         fitted("Issue", headNote, false, summary),
                         fitted("Next step", "", true, next),
-                        tile("Comments", commentNote, true, lines(comments)).fill())
+                        conversationTile(
+                                issue,
+                                issue.comments(),
+                                issue.failure(IssueScreen.Part.COMMENTS),
+                                commentNote,
+                                room,
+                                inner,
+                                now))
                 .fill();
+    }
+
+    /**
+     * The rows left for the comments once the tiles above take {@code summary} and {@code next}. On a short terminal,
+     * lines go from the end of the next step, then of the summary, each keeping its first line, so the description
+     * and the cursor's row stay on screen.
+     */
+    static int squeezed(List<Line> summary, List<Line> next, int available) {
+        while (available - summary.size() - next.size() < 1 && next.size() > 1) {
+            next.removeLast();
+        }
+        while (available - summary.size() - next.size() < 1 && summary.size() > 1) {
+            summary.removeLast();
+        }
+        return Math.max(1, available - summary.size() - next.size());
+    }
+
+    /** The description, then the comments, with the cursor's row kept in view, and what is still missing. */
+    private Element conversationTile(
+            DetailScreen detail,
+            Optional<List<Comment>> comments,
+            Optional<String> failure,
+            String note,
+            int room,
+            int inner,
+            Instant now) {
+        List<Line> lines = new ArrayList<>();
+        failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+        List<Line> rows = new ArrayList<>();
+        List<Comment> conversation = detail.conversation();
+        for (int index = 0; index < conversation.size(); index++) {
+            boolean selected = index == detail.clampedCursor();
+            rows.add(
+                    detail.isDescription(index)
+                            ? descriptionRow(conversation.get(index), selected, inner)
+                            : commentRow(conversation.get(index), selected, inner, now));
+        }
+        if (comments.isEmpty()) {
+            if (failure.isEmpty()) {
+                rows.add(pending("Asking GitHub for the comments"));
+            }
+        } else if (comments.get().isEmpty()) {
+            rows.add(line("No comments yet.", theme.label()));
+        }
+        lines.addAll(window(rows, detail.clampedCursor(), Math.max(1, room - lines.size())));
+        return tile("Comments", note, true, lines(lines)).fill();
     }
 
     private List<Line> issueHead(IssueScreen screen, Instant now) {
@@ -1021,7 +1050,7 @@ public final class AppView {
                 Span.styled(status.symbol() + " " + status.text(), toneStyle(status.tone()))));
         // Labels and assignees only when there are some: a line saying "none" would push the comments down
         if (!issue.labels().isEmpty()) {
-            lines.add(field("Labels", String.join(", ", issue.labels())));
+            lines.add(field("Labels", labelSpans(issue.labels(), issue.labelColors())));
         }
         if (!issue.assignees().isEmpty()) {
             lines.add(field("Assignees", String.join(", ", issue.assignees())));
@@ -1035,20 +1064,14 @@ public final class AppView {
     private List<Line> issueNextStep(IssueScreen screen, Optional<String> login) {
         List<Line> lines = new ArrayList<>();
         if (screen.running().isPresent()) {
-            lines.add(pending(screen.running().get().label() + " running"));
+            lines.add(pending(screen.running().get().progressive() + " …"));
         } else if (screen.proposed().isPresent() && screen.head().isPresent()) {
             String question = IssuePlan.question(
                     screen.head().get(),
                     screen.proposed().get(),
-                    screen.change().filter(ignored -> isEdit(screen.proposed().get())));
-            lines.add(Line.from(
-                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(question, Style.EMPTY.bold())));
-            lines.add(Line.from(
-                    Span.styled(" enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel()),
-                    Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" cancel", theme.keyLabel())));
+                    screen.change().filter(ignored -> screen.proposed().get().edit()));
+            lines.add(questionLine(question));
+            lines.add(confirmChips());
         } else if (screen.head().isPresent()) {
             boolean assign = IssuePlan.refusal(screen.head(), PullOperation.ASSIGN, login)
                     .isEmpty();
@@ -1083,6 +1106,21 @@ public final class AppView {
         return lines;
     }
 
+    /** A question waiting for Enter. */
+    private Line questionLine(String question) {
+        return Line.from(
+                Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()), Span.styled(question, Style.EMPTY.bold()));
+    }
+
+    /** The keys under a question: Enter confirms, Esc cancels. */
+    private Line confirmChips() {
+        return Line.from(
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" confirm   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel()));
+    }
+
     private Line noteLine(AppState.OpenRepo.Note note) {
         return Line.from(
                 Span.styled(
@@ -1097,23 +1135,23 @@ public final class AppView {
         if (issue.proposed().isPresent()) {
             return KeyMap.CONFIRM_HINTS;
         }
-        boolean assign =
-                IssuePlan.refusal(issue.head(), PullOperation.ASSIGN, login).isEmpty();
-        boolean unassign =
-                IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login).isEmpty();
-        boolean close =
-                IssuePlan.refusal(issue.head(), PullOperation.CLOSE, login).isEmpty();
+        boolean idle = issue.running().isEmpty();
+        KeyMap.Offers offers = !idle
+                ? KeyMap.Offers.NONE
+                : new KeyMap.Offers(
+                        false,
+                        Optional.empty(),
+                        IssuePlan.refusal(issue.head(), PullOperation.CLOSE, login)
+                                .isEmpty(),
+                        IssuePlan.refusal(issue.head(), PullOperation.ASSIGN, login)
+                                .isEmpty(),
+                        IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login)
+                                .isEmpty());
         return KeyMap.issueHints(
-                assign,
-                unassign,
+                offers,
                 issue.fromDashboard(),
                 !issue.conversation().isEmpty(),
-                issue.head().isPresent(),
-                close);
-    }
-
-    private static boolean isEdit(PullOperation operation) {
-        return operation.edit();
+                idle && issue.head().isPresent());
     }
 
     /** The description, pinned above the comments: its first line of text, read in full with Enter. */
@@ -1178,10 +1216,21 @@ public final class AppView {
         Dashboard.Group focus = dashboard.focus();
         Optional<Dashboard.Row> selected = dashboard.selected();
 
+        // On a short terminal the other tiles peek at fewer rows, so the focused tile keeps at least one
+        Map<Dashboard.Group, List<Line>> peeks = new EnumMap<>(Dashboard.Group.class);
         int peekRows = 0;
-        for (Dashboard.Group group : Dashboard.Group.values()) {
-            if (group != focus) {
-                peekRows += peek(dashboard, group, inner, now).size() + TILE_ROWS;
+        for (int limit = PEEK_ROWS; limit >= 0; limit--) {
+            peeks.clear();
+            peekRows = 0;
+            for (Dashboard.Group group : Dashboard.Group.values()) {
+                if (group != focus) {
+                    List<Line> lines = peek(dashboard, group, inner, now, limit);
+                    peeks.put(group, lines);
+                    peekRows += lines.size() + TILE_ROWS;
+                }
+            }
+            if (free - peekRows - TILE_ROWS >= 1) {
+                break;
             }
         }
         boolean showDetail = selected.isPresent() && free - peekRows - DETAIL_ROWS >= 1 + TILE_ROWS;
@@ -1191,7 +1240,7 @@ public final class AppView {
             Items items = dashboard.items(group);
             String note = items instanceof Items.Ready ? tileCount(dashboard, group) : "";
             if (group != focus) {
-                parts.add(fitted(group.label(), note, false, peek(dashboard, group, inner, now)));
+                parts.add(fitted(group.label(), note, false, peeks.get(group)));
                 continue;
             }
             List<WorkItem> rows = dashboard.rows(group);
@@ -1231,19 +1280,22 @@ public final class AppView {
     }
 
     /** The first items of a group the selection is not in, or what it shows instead of items. */
-    private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now) {
+    /** The first {@code limit} rows of a tile without the focus, then how many more; none leaves the count alone. */
+    private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit) {
         List<WorkItem> rows = dashboard.rows(group);
         if (rows.isEmpty()) {
-            return List.of(noRows(dashboard.filter(group), dashboard.staleHidden(group), dashboard.items(group)));
+            return limit == 0
+                    ? List.of()
+                    : List.of(noRows(dashboard.filter(group), dashboard.staleHidden(group), dashboard.items(group)));
         }
         List<Line> lines = new ArrayList<>();
-        for (int index = 0; index < Math.min(PEEK_ROWS, rows.size()); index++) {
+        for (int index = 0; index < Math.min(limit, rows.size()); index++) {
             WorkItem item = rows.get(index);
             lines.add(MouseMap.picking(
                     dashboardRow(item, false, dashboard.isMarked(item), inner, now), Optional.of(group), index));
         }
-        int more = rows.size() - PEEK_ROWS;
-        if (more > 0) {
+        int more = rows.size() - limit;
+        if (more > 0 && limit > 0) {
             lines.add(line("  … " + more + " more", theme.label()));
         }
         return lines;
@@ -1300,17 +1352,11 @@ public final class AppView {
         if (bulk.running().isPresent()) {
             Dashboard.Bulk.Running running = bulk.running().get();
             String verb = switch (running.operation()) {
-                case APPROVE -> "Approving ";
-                case MERGE, ADMIN_MERGE -> "Merging ";
-                case CLOSE -> "Closing ";
                 case ASSIGN -> "Assigning you to ";
                 case UNASSIGN -> "Unassigning you from ";
-                case RENAME -> "Renaming ";
-                case RELABEL -> "Relabelling ";
-                case EDIT_BODY -> "Editing ";
+                default -> running.operation().progressive() + " ";
             };
-            String noun = isAssignment(running.operation()) ? "item" : "pull request";
-            return Optional.of(pending(verb + plural(String.valueOf(running.count()), noun) + " …"));
+            return Optional.of(pending(verb + plural(String.valueOf(running.count()), running.noun()) + " …"));
         }
         return bulk.note()
                 .map(note -> Line.from(
@@ -1320,10 +1366,6 @@ public final class AppView {
                                         .fg(note.ok() ? theme.success() : theme.error())
                                         .bold()),
                         Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error()))));
-    }
-
-    private static boolean isAssignment(PullOperation operation) {
-        return operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN;
     }
 
     /** One item is named by its number; several are counted. */
@@ -1363,9 +1405,7 @@ public final class AppView {
     }
 
     private static String noun(List<WorkItem> items) {
-        boolean pulls = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
-        boolean issues = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
-        return pulls ? "pull request" : issues ? "issue" : "item";
+        return Dashboard.Bulk.noun(items);
     }
 
     /** Shown when items are marked and nothing else needs the line: the keys that act on them are in the bar. */
@@ -1415,20 +1455,23 @@ public final class AppView {
 
     /** A pull request shows its branch, an issue its labels; the status and the age are the same for both. */
     private Line listRow(Section section, WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
-        String middle = section == Section.PULLS ? item.branch().orElse("") : String.join(", ", item.labels());
         int middleWidth = Math.min(24, Math.max(10, inner / 5));
         int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - middleWidth - 9 - AGE_WIDTH);
-        return selectable(
-                List.of(
-                        Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
-                        kindIcon(item),
-                        Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
-                        Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY),
-                        Span.styled(fit(middle, middleWidth - 1) + " ", theme.label()),
-                        Span.styled(pad(statusWord(item), 9), statusStyle(item)),
-                        Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label())),
-                selected,
-                inner);
+        List<Span> spans = new ArrayList<>(List.of(
+                Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
+                kindIcon(item),
+                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
+                Span.styled(fit(item.title(), titleWidth - 1) + " ", Style.EMPTY)));
+        // A pull request's branch is a name to act on; an issue's labels keep GitHub's colours
+        if (section == Section.PULLS) {
+            spans.add(Span.styled(pad(fit(item.branch().orElse(""), middleWidth - 1), middleWidth), referenceStyle()));
+        } else {
+            spans.addAll(labelSpans(item.labels(), item.labelColors(), middleWidth - 1));
+            spans.add(Span.raw(" "));
+        }
+        spans.add(Span.styled(pad(statusWord(item), 9), statusStyle(item)));
+        spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), theme.label()));
+        return selectable(spans, selected, inner);
     }
 
     /** The state as a symbol, so it reads without colour too. */
@@ -1532,50 +1575,78 @@ public final class AppView {
         return count + " " + noun + ("1".equals(count) ? "" : "s");
     }
 
-    private String branchText(AppState.OpenRepo open) {
+    /** A branch, a repository or an upstream: what the user acts on, in its own colour. */
+    private Style referenceStyle() {
+        return Style.EMPTY.fg(theme.reference());
+    }
+
+    private Span quiet(String text) {
+        return Span.styled(text, theme.label());
+    }
+
+    /** The branch by name, then how it stands against its upstream: up to date, or ahead and behind. */
+    private List<Span> branchSpans(AppState.OpenRepo open) {
         if (open.path().isEmpty() || open.git().isEmpty()) {
-            return open.path().isEmpty() ? "no clone" : "reading";
+            return List.of(quiet(open.path().isEmpty() ? "no clone" : "reading"));
         }
         GitStatus git = open.git().get();
         if (git.detached()) {
-            return "not on a branch (detached HEAD)";
+            return List.of(Span.styled("not on a branch (detached HEAD)", Style.EMPTY.fg(theme.warning())));
         }
+        Span branch = Span.styled(git.branch(), referenceStyle().bold());
         if (git.upstream().isEmpty()) {
-            return git.branch() + ", no upstream branch";
+            return List.of(branch, quiet(", "), Span.styled("no upstream branch", Style.EMPTY.fg(theme.warning())));
         }
-        String upstream = git.upstream().get();
+        Span upstream = Span.styled(git.upstream().get(), referenceStyle());
         if (git.ahead() == 0 && git.behind() == 0) {
-            return git.branch() + ", up to date with " + upstream;
+            return List.of(
+                    branch,
+                    quiet(", "),
+                    Span.styled("up to date", Style.EMPTY.fg(theme.success())),
+                    quiet(" with "),
+                    upstream);
         }
-        return git.branch() + ", " + (git.ahead() > 0 ? git.ahead() + " ahead" : "")
+        String moved = (git.ahead() > 0 ? git.ahead() + " ahead" : "")
                 + (git.ahead() > 0 && git.behind() > 0 ? ", " : "")
-                + (git.behind() > 0 ? git.behind() + " behind" : "") + " " + upstream;
+                + (git.behind() > 0 ? git.behind() + " behind" : "");
+        return List.of(branch, quiet(", "), Span.styled(moved, Style.EMPTY.fg(theme.warning())), quiet(" "), upstream);
     }
 
-    private String changesText(AppState.OpenRepo open) {
+    /** No change reads as done; uncommitted changes as something to look at. */
+    private List<Span> changesSpans(AppState.OpenRepo open) {
         if (open.git().isEmpty()) {
-            return open.path().isEmpty() ? "" : "reading";
+            return List.of(quiet(open.path().isEmpty() ? "" : "reading"));
         }
         GitStatus git = open.git().get();
         if (git.clean()) {
-            return "none";
+            return List.of(Span.styled("none", Style.EMPTY.fg(theme.success())));
         }
-        return RepoPlan.changesWords(git) + ", not committed";
+        return List.of(
+                Span.styled(RepoPlan.changesWords(git), Style.EMPTY.fg(theme.warning())), quiet(", not committed"));
     }
 
-    private static String forkText(AppState.OpenRepo open) {
+    /** A fork names its upstream; not being one is a plain fact, so it reads as secondary text. */
+    private List<Span> forkSpans(AppState.OpenRepo open) {
         if (open.info().isEmpty()) {
-            return "asking GitHub";
+            return List.of(quiet("asking GitHub"));
         }
-        return switch (open.info().get()) {
+        List<Span> spans = new ArrayList<>();
+        switch (open.info().get()) {
             case RepoInfo.Details details
-            when details.fork() ->
-                "fork of " + details.parent().map(RepoRef::fullName).orElse("its upstream")
-                        + (details.archived() ? " · archived" : "");
-            case RepoInfo.Details details when details.archived() -> "not a fork · archived";
-            case RepoInfo.Details ignored -> "not a fork";
-            case RepoInfo.Unavailable unavailable -> unavailable.reason();
-        };
+            when details.fork() -> {
+                spans.add(Span.raw("fork of "));
+                spans.add(
+                        Span.styled(details.parent().map(RepoRef::fullName).orElse("its upstream"), referenceStyle()));
+            }
+            case RepoInfo.Details ignored -> spans.add(quiet("not a fork"));
+            case RepoInfo.Unavailable unavailable ->
+                spans.add(Span.styled(unavailable.reason(), Style.EMPTY.fg(theme.error())));
+        }
+        if (open.info().get() instanceof RepoInfo.Details details && details.archived()) {
+            spans.add(quiet(" · "));
+            spans.add(Span.styled("archived", Style.EMPTY.fg(theme.warning())));
+        }
+        return spans;
     }
 
     private static String defaultBranch(AppState.OpenRepo open) {
@@ -1596,17 +1667,11 @@ public final class AppView {
         if (open.running().isPresent()) {
             lines.add(pending(open.running().get().label() + " running"));
         } else if (open.proposed().isPresent()) {
-            lines.add(Line.from(
-                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(proposal(open, plan, open.proposed().get()), Style.EMPTY.bold())));
+            lines.add(questionLine(proposal(open, plan, open.proposed().get())));
             if (open.proposed().get() == RepoOperation.RESET) {
                 lines.add(line("  " + RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
             }
-            lines.add(Line.from(
-                    Span.styled(" enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel()),
-                    Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" cancel", theme.keyLabel())));
+            lines.add(confirmChips());
         } else {
             plan.update().ifPresent(offer -> lines.add(offerLine("u", offer.text())));
             plan.cloneOffer().ifPresent(offer -> lines.add(offerLine("c", offer.text())));
@@ -1624,14 +1689,7 @@ public final class AppView {
                 plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
             }
         }
-        open.note()
-                .ifPresent(note -> lines.add(Line.from(
-                        Span.styled(
-                                note.ok() ? "✓ " : "✗ ",
-                                Style.EMPTY
-                                        .fg(note.ok() ? theme.success() : theme.error())
-                                        .bold()),
-                        Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())))));
+        open.note().ifPresent(note -> lines.add(noteLine(note)));
         if (lines.isEmpty()) {
             lines.add(line("Nothing to do.", theme.label()));
         }
@@ -1665,7 +1723,7 @@ public final class AppView {
                         .or(() -> plan.syncFork()
                                 .filter(offer -> offer.operation() == operation)
                                 .map(RepoPlan.Offer::text))
-                        .orElse(operation.label() + " " + open.repo().fullName() + "?")
+                        .orElse(operation.label() + " " + open.repo().fullName())
                 + "?";
     }
 
@@ -1980,7 +2038,7 @@ public final class AppView {
         int end = Math.min(rows.size(), start + visible);
         List<Element> elements = new ArrayList<>();
         String about = reader.description()
-                ? " · description of the pull request"
+                ? " · description"
                 : " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : "");
         elements.add(lineElement(Line.from(
                 Span.raw(" "), Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(about, theme.label()))));
@@ -2207,7 +2265,10 @@ public final class AppView {
                         List.of(
                                 marker(index == cursor),
                                 Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
-                                Span.raw(fit(name, Math.max(4, inner - 12))),
+                                Span.styled(
+                                        fit(name, Math.max(4, inner - 12)),
+                                        theme.labelColor(Optional.ofNullable(
+                                                labels.colors().get(name)))),
                                 Span.styled(changed ? (ticked ? " +" : " -") : "", Style.EMPTY.fg(theme.warning()))),
                         index == cursor,
                         inner));
@@ -2284,16 +2345,36 @@ public final class AppView {
         };
     }
 
-    private Element help() {
+    /** Every key, in one column, or in two when one does not fit the height, so ? and q stay on screen. */
+    private Element help(int width, int height) {
+        List<KeyMap.Hint> hints = KeyMap.ALL_HINTS;
+        int fits = Math.max(1, height - 2);
+        int columns = hints.size() <= fits ? 1 : 2;
+        int perColumn = (hints.size() + columns - 1) / columns;
+        int dialogWidth = Math.min(width, columns == 1 ? 60 : 2 * 38);
+        int cell = (dialogWidth - 2) / columns;
+        int keyWidth = columns == 1 ? 12 : 10;
         List<Element> rows = new ArrayList<>();
-        for (KeyMap.Hint hint : KeyMap.ALL_HINTS) {
-            rows.add(lineElement(Line.from(
-                    Span.styled(pad(hint.key(), 12), Style.EMPTY.bold().fg(theme.accent())), Span.raw(hint.label()))));
+        for (int row = 0; row < Math.min(perColumn, fits); row++) {
+            List<Span> spans = new ArrayList<>();
+            for (int column = 0; column < columns; column++) {
+                int index = column * perColumn + row;
+                if (index < hints.size()) {
+                    KeyMap.Hint hint = hints.get(index);
+                    spans.add(Span.styled(
+                            pad(hint.key(), keyWidth), Style.EMPTY.bold().fg(theme.accent())));
+                    spans.add(Span.raw(
+                            column + 1 < columns
+                                    ? pad(fit(hint.label(), cell - keyWidth - 1), cell - keyWidth)
+                                    : hint.label()));
+                }
+            }
+            rows.add(lineElement(Line.from(spans)));
         }
         return dialog(" Keys ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
-                .width(60)
+                .width(dialogWidth)
                 .length(rows.size() + 2);
     }
 
@@ -2313,6 +2394,44 @@ public final class AppView {
 
     private Line field(String label, String value) {
         return Line.from(Span.styled(pad(label, LABEL_WIDTH), theme.label()), Span.raw(value));
+    }
+
+    private Line field(String label, List<Span> value) {
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.styled(pad(label, LABEL_WIDTH), theme.label()));
+        spans.addAll(value);
+        return Line.from(spans);
+    }
+
+    /** Each label in GitHub's colour, separated by commas. */
+    private List<Span> labelSpans(List<String> names, Map<String, Integer> colors) {
+        List<Span> spans = new ArrayList<>();
+        for (String name : names) {
+            if (!spans.isEmpty()) {
+                spans.add(quiet(", "));
+            }
+            spans.add(Span.styled(name, theme.labelColor(Optional.ofNullable(colors.get(name)))));
+        }
+        return spans;
+    }
+
+    /** {@link #labelSpans} cut to {@code width} cells and padded to it, so the columns after it stay aligned. */
+    private List<Span> labelSpans(List<String> names, Map<String, Integer> colors, int width) {
+        List<Span> fitted = new ArrayList<>();
+        int left = width;
+        for (Span span : labelSpans(names, colors)) {
+            if (left <= 0) {
+                break;
+            }
+            int cells = CharWidth.of(span.content());
+            String shown = cells <= left ? span.content() : fit(span.content(), left);
+            fitted.add(Span.styled(shown, span.style()));
+            left -= CharWidth.of(shown);
+        }
+        if (left > 0) {
+            fitted.add(Span.raw(" ".repeat(left)));
+        }
+        return fitted;
     }
 
     private Line failure(String message) {

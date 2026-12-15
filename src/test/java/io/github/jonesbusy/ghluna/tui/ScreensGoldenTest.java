@@ -181,6 +181,8 @@ class ScreensGoldenTest {
         assertTrue(frame.contains("Ready to merge"), frame);
         assertTrue(frame.contains("esc"), frame);
         assertTrue(frame.contains("q"), frame);
+        assertTrue(frame.contains("Comments"), "the conversation keeps a tile: " + frame);
+        assertTrue(frame.contains("(no description)"), "the description row stays on screen: " + frame);
     }
 
     @Test
@@ -405,7 +407,7 @@ class ScreensGoldenTest {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_PULLS);
         model.update(Command.CHANGE_SCOPE);
-        long id = model.state().open().requestId();
+        long id = model.state().open().listsId();
         WorkItem merged = PullFixtures.item(40);
         merged = new WorkItem(
                 merged.kind(),

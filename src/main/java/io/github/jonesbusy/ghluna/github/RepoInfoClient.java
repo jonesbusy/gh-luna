@@ -1,23 +1,19 @@
 package io.github.jonesbusy.ghluna.github;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.kohsuke.github.GHFileNotFoundException;
 import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GitHub;
@@ -27,22 +23,26 @@ import org.kohsuke.github.HttpException;
 @Singleton
 public class RepoInfoClient {
 
-    private static final Pattern MESSAGE = Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+    /** GitHub merges before it answers a fork sync. */
+    private static final Duration SYNC_TIMEOUT = Duration.ofSeconds(60);
 
     private final Supplier<Optional<Token>> tokens;
     private final String endpoint;
-    private final HttpClient http;
+    private final GitHubHttp http;
 
     @Inject
     public RepoInfoClient(TokenSource tokens) {
-        this(tokens::find, GitHubViewerClient.DEFAULT_ENDPOINT);
+        this(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
     }
 
     RepoInfoClient(Supplier<Optional<Token>> tokens, String endpoint) {
+        this(tokens, () -> {}, endpoint);
+    }
+
+    private RepoInfoClient(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint) {
         this.tokens = tokens;
         this.endpoint = endpoint;
-        this.http =
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        this.http = new GitHubHttp(tokens, rejected, endpoint);
     }
 
     /** Blocking: call it off the UI thread. */
@@ -132,31 +132,22 @@ public class RepoInfoClient {
 
     /** Returns GitHub's message on success. Throws with a readable reason otherwise. */
     public String syncFork(RepoRef fork, String branch) throws IOException {
-        Token token = tokens.get().orElseThrow(() -> new IOException("Sign in to sync the fork"));
-        HttpRequest request = HttpRequest.newBuilder(
-                        URI.create(endpoint + "/repos/" + fork.fullName() + "/merge-upstream"))
-                .timeout(Duration.ofSeconds(60))
-                .header("Accept", "application/vnd.github+json")
-                .header("Authorization", "Bearer " + token.value())
-                .header("X-GitHub-Api-Version", "2022-11-28")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"branch\":\"" + json(branch) + "\"}"))
-                .build();
-        HttpResponse<String> response;
-        try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Fork sync was interrupted", e);
-        }
-        String message = message(response.body());
-        return switch (response.statusCode()) {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        body.put("branch", branch);
+        GitHubHttp.Response response = http.exchange(
+                http.token(),
+                "POST",
+                "/repos/" + fork.fullName() + "/merge-upstream",
+                Optional.of(body),
+                Map.of(),
+                SYNC_TIMEOUT);
+        String message = response.message();
+        return switch (response.status()) {
             case 200 -> message.isEmpty() ? "Fork synced." : message;
-            case 401 -> throw new IOException("GitHub rejected the token from " + token.source());
             case 403 -> throw new IOException("GitHub refused the sync: the token cannot write to " + fork.fullName());
             case 404 -> throw new IOException("GitHub cannot find " + fork.fullName() + " or the branch " + branch);
             case 409 -> throw new IOException("Sync conflicts with the upstream: resolve it on GitHub or locally");
-            default ->
-                throw new IOException(message.isEmpty() ? "GitHub answered HTTP " + response.statusCode() : message);
+            default -> throw new IOException(message.isEmpty() ? "GitHub answered HTTP " + response.status() : message);
         };
     }
 
@@ -167,14 +158,5 @@ public class RepoInfoClient {
     private static String reason(Exception e, Token token) {
         String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         return message.replace(token.value(), "***").lines().findFirst().orElse(message);
-    }
-
-    private static String message(String body) {
-        Matcher matcher = MESSAGE.matcher(body);
-        return matcher.find() ? matcher.group(1).replace("\\\"", "\"") : "";
-    }
-
-    private static String json(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

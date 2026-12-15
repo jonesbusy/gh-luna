@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.tui.Theme;
 import io.quarkus.picocli.runtime.annotations.TopCommand;
 import jakarta.inject.Inject;
 import java.io.Console;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -76,12 +77,7 @@ public class GhLunaCommand implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-        if (!isInteractive()) {
-            spec.commandLine()
-                    .getErr()
-                    .println("gh-luna needs an interactive terminal. Try 'gh-luna whoami' or 'gh-luna --help'.");
-            return EXIT_NO_TERMINAL;
-        }
+        // A wrong flag is reported as such, even where there is no terminal to run in
         Optional<RepoRef> requested = Optional.empty();
         if (repo != null) {
             requested = RepoRef.parse(repo);
@@ -89,6 +85,16 @@ public class GhLunaCommand implements Callable<Integer> {
                 spec.commandLine().getErr().println("--repo expects OWNER/NAME, for example jonesbusy/gh-luna.");
                 return EXIT_USAGE;
             }
+        }
+        if (root != null && !Files.isDirectory(root)) {
+            spec.commandLine().getErr().println("--root expects a folder: " + root + " is not one.");
+            return EXIT_USAGE;
+        }
+        if (!isInteractive()) {
+            spec.commandLine()
+                    .getErr()
+                    .println("gh-luna needs an interactive terminal. Try 'gh-luna whoami' or 'gh-luna --help'.");
+            return EXIT_NO_TERMINAL;
         }
         Path start = Path.of("").toAbsolutePath();
         Path scanRoot = root == null ? start : root.toAbsolutePath().normalize();

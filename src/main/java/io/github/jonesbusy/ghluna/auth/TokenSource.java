@@ -1,15 +1,15 @@
 package io.github.jonesbusy.ghluna.auth;
 
+import io.github.jonesbusy.ghluna.process.Processes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * Finds a GitHub token without storing one.
@@ -30,59 +30,64 @@ public class TokenSource {
         Optional<String> run(List<String> command);
     }
 
+    /**
+     * How long the token {@code gh} gave is reused. Every GitHub call asks for a token: without this, each one would
+     * start {@code gh} again. Short enough that {@code gh auth switch} is picked up soon.
+     */
+    static final Duration GH_REUSE = Duration.ofMinutes(5);
+
     private final Function<String, String> environment;
     private final CommandRunner runner;
+    private final LongSupplier nanoTime;
+
+    private Optional<Token> fromGh = Optional.empty();
+    private long fromGhAt;
 
     @Inject
     public TokenSource() {
-        this(System::getenv, TokenSource::runProcess);
+        this(System::getenv, TokenSource::runProcess, System::nanoTime);
     }
 
     TokenSource(Function<String, String> environment, CommandRunner runner) {
-        this.environment = environment;
-        this.runner = runner;
+        this(environment, runner, System::nanoTime);
     }
 
-    public Optional<Token> find() {
+    TokenSource(Function<String, String> environment, CommandRunner runner, LongSupplier nanoTime) {
+        this.environment = environment;
+        this.runner = runner;
+        this.nanoTime = nanoTime;
+    }
+
+    /** Worker threads ask at the same time: one {@code gh} answers them all. A missing token is never reused. */
+    public synchronized Optional<Token> find() {
         String fromEnv = environment.apply(ENV_VARIABLE);
         if (fromEnv != null && !fromEnv.isBlank()) {
             return Optional.of(new Token(fromEnv.strip(), ENV_VARIABLE));
         }
-        return runner.run(List.of("gh", "auth", "token"))
+        long now = nanoTime.getAsLong();
+        if (fromGh.isPresent() && now - fromGhAt < GH_REUSE.toNanos()) {
+            return fromGh;
+        }
+        fromGh = runner.run(List.of("gh", "auth", "token"))
                 .map(String::strip)
                 .filter(value -> !value.isEmpty() && !value.contains("\n"))
                 .map(value -> new Token(value, GH_SOURCE));
+        fromGhAt = now;
+        return fromGh;
+    }
+
+    /** Drops the reused token, after GitHub rejected it: the next call asks {@code gh} again. */
+    public synchronized void forget() {
+        fromGh = Optional.empty();
     }
 
     private static Optional<String> runProcess(List<String> command) {
-        Process process;
         try {
-            process = new ProcessBuilder(command)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .redirectInput(ProcessBuilder.Redirect.from(nullDevice()))
-                    .start();
+            Processes.Result result = Processes.run(command, Optional.empty(), Map.of(), false, GH_TIMEOUT);
+            return result.ok() ? Optional.of(result.output()) : Optional.empty();
         } catch (IOException e) {
-            // gh is not installed or not on the PATH
+            // gh is not installed, not on the PATH, or did not answer in time
             return Optional.empty();
         }
-        try (InputStream out = process.getInputStream()) {
-            byte[] bytes = out.readNBytes(64 * 1024);
-            if (!process.waitFor(GH_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
-                return Optional.empty();
-            }
-            return process.exitValue() == 0 ? Optional.of(new String(bytes, StandardCharsets.UTF_8)) : Optional.empty();
-        } catch (IOException e) {
-            process.destroyForcibly();
-            return Optional.empty();
-        } catch (InterruptedException e) {
-            process.destroyForcibly();
-            Thread.currentThread().interrupt();
-            return Optional.empty();
-        }
-    }
-
-    private static java.io.File nullDevice() {
-        return new java.io.File(System.getProperty("os.name", "").startsWith("Windows") ? "NUL" : "/dev/null");
     }
 }

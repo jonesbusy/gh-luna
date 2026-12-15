@@ -1,0 +1,108 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.tamboui.buffer.Buffer;
+import dev.tamboui.style.Color;
+import dev.tamboui.style.Modifier;
+import dev.tamboui.style.Style;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** Where colour carries meaning: folders, names to act on, statuses and GitHub's label colours. */
+class ColourTest {
+
+    private static final Theme THEME = Theme.RGB;
+    private static final AppView VIEW = new AppView(THEME, "1.2.3", TestClock.FIXED);
+
+    private static Buffer render(AppModel model) {
+        return Frames.render(VIEW.render(model.state(), 80, 24), 80, 24);
+    }
+
+    /** The style of the first cell of {@code text} on screen. */
+    private static Style styleOf(Buffer buffer, String text) {
+        for (int y = 0; y < buffer.height(); y++) {
+            StringBuilder row = new StringBuilder();
+            for (int x = 0; x < buffer.width(); x++) {
+                row.append(buffer.get(x, y).symbol());
+            }
+            int at = row.indexOf(text);
+            if (at >= 0) {
+                return buffer.get(at, y).style();
+            }
+        }
+        throw new AssertionError("Not on screen: " + text + "\n" + Frames.toPlainText(buffer));
+    }
+
+    private static AppModel withFiles() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(
+                model.state().open().requestId(), List.of(".github/ci.yml", ".gitignore", "README.md", "src/App.java"));
+        model.update(Command.UNFOLD);
+        return model;
+    }
+
+    @Test
+    void foldersStandOutAndGuidesStayQuiet() {
+        Buffer buffer = render(withFiles());
+        Style folder = styleOf(buffer, "src/");
+        assertEquals(Optional.of(THEME.accent()), folder.fg());
+        assertTrue(folder.addModifiers().contains(Modifier.BOLD));
+        assertEquals(Optional.of(THEME.muted()), styleOf(buffer, ".gitignore").fg(), "a dotfile steps back");
+        assertEquals(Optional.of(THEME.muted()), styleOf(buffer, "▶").fg(), "a closed folder's arrow stays quiet");
+        assertEquals(Optional.of(THEME.accent()), styleOf(buffer, "▼").fg(), "an open folder's arrow says it is open");
+        assertEquals(Optional.of(THEME.border()), styleOf(buffer, "└─").fg(), "guides are drawn like the borders");
+    }
+
+    @Test
+    void branchesAreNamesToActOnAndNotAForkIsAPlainFact() {
+        Buffer buffer = render(CloneFixtures.insideAClone(CloneFixtures.clean()));
+        assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "main, up").fg());
+        assertEquals(Optional.of(THEME.success()), styleOf(buffer, "up to date").fg());
+        assertEquals(Optional.of(THEME.muted()), styleOf(buffer, "not a fork").fg());
+    }
+
+    @Test
+    void labelsKeepGitHubsColours() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        WorkItem base = IssueFixtures.item();
+        WorkItem labelled = new WorkItem(
+                base.kind(),
+                base.repo(),
+                base.number(),
+                base.title(),
+                base.author(),
+                base.state(),
+                false,
+                Optional.empty(),
+                List.of("bug", "docs"),
+                Instant.parse("2026-12-14T10:00:00Z"),
+                base.url(),
+                Map.of("bug", 0xD73A4A, "docs", 0x5319E7));
+        model.onIssues(model.state().open().listsId(), new Items.Ready(List.of(labelled)));
+        model.update(Command.TAB_ISSUES);
+        Buffer buffer = render(model);
+        assertEquals(
+                Optional.of(Color.rgb(0xD7, 0x3A, 0x4A)), styleOf(buffer, "bug").fg());
+        assertEquals(
+                Optional.of(THEME.labelColor(Optional.of(0x5319E7)).fg().orElseThrow()),
+                styleOf(buffer, "docs").fg(),
+                "a dark label is lightened to read on a dark screen");
+    }
+
+    @Test
+    void aDarkLabelIsLightenedAndALightOneKept() {
+        assertTrue(Theme.luminance(Theme.readable(0x5319E7)) >= Theme.LABEL_LUMINANCE);
+        assertEquals(0xFBCA04, Theme.readable(0xFBCA04));
+        assertEquals(0xD73A4A, Theme.readable(0xD73A4A), "GitHub's bug red reads as it is");
+        assertEquals(0xFFFFFF, Theme.readable(0xFFFFFF));
+        assertEquals(THEME.label(), THEME.labelColor(Optional.empty()), "no colour from GitHub: secondary text");
+        assertEquals(Theme.ANSI.label(), Theme.ANSI.labelColor(Optional.of(0xD73A4A)));
+    }
+}

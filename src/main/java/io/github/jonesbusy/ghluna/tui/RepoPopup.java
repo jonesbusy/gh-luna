@@ -100,6 +100,15 @@ public sealed interface RepoPopup {
             return text.map(value -> (int) value.lines().count()).orElse(0);
         }
 
+        /** The widest line, tabs as the viewer shows them: ← and → stop where the last column is still in view. */
+        int widestLine() {
+            return text.map(value -> value.lines()
+                            .mapToInt(line -> line.replace("\t", "    ").length())
+                            .max()
+                            .orElse(0))
+                    .orElse(0);
+        }
+
         File withText(String value) {
             return new File(requestId, path, Optional.of(value), Optional.empty(), 0, 0);
         }
@@ -113,7 +122,8 @@ public sealed interface RepoPopup {
         }
 
         File shifted(int delta) {
-            return new File(requestId, path, text, failure, scroll, Math.max(0, column + delta));
+            int last = Math.max(0, widestLine() - 1);
+            return new File(requestId, path, text, failure, scroll, Math.min(Math.max(0, column + delta), last));
         }
     }
 }

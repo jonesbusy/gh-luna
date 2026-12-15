@@ -119,7 +119,7 @@ class KeyMapTest {
 
     @Test
     void pullHintsOnlyOfferWhatWouldBeAccepted() {
-        List<String> none = KeyMap.pullHints(false, Optional.empty()).stream()
+        List<String> none = KeyMap.pullHints(KeyMap.Offers.NONE, false, false, false).stream()
                 .map(KeyMap.Hint::key)
                 .toList();
         assertFalse(none.contains("a"));
@@ -127,7 +127,12 @@ class KeyMapTest {
         assertTrue(none.contains("esc"));
         assertTrue(none.contains("?") && none.contains("q"));
 
-        List<String> both = KeyMap.pullHints(true, Optional.of(PullOperation.ADMIN_MERGE)).stream()
+        List<String> both = KeyMap.pullHints(
+                        new KeyMap.Offers(true, Optional.of(PullOperation.ADMIN_MERGE), false, false, false),
+                        false,
+                        false,
+                        false)
+                .stream()
                 .map(KeyMap.Hint::label)
                 .toList();
         assertTrue(both.contains("approve"));
@@ -281,12 +286,15 @@ class KeyMapTest {
 
     @Test
     void thePullBarOffersDiffTitleAndLabelsOnceThePullRequestHasArrived() {
-        List<String> keys = KeyMap.pullHints(true, Optional.empty(), false, false, false, false, false, true).stream()
-                .map(KeyMap.Hint::key)
-                .toList();
+        List<String> keys =
+                KeyMap.pullHints(new KeyMap.Offers(true, Optional.empty(), false, false, false), false, false, true)
+                        .stream()
+                        .map(KeyMap.Hint::key)
+                        .toList();
         assertTrue(keys.containsAll(List.of("v", "e", "l")), keys.toString());
         List<String> before =
-                KeyMap.pullHints(true, Optional.empty(), false, false, false, false, false, false).stream()
+                KeyMap.pullHints(new KeyMap.Offers(true, Optional.empty(), false, false, false), false, false, false)
+                        .stream()
                         .map(KeyMap.Hint::key)
                         .toList();
         assertFalse(before.contains("e"), before.toString());
@@ -294,16 +302,20 @@ class KeyMapTest {
 
     @Test
     void theIssueBarNamesWhereEscGoesAndOffersOnlyWhatWouldBeAccepted() {
-        List<String> keys = KeyMap.issueHints(true, false, false, true, true).stream()
-                .map(KeyMap.Hint::key)
-                .toList();
+        List<String> keys =
+                KeyMap.issueHints(new KeyMap.Offers(false, Optional.empty(), false, true, false), false, true, true)
+                        .stream()
+                        .map(KeyMap.Hint::key)
+                        .toList();
         assertEquals("esc", keys.getFirst());
         assertTrue(keys.containsAll(List.of("i", "e", "l", "enter")), keys.toString());
         assertFalse(keys.contains("u"), keys.toString());
         assertFalse(keys.contains("v"), keys.toString());
         assertEquals(
                 "back to dashboard",
-                KeyMap.issueHints(false, false, true, false, false).getFirst().label());
+                KeyMap.issueHints(KeyMap.Offers.NONE, true, false, false)
+                        .getFirst()
+                        .label());
     }
 
     @Test

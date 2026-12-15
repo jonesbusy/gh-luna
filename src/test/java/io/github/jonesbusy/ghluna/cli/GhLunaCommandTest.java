@@ -41,4 +41,20 @@ class GhLunaCommandTest {
         assertTrue(result.getOutput().contains("smoke"), result.getOutput());
         assertTrue(result.getOutput().contains("whoami"), result.getOutput());
     }
+
+    @Test
+    @Launch(
+            value = {"--repo", "not-a-repo"},
+            exitCode = GhLunaCommand.EXIT_USAGE)
+    void aBadRepoIsAUsageErrorEvenWithoutATerminal(LaunchResult result) {
+        assertTrue(result.getErrorOutput().contains("--repo expects OWNER/NAME"), result.getErrorOutput());
+    }
+
+    @Test
+    @Launch(
+            value = {"--root", "no-such-folder-for-gh-luna"},
+            exitCode = GhLunaCommand.EXIT_USAGE)
+    void aMissingRootIsAUsageError(LaunchResult result) {
+        assertTrue(result.getErrorOutput().contains("--root expects a folder"), result.getErrorOutput());
+    }
 }

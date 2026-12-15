@@ -293,4 +293,61 @@ class AppViewTest {
             assertEquals("│", buffer.get(79, y).symbol(), "right border on row " + y);
         }
     }
+
+    @Test
+    void whileAChangeRunsTheBarOffersNoOtherChange() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        assertTrue(lastLine(frame(model, 120, 24)).contains("approve"), frame(model, 120, 24));
+        model.update(Action.Command.APPROVE);
+        model.update(Action.Command.OPEN);
+
+        String bar = lastLine(frame(model, 120, 24));
+        assertFalse(bar.contains("approve"), bar);
+        assertFalse(bar.contains("merge"), bar);
+        assertTrue(frame(model, 120, 24).contains("Approving …"), frame(model, 120, 24));
+    }
+
+    private static String lastLine(String frame) {
+        List<String> lines = frame.lines().filter(line -> !line.isBlank()).toList();
+        return lines.getLast();
+    }
+
+    @Test
+    void theHelpKeepsEveryKeyOnScreenAtTheMinimumSize() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        model.update(Action.Command.TOGGLE_HELP);
+        String frame = frame(model, 60, 16);
+        assertTrue(frame.contains("quit"), frame);
+        assertTrue(frame.contains("help"), frame);
+    }
+
+    @Test
+    void theFocusedDashboardTileKeepsARowAtTheMinimumSize() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        long id = ((AppModel.Effect.LoadDashboard)
+                        ((AppModel.Effect.Batch) model.start()).effects().get(1))
+                .requestId();
+        RepoRef repo = new RepoRef("octocat", "gh-luna");
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(WorkNavigationTest.pull(repo, 1))));
+        model.onDashboard(
+                id,
+                Dashboard.Group.REVIEW,
+                new Items.Ready(List.of(
+                        WorkNavigationTest.pull(repo, 2),
+                        WorkNavigationTest.pull(repo, 3),
+                        WorkNavigationTest.pull(repo, 4),
+                        WorkNavigationTest.pull(repo, 5))));
+        model.onDashboard(
+                id,
+                Dashboard.Group.ASSIGNED,
+                new Items.Ready(List.of(
+                        WorkNavigationTest.issue(repo, 6),
+                        WorkNavigationTest.issue(repo, 7),
+                        WorkNavigationTest.issue(repo, 8),
+                        WorkNavigationTest.issue(repo, 9))));
+        String frame = frame(model, 60, 16);
+        assertTrue(frame.contains("#1"), frame);
+    }
 }

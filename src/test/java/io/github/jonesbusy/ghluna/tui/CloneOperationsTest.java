@@ -165,7 +165,7 @@ class CloneOperationsTest {
         String text = String.join(
                 "\n",
                 java.util.stream.IntStream.rangeClosed(1, 50)
-                        .mapToObj(index -> "line " + index)
+                        .mapToObj(index -> "line " + index + " of a file with long enough lines to shift")
                         .toList());
         model.onFile(read.requestId(), text);
         model.update(Command.END, 10, 80, 24);
@@ -174,6 +174,14 @@ class CloneOperationsTest {
                 ((RepoPopup.File) model.state().repoPopup().orElseThrow()).scroll());
         model.update(Command.UNFOLD, 10, 80, 24);
         assertEquals(8, ((RepoPopup.File) model.state().repoPopup().orElseThrow()).column());
+        for (int presses = 0; presses < 100; presses++) {
+            model.update(Command.UNFOLD, 10, 80, 24);
+        }
+        int widest = ("line 50 of a file with long enough lines to shift").length();
+        assertEquals(
+                widest - 1,
+                ((RepoPopup.File) model.state().repoPopup().orElseThrow()).column(),
+                "the last column stays in view");
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().repoPopup().isEmpty());
     }

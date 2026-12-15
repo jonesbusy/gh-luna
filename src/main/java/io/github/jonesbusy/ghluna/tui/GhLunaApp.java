@@ -24,11 +24,13 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -41,7 +43,9 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -217,8 +221,15 @@ public final class GhLunaApp extends ToolkitApp {
     /** Runs off the render thread. Results are handed back to the render thread, one call per step. */
     private void load(AppModel.Effect.Load load) {
         // Local scan first: it is fast and shows something while GitHub answers
-        var locals = finder.scan(load.root(), CloneFinder.DEFAULT_DEPTH);
-        runner().runOnRenderThread(() -> model.onLocals(load.requestId(), locals));
+        List<CloneFinder.LocalClone> locals;
+        try {
+            locals = finder.scan(load.root(), CloneFinder.DEFAULT_DEPTH);
+        } catch (RuntimeException unreadable) {
+            // A folder that cannot be read must not stop GitHub's list from loading
+            locals = List.of();
+        }
+        List<CloneFinder.LocalClone> found = locals;
+        runner().runOnRenderThread(() -> model.onLocals(load.requestId(), found));
 
         // The organisation list is small, so it comes before the scope's repositories. A local scope asks GitHub for
         // nothing.
@@ -270,7 +281,7 @@ public final class GhLunaApp extends ToolkitApp {
     private static void showing(Lister lister, Consumer<Items> show) {
         try {
             lister.list(listed -> show.accept(shown(listed)));
-        } catch (WorkClient.SignInRequired needed) {
+        } catch (SignInRequired needed) {
             show.accept(new Items.NeedsSignIn());
         } catch (IOException | RuntimeException failure) {
             show.accept(new Items.Failed(messageOf(failure)));
@@ -415,16 +426,20 @@ public final class GhLunaApp extends ToolkitApp {
         int number = load.number();
         Set<PullScreen.Part> parts = load.parts();
         if (parts.contains(PullScreen.Part.REVIEWS)) {
-            pullPart(load, PullScreen.Part.REVIEWS, () -> {
-                var reviews = pulls.reviews(load.repo(), number);
-                return () -> model.onPullReviews(id, number, reviews);
-            });
+            part(
+                    () -> {
+                        var reviews = pulls.reviews(load.repo(), number);
+                        return () -> model.onPullReviews(id, number, reviews);
+                    },
+                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.REVIEWS, message));
         }
         if (parts.contains(PullScreen.Part.COMMENTS)) {
-            pullPart(load, PullScreen.Part.COMMENTS, () -> {
-                var comments = pulls.comments(load.repo(), number);
-                return () -> model.onPullComments(id, number, comments);
-            });
+            part(
+                    () -> {
+                        var comments = pulls.comments(load.repo(), number);
+                        return () -> model.onPullComments(id, number, comments);
+                    },
+                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message));
         }
         if (parts.contains(PullScreen.Part.HEAD)) {
             Thread.ofVirtual().name("gh-luna-pull").start(() -> {
@@ -458,80 +473,34 @@ public final class GhLunaApp extends ToolkitApp {
         long id = load.requestId();
         int number = load.number();
         if (load.parts().contains(IssueScreen.Part.HEAD)) {
-            issuePart(load, IssueScreen.Part.HEAD, () -> {
-                Issue issue = pulls.issue(load.repo(), number);
-                return () -> model.onIssueHead(id, issue);
-            });
+            part(
+                    () -> {
+                        Issue issue = pulls.issue(load.repo(), number);
+                        return () -> model.onIssueHead(id, issue);
+                    },
+                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message));
         }
         if (load.parts().contains(IssueScreen.Part.COMMENTS)) {
-            issuePart(load, IssueScreen.Part.COMMENTS, () -> {
-                var comments = pulls.issueComments(load.repo(), number);
-                return () -> model.onIssueComments(id, number, comments);
-            });
+            part(
+                    () -> {
+                        var comments = pulls.issueComments(load.repo(), number);
+                        return () -> model.onIssueComments(id, number, comments);
+                    },
+                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.COMMENTS, message));
         }
-    }
-
-    private void issuePart(AppModel.Effect.LoadIssue load, IssueScreen.Part part, PartRead read) {
-        Thread.ofVirtual().name("gh-luna-issue").start(() -> {
-            Runnable apply;
-            try {
-                apply = read.read();
-            } catch (IOException | RuntimeException failure) {
-                String message = messageOf(failure);
-                apply = () -> model.onIssueFailure(load.requestId(), load.number(), part, message);
-            }
-            runner().runOnRenderThread(apply);
-        });
     }
 
     /** The one place an issue changes on GitHub: only a change the user confirmed on the screen reaches it. */
     private void performIssue(AppModel.Effect.RunIssue run) {
-        PullActionResult result;
-        try {
-            String message = switch (run.operation()) {
-                case ASSIGN -> {
-                    pulls.assign(run.repo(), run.number());
-                    yield "Assigned #" + run.number() + " to you";
-                }
-                case UNASSIGN -> {
-                    pulls.unassign(run.repo(), run.number());
-                    yield "Removed you from the assignees of #" + run.number();
-                }
-                case CLOSE -> {
-                    pulls.closeIssue(run.repo(), run.number());
-                    yield "Closed #" + run.number();
-                }
-                case RENAME, RELABEL, EDIT_BODY -> {
-                    PullChange change = run.change()
-                            .orElseThrow(() -> new IllegalStateException("Nothing to change on #" + run.number()));
-                    yield switch (change) {
-                        case PullChange.Title title -> {
-                            pulls.renameIssue(run.repo(), run.number(), title.title());
-                            yield "Renamed #" + run.number();
-                        }
-                        case PullChange.Body body -> {
-                            pulls.describeIssue(run.repo(), run.number(), body.body());
-                            yield "Changed the description of #" + run.number();
-                        }
-                        case PullChange.Labels labels -> {
-                            pulls.relabel(run.repo(), run.number(), labels.added(), labels.removed());
-                            yield "Changed the labels of #" + run.number();
-                        }
-                    };
-                }
-                case APPROVE, MERGE, ADMIN_MERGE ->
-                    throw new IllegalStateException(run.operation().label() + " is for pull requests");
-            };
-            result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
-        } catch (IOException | RuntimeException failure) {
-            result = new PullActionResult(
-                    run.requestId(),
-                    run.operation(),
-                    run.number(),
-                    false,
-                    run.operation().label() + " failed: " + messageOf(failure));
-        }
-        PullActionResult done = result;
+        PullActionResult done = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
+            case CLOSE -> {
+                pulls.closeIssue(run.repo(), run.number());
+                yield "Closed #" + run.number();
+            }
+            case APPROVE, MERGE, ADMIN_MERGE ->
+                throw new IllegalStateException(run.operation().label() + " is for pull requests");
+            default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
+        });
         runner().runOnRenderThread(() -> run(model.onIssueActionDone(done)));
     }
 
@@ -557,8 +526,8 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadLabels(AppModel.Effect.LoadLabels load) {
         try {
-            List<String> labels = pulls.labels(load.repo());
-            runner().runOnRenderThread(() -> model.onLabels(load.requestId(), labels));
+            PullClient.RepoLabels labels = pulls.labels(load.repo());
+            runner().runOnRenderThread(() -> model.onLabels(load.requestId(), labels.names(), labels.colors()));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             runner().runOnRenderThread(() -> model.onLabelsFailure(load.requestId(), message));
@@ -592,14 +561,14 @@ public final class GhLunaApp extends ToolkitApp {
         Runnable read() throws IOException;
     }
 
-    private void pullPart(AppModel.Effect.LoadPull load, PullScreen.Part part, PartRead read) {
-        Thread.ofVirtual().name("gh-luna-pull").start(() -> {
+    /** Reads one part on its own thread: what it read, or its failure, is applied on the render thread. */
+    private void part(PartRead read, Function<String, Runnable> failed) {
+        Thread.ofVirtual().name("gh-luna-part").start(() -> {
             Runnable apply;
             try {
                 apply = read.read();
             } catch (IOException | RuntimeException failure) {
-                String message = messageOf(failure);
-                apply = () -> model.onPullFailure(load.requestId(), load.number(), part, message);
+                apply = failed.apply(messageOf(failure));
             }
             runner().runOnRenderThread(apply);
         });
@@ -607,57 +576,75 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */
     private void performPull(AppModel.Effect.RunPull run) {
-        PullActionResult result;
-        try {
-            String message = switch (run.operation()) {
-                case APPROVE -> {
-                    pulls.approve(run.repo(), run.number());
-                    yield "Approved #" + run.number();
-                }
-                case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha());
-                case CLOSE -> {
-                    pulls.close(run.repo(), run.number());
-                    yield "Closed #" + run.number();
-                }
-                case ASSIGN -> {
-                    pulls.assign(run.repo(), run.number());
-                    yield "Assigned #" + run.number() + " to you";
-                }
-                case UNASSIGN -> {
-                    pulls.unassign(run.repo(), run.number());
-                    yield "Removed you from the assignees of #" + run.number();
-                }
-                case RENAME, RELABEL, EDIT_BODY -> applyChange(run);
-            };
-            result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
-        } catch (IOException | RuntimeException failure) {
-            result = new PullActionResult(
-                    run.requestId(),
-                    run.operation(),
-                    run.number(),
-                    false,
-                    run.operation().label() + " failed: " + messageOf(failure));
-        }
-        PullActionResult done = result;
+        PullActionResult done = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
+            case APPROVE -> {
+                pulls.approve(run.repo(), run.number());
+                yield "Approved #" + run.number();
+            }
+            case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha());
+            case CLOSE -> {
+                pulls.close(run.repo(), run.number());
+                yield "Closed #" + run.number();
+            }
+            default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
+        });
         runner().runOnRenderThread(() -> run(model.onPullActionDone(done)));
     }
 
-    private String applyChange(AppModel.Effect.RunPull run) throws IOException {
-        PullChange change =
-                run.change().orElseThrow(() -> new IllegalStateException("Nothing to change on #" + run.number()));
-        return switch (change) {
-            case PullChange.Title title -> {
-                pulls.rename(run.repo(), run.number(), title.title());
-                yield "Renamed #" + run.number();
+    /** A change that reads its message from GitHub's call, or the reason it failed. */
+    @FunctionalInterface
+    private interface Change {
+        String apply() throws IOException;
+    }
+
+    private static PullActionResult act(long requestId, PullOperation operation, int number, Change change) {
+        try {
+            return new PullActionResult(requestId, operation, number, true, change.apply());
+        } catch (IOException | RuntimeException failure) {
+            return new PullActionResult(
+                    requestId, operation, number, false, operation.label() + " failed: " + messageOf(failure));
+        }
+    }
+
+    /** What a pull request and an issue change alike: the assignees, the labels, the title and the description. */
+    private String shared(PullOperation operation, RepoRef repo, int number, Optional<PullChange> change, boolean issue)
+            throws IOException {
+        return switch (operation) {
+            case ASSIGN -> {
+                pulls.assign(repo, number);
+                yield "Assigned #" + number + " to you";
             }
-            case PullChange.Body body -> {
-                pulls.describe(run.repo(), run.number(), body.body());
-                yield "Changed the description of #" + run.number();
+            case UNASSIGN -> {
+                pulls.unassign(repo, number);
+                yield "Removed you from the assignees of #" + number;
             }
-            case PullChange.Labels labels -> {
-                pulls.relabel(run.repo(), run.number(), labels.added(), labels.removed());
-                yield "Changed the labels of #" + run.number();
+            case RENAME, RELABEL, EDIT_BODY -> {
+                PullChange edit =
+                        change.orElseThrow(() -> new IllegalStateException("Nothing to change on #" + number));
+                yield switch (edit) {
+                    case PullChange.Title title -> {
+                        if (issue) {
+                            pulls.renameIssue(repo, number, title.title());
+                        } else {
+                            pulls.rename(repo, number, title.title());
+                        }
+                        yield "Renamed #" + number;
+                    }
+                    case PullChange.Body body -> {
+                        if (issue) {
+                            pulls.describeIssue(repo, number, body.body());
+                        } else {
+                            pulls.describe(repo, number, body.body());
+                        }
+                        yield "Changed the description of #" + number;
+                    }
+                    case PullChange.Labels labels -> {
+                        pulls.relabel(repo, number, labels.added(), labels.removed());
+                        yield "Changed the labels of #" + number;
+                    }
+                };
             }
+            case APPROVE, MERGE, ADMIN_MERGE, CLOSE -> throw new IllegalStateException("Not a shared change");
         };
     }
 
@@ -678,19 +665,31 @@ public final class GhLunaApp extends ToolkitApp {
      * keep the order they were marked in.
      */
     private void performBulk(AppModel.Effect.RunBulk run) {
-        ExecutorService pool = Executors.newFixedThreadPool(
-                Math.min(BULK_PARALLELISM, run.items().size()));
+        Semaphore slots = new Semaphore(BULK_PARALLELISM);
         List<BulkResult.Outcome> outcomes;
-        try {
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<CompletableFuture<BulkResult.Outcome>> pending = run.items().stream()
-                    .map(item -> CompletableFuture.supplyAsync(() -> bulkOutcome(run.operation(), item), pool))
+                    .map(item -> CompletableFuture.supplyAsync(() -> throttled(slots, run.operation(), item), pool))
                     .toList();
             outcomes = pending.stream().map(CompletableFuture::join).toList();
-        } finally {
-            pool.shutdown();
         }
-        BulkResult done = new BulkResult(run.requestId(), run.operation(), outcomes, noun(run));
+        BulkResult done =
+                new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
         runner().runOnRenderThread(() -> run(model.onBulkDone(done)));
+    }
+
+    private BulkResult.Outcome throttled(Semaphore slots, PullOperation operation, WorkItem item) {
+        try {
+            slots.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new BulkResult.Outcome(item.repo(), item.number(), false, operation.label() + " was interrupted");
+        }
+        try {
+            return bulkOutcome(operation, item);
+        } finally {
+            slots.release();
+        }
     }
 
     private BulkResult.Outcome bulkOutcome(PullOperation operation, WorkItem item) {
@@ -744,17 +743,6 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** How the summary names the items: by their kind, or items when the run mixes them or is an assignment. */
-    private static String noun(AppModel.Effect.RunBulk run) {
-        boolean pulls = run.items().stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
-        boolean issues = run.items().stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
-        boolean assignment = run.operation() == PullOperation.ASSIGN || run.operation() == PullOperation.UNASSIGN;
-        if (assignment && !issues) {
-            return "items";
-        }
-        return pulls ? "pull requests" : issues ? "issues" : "items";
-    }
-
     /** Pull requests changed at once in a bulk run: enough to finish a batch quickly, few enough to stay polite to GitHub. */
     static final int BULK_PARALLELISM = 5;
 
@@ -772,12 +760,11 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /** Anything that escapes would leave the picker on "loading" forever, so it becomes a visible state. */
-    private static RepoListing safely(java.util.function.Supplier<RepoListing> call) {
+    private static RepoListing safely(Supplier<RepoListing> call) {
         try {
             return call.get();
-        } catch (Throwable failure) {
-            String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
-            return new RepoListing.Failed(message);
+        } catch (RuntimeException failure) {
+            return new RepoListing.Failed(messageOf(failure));
         }
     }
 }

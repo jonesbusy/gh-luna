@@ -1,10 +1,14 @@
 package io.github.jonesbusy.ghluna.repo;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** A GitHub repository, identified by owner and name. Immutable and comparable, so it can key a set of repos. */
+/**
+ * A GitHub repository, identified by owner and name. GitHub ignores case in both, so equality does too: a clone whose
+ * remote says {@code Octocat/Hello} is the repository the API calls {@code octocat/hello}.
+ */
 public record RepoRef(String owner, String name) implements Comparable<RepoRef> {
 
     /** GitHub allows letters, digits, dots, dashes and underscores in both parts. */
@@ -13,7 +17,13 @@ public record RepoRef(String owner, String name) implements Comparable<RepoRef> 
     public RepoRef {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(name, "name");
-        if (!PART.matcher(owner).matches() || !PART.matcher(name).matches()) {
+        // . and .. would change the path of an API call or of a clone; a leading dash reads as a git option
+        if (!PART.matcher(owner).matches()
+                || !PART.matcher(name).matches()
+                || owner.startsWith("-")
+                || owner.startsWith(".")
+                || name.equals(".")
+                || name.equals("..")) {
             throw new IllegalArgumentException("Not a GitHub repository name: " + owner + "/" + name);
         }
     }
@@ -42,6 +52,16 @@ public record RepoRef(String owner, String name) implements Comparable<RepoRef> 
     public int compareTo(RepoRef other) {
         int byOwner = owner.compareToIgnoreCase(other.owner);
         return byOwner != 0 ? byOwner : name.compareToIgnoreCase(other.name);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof RepoRef that && owner.equalsIgnoreCase(that.owner) && name.equalsIgnoreCase(that.name);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(owner.toLowerCase(Locale.ROOT), name.toLowerCase(Locale.ROOT));
     }
 
     @Override
