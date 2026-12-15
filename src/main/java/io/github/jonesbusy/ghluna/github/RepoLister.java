@@ -88,8 +88,9 @@ public class RepoLister {
             for (GHRepository repository : source) {
                 RepoRef ref = toRef(repository);
                 repos.add(ref);
-                if (repository.isFork() || repository.isArchived()) {
-                    flags.put(ref, new RepoFlags(repository.isFork(), repository.isArchived()));
+                RepoFlags found = new RepoFlags(repository.isFork(), repository.isArchived(), repository.isPrivate());
+                if (found.any()) {
+                    flags.put(ref, found);
                 }
                 if (repos.size() % PAGE_SIZE == 0) {
                     progress.accept(new RepoListing.Partial(login, value.source(), List.copyOf(repos), flags));

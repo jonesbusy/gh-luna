@@ -35,7 +35,8 @@ when you confirm a change.
   Assigned to you, and `u` there takes you off it again.
 - **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
   the `local` scope to see the clones only, which asks GitHub for nothing and works without a token.
-  Each row marks a fork with `fork` and an archived repository with `archived`, in words so they show without colour.
+  Each row marks a private repository with `private`, a fork with `fork` and an archived repository with `archived`, in
+  words so they show without colour.
   The groups say where a repository was found (`Cloned locally`, `Personal`, an organisation), so the rows do not.
 - **Fork and clean up from the list:** `n` forks another owner's repository into your account or one of your
   organisations, chosen in a popup (your account first). It is refused when the destination already has a repository
@@ -196,7 +197,7 @@ GH_LUNA_THEME=dracula gh-luna
 Labels keep the colours they have on GitHub, lightened when one is too dark to read on a dark screen. Branch and
 repository names have a colour of their own, and statuses are green, yellow or red by what they mean. In the lists,
 the last activity is green within a week, yellow within a month, and red after (items idle for a month are hidden until
-`h` shows them). On the repository list, `fork` and `archived` have their own colours. In the file tree,
+`h` shows them). On the repository list, `private`, `fork` and `archived` have their own colours. In the file tree,
 folders stand out from files, and dotfiles step back.
 
 A terminal with `COLORTERM=truecolor` shows the palette as it is, one with 256 colours its nearest match, and others

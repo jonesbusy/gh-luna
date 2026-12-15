@@ -454,12 +454,19 @@ public final class AppView {
     }
 
     /**
-     * A repository of the list: its name, then what GitHub says about it, a fork or archived, each in its colour. Where
+     * A repository of the list: its name, then what GitHub says about it, private, a fork or archived, each in its
+     * colour. Where
      * it was found goes without saying: the group it sits under says it.
      */
     private Line entryRow(Entry entry, boolean selected, int inner) {
         List<Span> flags = new ArrayList<>();
+        if (entry.flags().privateRepo()) {
+            flags.add(Span.styled("private", Style.EMPTY.fg(theme.restricted())));
+        }
         if (entry.flags().fork()) {
+            if (!flags.isEmpty()) {
+                flags.add(quiet(" · "));
+            }
             flags.add(Span.styled("fork", referenceStyle()));
         }
         if (entry.flags().archived()) {

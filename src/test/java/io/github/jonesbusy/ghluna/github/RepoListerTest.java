@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.io.IOException;
@@ -122,6 +123,10 @@ class RepoListerTest {
         assertEquals(
                 List.of(new RepoRef("octocat", "gh-luna"), new RepoRef("jenkins-infra", "plugin-modernizer")),
                 listed.repos());
+        assertEquals(new RepoFlags(false, false, true), listed.flags().get(new RepoRef("octocat", "gh-luna")));
+        assertFalse(
+                listed.flags().containsKey(new RepoRef("jenkins-infra", "plugin-modernizer")),
+                "a public repository that is neither a fork nor archived has nothing to show");
     }
 
     @Test

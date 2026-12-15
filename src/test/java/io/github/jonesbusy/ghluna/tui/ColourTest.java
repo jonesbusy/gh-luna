@@ -160,11 +160,12 @@ class ColourTest {
                         List.of(fork, old),
                         Map.of(
                                 fork,
-                                new io.github.jonesbusy.ghluna.repo.RepoFlags(true, false),
+                                new io.github.jonesbusy.ghluna.repo.RepoFlags(true, false, true),
                                 old,
                                 new io.github.jonesbusy.ghluna.repo.RepoFlags(false, true))));
         Buffer buffer = render(model);
         assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "fork ").fg());
         assertEquals(Optional.of(THEME.warning()), styleOf(buffer, "archived").fg());
+        assertEquals(Optional.of(THEME.restricted()), styleOf(buffer, "private").fg());
     }
 }
