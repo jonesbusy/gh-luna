@@ -52,6 +52,33 @@ public final class KeyMap {
             new Hint("enter", "done"),
             new Hint("esc", "cancel"));
 
+    public static final List<Hint> BODY_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("enter", "new line"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "cancel"));
+
+    /** The reader on a description: e edits it. */
+    public static final List<Hint> DESCRIPTION_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("e", "edit"),
+            new Hint("pgup/dn", "page"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    public static final List<Hint> BRANCH_HINTS = List.of(
+            new Hint("type", "to filter"),
+            new Hint("↑↓", "choose"),
+            new Hint("enter", "switch"),
+            new Hint("esc", "clear or close"));
+
+    public static final List<Hint> FILE_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("pgup/dn", "page"),
+            new Hint("←→", "shift"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> LABEL_HINTS = List.of(
             new Hint("↑↓", "choose"),
             new Hint("space", "tick"),
@@ -96,7 +123,6 @@ public final class KeyMap {
         if (marked) {
             hints.add(new Hint("a", "approve"));
             hints.add(new Hint("m", "merge"));
-            hints.add(new Hint("x", "close"));
         }
         if (marked || !assignedTile) {
             hints.add(new Hint("i", "assign me"));
@@ -108,6 +134,8 @@ public final class KeyMap {
             hints.add(new Hint("esc", "clear"));
         }
         hints.add(new Hint("enter", "open"));
+        // After Enter: the bar drops the middle hints first, and x on the cursor's item is less common than opening it
+        hints.add(new Hint("x", "close"));
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
         hints.add(new Hint("o", "browser"));
@@ -163,6 +191,37 @@ public final class KeyMap {
             boolean hidingStale,
             boolean upstream,
             boolean files) {
+        return repositoryTabHints(section, update, clone, syncFork, homeLabel, hidingStale, upstream, files, false);
+    }
+
+    /** {@code closedPulls} is whether the pull requests tab lists closed ones too: c then offers open only. */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream,
+            boolean files,
+            boolean closedPulls) {
+        return repositoryTabHints(
+                section, update, clone, syncFork, homeLabel, hidingStale, upstream, files, closedPulls, false, false);
+    }
+
+    /** {@code reset} and {@code branches} are whether x and b would be accepted on the overview now. */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream,
+            boolean files,
+            boolean closedPulls,
+            boolean reset,
+            boolean branches) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("tab", section.next().label().toLowerCase()));
         hints.add(new Hint("esc", "back to " + homeLabel));
@@ -172,8 +231,14 @@ public final class KeyMap {
             if (clone) {
                 hints.add(new Hint("c", "clone"));
             }
+            if (branches) {
+                hints.add(new Hint("b", "branch"));
+            }
             if (syncFork) {
                 hints.add(new Hint("s", "sync fork"));
+            }
+            if (reset) {
+                hints.add(new Hint("x", "reset"));
             }
             if (upstream) {
                 hints.add(new Hint("f", "upstream"));
@@ -182,6 +247,7 @@ public final class KeyMap {
         hints.add(new Hint("r", "refresh"));
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
+            hints.add(new Hint("enter", "open"));
             hints.add(new Hint("←→", "fold"));
         }
         // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious
@@ -191,9 +257,13 @@ public final class KeyMap {
             hints.add(new Hint("o", "browser"));
             hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
             if (section == Section.PULLS) {
+                hints.add(new Hint("c", closedPulls ? "open only" : "show closed"));
                 hints.add(new Hint("space", "mark"));
                 hints.add(new Hint("a m x", "approve, merge or close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
+            }
+            if (section == Section.ISSUES) {
+                hints.add(new Hint("x", "close"));
             }
         }
         hints.add(new Hint("?", "help"));
@@ -293,8 +363,17 @@ public final class KeyMap {
      */
     public static List<Hint> issueHints(
             boolean assign, boolean unassign, boolean fromDashboard, boolean read, boolean edit) {
+        return issueHints(assign, unassign, fromDashboard, read, edit, false);
+    }
+
+    /** Same as above, plus x when the issue is open and can be closed. */
+    public static List<Hint> issueHints(
+            boolean assign, boolean unassign, boolean fromDashboard, boolean read, boolean edit, boolean close) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to issues"));
+        if (close) {
+            hints.add(new Hint("x", "close"));
+        }
         if (assign) {
             hints.add(new Hint("i", "assign me"));
         }
@@ -334,15 +413,15 @@ public final class KeyMap {
             new Hint("1 2 3", "Repository: overview, pull requests, issues"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o", "Open the selected item on GitHub"),
-            new Hint("u s", "Overview: update the clone, or sync the fork"),
+            new Hint("u s b x", "Overview: update, sync, branch, reset"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/", "Filter the list in view (esc clears)"),
             new Hint("h", "Show or hide items idle for a month"),
-            new Hint("c", "Repository list: scope; overview: clone"),
+            new Hint("c", "Scope; overview: clone; pulls: show closed"),
             new Hint("r", "Refresh what is on screen"),
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("space", "Mark an item for a bulk change"),
-            new Hint("a m x", "Approve, merge or close (or the marked)"),
+            new Hint("a m x", "Approve, merge or close (x: issues too)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("v e l", "Diff (pull request), edit title, edit labels"),
             new Hint("?", "Show or hide this help"),
@@ -387,6 +466,15 @@ public final class KeyMap {
             return textKey(event, false);
         }
         if (mode == Mode.EDIT) {
+            if (event.hasCtrl() && event.isCharIgnoreCase('s')) {
+                return Command.SAVE;
+            }
+            if (event.isKey(KeyCode.PAGE_UP)) {
+                return Command.PAGE_UP;
+            }
+            if (event.isKey(KeyCode.PAGE_DOWN)) {
+                return Command.PAGE_DOWN;
+            }
             if (event.isKey(KeyCode.HOME)) {
                 return Command.HOME;
             }
@@ -486,6 +574,9 @@ public final class KeyMap {
         }
         if (event.isChar('v') || event.isChar('V')) {
             return Command.VIEW_DIFF;
+        }
+        if (event.isChar('b') || event.isChar('B')) {
+            return Command.BRANCHES;
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;

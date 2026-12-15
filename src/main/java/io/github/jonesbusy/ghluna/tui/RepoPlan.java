@@ -70,6 +70,69 @@ public record RepoPlan(
         return updateCurrent(defaultBranch, git, sync);
     }
 
+    /** What a reset keeps, said under its confirm line: the files it does not touch, and that it cannot be undone. */
+    public static final String RESET_KEEPS = "Untracked files stay. Dropped changes cannot be recovered.";
+
+    /**
+     * The x action: make the branch match its upstream. Offered only when it would drop something, changes to tracked
+     * files or commits not pushed, and the offer says what. Untracked files are kept, so they do not count.
+     */
+    public static Optional<Offer> reset(AppState.OpenRepo open) {
+        if (resetRefusal(open).isPresent()) {
+            return Optional.empty();
+        }
+        GitStatus git = open.git().orElseThrow();
+        List<String> lost = new ArrayList<>();
+        if (git.changed() > 0) {
+            lost.add(plural(git.changed(), "changed file"));
+        }
+        if (git.ahead() > 0) {
+            lost.add(plural(git.ahead(), "unpushed commit"));
+        }
+        return Optional.of(new Offer(
+                RepoOperation.RESET,
+                "Reset to " + git.upstream().orElseThrow() + ", dropping " + String.join(" and ", lost)));
+    }
+
+    /** Why x offers no reset now, in words: empty when it does. */
+    public static Optional<String> resetRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (git.detached() || git.upstream().isEmpty()) {
+            return Optional.of(
+                    (git.detached() ? "A detached HEAD" : git.branch()) + " has no upstream branch to reset to");
+        }
+        if (git.changed() == 0 && git.ahead() == 0) {
+            return Optional.of(
+                    git.branch() + " already matches " + git.upstream().get() + ": nothing to reset");
+        }
+        return Optional.empty();
+    }
+
+    /** Why b cannot switch branches now, in words: empty when it can. Local changes are never carried over. */
+    public static Optional<String> switchRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (git.changed() > 0) {
+            return Optional.of(
+                    plural(git.changed(), "changed file") + ": commit, stash or discard them before switching");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> cloneRefusal(AppState.OpenRepo open) {
+        if (open.path().isEmpty()) {
+            return Optional.of("Not cloned yet: press c to clone it");
+        }
+        return open.git().isEmpty() ? Optional.of("Reading the clone") : Optional.empty();
+    }
+
     private static RepoPlan switchTo(String defaultBranch, GitStatus git, Optional<Offer> sync, boolean knownDefault) {
         if (!knownDefault) {
             return new RepoPlan(

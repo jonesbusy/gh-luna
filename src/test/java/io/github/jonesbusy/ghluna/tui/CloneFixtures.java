@@ -1,0 +1,41 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+
+/** A repository opened inside its clone, on the overview, with the git state the test gives. */
+final class CloneFixtures {
+
+    static final Path ROOT = Path.of("/work");
+    static final Path CLONE = ROOT.resolve("gh-luna");
+
+    private CloneFixtures() {}
+
+    static AppModel insideAClone(GitStatus status) {
+        Remote remote = new Remote("origin", "git@github.com:octocat/gh-luna.git");
+        LocalClone clone = new LocalClone(PullFixtures.GH_LUNA, CLONE, new Match(remote, PullFixtures.GH_LUNA));
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.of(clone), Optional.empty(), false), TestClock.FIXED);
+        model.start();
+        long id = model.state().open().requestId();
+        model.onRepoInfo(id, new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "main"));
+        model.onGitStatus(id, status);
+        model.onFiles(id, List.of("README.md", "src/App.java"));
+        model.onPulls(id, new Items.Ready(List.of(PullFixtures.item(42))));
+        model.onIssues(id, new Items.Ready(List.of(IssueFixtures.item())));
+        model.onRepoDone(id);
+        model.onWorkDone(id);
+        return model;
+    }
+
+    /** On main, tracking origin/main, with nothing to pull or push and no local change. */
+    static GitStatus clean() {
+        return new GitStatus("main", Optional.of("origin/main"), 0, 0, 0, 0);
+    }
+}

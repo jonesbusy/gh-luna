@@ -36,14 +36,18 @@ public final class IssuePlan {
         }
         String name = "#" + issue.get().number();
         return switch (operation) {
-            case RENAME, RELABEL -> Optional.empty();
+            case RENAME, RELABEL, EDIT_BODY -> Optional.empty();
+            case CLOSE ->
+                issue.get().state() == WorkItem.State.OPEN
+                        ? Optional.empty()
+                        : Optional.of(name + " is already closed");
             case ASSIGN, UNASSIGN -> {
                 boolean assign = operation == PullOperation.ASSIGN;
                 yield login.filter(user -> issue.get().assigned(user) == assign)
                         .map(ignored ->
                                 assign ? "You are already assigned to " + name : "You are not assigned to " + name);
             }
-            case APPROVE, MERGE, ADMIN_MERGE, CLOSE -> Optional.of(operation.label() + " is for pull requests");
+            case APPROVE, MERGE, ADMIN_MERGE -> Optional.of(operation.label() + " is for pull requests");
         };
     }
 
@@ -54,6 +58,7 @@ public final class IssuePlan {
         }
         return switch (operation) {
             case ASSIGN -> "Assign #" + issue.number() + " to you?";
+            case CLOSE -> "Close #" + issue.number() + " as completed?";
             case UNASSIGN -> "Remove you from the assignees of #" + issue.number() + "?";
             default -> operation.label() + " #" + issue.number() + "?";
         };

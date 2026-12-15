@@ -5,11 +5,14 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -56,6 +59,112 @@ public class Git {
     /** Checks out {@code branch}. Git creates a local branch from the remote one when only the remote has it. */
     public String switchTo(Path repository, String branch) throws IOException {
         return lastLine(run(repository, List.of("switch", branch)), "Switched to " + branch + ".");
+    }
+
+    /**
+     * Makes the checked-out branch match its upstream: changes to tracked files and commits not pushed are dropped.
+     * Untracked files stay: when the upstream tracks a path that is an untracked or ignored file here, the reset is
+     * refused before it starts, since git would overwrite that file without asking. Git refuses when the branch has no
+     * upstream.
+     */
+    public String reset(Path repository) throws IOException {
+        List<String> inTheWay = resetWouldOverwrite(repository);
+        if (!inTheWay.isEmpty()) {
+            int shown = Math.min(3, inTheWay.size());
+            String names = String.join(", ", inTheWay.subList(0, shown))
+                    + (inTheWay.size() > shown ? " and " + (inTheWay.size() - shown) + " more" : "");
+            throw new IOException("The upstream tracks untracked files here, which the reset would overwrite: " + names
+                    + ". Move or remove them first");
+        }
+        return lastLine(run(repository, List.of("reset", "--hard", "@{upstream}")), "Reset to the upstream.");
+    }
+
+    /**
+     * The untracked or ignored files a reset to the upstream would overwrite: paths the upstream adds that exist here
+     * without being tracked, or that sit under a path that is such a file.
+     */
+    List<String> resetWouldOverwrite(Path repository) throws IOException {
+        List<String> added = run(
+                        repository,
+                        List.of(
+                                "-c",
+                                "core.quotePath=false",
+                                "diff",
+                                "--name-only",
+                                "--no-renames",
+                                "--diff-filter=A",
+                                "HEAD",
+                                "@{upstream}"))
+                .stream()
+                .filter(line -> !line.isBlank())
+                .toList();
+        List<String> present = new ArrayList<>();
+        for (String path : added) {
+            blocking(repository, path).ifPresent(found -> {
+                if (!present.contains(found)) {
+                    present.add(found);
+                }
+            });
+        }
+        if (present.isEmpty()) {
+            return List.of();
+        }
+        List<String> arguments = new ArrayList<>(List.of("-c", "core.quotePath=false", "ls-files", "--"));
+        arguments.addAll(present);
+        List<String> tracked = run(repository, arguments);
+        return present.stream().filter(path -> !tracked.contains(path)).toList();
+    }
+
+    /** The path on disk that stands where the upstream adds {@code path}: the path itself, or a file in its place. */
+    private static Optional<String> blocking(Path repository, String path) {
+        if (Files.exists(repository.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(path);
+        }
+        int slash = path.indexOf('/');
+        while (slash > 0) {
+            String parent = path.substring(0, slash);
+            if (Files.isRegularFile(repository.resolve(parent), LinkOption.NOFOLLOW_LINKS)) {
+                return Optional.of(parent);
+            }
+            slash = path.indexOf('/', slash + 1);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The branches to switch to, local and remote, by name: a remote branch reads without its remote, and one that is
+     * also local is listed once. Sorted by name.
+     */
+    public List<String> branches(Path repository) throws IOException {
+        return branchNames(
+                run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")));
+    }
+
+    static List<String> branchNames(List<String> refs) {
+        return refs.stream()
+                .map(String::strip)
+                .map(ref -> {
+                    if (ref.startsWith("refs/heads/")) {
+                        return ref.substring("refs/heads/".length());
+                    }
+                    String remote = ref.startsWith("refs/remotes/") ? ref.substring("refs/remotes/".length()) : "";
+                    int slash = remote.indexOf('/');
+                    return slash < 0 ? "" : remote.substring(slash + 1);
+                })
+                .filter(name -> !name.isEmpty() && !name.equals("HEAD"))
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    /** Whether the checked-out branch tracks an upstream, so a pull has somewhere to read from. */
+    public boolean hasUpstream(Path repository) {
+        try {
+            run(repository, List.of("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"));
+            return true;
+        } catch (IOException noUpstream) {
+            return false;
+        }
     }
 
     /** The files of the working tree, tracked or not, without the ignored ones: paths relative to the clone. */

@@ -101,8 +101,17 @@ public class WorkClient {
 
     /** Blocking: call it off the UI thread. Newest first. Reports a saved copy first, when there is one. */
     public void pullRequests(RepoRef repo, Consumer<Listed> reporter) throws IOException {
+        pullRequests(repo, false, reporter);
+    }
+
+    /**
+     * Blocking. With {@code closed}, closed and merged pull requests are listed too, the most recently updated first.
+     * Each listing is saved on its own, since its address differs.
+     */
+    public void pullRequests(RepoRef repo, boolean closed, Consumer<Listed> reporter) throws IOException {
         list(
-                "/repos/" + repo.fullName() + "/pulls?state=open&sort=updated&direction=desc&per_page=" + LIMIT,
+                "/repos/" + repo.fullName() + "/pulls?state=" + (closed ? "all" : "open")
+                        + "&sort=updated&direction=desc&per_page=" + LIMIT,
                 Optional.of(repo),
                 Listing.PULLS,
                 Duration.ZERO,

@@ -11,6 +11,7 @@ import dev.tamboui.tui.bindings.Bindings;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.PasteEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.FileDiff;
@@ -25,6 +26,7 @@ import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
@@ -122,6 +124,12 @@ public final class GhLunaApp extends ToolkitApp {
                 return EventResult.HANDLED;
             }
         }
+        if (event instanceof PasteEvent paste && state().editingText()) {
+            Size size = runner().tuiRunner().terminal().size();
+            run(model.update(
+                    new Action.Paste(paste.text()), AppView.pageRows(size.height()), size.width(), size.height()));
+            return EventResult.HANDLED;
+        }
         if (event instanceof MouseEvent mouse) {
             Size size = runner().tuiRunner().terminal().size();
             AppState state = model.state();
@@ -146,6 +154,10 @@ public final class GhLunaApp extends ToolkitApp {
                 || state.detailPopup().isPresent()
                 || (state.screen() == AppState.Screen.PICKER
                         && state.picker().context().open());
+    }
+
+    private AppState state() {
+        return model.state();
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
@@ -181,6 +193,10 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadIssue load -> loadIssue(load);
             case AppModel.Effect.RunIssue run ->
                 Thread.ofVirtual().name("gh-luna-issue-change").start(() -> performIssue(run));
+            case AppModel.Effect.LoadBranches load ->
+                Thread.ofVirtual().name("gh-luna-branches").start(() -> loadBranches(load));
+            case AppModel.Effect.ReadFile read ->
+                Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
             case AppModel.Effect.LoadDiff load ->
@@ -221,7 +237,7 @@ public final class GhLunaApp extends ToolkitApp {
         long id = load.requestId();
         try {
             showing(
-                    report -> work.pullRequests(load.repo(), report),
+                    report -> work.pullRequests(load.repo(), load.closedPulls(), report),
                     items -> runner().runOnRenderThread(() -> model.onPulls(id, items)));
             showing(
                     report -> work.issues(load.repo(), report),
@@ -357,6 +373,21 @@ public final class GhLunaApp extends ToolkitApp {
                             "On " + operation.defaultBranch() + ". " + last,
                             Optional.empty());
                 }
+                case RESET -> {
+                    String last = git.reset(operation.path().orElseThrow());
+                    yield new OperationResult(operation.requestId(), RepoOperation.RESET, true, last, Optional.empty());
+                }
+                case SWITCH_BRANCH -> {
+                    Path clone = operation.path().orElseThrow();
+                    String branch = operation.branch().orElseThrow();
+                    git.switchTo(clone, branch);
+                    // A local branch without an upstream has nothing to pull from: the switch alone is the change
+                    String message = git.hasUpstream(clone)
+                            ? "On " + branch + ". " + git.pull(clone)
+                            : "On " + branch + ". It has no upstream to update from.";
+                    yield new OperationResult(
+                            operation.requestId(), RepoOperation.SWITCH_BRANCH, true, message, Optional.empty());
+                }
                 case SYNC_FORK -> {
                     String message = infos.syncFork(operation.repo(), operation.defaultBranch());
                     yield new OperationResult(
@@ -466,7 +497,11 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.unassign(run.repo(), run.number());
                     yield "Removed you from the assignees of #" + run.number();
                 }
-                case RENAME, RELABEL -> {
+                case CLOSE -> {
+                    pulls.closeIssue(run.repo(), run.number());
+                    yield "Closed #" + run.number();
+                }
+                case RENAME, RELABEL, EDIT_BODY -> {
                     PullChange change = run.change()
                             .orElseThrow(() -> new IllegalStateException("Nothing to change on #" + run.number()));
                     yield switch (change) {
@@ -474,13 +509,17 @@ public final class GhLunaApp extends ToolkitApp {
                             pulls.renameIssue(run.repo(), run.number(), title.title());
                             yield "Renamed #" + run.number();
                         }
+                        case PullChange.Body body -> {
+                            pulls.describeIssue(run.repo(), run.number(), body.body());
+                            yield "Changed the description of #" + run.number();
+                        }
                         case PullChange.Labels labels -> {
                             pulls.relabel(run.repo(), run.number(), labels.added(), labels.removed());
                             yield "Changed the labels of #" + run.number();
                         }
                     };
                 }
-                case APPROVE, MERGE, ADMIN_MERGE, CLOSE ->
+                case APPROVE, MERGE, ADMIN_MERGE ->
                     throw new IllegalStateException(run.operation().label() + " is for pull requests");
             };
             result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
@@ -494,6 +533,26 @@ public final class GhLunaApp extends ToolkitApp {
         }
         PullActionResult done = result;
         runner().runOnRenderThread(() -> run(model.onIssueActionDone(done)));
+    }
+
+    private void loadBranches(AppModel.Effect.LoadBranches load) {
+        try {
+            List<String> branches = git.branches(load.checkout());
+            runner().runOnRenderThread(() -> model.onBranches(load.requestId(), branches));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onBranchesFailure(load.requestId(), message));
+        }
+    }
+
+    private void readFile(AppModel.Effect.ReadFile read) {
+        try {
+            String text = CloneFiles.read(read.checkout(), read.path());
+            runner().runOnRenderThread(() -> model.onFile(read.requestId(), text));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onFileFailure(read.requestId(), message));
+        }
     }
 
     private void loadLabels(AppModel.Effect.LoadLabels load) {
@@ -568,7 +627,7 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.unassign(run.repo(), run.number());
                     yield "Removed you from the assignees of #" + run.number();
                 }
-                case RENAME, RELABEL -> applyChange(run);
+                case RENAME, RELABEL, EDIT_BODY -> applyChange(run);
             };
             result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
         } catch (IOException | RuntimeException failure) {
@@ -590,6 +649,10 @@ public final class GhLunaApp extends ToolkitApp {
             case PullChange.Title title -> {
                 pulls.rename(run.repo(), run.number(), title.title());
                 yield "Renamed #" + run.number();
+            }
+            case PullChange.Body body -> {
+                pulls.describe(run.repo(), run.number(), body.body());
+                yield "Changed the description of #" + run.number();
             }
             case PullChange.Labels labels -> {
                 pulls.relabel(run.repo(), run.number(), labels.added(), labels.removed());
@@ -626,7 +689,7 @@ public final class GhLunaApp extends ToolkitApp {
         } finally {
             pool.shutdown();
         }
-        BulkResult done = new BulkResult(run.requestId(), run.operation(), outcomes);
+        BulkResult done = new BulkResult(run.requestId(), run.operation(), outcomes, noun(run));
         runner().runOnRenderThread(() -> run(model.onBulkDone(done)));
     }
 
@@ -640,6 +703,20 @@ public final class GhLunaApp extends ToolkitApp {
             if (operation == PullOperation.UNASSIGN) {
                 pulls.unassign(item.repo(), item.number());
                 return new BulkResult.Outcome(item.repo(), item.number(), true, "Unassigned #" + item.number());
+            }
+            // An issue closes as completed; it is read first, as a pull request is, so a closed one is reported
+            if (item.kind() == WorkItem.Kind.ISSUE) {
+                if (operation != PullOperation.CLOSE) {
+                    return new BulkResult.Outcome(
+                            item.repo(), item.number(), false, operation.label() + " is for pull requests");
+                }
+                Issue issue = pulls.issue(item.repo(), item.number());
+                if (issue.state() != WorkItem.State.OPEN) {
+                    return new BulkResult.Outcome(
+                            item.repo(), item.number(), false, "#" + item.number() + " is already closed");
+                }
+                pulls.closeIssue(item.repo(), item.number());
+                return new BulkResult.Outcome(item.repo(), item.number(), true, "Closed #" + item.number());
             }
             PullRequest pull = pulls.pull(item.repo(), item.number());
             PullDetail read = new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
@@ -657,13 +734,25 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
                 }
-                case ASSIGN, UNASSIGN, RENAME, RELABEL -> throw new IllegalStateException("Not a bulk change");
+                case ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY ->
+                    throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {
             return new BulkResult.Outcome(
                     item.repo(), item.number(), false, operation.label() + " failed: " + messageOf(failure));
         }
+    }
+
+    /** How the summary names the items: by their kind, or items when the run mixes them or is an assignment. */
+    private static String noun(AppModel.Effect.RunBulk run) {
+        boolean pulls = run.items().stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
+        boolean issues = run.items().stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
+        boolean assignment = run.operation() == PullOperation.ASSIGN || run.operation() == PullOperation.UNASSIGN;
+        if (assignment && !issues) {
+            return "items";
+        }
+        return pulls ? "pull requests" : issues ? "issues" : "items";
     }
 
     /** Pull requests changed at once in a bulk run: enough to finish a batch quickly, few enough to stay polite to GitHub. */

@@ -167,6 +167,14 @@ public class PullClient {
         return comments;
     }
 
+    /** Blocking. Closes the issue as completed. GitHub accepts it on a closed issue too, and nothing changes then. */
+    public void closeIssue(RepoRef repo, int number) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("state", "closed");
+        body.put("state_reason", "completed");
+        send("PATCH", "/repos/" + repo.fullName() + "/issues/" + number, body.toString());
+    }
+
     /** Blocking. Gives the issue a new title; nothing else about it changes. */
     public void renameIssue(RepoRef repo, int number, String title) throws IOException {
         ObjectNode body = JSON.createObjectNode();
@@ -310,6 +318,20 @@ public class PullClient {
     /** Blocking. The names of the repository's labels, the first {@link #PAGE_LIMIT}, in GitHub's order. */
     public List<String> labels(RepoRef repo) throws IOException {
         return names(send("GET", "/repos/" + repo.fullName() + "/labels?per_page=" + PAGE_LIMIT, null));
+    }
+
+    /** Blocking. Replaces the description of the pull request; nothing else about it changes. */
+    public void describe(RepoRef repo, int number, String description) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", description);
+        send("PATCH", "/repos/" + repo.fullName() + "/pulls/" + number, body.toString());
+    }
+
+    /** Blocking. Replaces the description of the issue; nothing else about it changes. */
+    public void describeIssue(RepoRef repo, int number, String description) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", description);
+        send("PATCH", "/repos/" + repo.fullName() + "/issues/" + number, body.toString());
     }
 
     /** Blocking. Gives the pull request a new title; nothing else about it changes. */

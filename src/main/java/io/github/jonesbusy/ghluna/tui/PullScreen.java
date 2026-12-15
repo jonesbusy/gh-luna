@@ -400,6 +400,7 @@ public record PullScreen(
         return popup.flatMap(value -> switch (value) {
             case PullPopup.Title title -> title.change();
             case PullPopup.Labels labels -> labels.change();
+            case PullPopup.Body body -> body.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
         });
     }

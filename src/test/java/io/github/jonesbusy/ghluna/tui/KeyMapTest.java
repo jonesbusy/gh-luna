@@ -305,4 +305,45 @@ class KeyMapTest {
                 "back to dashboard",
                 KeyMap.issueHints(false, false, true, false, false).getFirst().label());
     }
+
+    @Test
+    void bOpensTheBranchesAndIsTypedInAFilter() {
+        assertEquals(Command.BRANCHES, KeyMap.actionFor(KeyEvent.ofChar('b'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('b'), KeyMap.actionFor(KeyEvent.ofChar('b'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void ctrlSAndThePageKeysWorkInTheEditor() {
+        assertEquals(Command.SAVE, KeyMap.actionFor(KeyEvent.ofChar('s', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+        assertEquals(new Action.Type('s'), KeyMap.actionFor(KeyEvent.ofChar('s'), KeyMap.Mode.EDIT));
+        assertEquals(Command.PAGE_DOWN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.PAGE_DOWN), KeyMap.Mode.EDIT));
+        assertEquals(Command.PAGE_UP, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.PAGE_UP), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void theOverviewBarOffersBranchAndResetOnlyWhenAccepted() {
+        List<String> keys = KeyMap.repositoryTabHints(
+                        Section.OVERVIEW, Optional.empty(), false, false, "repos", true, false, true, false, true, true)
+                .stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(keys.containsAll(List.of("b", "x", "enter")), keys.toString());
+        List<String> none = KeyMap.repositoryTabHints(
+                        Section.OVERVIEW,
+                        Optional.empty(),
+                        false,
+                        false,
+                        "repos",
+                        true,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false)
+                .stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertFalse(none.contains("x"), none.toString());
+        assertFalse(none.contains("b"), none.toString());
+    }
 }

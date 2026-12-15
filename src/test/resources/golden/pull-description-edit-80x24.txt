@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0    v1.2.3
+╭ ╭ Edit description ────────────────────────────────────────────────────────╮─╮
+│ │ Description of #42 · line 3 of 5                                         │ │
+│ │ ## Why                                                                   │ │
+│ │                                                                          │ │
+│ │ The loop never ends when the token is rejected, because the retry        │ │
+│ │ counter is reset on every pass.                                          │ │
+╰─│                                                                          │─╯
+╭ │ Fixes #3                                                                 │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ctrl+s done, then enter to save · enter new line · esc cancel            │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00
