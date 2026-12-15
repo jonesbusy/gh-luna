@@ -41,6 +41,11 @@
 
 - Colour follows the terminal: 24-bit with `COLORTERM=truecolor` or `24bit`, 256 colours with `TERM` containing
   `256color`, otherwise the 16 ANSI colours. `Theme` decides this.
+- Colours live in a `Palette`, one 24-bit value per role (accent, statuses, chrome, file viewer tokens). `Theme` draws
+  it at the terminal's depth: the nearest of the 256 colours, or one ANSI colour per role. Never write a colour in a
+  view: use a `Theme` method, and add a role to `Palette` when none fits.
+- A new palette is a `Palette.builder(...)` constant added to `Palette.ALL`, then listed in `README.md`.
+  `GH_LUNA_THEME` picks it by name.
 - With `NO_COLOR` or `TERM=dumb`, the screen is monochrome. Key chips and the selection are reversed.
 - Every status also carries a symbol (`✓`, `!`, `✗`), so the meaning survives without colour. Keep that rule for any
   new status.

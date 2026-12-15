@@ -81,7 +81,7 @@ when you confirm a change.
   protection blocks it), close one without merging, close an issue, rename a pull request or an issue, edit its
   description, change its labels, or add or remove yourself as an assignee of a pull request or an issue. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
-  and `NO_COLOR` gives a monochrome screen.
+  `GH_LUNA_THEME` picks a palette, and `NO_COLOR` gives a monochrome screen.
 
 > [!IMPORTANT]
 > gh-luna only writes what you confirm: clone, update a branch, switch a clone to another branch, reset a clone to its
@@ -175,6 +175,19 @@ itself. The diff is read only when you open it with `v`, each time you open it. 
 changed: the assignees after an assignment, the reviews after an approval, the pull request and the lists after a
 rename or a label change, and the pull request lists after a merge or a close.
 While a part is read again, the previous answer stays on screen and its tile is marked `⋯`.
+
+### Colours
+
+`GH_LUNA_THEME` picks the palette: `luna` (the default), `dracula`, `catppuccin` (Mocha) or `classic`, the colours of
+the first releases. An unknown name keeps the default.
+
+```shell
+GH_LUNA_THEME=dracula gh-luna
+```
+
+A terminal with `COLORTERM=truecolor` shows the palette as it is, one with 256 colours its nearest match, and others
+the 16 ANSI colours. `NO_COLOR` gives a monochrome screen, where every status still carries a symbol. All palettes are
+made for a dark background.
 
 ### Requirements
 
