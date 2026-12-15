@@ -172,4 +172,78 @@ class GitTest {
                         "refs/remotes/origin/a",
                         "refs/remotes/origin/b/c")));
     }
+
+    @Test
+    void aResetThatWouldOverwriteAnUntrackedFileIsRefusedAndTheFileStays() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(source.resolve("new.txt"), "theirs\n");
+        Files.createDirectories(source.resolve("docs"));
+        Files.writeString(source.resolve("docs/guide.md"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        git.fetch(clone);
+        Files.writeString(clone.resolve("README.md"), "changed\n");
+        Files.writeString(clone.resolve("new.txt"), "mine\n");
+        Files.writeString(clone.resolve("docs"), "a file where the upstream has a folder\n");
+
+        IOException refused = assertThrows(IOException.class, () -> git.reset(clone));
+
+        assertTrue(refused.getMessage().contains("new.txt"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("docs"), refused.getMessage());
+        assertEquals("mine\n", Files.readString(clone.resolve("new.txt")));
+        assertEquals("changed\n", Files.readString(clone.resolve("README.md")), "nothing was reset");
+    }
+
+    @Test
+    void anIgnoredFileInTheWayAlsoRefusesTheReset() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(source.resolve("local.env"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        git.fetch(clone);
+        Files.writeString(clone.resolve(".git/info/exclude"), "local.env\n");
+        Files.writeString(clone.resolve("local.env"), "secret\n");
+
+        assertThrows(IOException.class, () -> git.reset(clone));
+        assertEquals("secret\n", Files.readString(clone.resolve("local.env")));
+    }
+
+    @Test
+    void anUntrackedFileOutOfTheWayDoesNotStopTheReset() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(source.resolve("new.txt"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        git.fetch(clone);
+        Files.writeString(clone.resolve("notes.txt"), "mine\n");
+
+        git.reset(clone);
+
+        assertEquals("theirs\n", Files.readString(clone.resolve("new.txt")));
+        assertEquals("mine\n", Files.readString(clone.resolve("notes.txt")));
+    }
+
+    @Test
+    void gitRefusesASwitchThatWouldOverwriteAnUntrackedFile() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "-c", "other");
+        Files.writeString(source.resolve("new.txt"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "on other");
+        run(source, "switch", "--quiet", "main");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(clone.resolve("new.txt"), "mine\n");
+
+        assertThrows(IOException.class, () -> git.switchTo(clone, "other"));
+
+        assertEquals("main", git.status(clone).branch());
+        assertEquals("mine\n", Files.readString(clone.resolve("new.txt")));
+    }
 }

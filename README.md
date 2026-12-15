@@ -45,7 +45,9 @@ when you confirm a change.
 - **Git on a clone:** besides `u` (update the branch, or switch to the default branch and update it), `b` picks any
   local or remote branch, filtered as you type, to switch to and update, and `x` resets the branch to its upstream
   (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped, untracked files stay.
-  Both refuse or say what they drop before you confirm, and a switch waits until there are no local changes.
+  When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is refused and names
+  it, since git would overwrite it. A switch waits until no tracked file is changed; untracked files may stay, and git
+  refuses the switch when one is in the way of the branch.
 - **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
 - **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
@@ -197,7 +199,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `i` | Pull request or issue: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
 | `x` | Pull request: propose closing it without merging. Issue, or the issues tab: propose closing the issue as completed. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. Repository pull requests tab: propose closing the marked pull requests. Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
-| `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while there are local changes |
+| `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
 | `e` | Pull request or issue: edit its title. In the popup that shows the description: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your edits). Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
