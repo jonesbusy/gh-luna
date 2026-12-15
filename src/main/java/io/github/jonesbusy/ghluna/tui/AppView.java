@@ -49,7 +49,9 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -155,7 +157,7 @@ public final class AppView {
         };
         Element screen = column(header(state, width), body, statusBar(state, width));
         if (state.helpVisible()) {
-            return stack(screen, help());
+            return stack(screen, help(width, height));
         }
         if (state.upstream().isPresent()) {
             Set<RepoRef> cloned =
@@ -643,41 +645,19 @@ public final class AppView {
                             .orElseGet(() -> pending("Asking GitHub for the checks"))));
             checks = List.of();
         }
-        // The tiles above the comments, each with its border: the comments keep what is left
-        int room = Math.max(
-                1, bodyRows - summary.size() - checks.size() - next.size() - (ownTile ? tiles : tiles - TILE_ROWS));
+        // The tiles above the comments, each with its border: the comments keep what is left, and at least one row
+        int room = squeezed(summary, next, bodyRows - checks.size() - (ownTile ? tiles : tiles - TILE_ROWS));
         // The keys v, e and l get a line of their own only while the comments keep a few rows; the help lists them
         if (room > COMMENT_ROWS) {
             List<Line> offered = pullNextStep(pull, login, true);
             room -= offered.size() - next.size();
             next = offered;
         }
-        List<Line> comments = new ArrayList<>();
         int count = pull.comments().map(List::size).orElse(0);
-        pull.failure(PullScreen.Part.COMMENTS)
-                .ifPresent(message -> comments.add(warning("Cannot read the comments: " + message)));
-        // The description first, then the comments: the rows the cursor moves over, then what is still missing
-        List<Line> rows = new ArrayList<>();
-        List<Comment> conversation = pull.conversation();
-        for (int index = 0; index < conversation.size(); index++) {
-            boolean selected = index == pull.clampedCursor();
-            rows.add(
-                    pull.isDescription(index)
-                            ? descriptionRow(conversation.get(index), selected, inner)
-                            : commentRow(conversation.get(index), selected, inner, now));
-        }
-        if (pull.comments().isEmpty()) {
-            if (pull.failure(PullScreen.Part.COMMENTS).isEmpty()) {
-                rows.add(pending("Asking GitHub for the comments"));
-            }
-        } else if (count == 0) {
-            rows.add(line("No comments yet.", theme.label()));
-        }
-        comments.addAll(window(rows, pull.clampedCursor(), Math.max(1, room - comments.size())));
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? String.valueOf(count) : "");
-        Element commentTile =
-                tile("Comments", commentNote, true, lines(comments)).fill();
+        Element commentTile = conversationTile(
+                pull, pull.comments(), pull.failure(PullScreen.Part.COMMENTS), commentNote, room, inner, now);
         List<Element> parts = new ArrayList<>();
         parts.add(fitted("Pull request", refreshing(pull, PullScreen.Part.HEAD, ""), false, summary));
         if (ownTile) {
@@ -960,29 +940,9 @@ public final class AppView {
      * comments, with the cursor's row kept in view.
      */
     private Column issueScreen(IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
-        List<Line> summary = issueHead(issue, now);
+        List<Line> summary = new ArrayList<>(issueHead(issue, now));
         List<Line> next = issueNextStep(issue, login);
-        int room = Math.max(1, bodyRows - summary.size() - next.size() - TILE_ROWS * 3);
-        List<Line> comments = new ArrayList<>();
-        issue.failure(IssueScreen.Part.COMMENTS)
-                .ifPresent(message -> comments.add(warning("Cannot read the comments: " + message)));
-        List<Line> rows = new ArrayList<>();
-        List<Comment> conversation = issue.conversation();
-        for (int index = 0; index < conversation.size(); index++) {
-            boolean selected = index == issue.clampedCursor();
-            rows.add(
-                    issue.isDescription(index)
-                            ? descriptionRow(conversation.get(index), selected, inner)
-                            : commentRow(conversation.get(index), selected, inner, now));
-        }
-        if (issue.comments().isEmpty()) {
-            if (issue.failure(IssueScreen.Part.COMMENTS).isEmpty()) {
-                rows.add(pending("Asking GitHub for the comments"));
-            }
-        } else if (issue.comments().get().isEmpty()) {
-            rows.add(line("No comments yet.", theme.label()));
-        }
-        comments.addAll(window(rows, issue.clampedCursor(), Math.max(1, room - comments.size())));
+        int room = squeezed(summary, next, bodyRows - TILE_ROWS * 3);
         String count = issue.comments().map(list -> String.valueOf(list.size())).orElse("");
         String commentNote =
                 issue.comments().isPresent() && issue.loading(IssueScreen.Part.COMMENTS) ? count + " ⋯" : count;
@@ -990,8 +950,61 @@ public final class AppView {
         return column(
                         fitted("Issue", headNote, false, summary),
                         fitted("Next step", "", true, next),
-                        tile("Comments", commentNote, true, lines(comments)).fill())
+                        conversationTile(
+                                issue,
+                                issue.comments(),
+                                issue.failure(IssueScreen.Part.COMMENTS),
+                                commentNote,
+                                room,
+                                inner,
+                                now))
                 .fill();
+    }
+
+    /**
+     * The rows left for the comments once the tiles above take {@code summary} and {@code next}. On a short terminal,
+     * lines go from the end of the next step, then of the summary, each keeping its first line, so the description
+     * and the cursor's row stay on screen.
+     */
+    static int squeezed(List<Line> summary, List<Line> next, int available) {
+        while (available - summary.size() - next.size() < 1 && next.size() > 1) {
+            next.removeLast();
+        }
+        while (available - summary.size() - next.size() < 1 && summary.size() > 1) {
+            summary.removeLast();
+        }
+        return Math.max(1, available - summary.size() - next.size());
+    }
+
+    /** The description, then the comments, with the cursor's row kept in view, and what is still missing. */
+    private Element conversationTile(
+            DetailScreen detail,
+            Optional<List<Comment>> comments,
+            Optional<String> failure,
+            String note,
+            int room,
+            int inner,
+            Instant now) {
+        List<Line> lines = new ArrayList<>();
+        failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+        List<Line> rows = new ArrayList<>();
+        List<Comment> conversation = detail.conversation();
+        for (int index = 0; index < conversation.size(); index++) {
+            boolean selected = index == detail.clampedCursor();
+            rows.add(
+                    detail.isDescription(index)
+                            ? descriptionRow(conversation.get(index), selected, inner)
+                            : commentRow(conversation.get(index), selected, inner, now));
+        }
+        if (comments.isEmpty()) {
+            if (failure.isEmpty()) {
+                rows.add(pending("Asking GitHub for the comments"));
+            }
+        } else if (comments.get().isEmpty()) {
+            rows.add(line("No comments yet.", theme.label()));
+        }
+        lines.addAll(window(rows, detail.clampedCursor(), Math.max(1, room - lines.size())));
+        return tile("Comments", note, true, lines(lines)).fill();
     }
 
     private List<Line> issueHead(IssueScreen screen, Instant now) {
@@ -1179,10 +1192,21 @@ public final class AppView {
         Dashboard.Group focus = dashboard.focus();
         Optional<Dashboard.Row> selected = dashboard.selected();
 
+        // On a short terminal the other tiles peek at fewer rows, so the focused tile keeps at least one
+        Map<Dashboard.Group, List<Line>> peeks = new EnumMap<>(Dashboard.Group.class);
         int peekRows = 0;
-        for (Dashboard.Group group : Dashboard.Group.values()) {
-            if (group != focus) {
-                peekRows += peek(dashboard, group, inner, now).size() + TILE_ROWS;
+        for (int limit = PEEK_ROWS; limit >= 0; limit--) {
+            peeks.clear();
+            peekRows = 0;
+            for (Dashboard.Group group : Dashboard.Group.values()) {
+                if (group != focus) {
+                    List<Line> lines = peek(dashboard, group, inner, now, limit);
+                    peeks.put(group, lines);
+                    peekRows += lines.size() + TILE_ROWS;
+                }
+            }
+            if (free - peekRows - TILE_ROWS >= 1) {
+                break;
             }
         }
         boolean showDetail = selected.isPresent() && free - peekRows - DETAIL_ROWS >= 1 + TILE_ROWS;
@@ -1192,7 +1216,7 @@ public final class AppView {
             Items items = dashboard.items(group);
             String note = items instanceof Items.Ready ? tileCount(dashboard, group) : "";
             if (group != focus) {
-                parts.add(fitted(group.label(), note, false, peek(dashboard, group, inner, now)));
+                parts.add(fitted(group.label(), note, false, peeks.get(group)));
                 continue;
             }
             List<WorkItem> rows = dashboard.rows(group);
@@ -1232,19 +1256,22 @@ public final class AppView {
     }
 
     /** The first items of a group the selection is not in, or what it shows instead of items. */
-    private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now) {
+    /** The first {@code limit} rows of a tile without the focus, then how many more; none leaves the count alone. */
+    private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit) {
         List<WorkItem> rows = dashboard.rows(group);
         if (rows.isEmpty()) {
-            return List.of(noRows(dashboard.filter(group), dashboard.staleHidden(group), dashboard.items(group)));
+            return limit == 0
+                    ? List.of()
+                    : List.of(noRows(dashboard.filter(group), dashboard.staleHidden(group), dashboard.items(group)));
         }
         List<Line> lines = new ArrayList<>();
-        for (int index = 0; index < Math.min(PEEK_ROWS, rows.size()); index++) {
+        for (int index = 0; index < Math.min(limit, rows.size()); index++) {
             WorkItem item = rows.get(index);
             lines.add(MouseMap.picking(
                     dashboardRow(item, false, dashboard.isMarked(item), inner, now), Optional.of(group), index));
         }
-        int more = rows.size() - PEEK_ROWS;
-        if (more > 0) {
+        int more = rows.size() - limit;
+        if (more > 0 && limit > 0) {
             lines.add(line("  … " + more + " more", theme.label()));
         }
         return lines;
@@ -2260,16 +2287,36 @@ public final class AppView {
         };
     }
 
-    private Element help() {
+    /** Every key, in one column, or in two when one does not fit the height, so ? and q stay on screen. */
+    private Element help(int width, int height) {
+        List<KeyMap.Hint> hints = KeyMap.ALL_HINTS;
+        int fits = Math.max(1, height - 2);
+        int columns = hints.size() <= fits ? 1 : 2;
+        int perColumn = (hints.size() + columns - 1) / columns;
+        int dialogWidth = Math.min(width, columns == 1 ? 60 : 2 * 38);
+        int cell = (dialogWidth - 2) / columns;
+        int keyWidth = columns == 1 ? 12 : 10;
         List<Element> rows = new ArrayList<>();
-        for (KeyMap.Hint hint : KeyMap.ALL_HINTS) {
-            rows.add(lineElement(Line.from(
-                    Span.styled(pad(hint.key(), 12), Style.EMPTY.bold().fg(theme.accent())), Span.raw(hint.label()))));
+        for (int row = 0; row < Math.min(perColumn, fits); row++) {
+            List<Span> spans = new ArrayList<>();
+            for (int column = 0; column < columns; column++) {
+                int index = column * perColumn + row;
+                if (index < hints.size()) {
+                    KeyMap.Hint hint = hints.get(index);
+                    spans.add(Span.styled(
+                            pad(hint.key(), keyWidth), Style.EMPTY.bold().fg(theme.accent())));
+                    spans.add(Span.raw(
+                            column + 1 < columns
+                                    ? pad(fit(hint.label(), cell - keyWidth - 1), cell - keyWidth)
+                                    : hint.label()));
+                }
+            }
+            rows.add(lineElement(Line.from(spans)));
         }
         return dialog(" Keys ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
-                .width(60)
+                .width(dialogWidth)
                 .length(rows.size() + 2);
     }
 

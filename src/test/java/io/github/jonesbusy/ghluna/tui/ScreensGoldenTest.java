@@ -181,6 +181,8 @@ class ScreensGoldenTest {
         assertTrue(frame.contains("Ready to merge"), frame);
         assertTrue(frame.contains("esc"), frame);
         assertTrue(frame.contains("q"), frame);
+        assertTrue(frame.contains("Comments"), "the conversation keeps a tile: " + frame);
+        assertTrue(frame.contains("(no description)"), "the description row stays on screen: " + frame);
     }
 
     @Test
