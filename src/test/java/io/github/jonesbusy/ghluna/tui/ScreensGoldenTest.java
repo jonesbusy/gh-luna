@@ -119,10 +119,24 @@ class ScreensGoldenTest {
     void dashboardSortedByNumberWithAQualifiedFilter() throws IOException {
         AppModel model = dashboard();
         model.update(Command.SORT);
-        model.update(Command.SORT);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
         model.update(Command.START_FILTER);
         "-repo:dotfiles".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
         assertGolden("dashboard-sorted-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void dashboardSortPopup() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.SORT);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.SORT);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("dashboard-sort-popup-80x24.txt", model, 80, 24);
     }
 
     @Test

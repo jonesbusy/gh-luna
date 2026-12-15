@@ -291,6 +291,7 @@ public final class AppModel {
     private Effect pick(Action.Pick pick) {
         if (state.helpVisible()
                 || state.upstream().isPresent()
+                || state.sortMenu().isPresent()
                 || state.reader().isPresent()
                 || state.repoAction().isPresent()
                 || state.detailPopup().isPresent()) {
@@ -346,6 +347,9 @@ public final class AppModel {
         }
         if (state.upstream().isPresent()) {
             return upstreamCommand(command);
+        }
+        if (state.sortMenu().isPresent()) {
+            return sortMenuCommand(command);
         }
         if (state.reader().isPresent()) {
             return readerCommand(command);
@@ -964,7 +968,7 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** The key S: the list in view goes to its next order. The dashboard mixes repositories, a repository tab does not. */
+    /** The key S: a popup offers the orders of the list in view, with the cursor on the current one. */
     private Effect sort() {
         if (state.helpVisible()) {
             return Effect.NONE;
@@ -972,15 +976,54 @@ public final class AppModel {
         if (state.screen() == Screen.PICKER) {
             PickerState picker = state.picker();
             if (!picker.context().open()) {
-                setPicker(picker.withSort(picker.sort().next()));
+                List<String> options =
+                        Arrays.stream(RepoSort.values()).map(RepoSort::label).toList();
+                int current = picker.sort().ordinal();
+                state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
             }
             return Effect.NONE;
         }
-        boolean acrossRepos = state.screen() == Screen.DASHBOARD;
-        focusedFilter()
-                .ifPresent(
-                        filter -> setFocusedFilter(filter.withSort(filter.sort().next(acrossRepos))));
+        focusedFilter().ifPresent(filter -> {
+            List<ListSort> choices = ListSort.choices(acrossRepos());
+            List<String> options = choices.stream().map(ListSort::label).toList();
+            int current = Math.max(0, choices.indexOf(filter.sort()));
+            state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
+        });
         return Effect.NONE;
+    }
+
+    /** The dashboard mixes repositories, a repository tab does not. */
+    private boolean acrossRepos() {
+        return state.screen() == Screen.DASHBOARD;
+    }
+
+    /** The sort popup takes the keys while it is open: it moves, applies or closes, nothing else. */
+    private Effect sortMenuCommand(Command command) {
+        AppState.SortMenu menu = state.sortMenu().orElseThrow();
+        switch (command) {
+            case QUIT -> {
+                return Effect.QUIT;
+            }
+            case MOVE_UP -> state = state.withSortMenu(Optional.of(menu.moved(-1)));
+            case MOVE_DOWN -> state = state.withSortMenu(Optional.of(menu.moved(1)));
+            case CLOSE_OVERLAY, SORT -> state = state.withSortMenu(Optional.empty());
+            case OPEN -> {
+                state = state.withSortMenu(Optional.empty());
+                applySort(menu.cursor());
+            }
+            default -> {}
+        }
+        return Effect.NONE;
+    }
+
+    /** The order at {@code index} of the popup: the cursor stays on the item it was on. */
+    private void applySort(int index) {
+        if (state.screen() == Screen.PICKER) {
+            setPicker(state.picker().withSort(RepoSort.values()[index]));
+            return;
+        }
+        ListSort chosen = ListSort.choices(acrossRepos()).get(index);
+        focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withSort(chosen)));
     }
 
     private Effect type(int codePoint) {

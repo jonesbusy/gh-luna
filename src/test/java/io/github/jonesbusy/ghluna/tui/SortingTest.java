@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -18,7 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** S sorts the list in view, and the cursor stays on its item. */
+/** S offers the orders of the list in view in a popup, and the cursor stays on its item. */
 class SortingTest {
 
     private static final Path ROOT = Path.of("/work");
@@ -43,12 +44,44 @@ class SortingTest {
         return type.cast(effect);
     }
 
+    /** S, then the order {@code steps} below the current one, then Enter. */
+    private static void sort(AppModel model, int steps) {
+        model.update(Command.SORT);
+        for (int step = 0; step < steps; step++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        model.update(Command.OPEN);
+    }
+
     private static List<Integer> numbers(List<WorkItem> rows) {
         return rows.stream().map(WorkItem::number).toList();
     }
 
     @Test
-    void sCyclesTheFocusedTileAndKeepsTheSelection() {
+    void sOpensAPopupOnTheCurrentOrderThatEscLeavesAsItWas() {
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        long id = find(model.start(), Effect.LoadDashboard.class).requestId();
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(ITEMS));
+        sort(model, 3);
+
+        model.update(Command.SORT);
+        AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
+        // The dashboard mixes repositories, so it offers every order
+        assertEquals(ListSort.values().length, menu.options().size());
+        assertEquals("title", menu.options().get(menu.cursor()));
+        assertEquals(menu.current(), menu.cursor());
+
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().sortMenu().isEmpty());
+        assertEquals(
+                ListSort.TITLE,
+                model.state().dashboard().filter(Dashboard.Group.MINE).sort());
+    }
+
+    @Test
+    void theChosenOrderSortsTheFocusedTileAndKeepsTheSelection() {
         AppModel model =
                 new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = find(model.start(), Effect.LoadDashboard.class).requestId();
@@ -58,14 +91,14 @@ class SortingTest {
         model.update(Command.MOVE_DOWN);
         Dashboard.Group mine = Dashboard.Group.MINE;
 
-        model.update(Command.SORT);
+        sort(model, 1);
+        assertTrue(model.state().sortMenu().isEmpty());
         assertEquals(ListSort.STALEST, model.state().dashboard().filter(mine).sort());
         assertEquals(List.of(7, 9, 5), numbers(model.state().dashboard().rows(mine)));
         assertEquals(
                 9, model.state().dashboard().selected().orElseThrow().item().number());
 
-        model.update(Command.SORT);
-        model.update(Command.SORT);
+        sort(model, 2);
         assertEquals(ListSort.TITLE, model.state().dashboard().filter(mine).sort());
         assertEquals(List.of(9, 5, 7), numbers(model.state().dashboard().rows(mine)));
         assertEquals(
@@ -78,21 +111,30 @@ class SortingTest {
     }
 
     @Test
-    void aRepositoryTabSortsWithoutTheRepositoryOrder() {
+    void aRepositoryTabOffersEveryOrderButTheRepository() {
         AppModel model =
                 new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.of(LUNA), false), TestClock.FIXED);
         model.start();
         model.onPulls(model.state().open().requestId(), new Items.Ready(ITEMS));
         model.update(Command.TAB_PULLS);
 
-        for (int press = 0; press < ListSort.values().length - 1; press++) {
-            model.update(Command.SORT);
-        }
-        // Six orders, not seven: the repository order is skipped, so the cycle is back at the start
-        assertEquals(
-                ListSort.UPDATED, model.state().open().work().pulls().filter().sort());
-        // Sorting survives a refresh
         model.update(Command.SORT);
+        // Six orders, not seven: the cursor stops on the last, labels
+        for (int press = 0; press < ListSort.values().length + 2; press++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
+        assertEquals(ListSort.values().length - 1, menu.options().size());
+        assertEquals("labels", menu.options().get(menu.cursor()));
+        model.update(Command.OPEN);
+        assertEquals(
+                ListSort.LABELS, model.state().open().work().pulls().filter().sort());
+        // The popup opens on labels: four up is least recently updated. Sorting survives a refresh
+        model.update(Command.SORT);
+        for (int press = 0; press < 4; press++) {
+            model.update(Command.MOVE_UP);
+        }
+        model.update(Command.OPEN);
         model.onPulls(model.state().open().requestId(), new Items.Ready(ITEMS));
         assertEquals(
                 ListSort.STALEST, model.state().open().work().pulls().filter().sort());
@@ -121,7 +163,7 @@ class SortingTest {
                                 ZETA, Instant.parse("2026-12-01T00:00:00Z"))));
         assertEquals(List.of(LUNA, ALPHA, FORK, ZETA), repos(model));
 
-        model.update(Command.SORT);
+        sort(model, 1);
         assertEquals(RepoSort.PUSHED, model.state().picker().sort());
         // The clone stays in its group on top; never pushed goes last
         assertEquals(List.of(LUNA, ZETA, ALPHA, FORK), repos(model));

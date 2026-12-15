@@ -1,13 +1,14 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * The order of a pull request or issue list. {@link #UPDATED} is GitHub's own order, so it is the default and the
- * list's note does not name it. {@code S} goes to the next one; {@link #REPOSITORY} is skipped where every item comes
+ * list's note does not name it. {@code S} offers them in a popup; {@link #REPOSITORY} is left out where every item comes
  * from the same repository.
  */
 public enum ListSort {
@@ -30,10 +31,11 @@ public enum ListSort {
         return label;
     }
 
-    /** The order {@code S} goes to. {@code acrossRepos} is whether the list mixes repositories. */
-    public ListSort next(boolean acrossRepos) {
-        ListSort next = values()[(ordinal() + 1) % values().length];
-        return next == REPOSITORY && !acrossRepos ? next.next(acrossRepos) : next;
+    /** The orders {@code S} offers, the default first. {@code acrossRepos} is whether the list mixes repositories. */
+    public static List<ListSort> choices(boolean acrossRepos) {
+        return Arrays.stream(values())
+                .filter(sort -> acrossRepos || sort != REPOSITORY)
+                .toList();
     }
 
     /** The items in this order. The sort is stable, so ties keep GitHub's order. */

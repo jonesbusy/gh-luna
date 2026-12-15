@@ -123,6 +123,9 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    public static final List<Hint> SORT_HINTS =
+            List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
+
     public static final List<Hint> UPSTREAM_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
 
@@ -441,7 +444,7 @@ public final class KeyMap {
             new Hint("o", "Open the selected item on GitHub"),
             new Hint("u s b w", "Overview: update, sync, branch, reset"),
             new Hint("← →", "Fold or unfold a group or folder"),
-            new Hint("/ S", "Filter (esc clears), or sort the list in view"),
+            new Hint("/ S", "Filter (esc clears), or choose an order"),
             new Hint("h", "Show or hide items idle for a month"),
             new Hint("c", "Scope; overview: clone; pulls: show closed"),
             new Hint("r", "Refresh what is on screen"),

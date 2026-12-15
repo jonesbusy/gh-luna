@@ -51,10 +51,16 @@ class ListSortTest {
     }
 
     @Test
-    void theRepositoryOrderIsSkippedInsideOneRepository() {
-        assertEquals(ListSort.REPOSITORY, ListSort.LABELS.next(true));
-        assertEquals(ListSort.UPDATED, ListSort.LABELS.next(false));
-        assertEquals(ListSort.UPDATED, ListSort.REPOSITORY.next(true));
-        assertEquals(ListSort.STALEST, ListSort.UPDATED.next(false));
+    void theRepositoryOrderIsLeftOutInsideOneRepository() {
+        assertEquals(List.of(ListSort.values()), ListSort.choices(true));
+        assertEquals(
+                List.of(
+                        ListSort.UPDATED,
+                        ListSort.STALEST,
+                        ListSort.NUMBER,
+                        ListSort.TITLE,
+                        ListSort.AUTHOR,
+                        ListSort.LABELS),
+                ListSort.choices(false));
     }
 }

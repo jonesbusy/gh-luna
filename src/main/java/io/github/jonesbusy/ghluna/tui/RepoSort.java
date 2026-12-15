@@ -17,9 +17,4 @@ public enum RepoSort {
     public String label() {
         return label;
     }
-
-    /** The order {@code S} goes to. */
-    public RepoSort next() {
-        return values()[(ordinal() + 1) % values().length];
-    }
 }
