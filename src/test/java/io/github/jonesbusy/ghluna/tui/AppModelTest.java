@@ -554,6 +554,41 @@ class AppModelTest {
     }
 
     @Test
+    void aFinishedCloneIsKnownToTheListSoReopeningUsesIt() {
+        AppModel model = openRow(3);
+        RepoRef repo = model.state().open().repo();
+        model.update(Command.CHANGE_SCOPE);
+        AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        model.onOperationDone(new OperationResult(
+                run.requestId(), RepoOperation.CLONE, true, "Cloned", Optional.of(Path.of("/work/dotfiles"))));
+        assertTrue(model.state().picker().locals().stream()
+                .anyMatch(clone -> clone.repo().equals(repo) && clone.path().equals(Path.of("/work/dotfiles"))));
+        assertTrue(model.state().picker().entries().stream()
+                .filter(entry -> entry.repo().equals(repo))
+                .anyMatch(entry -> entry.path().equals(Optional.of(Path.of("/work/dotfiles")))));
+    }
+
+    @Test
+    void aCloneAlreadyOnDiskIsUsedInsteadOfOffered() {
+        AppModel model = openRow(3);
+        AppState.OpenRepo open = model.state().open();
+        AppModel.Effect.LoadRepo reload =
+                find(model.onFoundClone(open.requestId(), Path.of("/work/dotfiles")), AppModel.Effect.LoadRepo.class);
+        assertEquals(Optional.of(Path.of("/work/dotfiles")), reload.path());
+        assertEquals(
+                Optional.of(Path.of("/work/dotfiles")), model.state().open().path());
+        assertTrue(model.state().open().note().orElseThrow().info());
+        assertTrue(RepoPlan.of(model.state().open()).cloneOffer().isEmpty());
+    }
+
+    @Test
+    void aFoundCloneForAnOlderLoadIsDropped() {
+        AppModel model = openRow(3);
+        assertEquals(Effect.NONE, model.onFoundClone(-1, Path.of("/work/dotfiles")));
+        assertTrue(model.state().open().path().isEmpty());
+    }
+
+    @Test
     void resultsForAnOlderRequestAreDropped() {
         AppModel model = openRow(1);
         model.onGitStatus(-1, new GitStatus("old", Optional.empty(), 0, 0, 0, 0));

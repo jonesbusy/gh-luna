@@ -41,6 +41,12 @@ public sealed interface RepoInfo {
         }
     }
 
+    /**
+     * GitHub answered "not found" to an accepted token: the repository was deleted, renamed away, or the token cannot see
+     * it.
+     */
+    record Gone(RepoRef repo) implements RepoInfo {}
+
     /** GitHub could not answer: no token, a rejected token or a network error. */
     record Unavailable(String reason) implements RepoInfo {}
 }

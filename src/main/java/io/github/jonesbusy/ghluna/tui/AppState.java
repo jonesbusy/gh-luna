@@ -238,7 +238,20 @@ public record AppState(
             RepoWork work,
             Progress<Part> progress) {
 
-        public record Note(boolean ok, String text) {}
+        /**
+         * A line under the screen's actions: a success, a failure, or with {@code info} a plain fact that needs nothing
+         * done, such as a branch already up to date.
+         */
+        public record Note(boolean ok, String text, boolean info) {
+
+            public Note(boolean ok, String text) {
+                this(ok, text, false);
+            }
+
+            public static Note info(String text) {
+                return new Note(true, text, true);
+            }
+        }
 
         /** What a load of the repository reads: GitHub's facts with the clone, and the two lists. */
         public enum Part {

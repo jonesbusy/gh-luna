@@ -65,6 +65,19 @@ class GitTest {
     }
 
     @Test
+    void aRemoteIsReachableUntilItIsGone() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        assertTrue(git.reachable(clone, "origin"));
+        Files.walk(source)
+                .sorted(java.util.Comparator.reverseOrder())
+                .forEach(path -> path.toFile().delete());
+        assertFalse(git.reachable(clone, "origin"));
+        assertFalse(git.reachable(clone, "--upload-pack=evil"));
+    }
+
+    @Test
     void aFreshCloneIsCleanAndTracksTheRemote() throws Exception {
         Path clone = dir.resolve("clone");
         git.clone(source().toString(), clone);

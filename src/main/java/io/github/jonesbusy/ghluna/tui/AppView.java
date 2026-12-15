@@ -454,7 +454,7 @@ public final class AppView {
     }
 
     /**
-     * A repository of the list: its name, then what GitHub says about it, private, a fork or archived, each in its
+     * A repository of the list: its name, then what GitHub says about it, private, a fork, archived or gone, each in its
      * colour. Where
      * it was found goes without saying: the group it sits under says it.
      */
@@ -474,6 +474,12 @@ public final class AppView {
                 flags.add(quiet(" · "));
             }
             flags.add(Span.styled("archived", Style.EMPTY.fg(theme.warning())));
+        }
+        if (entry.flags().gone()) {
+            if (!flags.isEmpty()) {
+                flags.add(quiet(" · "));
+            }
+            flags.add(Span.styled("✗ not on GitHub", Style.EMPTY.fg(theme.error())));
         }
         int flagWidth =
                 flags.stream().mapToInt(span -> CharWidth.of(span.content())).sum();
@@ -501,14 +507,14 @@ public final class AppView {
             return issueScreen(work.issue().get(), login, bodyRows, inner, now);
         }
         return switch (work.section()) {
-            case OVERVIEW -> overview(open, width, bodyRows);
+            case OVERVIEW -> overview(open, login, width, bodyRows);
             case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now, work.closedPulls());
             case ISSUES -> itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, false);
         };
     }
 
     /** Two tiles of facts, the clone and GitHub, side by side when there is room, then the next step. */
-    private Column overview(AppState.OpenRepo open, int width, int bodyRows) {
+    private Column overview(AppState.OpenRepo open, Optional<String> login, int width, int bodyRows) {
         RepoPlan plan = RepoPlan.of(open);
         List<Line> clone = List.of(
                 open.path().isPresent()
@@ -534,7 +540,7 @@ public final class AppView {
             facts = column(fitted("Local clone", "", false, clone), fitted("GitHub", "", false, github))
                     .length(clone.size() + github.size() + 2 * TILE_ROWS);
         }
-        List<Line> next = nextStepLines(open, plan);
+        List<Line> next = nextStepLines(open, plan, login);
         FileTree files = open.work().files();
         if (open.path().isEmpty() || files.isEmpty()) {
             return column(facts, fitted("Next step", "", true, next), spacer()).fill();
@@ -1144,6 +1150,9 @@ public final class AppView {
     }
 
     private Line noteLine(AppState.OpenRepo.Note note) {
+        if (note.info()) {
+            return Line.from(Span.styled("· ", theme.label()), Span.styled(note.text(), theme.label()));
+        }
         return Line.from(
                 Span.styled(
                         note.ok() ? "✓ " : "✗ ",
@@ -1681,6 +1690,8 @@ public final class AppView {
             case RepoInfo.Details ignored -> spans.add(quiet("not a fork"));
             case RepoInfo.Unavailable unavailable ->
                 spans.add(Span.styled(unavailable.reason(), Style.EMPTY.fg(theme.error())));
+            case RepoInfo.Gone ignored ->
+                spans.add(Span.styled("not on GitHub any more", Style.EMPTY.fg(theme.warning())));
         }
         if (open.info().get() instanceof RepoInfo.Details details && details.archived()) {
             spans.add(quiet(" · "));
@@ -1702,7 +1713,7 @@ public final class AppView {
     }
 
     /** The one thing to do next: the running operation, the proposal awaiting Enter, or the offers and why. */
-    private List<Line> nextStepLines(AppState.OpenRepo open, RepoPlan plan) {
+    private List<Line> nextStepLines(AppState.OpenRepo open, RepoPlan plan, Optional<String> login) {
         List<Line> lines = new ArrayList<>();
         if (open.running().isPresent()) {
             lines.add(pending(open.running().get().label() + " running"));
@@ -1719,10 +1730,14 @@ public final class AppView {
             if (RepoPlan.switchRefusal(open).isEmpty()) {
                 lines.add(offerLine("b", "Switch to another branch and update it"));
             }
-            RepoPlan.reset(open).ifPresent(offer -> lines.add(offerLine("x", offer.text())));
+            RepoPlan.reset(open).ifPresent(offer -> lines.add(offerLine("w", offer.text())));
+            RepoPlan.deleteCloneOffer(open).ifPresent(text -> lines.add(offerLine("x", text)));
+            if (RepoPlan.deleteForkRefusal(open, login).isEmpty()) {
+                lines.add(offerLine("x", "Delete your fork " + open.repo().fullName() + " on GitHub"));
+            }
             // A refused u already says why in the note below: the reason is shown once
             boolean refused = open.note()
-                    .filter(note -> !note.ok()
+                    .filter(note -> (!note.ok() || note.info())
                             && plan.blocked().map(note.text()::equals).orElse(false))
                     .isPresent();
             if (plan.update().isEmpty() && !refused) {
@@ -1864,7 +1879,14 @@ public final class AppView {
                     open.path().isPresent() && !open.work().files().isEmpty(),
                     open.work().closedPulls(),
                     RepoPlan.reset(open).isPresent(),
-                    RepoPlan.switchRefusal(open).isEmpty());
+                    RepoPlan.switchRefusal(open).isEmpty(),
+                    RepoPlan.deleteCloneOffer(open)
+                            .map(ignored -> "delete clone")
+                            .or(() -> RepoPlan.deleteForkRefusal(
+                                                    open, state.picker().login())
+                                            .isEmpty()
+                                    ? Optional.of("delete fork")
+                                    : Optional.empty()));
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -2108,6 +2130,30 @@ public final class AppView {
                     rows.add(lineElement(line("Refused when the destination already has it.", theme.label())));
                 }
             }
+            case RepoAction.Delete delete
+            when delete.folder().isPresent() -> {
+                title = " Delete local clone ";
+                rows.add(lineElement(Line.from(
+                        Span.styled("! ", Style.EMPTY.fg(theme.error()).bold()),
+                        Span.raw("Delete the folder "),
+                        Span.styled(
+                                delete.folder().get().toString(),
+                                referenceStyle().bold()),
+                        Span.raw("?"))));
+                if (delete.outcome().isEmpty()) {
+                    rows.add(lineElement(line(
+                            "GitHub has no copy any more: this is the last one of", Style.EMPTY.fg(theme.warning()))));
+                    delete.lost()
+                            .forEach(lost ->
+                                    rows.add(lineElement(line("  · " + lost, Style.EMPTY.fg(theme.warning())))));
+                    rows.add(lineElement(line("It cannot be undone.", theme.label())));
+                    rows.add(lineElement(line("Type " + delete.repo().fullName() + " to confirm:", theme.label())));
+                    rows.add(lineElement(typedLine(delete)));
+                }
+                if (delete.running().isPresent()) {
+                    rows.add(lineElement(pending("Asking GitHub and git again, then deleting")));
+                }
+            }
             case RepoAction.Delete delete -> {
                 title = " Delete fork ";
                 rows.add(lineElement(Line.from(
@@ -2119,12 +2165,7 @@ public final class AppView {
                     rows.add(lineElement(line(
                             "It cannot be undone. A local clone stays as it is.", Style.EMPTY.fg(theme.warning()))));
                     rows.add(lineElement(line("Type its full name to confirm:", theme.label())));
-                    Style typed =
-                            delete.confirmed() ? Style.EMPTY.fg(theme.error()).bold() : Style.EMPTY;
-                    rows.add(lineElement(Line.from(
-                            Span.styled("> ", Style.EMPTY.fg(theme.accent()).bold()),
-                            Span.styled(delete.typed(), typed),
-                            Span.styled(delete.typing() ? "▏" : "", Style.EMPTY.fg(theme.accent())))));
+                    rows.add(lineElement(typedLine(delete)));
                 }
                 if (delete.running().isPresent()) {
                     rows.add(lineElement(pending("Deleting " + delete.repo().fullName())));
@@ -2137,6 +2178,14 @@ public final class AppView {
                 .borderColor(action instanceof RepoAction.Delete ? theme.error() : theme.accent())
                 .width(60)
                 .length(rows.size() + 2);
+    }
+
+    private Line typedLine(RepoAction.Delete delete) {
+        Style typed = delete.confirmed() ? Style.EMPTY.fg(theme.error()).bold() : Style.EMPTY;
+        return Line.from(
+                Span.styled("> ", Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(delete.typed(), typed),
+                Span.styled(delete.typing() ? "▏" : "", Style.EMPTY.fg(theme.accent())));
     }
 
     /** One comment in full: who wrote it and when, then its text wrapped to the popup, scrolled by the arrows. */

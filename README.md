@@ -34,13 +34,16 @@ when you confirm a change.
   assigned to you. Each item shows in one tile only, so a review request you assign to yourself with `i` moves to
   Assigned to you, and `u` there takes you off it again.
 - **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
-  the `local` scope to see the clones only, which asks GitHub for nothing and works without a token.
+  the `local` scope to see the clones only, which asks GitHub for nothing and works without a token. A clone that
+  GitHub's list leaves out is asked about once the list is in, and marked `✗ not on GitHub` when GitHub cannot find
+  its repository: open it and press `x` to delete the clone.
   Each row marks a private repository with `private`, a fork with `fork` and an archived repository with `archived`, in
   words so they show without colour.
   The groups say where a repository was found (`Cloned locally`, `Personal`, an organisation), so the rows do not.
 - **Fork and clean up from the list:** `n` forks another owner's repository into your account or one of your
   organisations, chosen in a popup (your account first). It is refused when the destination already has a repository
-  of that name or a fork of it. `x` deletes one of your own forks once you type its full name; a repository that is not
+  of that name or a fork of it. `x` deletes one of your own forks once you type its full name, from the list or from
+  the fork's overview; a repository that is not
   a fork, or that someone else owns, is never deleted. Deleting needs the `delete_repo` scope:
   `gh auth refresh -s delete_repo`.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
@@ -49,12 +52,24 @@ when you confirm a change.
   repository, the overview also shows a file navigator: the working tree as git lists it (tracked and untracked files,
   without `.git` and what `.gitignore` excludes). Enter on a file shows it, read-only, with syntax colours for common
   languages; files over 1 MB, binary files and files that are not UTF-8 are not shown.
+- **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do. A clone
+  already in the scanned folder under the repository's name is found when you open the repository and used as it is,
+  even when the scan missed it. When git cannot log in, the error says how to fix it.
 - **Git on a clone:** besides `u` (update the branch, or switch to the default branch and update it), `b` picks any
-  local or remote branch, filtered as you type, to switch to and update, and `x` resets the branch to its upstream
+  local or remote branch, filtered as you type, to switch to and update, and `w` resets the branch to its upstream
   (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped, untracked files stay.
   When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is refused and names
   it, since git would overwrite it. A switch waits until no tracked file is changed; untracked files may stay, and git
-  refuses the switch when one is in the way of the branch.
+  refuses the switch when one is in the way of the branch. `u` on a branch that is already up to date says so as
+  information, not as an error.
+- **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
+  for example), the overview says so and `x` offers to delete the clone from the disk. The popup
+  lists what is lost (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until
+  you type the repository's full name. Just before deleting, gh-luna asks GitHub again and checks that git cannot reach
+  the clone's remote either; any doubt keeps the clone. Only a real clone folder strictly inside the scanned folder is
+  deleted: never a link to one, a worktree, a submodule, the scanned folder itself or a clone you started gh-luna in.
+  Links inside the clone are removed as links, never followed. The repository list marks these clones
+  `✗ not on GitHub`.
 - **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
 - **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
@@ -84,7 +99,8 @@ when you confirm a change.
   dashboard for the marked items (pull requests and issues) or the one under the cursor. Other assignees are never
   changed.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, switch a clone to another
-  branch, reset a clone to its upstream, sync a fork, fork a repository, delete one of your own forks, approve a pull request, merge one (as an admin when branch
+  branch, reset a clone to its upstream, delete the clone of a repository GitHub no longer has, sync a fork, fork a
+  repository, delete one of your own forks, approve a pull request, merge one (as an admin when branch
   protection blocks it), close one without merging, close an issue, rename a pull request or an issue, edit its
   description, change its labels, or add or remove yourself as an assignee of a pull request or an issue. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
@@ -92,7 +108,8 @@ when you confirm a change.
 
 > [!IMPORTANT]
 > gh-luna only writes what you confirm: clone, update a branch, switch a clone to another branch, reset a clone to its
-> upstream (dropping local changes to tracked files and unpushed commits), sync a fork, fork a repository into your
+> upstream (dropping local changes to tracked files and unpushed commits), delete from the disk the clone of a
+> repository GitHub no longer has (only once you type its name), sync a fork, fork a repository into your
 > account or one of your organisations, delete one of your own forks (never a repository that is not a fork, and only
 > once you type its name), approve a pull request, merge a
 > pull request, close a pull request without merging it, close an issue as completed, rename or edit the description of
@@ -226,7 +243,8 @@ made for a dark background.
 | `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change. Repository pull requests tab: the same for the pull request under the cursor |
 | `i` | Pull request or issue: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
-| `x` | Pull request: propose closing it without merging. Issue, or the issues tab: propose closing the issue as completed. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. Repository pull requests tab: propose closing the marked pull requests. Overview of a clone: propose resetting the branch to its upstream, naming what it drops. Repository list, on one of your own forks: delete it, once you type its full name. `Enter` sends it |
+| `x` | Pull request: propose closing it without merging. Issue, or the issues tab: propose closing the issue as completed. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. Repository pull requests tab: propose closing the marked pull requests. Repository list or overview of one of your own forks: delete the fork on GitHub, once you type its full name; the overview then shows it gone. Overview of a clone whose repository GitHub no longer has: delete the clone from the disk, once you type the repository's full name. `Enter` sends it |
+| `w` | Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
@@ -235,7 +253,7 @@ made for a dark background.
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
-| `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
+| `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone into the scanned folder, over SSH or HTTPS as most of your clones are (with none, as `gh config get git_protocol` says). A folder of that name that is already a clone of the repository is used as it is; any other folder in the way is left alone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard and repository pull requests tab: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |

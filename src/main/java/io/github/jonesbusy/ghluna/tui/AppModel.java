@@ -12,6 +12,8 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -69,7 +71,8 @@ public final class AppModel {
          */
         record Load(long requestId, Path root, RepoScope scope) implements Effect {}
 
-        record LoadRepo(long requestId, RepoRef repo, Optional<Path> path) implements Effect {}
+        /** {@code root} is the scanned folder: a clone of {@code repo} found there is used when {@code path} is empty. */
+        record LoadRepo(long requestId, RepoRef repo, Optional<Path> path, Path root) implements Effect {}
 
         /**
          * The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. With
@@ -169,6 +172,12 @@ public final class AppModel {
 
         /** Deletes the user's fork {@code repo}, after its name was typed. Reported through {@link #onRepoActionDone}. */
         record DeleteFork(long requestId, RepoRef repo, String login) implements Effect {}
+
+        /**
+         * Deletes the local clone of {@code repo} at {@code folder}, after its name was typed, once GitHub and git both
+         * confirm again that the repository is gone. Reported through {@link #onRepoActionDone}.
+         */
+        record DeleteClone(long requestId, RepoRef repo, Path folder, Path root) implements Effect {}
 
         /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
         record OpenUrl(String url) implements Effect {}
@@ -380,6 +389,7 @@ public final class AppModel {
                 yield detailOpen() ? proposeDetail(PullOperation.UNASSIGN) : proposeUpdate();
             }
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
+            case RESET -> onOverview() ? repositoryCommand(RepoOperation.RESET) : Effect.NONE;
             case APPROVE ->
                 state.screen() == Screen.DASHBOARD
                         ? proposeBulk(PullOperation.APPROVE)
@@ -404,7 +414,7 @@ public final class AppModel {
                     yield proposeRepoIssueClose();
                 }
                 if (onOverview()) {
-                    yield repositoryCommand(RepoOperation.RESET);
+                    yield RepoPlan.cloneGone(state.open()) ? proposeDeleteClone() : proposeDeleteOpenFork();
                 }
                 yield detailOpen() ? proposeDetail(PullOperation.CLOSE) : Effect.NONE;
             }
@@ -803,6 +813,10 @@ public final class AppModel {
                                 new Note(false, "Cannot tell whether this is a fork: " + unavailable.reason()))));
                         yield Effect.NONE;
                     }
+                    case RepoInfo.Gone gone -> {
+                        setOpen(open.withNote(Optional.of(new Note(false, RepoPlan.goneWords(gone)))));
+                        yield Effect.NONE;
+                    }
                 };
             }
             case DASHBOARD -> {
@@ -889,6 +903,9 @@ public final class AppModel {
             case RepoInfo.Unavailable unavailable ->
                 setUpstream(Optional.of(new AppState.Upstream(
                         requestId, upstream.get().fork(), List.of(), 0, Optional.of(unavailable.reason()))));
+            case RepoInfo.Gone gone ->
+                setUpstream(Optional.of(new AppState.Upstream(
+                        requestId, upstream.get().fork(), List.of(), 0, Optional.of(RepoPlan.goneWords(gone)))));
         };
     }
 
@@ -1031,6 +1048,14 @@ public final class AppModel {
         PickerState picker = state.picker();
         if (requestId == picker.requestId() && listing instanceof RepoListing.Owners owners) {
             setPicker(picker.withOwners(owners));
+        }
+    }
+
+    /** The local clones of the list whose repository GitHub cannot find, unless a newer load replaced the list. */
+    public void onGone(long requestId, Set<RepoRef> gone) {
+        PickerState picker = state.picker();
+        if (requestId == picker.requestId()) {
+            setPicker(picker.withGone(gone));
         }
     }
 
@@ -1732,7 +1757,7 @@ public final class AppModel {
         long id = nextId();
         setOpen(open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class))));
         List<Effect> effects = new ArrayList<>(List.of(
-                new Effect.LoadRepo(id, open.repo(), open.path()),
+                new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
                 new Effect.LoadWork(id, open.repo(), open.work().closedPulls())));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
@@ -1793,7 +1818,8 @@ public final class AppModel {
         String reason = plan.cloneOffer().isPresent()
                 ? "Not cloned yet: press c to clone it"
                 : plan.blocked().orElse("Nothing to update");
-        setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, reason))));
+        Note note = plan.settled() && plan.cloneOffer().isEmpty() ? Note.info(reason) : new Note(false, reason);
+        setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(note)));
         return Effect.NONE;
     }
 
@@ -1818,7 +1844,9 @@ public final class AppModel {
         }
         Optional<String> refusal = refusal(open, operation);
         if (refusal.isPresent()) {
-            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            boolean settled = operation == RepoOperation.RESET && RepoPlan.alreadyReset(open);
+            Note note = settled ? Note.info(refusal.get()) : new Note(false, refusal.get());
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(note)));
         } else {
             setOpen(open.withProposed(Optional.of(operation)).withNote(Optional.empty()));
         }
@@ -1976,7 +2004,7 @@ public final class AppModel {
         }
         if (selected.get().equals(branches.current())) {
             setRepoPopup(Optional.empty());
-            setOpen(state.open().withNote(Optional.of(new Note(false, "Already on " + selected.get()))));
+            setOpen(state.open().withNote(Optional.of(Note.info("Already on " + selected.get()))));
             return Effect.NONE;
         }
         setRepoPopup(Optional.of(branches.withChosen(selected)));
@@ -2039,6 +2067,7 @@ public final class AppModel {
         return switch (info.get()) {
             case RepoInfo.Details ignored -> "This is not a fork: there is nothing to sync";
             case RepoInfo.Unavailable unavailable -> "Cannot tell whether this is a fork: " + unavailable.reason();
+            case RepoInfo.Gone gone -> RepoPlan.goneWords(gone);
         };
     }
 
@@ -2077,7 +2106,35 @@ public final class AppModel {
         setOpen(open.withRunning(Optional.empty())
                 .withPath(result.path().isPresent() ? result.path() : open.path())
                 .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        result.path().ifPresent(path -> rememberClone(open.repo(), path));
         return reloadRepo();
+    }
+
+    /**
+     * A clone of the open repository already sits in the scanned folder: the overview uses it instead of offering a
+     * clone that git would refuse.
+     */
+    public Effect onFoundClone(long requestId, Path path) {
+        if (!isCurrent(requestId) || state.open().path().isPresent()) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        setOpen(open.withPath(Optional.of(path))
+                .withNote(
+                        Optional.of(Note.info("Found a clone of " + open.repo().fullName() + " in " + path))));
+        rememberClone(open.repo(), path);
+        return reloadRepo();
+    }
+
+    /** The list learns of a clone made or found here, so opening the repository again finds it without a new scan. */
+    private void rememberClone(RepoRef repo, Path path) {
+        PickerState picker = state.picker();
+        List<LocalClone> locals = new ArrayList<>(picker.locals().stream()
+                .filter(clone -> !clone.repo().equals(repo))
+                .toList());
+        Remote origin = new Remote("origin", "https://github.com/" + repo.fullName() + ".git");
+        locals.add(new LocalClone(repo, path, new Match(origin, repo)));
+        setPicker(picker.withLocals(locals));
     }
 
     /** Enter on a pull request in the list: opens it and asks GitHub for its details. Nothing changes on GitHub. */
@@ -2622,6 +2679,42 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /**
+     * The key x on the overview of a clone whose repository GitHub no longer has: deletes the clone from the disk, once
+     * its name is typed. The popup says what the clone holds that exists nowhere else.
+     */
+    private Effect proposeDeleteClone() {
+        OpenRepo open = state.open();
+        if (open.running().isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = RepoPlan.deleteCloneRefusal(open);
+        RepoAction popup = refusal.isPresent()
+                ? RepoAction.Delete.refused(open.repo(), refusal.get())
+                : RepoAction.Delete.askingClone(open.repo(), open.path().orElseThrow(), RepoPlan.cloneLosses(open));
+        state = state.withRepoAction(Optional.of(popup));
+        return Effect.NONE;
+    }
+
+    /**
+     * The key x on the overview of the user's own fork: deletes it on GitHub, as x on the list does, once its name is
+     * typed. Anything else is refused in the popup, with the reason.
+     */
+    private Effect proposeDeleteOpenFork() {
+        OpenRepo open = state.open();
+        if (open.proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        Optional<String> refusal =
+                RepoPlan.deleteForkRefusal(open, state.picker().login());
+        RepoAction popup = refusal.isPresent()
+                ? RepoAction.Delete.refused(open.repo(), refusal.get())
+                : RepoAction.Delete.asking(open.repo());
+        state = state.withRepoAction(Optional.of(popup));
+        return Effect.NONE;
+    }
+
     /** The fork or delete popup takes the keys while it is open. Esc waits while the change runs. */
     private Effect repoActionCommand(RepoAction action, Command command) {
         if (command == Command.QUIT && !(action instanceof RepoAction.Delete delete && delete.typing())) {
@@ -2662,8 +2755,16 @@ public final class AppModel {
                         }
                         long id = nextId();
                         setRepoAction(Optional.of(delete.started(id)));
-                        yield new Effect.DeleteFork(
-                                id, delete.repo(), state.picker().login().orElseThrow());
+                        yield delete.folder().isPresent()
+                                ? new Effect.DeleteClone(
+                                        id,
+                                        delete.repo(),
+                                        delete.folder().get(),
+                                        state.open().root())
+                                : new Effect.DeleteFork(
+                                        id,
+                                        delete.repo(),
+                                        state.picker().login().orElseThrow());
                     }
                     default -> Effect.NONE;
                 };
@@ -2683,7 +2784,27 @@ public final class AppModel {
             case RepoAction.Delete delete -> delete.done(note);
         };
         state = state.withRepoAction(Optional.of(done));
+        if (ok && done instanceof RepoAction.Delete delete && delete.folder().isPresent()) {
+            return cloneDeleted(delete.repo(), delete.folder().get());
+        }
+        // A fork deleted from its overview: read it again, so the overview shows it gone and offers its clone
+        if (ok
+                && done instanceof RepoAction.Delete delete
+                && state.screen() == Screen.REPOSITORY
+                && state.open().repo().equals(delete.repo())) {
+            return new Effect.Batch(List.of(load(), reloadRepo()));
+        }
         return ok ? load() : Effect.NONE;
+    }
+
+    /** The clone is gone from the disk: the repository list takes its place, read again without it. */
+    private Effect cloneDeleted(RepoRef repo, Path clone) {
+        OpenRepo open = state.open();
+        if (open != null && open.repo().equals(repo) && open.path().equals(Optional.of(clone))) {
+            state = state.withOpen(open.withPath(Optional.empty()).withGit(Optional.empty()));
+        }
+        state = state.withScreen(Screen.PICKER, Screen.PICKER);
+        return load();
     }
 
     private Effect setRepoAction(Optional<RepoAction> value) {

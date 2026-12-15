@@ -335,13 +335,31 @@ class KeyMapTest {
     }
 
     @Test
+    void wResetsAndXDeletes() {
+        assertEquals(Command.RESET, KeyMap.actionFor(KeyEvent.ofChar('w'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.CLOSE, KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('w'), KeyMap.actionFor(KeyEvent.ofChar('w'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
     void theOverviewBarOffersBranchAndResetOnlyWhenAccepted() {
         List<String> keys = KeyMap.repositoryTabHints(
-                        Section.OVERVIEW, Optional.empty(), false, false, "repos", true, false, true, false, true, true)
+                        Section.OVERVIEW,
+                        Optional.empty(),
+                        false,
+                        false,
+                        "repos",
+                        true,
+                        false,
+                        true,
+                        false,
+                        true,
+                        true,
+                        Optional.of("delete fork"))
                 .stream()
                 .map(KeyMap.Hint::key)
                 .toList();
-        assertTrue(keys.containsAll(List.of("b", "x", "enter")), keys.toString());
+        assertTrue(keys.containsAll(List.of("b", "w", "x", "enter")), keys.toString());
         List<String> none = KeyMap.repositoryTabHints(
                         Section.OVERVIEW,
                         Optional.empty(),
@@ -353,11 +371,13 @@ class KeyMapTest {
                         false,
                         false,
                         false,
-                        false)
+                        false,
+                        Optional.empty())
                 .stream()
                 .map(KeyMap.Hint::key)
                 .toList();
         assertFalse(none.contains("x"), none.toString());
+        assertFalse(none.contains("w"), none.toString());
         assertFalse(none.contains("b"), none.toString());
     }
 }

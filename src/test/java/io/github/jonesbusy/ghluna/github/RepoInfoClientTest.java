@@ -121,6 +121,20 @@ class RepoInfoClientTest {
     }
 
     @Test
+    void aRepositoryGitHubCannotFindIsGone() {
+        RepoRef deleted = new RepoRef("octocat", "deleted");
+        assertEquals(new RepoInfo.Gone(deleted), client(Optional.of(TOKEN)).details(deleted));
+    }
+
+    @Test
+    void aReasonNeverCarriesTheUrlOrTheJsonBody() {
+        String reason = RepoInfoClient.reason(
+                new IOException("https://api.github.com/repos/o/r {\"message\":\"Server Error\"}"), TOKEN);
+        assertEquals("GitHub did not answer as expected", reason);
+        assertEquals("Connection refused", RepoInfoClient.reason(new IOException("Connection refused"), TOKEN));
+    }
+
+    @Test
     void withoutATokenNothingIsAskedAndTheReasonSaysSo() {
         RepoInfo info = client(Optional.empty()).details(FORK);
         assertInstanceOf(RepoInfo.Unavailable.class, info);

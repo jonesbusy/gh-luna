@@ -27,17 +27,24 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
+import io.github.jonesbusy.ghluna.repo.CloneRemover;
+import io.github.jonesbusy.ghluna.repo.CloneUrls;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -199,6 +206,45 @@ public final class GhLunaApp extends ToolkitApp {
         runner().runOnRenderThread(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
     }
 
+    /**
+     * Deletes a local clone: the one place files are removed from the disk, after its name was typed. Just before, GitHub
+     * must still answer "not found" and git must fail to reach the clone's remote, so a repository that came back, or
+     * that only looked gone, keeps its clone.
+     */
+    private void deleteClone(AppModel.Effect.DeleteClone delete) {
+        boolean ok;
+        String message;
+        try {
+            message = removeClone(delete);
+            ok = true;
+        } catch (IOException | RuntimeException failure) {
+            ok = false;
+            message = "Nothing deleted: " + messageOf(failure);
+        }
+        boolean done = ok;
+        String text = message;
+        runner().runOnRenderThread(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
+    }
+
+    private String removeClone(AppModel.Effect.DeleteClone delete) throws IOException {
+        RepoInfo info = safelyInfo(() -> infos.details(delete.repo()));
+        if (!(info instanceof RepoInfo.Gone)) {
+            throw new IOException("GitHub did not confirm that " + delete.repo().fullName() + " is gone");
+        }
+        Optional<GitHubRemotes.Match> remote =
+                GitHubRemotes.choose(finder.remotes().read(delete.folder()));
+        if (remote.isEmpty() || !remote.get().repo().equals(delete.repo())) {
+            throw new IOException(
+                    delete.folder() + " is not a clone of " + delete.repo().fullName() + " any more");
+        }
+        if (git.reachable(delete.folder(), remote.get().remote().name())) {
+            throw new IOException(
+                    "git can still reach the remote " + remote.get().remote().name());
+        }
+        new CloneRemover(finder.remotes()).remove(delete.folder(), delete.root(), delete.repo());
+        return "Deleted " + delete.folder() + ".";
+    }
+
     private static KeyMap.Mode modeOf(AppState state) {
         if (state.typingRepoName()) {
             return KeyMap.Mode.CONTEXT;
@@ -219,8 +265,13 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-load").start(() -> load(load));
             case AppModel.Effect.LoadRepo load ->
                 Thread.ofVirtual().name("gh-luna-repo").start(() -> loadRepo(load));
-            case AppModel.Effect.Run operation ->
-                Thread.ofVirtual().name("gh-luna-operation").start(() -> perform(operation));
+            case AppModel.Effect.Run operation -> {
+                // Read on the render thread, which owns the state: the clone takes the protocol of the clones found
+                List<String> knownUrls = state().picker().locals().stream()
+                        .map(clone -> clone.remote().remote().url())
+                        .toList();
+                Thread.ofVirtual().name("gh-luna-operation").start(() -> perform(operation, knownUrls));
+            }
             case AppModel.Effect.LoadWork load ->
                 Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
             case AppModel.Effect.LoadDashboard load -> {
@@ -251,6 +302,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-fork").start(() -> createFork(fork));
             case AppModel.Effect.DeleteFork delete ->
                 Thread.ofVirtual().name("gh-luna-delete").start(() -> deleteFork(delete));
+            case AppModel.Effect.DeleteClone delete ->
+                Thread.ofVirtual().name("gh-luna-delete-clone").start(() -> deleteClone(delete));
             case AppModel.Effect.OpenUrl open ->
                 Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
             case AppModel.Effect.RunBulk bulk ->
@@ -283,6 +336,51 @@ public final class GhLunaApp extends ToolkitApp {
         RepoListing listing = safely(() -> lister.list(
                 load.scope(), partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial))));
         runner().runOnRenderThread(() -> model.onRemote(load.requestId(), listing));
+        if (listing instanceof RepoListing.Listed listed) {
+            Set<RepoRef> gone = findGone(locals, listed, load.scope());
+            runner().runOnRenderThread(() -> model.onGone(load.requestId(), gone));
+        }
+    }
+
+    /** Clones checked at once against GitHub: quick for a folder of clones, polite to the rate limit. */
+    static final int GONE_PARALLELISM = 8;
+
+    /**
+     * The clones in scope that GitHub's list left out and that GitHub answers "not found" for. A clone the list holds is
+     * never asked about, and any other answer (a network error, a rejected token) keeps a clone off the result.
+     */
+    private Set<RepoRef> findGone(List<CloneFinder.LocalClone> locals, RepoListing.Listed listed, RepoScope scope) {
+        Set<RepoRef> listedRepos = Set.copyOf(listed.repos());
+        List<RepoRef> unknown = locals.stream()
+                .map(CloneFinder.LocalClone::repo)
+                .filter(repo -> !listedRepos.contains(repo))
+                .filter(repo -> RepoScope.includes(scope, repo, Optional.of(listed.login())))
+                .distinct()
+                .toList();
+        if (unknown.isEmpty()) {
+            return Set.of();
+        }
+        Semaphore slots = new Semaphore(GONE_PARALLELISM);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<CompletableFuture<Optional<RepoRef>>> checks = unknown.stream()
+                    .map(repo -> CompletableFuture.supplyAsync(
+                            () -> {
+                                slots.acquireUninterruptibly();
+                                try {
+                                    return safelyInfo(() -> infos.details(repo)) instanceof RepoInfo.Gone
+                                            ? Optional.of(repo)
+                                            : Optional.<RepoRef>empty();
+                                } finally {
+                                    slots.release();
+                                }
+                            },
+                            pool))
+                    .toList();
+            return checks.stream()
+                    .map(CompletableFuture::join)
+                    .flatMap(Optional::stream)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        }
     }
 
     /** Each list is reported on its own, so a failed one does not hide the other. */
@@ -368,6 +466,14 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void readRepo(AppModel.Effect.LoadRepo load) {
+        if (load.path().isEmpty()) {
+            // A clone the scan missed (made outside gh-luna, or by an earlier run) is used rather than offered again
+            Optional<Path> found = existingClone(load.root().resolve(load.repo().name()), load.repo());
+            if (found.isPresent()) {
+                runner().runOnRenderThread(() -> run(model.onFoundClone(load.requestId(), found.get())));
+                return;
+            }
+        }
         RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
         runner().runOnRenderThread(() -> model.onRepoInfo(load.requestId(), info));
         load.path().ifPresent(path -> {
@@ -396,20 +502,76 @@ public final class GhLunaApp extends ToolkitApp {
         });
     }
 
-    private void perform(AppModel.Effect.Run operation) {
+    /**
+     * The clone of {@code repo} at {@code folder}, when the folder is one: a real folder with a {@code .git} folder and
+     * a remote that names the repository. Reads only.
+     */
+    private Optional<Path> existingClone(Path folder, RepoRef repo) {
+        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isDirectory(folder.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        boolean named = finder.remotes().read(folder).stream()
+                .anyMatch(remote ->
+                        GitHubRemotes.fromUrl(remote.url()).filter(repo::equals).isPresent());
+        return named ? Optional.of(folder) : Optional.empty();
+    }
+
+    /** gh's {@code git_protocol} for github.com, when gh is installed and has one. */
+    private static Optional<String> ghProtocol() {
+        try {
+            Processes.Result result = Processes.run(
+                    List.of("gh", "config", "get", "git_protocol", "-h", "github.com"),
+                    Optional.empty(),
+                    Map.of(),
+                    false,
+                    Duration.ofSeconds(5));
+            return result.ok() && !result.output().isBlank()
+                    ? Optional.of(result.output().strip())
+                    : Optional.empty();
+        } catch (IOException noGh) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Clones into the scanned folder. A folder already there that is a clone of the repository is used as it is; any
+     * other folder in the way is left alone and named.
+     */
+    private OperationResult cloneInto(AppModel.Effect.Run operation, List<String> knownUrls) throws IOException {
+        Path destination = operation.root().resolve(operation.repo().name());
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            Optional<Path> found = existingClone(destination, operation.repo());
+            if (found.isEmpty()) {
+                throw new IOException(destination + " already exists and is not a clone of "
+                        + operation.repo().fullName() + ": move it away, then press c again");
+            }
+            return new OperationResult(
+                    operation.requestId(),
+                    RepoOperation.CLONE,
+                    true,
+                    "Already cloned in " + destination + ": using it",
+                    found);
+        }
+        String url = CloneUrls.forRepo(operation.repo(), ghProtocol(), knownUrls);
+        try {
+            git.clone(url, destination);
+        } catch (IOException failure) {
+            throw new IOException(CloneUrls.withHint(messageOf(failure)), failure);
+        }
+        return new OperationResult(
+                operation.requestId(),
+                RepoOperation.CLONE,
+                true,
+                "Cloned " + url + " into " + destination,
+                Optional.of(destination));
+    }
+
+    private void perform(AppModel.Effect.Run operation, List<String> knownUrls) {
         OperationResult result;
         try {
             result = switch (operation.operation()) {
-                case CLONE -> {
-                    Path destination = operation.root().resolve(operation.repo().name());
-                    git.clone("https://github.com/" + operation.repo().fullName() + ".git", destination);
-                    yield new OperationResult(
-                            operation.requestId(),
-                            RepoOperation.CLONE,
-                            true,
-                            "Cloned into " + destination,
-                            Optional.of(destination));
-                }
+                case CLONE -> cloneInto(operation, knownUrls);
                 case UPDATE -> {
                     String last = git.pull(operation.path().orElseThrow());
                     yield new OperationResult(
