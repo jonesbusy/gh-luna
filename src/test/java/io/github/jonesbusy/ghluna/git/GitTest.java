@@ -124,7 +124,8 @@ class GitTest {
 
         git.reset(clone);
 
-        assertEquals("one\n", Files.readString(clone.resolve("README.md")));
+        // Windows may check the file out with CRLF (core.autocrlf)
+        assertEquals("one\n", Files.readString(clone.resolve("README.md")).replace("\r\n", "\n"));
         assertTrue(Files.exists(clone.resolve("notes.txt")));
         GitStatus status = git.status(clone);
         assertEquals(0, status.ahead());
@@ -225,7 +226,8 @@ class GitTest {
 
         git.reset(clone);
 
-        assertEquals("theirs\n", Files.readString(clone.resolve("new.txt")));
+        // Windows may check the file out with CRLF (core.autocrlf)
+        assertEquals("theirs\n", Files.readString(clone.resolve("new.txt")).replace("\r\n", "\n"));
         assertEquals("mine\n", Files.readString(clone.resolve("notes.txt")));
     }
 
