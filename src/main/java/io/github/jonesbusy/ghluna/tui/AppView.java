@@ -98,6 +98,7 @@ public final class AppView {
     private static final int NUMBER_WIDTH = 7;
     private static final int AGE_WIDTH = 4;
     private static final int LABEL_WIDTH = 10;
+    private static final int MIN_TITLE_WIDTH = 12;
 
     private static final DateTimeFormatter UPDATED_AT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -1519,52 +1520,65 @@ public final class AppView {
     /** The cursor marker and, after it, a plus for an item marked for a bulk change: both fit the two columns. */
     private Line dashboardRow(WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
-        int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH);
+        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true);
         String mark = (selected ? "›" : " ") + (marked ? "+" : " ");
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
                 kindIcon(item),
-                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label())));
-        spans.addAll(titleWithLabels(item, titleWidth));
+                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
+                Span.raw(fit(item.title(), columns.title() - 1) + " ")));
+        spans.addAll(labelsAndAuthor(item, columns));
         spans.add(Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
         return selectable(spans, selected, inner);
     }
 
     /**
-     * The title, then the labels in GitHub's colours, in exactly {@code width} cells. The labels take at most half, so a
-     * long list does not hide the title, and more when the title is short.
+     * The widths of the title, labels and author columns, out of the {@code free} cells a row leaves them. On a narrow
+     * terminal the author goes first, then the labels, so the title keeps {@link #MIN_TITLE_WIDTH} cells.
      */
-    private List<Span> titleWithLabels(WorkItem item, int width) {
-        if (item.labels().isEmpty()) {
-            return List.of(Span.raw(fit(item.title(), width - 1) + " "));
+    private record Columns(int title, int labels, int author) {
+
+        static Columns of(int free, int inner, boolean withAuthor) {
+            int labels = Math.min(20, Math.max(10, inner / 6));
+            int author = withAuthor ? Math.min(16, Math.max(10, inner / 7)) : 0;
+            if (free - labels - author < MIN_TITLE_WIDTH) {
+                author = 0;
+            }
+            if (free - labels - author < MIN_TITLE_WIDTH) {
+                labels = 0;
+            }
+            return new Columns(Math.max(MIN_TITLE_WIDTH, free - labels - author), labels, author);
         }
-        int labels = Math.min(CharWidth.of(String.join(", ", item.labels())), width / 2);
-        int title = Math.max(0, Math.min(CharWidth.of(item.title()), width - 2 - labels));
+    }
+
+    /** The labels in GitHub's colours and the author, each in its column; a column with no width is left out. */
+    private List<Span> labelsAndAuthor(WorkItem item, Columns columns) {
         List<Span> spans = new ArrayList<>();
-        spans.add(Span.raw(fit(item.title(), title) + " "));
-        spans.addAll(labelSpans(item.labels(), item.labelColors(), width - title - 2));
-        spans.add(Span.raw(" "));
+        if (columns.labels() > 0) {
+            spans.addAll(labelSpans(item.labels(), item.labelColors(), columns.labels() - 1));
+            spans.add(Span.raw(" "));
+        }
+        if (columns.author() > 0) {
+            spans.add(Span.styled(pad(fit(item.author(), columns.author() - 1), columns.author()), theme.label()));
+        }
         return spans;
     }
 
-    /** A pull request shows its branch, an issue its labels; the status and the age are the same for both. */
+    /** A pull request shows its author and branch, an issue its labels; the status and the age are the same for both. */
     private Line listRow(Section section, WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
-        int middleWidth = Math.min(24, Math.max(10, inner / 5));
-        int titleWidth = Math.max(10, inner - 2 - 2 - NUMBER_WIDTH - middleWidth - 9 - AGE_WIDTH);
+        boolean pulls = section == Section.PULLS;
+        int branchWidth = pulls ? Math.min(24, Math.max(10, inner / 5)) : 0;
+        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - branchWidth - 9 - AGE_WIDTH, inner, pulls);
         List<Span> spans = new ArrayList<>(List.of(
                 Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                 kindIcon(item),
-                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label())));
-        // A pull request's branch is a name to act on; an issue's labels keep GitHub's colours. The branch takes the
-        // column, so a pull request's labels follow its title
-        if (section == Section.PULLS) {
-            spans.addAll(titleWithLabels(item, titleWidth));
-            spans.add(Span.styled(pad(fit(item.branch().orElse(""), middleWidth - 1), middleWidth), referenceStyle()));
-        } else {
-            spans.add(Span.raw(fit(item.title(), titleWidth - 1) + " "));
-            spans.addAll(labelSpans(item.labels(), item.labelColors(), middleWidth - 1));
-            spans.add(Span.raw(" "));
+                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
+                Span.raw(fit(item.title(), columns.title() - 1) + " ")));
+        spans.addAll(labelsAndAuthor(item, columns));
+        // A pull request's branch is a name to act on
+        if (pulls) {
+            spans.add(Span.styled(pad(fit(item.branch().orElse(""), branchWidth - 1), branchWidth), referenceStyle()));
         }
         spans.add(Span.styled(pad(statusWord(item), 9), statusStyle(item)));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));

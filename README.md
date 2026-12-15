@@ -32,7 +32,8 @@ when you confirm a change.
 
 - **Dashboard:** your open pull requests, pull requests waiting for your review, and the pull requests and issues
   assigned to you. Each item shows in one tile only, so a review request you assign to yourself with `i` moves to
-  Assigned to you, and `u` there takes you off it again. Each row shows the item's labels after its title.
+  Assigned to you, and `u` there takes you off it again. Each row shows the item's labels and its author in their own
+  columns.
 - **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
   the `local` scope to see the clones only, which asks GitHub for nothing and works without a token. A clone that
   GitHub's list leaves out is asked about once the list is in, and marked `✗ not on GitHub` when GitHub cannot find
@@ -49,7 +50,7 @@ when you confirm a change.
   a fork, or that someone else owns, is never deleted. Deleting needs the `delete_repo` scope:
   `gh auth refresh -s delete_repo`.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
-  open issues. A pull request row shows its labels after the title and its branch, an issue row its labels; the
+  open issues. A pull request row shows its labels, author and branch in their own columns, an issue row its labels; the
   Selected tile under the list names every label. `c` on the pull requests tab lists closed and merged ones too (off at
   first), and `c` again goes back to open ones only. `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. For a cloned
   repository, the overview also shows a file navigator: the working tree as git lists it (tracked and untracked files,
