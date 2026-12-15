@@ -225,7 +225,6 @@ class IssueScreenTest {
         AppModel model = opened();
         model.update(Command.APPROVE);
         model.update(Command.MERGE);
-        model.update(Command.CLOSE);
         assertEquals(Effect.NONE, model.update(Command.VIEW_DIFF));
         assertTrue(issue(model).proposed().isEmpty());
         assertTrue(issue(model).popup().isEmpty());

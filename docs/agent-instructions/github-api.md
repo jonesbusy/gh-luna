@@ -8,12 +8,13 @@
   pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
   .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`
-  that replaces them all) in `PullClient`; on an issue, rename (`PATCH .../issues/{n}`, `title` only) and the same label
-  changes, and on a pull request or an issue, adding or removing the signed-in
+  that replaces them all) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
+  rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed (`PATCH
+  .../issues/{n}`, `state` and `state_reason`) and the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token).
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
-  once per marked item, after its confirm line. Clone and branch update are local `git` commands, not API
+  once per marked item, after its confirm line. Clone, branch update, branch switch and reset are local `git` commands, not API
   writes. A new write needs a user confirmation on a repository screen and an update to the scope in `README.md`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it from an admin past branch
   protection. The screen offers it only when the merge is blocked and the token's user is an admin.

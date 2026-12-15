@@ -58,6 +58,50 @@ public class Git {
         return lastLine(run(repository, List.of("switch", branch)), "Switched to " + branch + ".");
     }
 
+    /**
+     * Makes the checked-out branch match its upstream: changes to tracked files and commits not pushed are dropped.
+     * Untracked files stay. Git refuses when the branch has no upstream.
+     */
+    public String reset(Path repository) throws IOException {
+        return lastLine(run(repository, List.of("reset", "--hard", "@{upstream}")), "Reset to the upstream.");
+    }
+
+    /**
+     * The branches to switch to, local and remote, by name: a remote branch reads without its remote, and one that is
+     * also local is listed once. Sorted by name.
+     */
+    public List<String> branches(Path repository) throws IOException {
+        return branchNames(
+                run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")));
+    }
+
+    static List<String> branchNames(List<String> refs) {
+        return refs.stream()
+                .map(String::strip)
+                .map(ref -> {
+                    if (ref.startsWith("refs/heads/")) {
+                        return ref.substring("refs/heads/".length());
+                    }
+                    String remote = ref.startsWith("refs/remotes/") ? ref.substring("refs/remotes/".length()) : "";
+                    int slash = remote.indexOf('/');
+                    return slash < 0 ? "" : remote.substring(slash + 1);
+                })
+                .filter(name -> !name.isEmpty() && !name.equals("HEAD"))
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    /** Whether the checked-out branch tracks an upstream, so a pull has somewhere to read from. */
+    public boolean hasUpstream(Path repository) {
+        try {
+            run(repository, List.of("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"));
+            return true;
+        } catch (IOException noUpstream) {
+            return false;
+        }
+    }
+
     /** The files of the working tree, tracked or not, without the ignored ones: paths relative to the clone. */
     public List<String> files(Path repository) throws IOException {
         return run(

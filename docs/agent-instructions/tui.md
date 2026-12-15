@@ -8,7 +8,10 @@
   time (`PullPopup`): the diff (`v`), the title editor (`e`) and the label picker (`l`). An edit becomes a proposal on
   Enter, and its editor waits behind the confirm line, so Esc goes back to it. Enter on an issue, on the dashboard or in
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
-  `u`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. Esc goes back to the tab, or to the dashboard when
+  `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the
+  description reader, `e` opens the description editor (`PullPopup.Body` over `TextEdit`). On the overview of a clone,
+  one popup at a time (`RepoPopup`): the branch picker (`b`) and the read-only file viewer (Enter on a file, coloured by
+  `CodeView` with TamboUI's highlighter in the theme's colours). Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked

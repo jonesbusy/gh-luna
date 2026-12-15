@@ -116,13 +116,37 @@ public record AppState(
         return open.work().detail().flatMap(DetailScreen::shownPopup);
     }
 
-    /** Whether the title editor is open: the keys are then text, not commands. */
+    /**
+     * The popup over the overview that the keys go to, if any: the file viewer, or the branch picker until a branch is
+     * picked and its switch waits for Enter.
+     */
+    public Optional<RepoPopup> repoPopup() {
+        if (screen != Screen.REPOSITORY || open == null || open.work().detailOpen()) {
+            return Optional.empty();
+        }
+        return open.work()
+                .popup()
+                .filter(popup ->
+                        popup instanceof RepoPopup.File || open.proposed().isEmpty());
+    }
+
+    /** Whether the branch picker is open: the keys then type its filter. */
+    public boolean pickingBranch() {
+        return repoPopup().filter(RepoPopup.Branches.class::isInstance).isPresent();
+    }
+
+    /** Whether the title or the description editor is open: the keys are then text, not commands. */
     public boolean editingText() {
-        return detailPopup().filter(PullPopup.Title.class::isInstance).isPresent();
+        return detailPopup()
+                .filter(popup -> popup instanceof PullPopup.Title || popup instanceof PullPopup.Body)
+                .isPresent();
     }
 
     /** Whether the list on screen takes typed text: the keys are then the keyword, not commands. */
     public boolean filtering() {
+        if (pickingBranch()) {
+            return true;
+        }
         return switch (screen) {
             case PICKER -> picker.filtering();
             case DASHBOARD -> dashboard.typing();

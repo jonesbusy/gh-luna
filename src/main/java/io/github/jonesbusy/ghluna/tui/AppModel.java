@@ -70,8 +70,16 @@ public final class AppModel {
 
         record LoadRepo(long requestId, RepoRef repo, Optional<Path> path) implements Effect {}
 
-        /** The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. */
-        record LoadWork(long requestId, RepoRef repo) implements Effect {}
+        /**
+         * The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. With
+         * {@code closedPulls}, the pull requests include closed and merged ones.
+         */
+        record LoadWork(long requestId, RepoRef repo, boolean closedPulls) implements Effect {
+
+            public LoadWork(long requestId, RepoRef repo) {
+                this(requestId, repo, false);
+            }
+        }
 
         /** The three dashboard searches, reported through {@link #onDashboard}. */
         /** {@code refresh} asks GitHub even when the saved searches are recent: set by {@code r}. */
@@ -144,18 +152,39 @@ public final class AppModel {
         /** Asks GitHub for the forks of a repository, reported through {@link #onForks}. Read-only. */
         record FindForks(long requestId, RepoRef repo, Optional<String> login) implements Effect {}
 
+        /** Lists the clone's branches for the branch picker, reported through {@link #onBranches}. Read-only. */
+        record LoadBranches(long requestId, Path checkout) implements Effect {}
+
+        /** Reads one file of the clone for the file viewer, reported through {@link #onFile}. Read-only. */
+        record ReadFile(long requestId, Path checkout, String path) implements Effect {}
+
         /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
         record OpenUrl(String url) implements Effect {}
 
-        /** Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when unknown. */
+        /**
+         * Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when
+         * unknown; {@code branch} is the branch a switch goes to.
+         */
         record Run(
                 long requestId,
                 RepoOperation operation,
                 RepoRef repo,
                 Optional<Path> path,
                 Path root,
-                String defaultBranch)
-                implements Effect {}
+                String defaultBranch,
+                Optional<String> branch)
+                implements Effect {
+
+            public Run(
+                    long requestId,
+                    RepoOperation operation,
+                    RepoRef repo,
+                    Optional<Path> path,
+                    Path root,
+                    String defaultBranch) {
+                this(requestId, operation, repo, path, root, defaultBranch, Optional.empty());
+            }
+        }
 
         record Batch(List<Effect> effects) implements Effect {}
     }
@@ -230,6 +259,7 @@ public final class AppModel {
             case Action.Type typed -> type(typed.codePoint());
             case Action.Pick pick -> pick(pick);
             case Action.OpenLink link -> link.url().isBlank() ? Effect.NONE : new Effect.OpenUrl(link.url());
+            case Action.Paste paste -> paste(paste.text());
         };
     }
 
@@ -295,6 +325,9 @@ public final class AppModel {
         if (state.detailPopup().isPresent()) {
             return popupCommand(state.detailPopup().get(), command);
         }
+        if (state.repoPopup().isPresent()) {
+            return repoPopupCommand(state.repoPopup().get(), command);
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case REFRESH -> refresh();
@@ -337,10 +370,21 @@ public final class AppModel {
                         ? proposeBulk(PullOperation.MERGE)
                         : repoPullList() ? proposeRepoBulk(PullOperation.MERGE) : proposeMerge();
             case MARK -> toggleMark();
-            case CLOSE ->
-                state.screen() == Screen.DASHBOARD
-                        ? proposeBulk(PullOperation.CLOSE)
-                        : repoPullList() ? proposeRepoBulk(PullOperation.CLOSE) : proposePull(PullOperation.CLOSE);
+            case CLOSE -> {
+                if (state.screen() == Screen.DASHBOARD) {
+                    yield proposeDashboardClose();
+                }
+                if (repoPullList()) {
+                    yield proposeRepoBulk(PullOperation.CLOSE);
+                }
+                if (repoIssueList()) {
+                    yield proposeRepoIssueClose();
+                }
+                if (onOverview()) {
+                    yield repositoryCommand(RepoOperation.RESET);
+                }
+                yield detailOpen() ? proposeDetail(PullOperation.CLOSE) : Effect.NONE;
+            }
             case ASSIGN -> {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeAssignment(PullOperation.ASSIGN);
@@ -359,14 +403,18 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case BACKSPACE -> backspace();
-            case DELETE -> Effect.NONE;
+            case DELETE, SAVE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
             case EDIT_LABELS -> popupAllowed() ? openLabels() : Effect.NONE;
             case VIEW_DIFF -> popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
+            case BRANCHES -> onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
             case CHANGE_SCOPE -> {
+                if (repoPullList()) {
+                    yield toggleClosedPulls();
+                }
                 if (state.screen() == Screen.REPOSITORY) {
                     yield repositoryCommand(RepoOperation.CLONE);
                 }
@@ -397,7 +445,32 @@ public final class AppModel {
             case HOME -> setReader(Optional.of(reader.scrolled(-FAR, last)));
             case END -> setReader(Optional.of(reader.scrolled(FAR, last)));
             case CLOSE_OVERLAY, OPEN -> setReader(Optional.empty());
+            // e on the description edits it: the reader closes, the editor opens on the same text
+            case EDIT_TITLE -> reader.description() && popupAllowed() ? openBodyEditor() : Effect.NONE;
             default -> Effect.NONE;
+        };
+    }
+
+    /** The description editor, filled with the description GitHub has. */
+    private Effect openBodyEditor() {
+        Optional<Editable> item = editable();
+        if (item.isEmpty() || isBusy(state.open())) {
+            return Effect.NONE;
+        }
+        setReader(Optional.empty());
+        return openEditor(current -> {
+            updateDetail(detail -> detail.withPopup(Optional.of(PullPopup.Body.of(current.body()))));
+            return Effect.NONE;
+        });
+    }
+
+    /** Pasted text goes into the open editor; a title stays on one line. Elsewhere it is ignored. */
+    private Effect paste(String text) {
+        return switch (state.detailPopup().orElse(null)) {
+            case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
+            case PullPopup.Body body ->
+                setPopup(Optional.of(body.with(body.edit().typed(text))));
+            case null, default -> Effect.NONE;
         };
     }
 
@@ -405,6 +478,7 @@ public final class AppModel {
     private Effect popupCommand(PullPopup popup, Command command) {
         return switch (popup) {
             case PullPopup.Title title -> titleCommand(title, command);
+            case PullPopup.Body body -> bodyCommand(body, command);
             case PullPopup.Labels labels -> labelsCommand(labels, command);
             case PullPopup.Diff diff -> diffCommand(diff, command);
         };
@@ -420,13 +494,43 @@ public final class AppModel {
             case BACKSPACE -> setPopup(Optional.of(title.backspace()));
             case DELETE -> setPopup(Optional.of(title.delete()));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
-            case OPEN ->
+            case OPEN, SAVE ->
                 finishEdit(
                         title.change(),
                         PullOperation.RENAME,
                         title.text().isBlank()
                                 ? (issueOpen() ? "An issue needs a title" : "A pull request needs a title")
                                 : "The title is unchanged");
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * The description editor: Enter breaks the line and Ctrl+S proposes the new text. Esc with unsaved edits asks
+     * first, so a stray Esc never loses them.
+     */
+    private Effect bodyCommand(PullPopup.Body body, Command command) {
+        int width = AppView.bodyTextWidth(this.width);
+        int page = Math.max(1, AppView.readerRows(height) - 1);
+        TextEdit edit = body.edit();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(body.with(edit.up(width))));
+            case MOVE_DOWN -> setPopup(Optional.of(body.with(edit.down(width))));
+            case PAGE_UP -> setPopup(Optional.of(body.with(edit.up(width, page))));
+            case PAGE_DOWN -> setPopup(Optional.of(body.with(edit.down(width, page))));
+            case FOLD -> setPopup(Optional.of(body.with(edit.left())));
+            case UNFOLD -> setPopup(Optional.of(body.with(edit.right())));
+            case HOME -> setPopup(Optional.of(body.with(edit.home())));
+            case END -> setPopup(Optional.of(body.with(edit.end())));
+            case BACKSPACE -> setPopup(Optional.of(body.with(edit.backspace())));
+            case DELETE -> setPopup(Optional.of(body.with(edit.delete())));
+            case OPEN -> setPopup(Optional.of(body.with(edit.newline())));
+            case SAVE -> finishEdit(body.change(), PullOperation.EDIT_BODY, "The description is unchanged");
+            case CLOSE_OVERLAY ->
+                body.changed() && !body.discarding()
+                        ? setPopup(Optional.of(body.askingToDiscard()))
+                        : setPopup(Optional.empty());
             default -> Effect.NONE;
         };
     }
@@ -494,16 +598,16 @@ public final class AppModel {
     }
 
     /** What the editors start from: the title and the labels GitHub has, once the pull request or issue arrived. */
-    private record Editable(String title, List<String> labels) {}
+    private record Editable(String title, List<String> labels, String body) {}
 
     private Optional<Editable> editable() {
         RepoWork work = state.open().work();
         return work.pull()
                 .flatMap(PullScreen::head)
-                .map(pull -> new Editable(pull.title(), pull.labels()))
+                .map(pull -> new Editable(pull.title(), pull.labels(), pull.body()))
                 .or(() -> work.issue()
                         .flatMap(IssueScreen::head)
-                        .map(issue -> new Editable(issue.title(), issue.labels())));
+                        .map(issue -> new Editable(issue.title(), issue.labels(), issue.body())));
     }
 
     /** The key e: the title editor, filled with the title GitHub has. */
@@ -832,9 +936,12 @@ public final class AppModel {
     private Effect type(int codePoint) {
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
+        if (state.pickingBranch()) {
+            RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
+            return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
+        }
         if (state.editingText()) {
-            PullPopup.Title title = (PullPopup.Title) state.detailPopup().orElseThrow();
-            return setPopup(Optional.of(title.typed(text)));
+            return paste(text);
         }
         if (state.screen() == Screen.PICKER && picker.context().open()) {
             if (isLoginCharacter(codePoint)) {
@@ -1165,11 +1272,15 @@ public final class AppModel {
                 if (state.open().proposed().isPresent()) {
                     yield confirm();
                 }
+                Optional<FileTree.Row> row = work.files().selected();
+                if (row.isPresent() && !row.get().node().directory()) {
+                    yield openFile(row.get().node().path());
+                }
                 setFiles(work.files().toggled());
                 yield Effect.NONE;
             }
             case PULLS -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openPull();
-            case ISSUES -> openIssue();
+            case ISSUES -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openIssue();
         };
     }
 
@@ -1289,6 +1400,62 @@ public final class AppModel {
                             setOpen(open.withWork(work.withBulk(work.bulk().toggled(item)))));
         }
         return Effect.NONE;
+    }
+
+    /**
+     * The key c on the pull requests tab: lists closed and merged pull requests too, or open ones only again. The list
+     * is read again; what is on screen stays until the answer arrives.
+     */
+    private Effect toggleClosedPulls() {
+        OpenRepo open = state.open();
+        if (open.work().bulk().proposed().isPresent()
+                || open.work().bulk().running().isPresent()) {
+            return Effect.NONE;
+        }
+        setOpen(open.withWork(open.work().withClosedPulls(!open.work().closedPulls())));
+        return loadWork();
+    }
+
+    private boolean repoIssueList() {
+        return state.screen() == Screen.REPOSITORY
+                && state.open().work().section() == Section.ISSUES
+                && !state.open().work().detailOpen();
+    }
+
+    /** x on the issues tab: proposes closing the issue under the cursor, for Enter to confirm. */
+    private Effect proposeRepoIssueClose() {
+        OpenRepo open = state.open();
+        if (open.work().bulk().running().isPresent()) {
+            return refuseRepoBulk("Wait for the running operation to finish");
+        }
+        Optional<WorkItem> item = open.work().issues().selected();
+        if (item.isEmpty()) {
+            return refuseRepoBulk("Nothing selected");
+        }
+        if (item.get().state() != WorkItem.State.OPEN) {
+            return refuseRepoBulk("#" + item.get().number() + " is already closed");
+        }
+        return proposeRepoOn(PullOperation.CLOSE, List.of(item.get()));
+    }
+
+    /**
+     * x on the dashboard: closes the marked pull requests and issues, or the item under the cursor when nothing is
+     * marked. A pull request closes without merging, an issue as completed.
+     */
+    private Effect proposeDashboardClose() {
+        Dashboard dashboard = state.dashboard();
+        Dashboard.Bulk bulk = dashboard.bulk();
+        if (bulk.running().isPresent()) {
+            return refuseBulk("Wait for the running operation to finish");
+        }
+        if (!bulk.marked().isEmpty()) {
+            return proposeOn(PullOperation.CLOSE, bulk.marked());
+        }
+        Optional<Dashboard.Row> row = dashboard.selected();
+        if (row.isEmpty()) {
+            return refuseBulk("Nothing selected");
+        }
+        return proposeOn(PullOperation.CLOSE, List.of(row.get().item()));
     }
 
     private boolean repoPullList() {
@@ -1438,15 +1605,13 @@ public final class AppModel {
                 setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
                 return Effect.NONE;
             }
-            Items retained = work.pulls().items();
-            if (result.operation() != PullOperation.APPROVE && retained instanceof Items.Ready ready) {
-                List<WorkItem> keep = ready.items().stream()
-                        .filter(item -> !result.succeeded(item.repo(), item.number()))
-                        .toList();
-                retained = new Items.Ready(keep, ready.notice());
+            if (result.operation() != PullOperation.APPROVE) {
+                // A closed or merged item leaves the open lists now; with closed pull requests shown, the reload
+                // brings it back with its new state
                 Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
-                setOpen(open.withWork(
-                        work.withPulls(retained, now()).withBulk(retainedBulk.finished(retainedBulk.marked(), note))));
+                setOpen(open.withWork(work.withPulls(without(work.pulls().items(), result), now())
+                        .withIssues(without(work.issues().items(), result), now())
+                        .withBulk(retainedBulk.finished(retainedBulk.marked(), note))));
             } else {
                 setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
             }
@@ -1476,6 +1641,17 @@ public final class AppModel {
         setDashboard(changed.withBulk(
                 changed.bulk().finished(changed.bulk().marked(), new Note(allDone, result.summary()))));
         return loadDashboard(true);
+    }
+
+    private static Items without(Items items, BulkResult result) {
+        if (items instanceof Items.Ready ready) {
+            return new Items.Ready(
+                    ready.items().stream()
+                            .filter(item -> !result.succeeded(item.repo(), item.number()))
+                            .toList(),
+                    ready.notice());
+        }
+        return items;
     }
 
     private static boolean isAssignment(PullOperation operation) {
@@ -1530,8 +1706,9 @@ public final class AppModel {
         OpenRepo open = state.open();
         long id = nextId();
         setOpen(open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class))));
-        List<Effect> effects = new ArrayList<>(
-                List.of(new Effect.LoadRepo(id, open.repo(), open.path()), new Effect.LoadWork(id, open.repo())));
+        List<Effect> effects = new ArrayList<>(List.of(
+                new Effect.LoadRepo(id, open.repo(), open.path()),
+                new Effect.LoadWork(id, open.repo(), open.work().closedPulls())));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
         }
@@ -1558,7 +1735,7 @@ public final class AppModel {
         long id = nextId();
         OpenRepo open = state.open().withRequest(id);
         setOpen(open.withProgress(open.progress().started(Set.of(OpenRepo.Part.LISTS))));
-        return new Effect.LoadWork(id, state.open().repo());
+        return new Effect.LoadWork(id, state.open().repo(), state.open().work().closedPulls());
     }
 
     /** Enter proposes the plan's update, or runs the proposal already on screen. */
@@ -1613,6 +1790,10 @@ public final class AppModel {
             setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
             return Effect.NONE;
         }
+        // Another proposal drops a picked branch waiting behind the confirm line, so Esc does not bring it back
+        if (operation != RepoOperation.SWITCH_BRANCH && chosenBranch(open).isPresent()) {
+            open = open.withWork(open.work().withPopup(Optional.empty()));
+        }
         Optional<String> refusal = refusal(open, operation);
         if (refusal.isPresent()) {
             setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
@@ -1631,22 +1812,192 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
+        Optional<String> branch = chosenBranch(open);
         setOpen(open.withRequest(id)
                 .withProposed(Optional.empty())
                 .withRunning(Optional.of(operation))
-                .withNote(Optional.empty()));
+                .withNote(Optional.empty())
+                .withWork(open.work().withPopup(Optional.empty())));
         String defaultBranch = open.info()
                 .filter(RepoInfo.Details.class::isInstance)
                 .map(info -> ((RepoInfo.Details) info).defaultBranch())
                 .orElse("");
-        return new Effect.Run(id, operation, open.repo(), open.path(), open.root(), defaultBranch);
+        return new Effect.Run(id, operation, open.repo(), open.path(), open.root(), defaultBranch, branch);
     }
+
+    /** The branch picked in the picker, while its switch waits for Enter. */
+    private static Optional<String> chosenBranch(OpenRepo open) {
+        return open.work()
+                .popup()
+                .filter(RepoPopup.Branches.class::isInstance)
+                .flatMap(popup -> ((RepoPopup.Branches) popup).chosen());
+    }
+
+    private boolean onOverview() {
+        return state.screen() == Screen.REPOSITORY
+                && state.open().work().section() == Section.OVERVIEW
+                && !state.open().work().detailOpen()
+                && state.upstream().isEmpty();
+    }
+
+    // Branch picker and file viewer
+
+    /** The key b: the branch picker, once git lists the branches. A clone with local changes is refused first. */
+    private Effect openBranches() {
+        OpenRepo open = state.open();
+        if (open.running().isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = RepoPlan.switchRefusal(open);
+        if (refusal.isPresent()) {
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        String current = open.git().map(GitStatus::branch).orElse("");
+        setOpen(open.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withWork(open.work().withPopup(Optional.of(RepoPopup.Branches.loading(id, current)))));
+        return new Effect.LoadBranches(id, open.path().orElseThrow());
+    }
+
+    /** Enter on a file of the clone: shows it, read-only. Nothing is written. */
+    private Effect openFile(String path) {
+        OpenRepo open = state.open();
+        long id = nextId();
+        setOpen(open.withWork(open.work().withPopup(Optional.of(RepoPopup.File.loading(id, path)))));
+        return new Effect.ReadFile(id, open.path().orElseThrow(), path);
+    }
+
+    public void onBranches(long requestId, List<String> branches) {
+        updateRepoPopup(requestId, RepoPopup.Branches.class, picker -> picker.withBranches(branches));
+    }
+
+    public void onBranchesFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Branches.class,
+                picker -> picker.withFailure("Cannot list the branches: " + message));
+    }
+
+    public void onFile(long requestId, String text) {
+        updateRepoPopup(requestId, RepoPopup.File.class, file -> file.withText(text));
+    }
+
+    public void onFileFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.File.class, file -> file.withFailure(message));
+    }
+
+    private <T extends RepoPopup> void updateRepoPopup(long requestId, Class<T> kind, UnaryOperator<T> change) {
+        if (state.open() == null) {
+            return;
+        }
+        state.open()
+                .work()
+                .popup()
+                .filter(kind::isInstance)
+                .map(kind::cast)
+                .filter(popup -> switch (popup) {
+                    case RepoPopup.Branches branches -> branches.requestId() == requestId;
+                    case RepoPopup.File file -> file.requestId() == requestId;
+                })
+                .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
+    }
+
+    private Effect setRepoPopup(Optional<? extends RepoPopup> popup) {
+        OpenRepo open = state.open();
+        setOpen(open.withWork(open.work().withPopup(popup.map(RepoPopup.class::cast))));
+        return Effect.NONE;
+    }
+
+    private Effect repoPopupCommand(RepoPopup popup, Command command) {
+        return switch (popup) {
+            case RepoPopup.Branches branches -> branchCommand(branches, command);
+            case RepoPopup.File file -> fileCommand(file, command);
+        };
+    }
+
+    /** The branch picker: typing filters, Enter proposes the switch, Esc clears the filter, then closes. */
+    private Effect branchCommand(RepoPopup.Branches branches, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(branches.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(branches.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(branches.moved(-page)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(branches.moved(page)));
+            case HOME -> setRepoPopup(Optional.of(branches.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(branches.moved(FAR)));
+            case BACKSPACE ->
+                branches.filter().isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(branches.withFilter(branches.filter()
+                                .substring(
+                                        0,
+                                        branches.filter()
+                                                .offsetByCodePoints(
+                                                        branches.filter().length(), -1)))));
+            case CLOSE_OVERLAY ->
+                branches.filter().isEmpty()
+                        ? setRepoPopup(Optional.empty())
+                        : setRepoPopup(Optional.of(branches.withFilter("")));
+            case OPEN -> chooseBranch(branches);
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect chooseBranch(RepoPopup.Branches branches) {
+        Optional<String> selected = branches.selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (selected.get().equals(branches.current())) {
+            setRepoPopup(Optional.empty());
+            setOpen(state.open().withNote(Optional.of(new Note(false, "Already on " + selected.get()))));
+            return Effect.NONE;
+        }
+        setRepoPopup(Optional.of(branches.withChosen(selected)));
+        return propose(RepoOperation.SWITCH_BRANCH);
+    }
+
+    /** The file viewer: the arrows scroll, ← and → shift long lines, Esc or Enter closes. */
+    private Effect fileCommand(RepoPopup.File file, Command command) {
+        int visible = AppView.readerRows(height);
+        int last = file.lineCount() - visible;
+        int page = Math.max(1, visible - 1);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() - 1, last)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + 1, last)));
+            case PAGE_UP -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() - page, last)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + page, last)));
+            case HOME -> setRepoPopup(Optional.of(file.scrolledTo(0, last)));
+            case END -> setRepoPopup(Optional.of(file.scrolledTo(FAR, last)));
+            case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
+            case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
+            case CLOSE_OVERLAY, OPEN -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Columns ← and → shift a file sideways. */
+    private static final int SHIFT = 8;
 
     /** Empty when the operation is allowed now, otherwise the reason in words. */
     private static Optional<String> refusal(OpenRepo open, RepoOperation operation) {
         RepoPlan plan = RepoPlan.of(open);
         if (operation == RepoOperation.SYNC_FORK) {
             return plan.syncFork().isPresent() ? Optional.empty() : Optional.of(syncRefusal(open.info()));
+        }
+        if (operation == RepoOperation.RESET) {
+            return RepoPlan.resetRefusal(open);
+        }
+        if (operation == RepoOperation.SWITCH_BRANCH) {
+            return RepoPlan.switchRefusal(open)
+                    .or(() -> chosenBranch(open).isPresent()
+                            ? Optional.empty()
+                            : Optional.of("Pick a branch first: press b"));
         }
         boolean offered = plan.update()
                 .or(plan::cloneOffer)
@@ -1761,7 +2112,7 @@ public final class AppModel {
                 open.work().pull().get().detail(), operation, state.picker().login());
         // Another proposal drops a rename or label change waiting behind the confirm line, so Esc does not bring it
         // back
-        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        boolean edit = operation.edit();
         updatePull(pull -> {
             PullScreen kept = edit ? pull : pull.withPopup(Optional.empty());
             return refusal.isPresent()
@@ -1801,7 +2152,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         Optional<PullChange> change = pull.change();
-        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        boolean edit = operation.edit();
         if (edit && change.isEmpty()) {
             updatePull(current -> current.withProposed(Optional.empty())
                     .withPopup(Optional.empty())
@@ -1881,7 +2232,7 @@ public final class AppModel {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
-            case MERGE, ADMIN_MERGE, CLOSE, RENAME, RELABEL ->
+            case MERGE, ADMIN_MERGE, CLOSE, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
     }
@@ -1890,7 +2241,7 @@ public final class AppModel {
     private static boolean leavesTheLists(PullOperation operation) {
         return switch (operation) {
             case MERGE, ADMIN_MERGE, CLOSE -> true;
-            case APPROVE, ASSIGN, UNASSIGN, RENAME, RELABEL -> false;
+            case APPROVE, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY -> false;
         };
     }
 
@@ -1969,7 +2320,7 @@ public final class AppModel {
         IssueScreen issue = open.work().issue().orElseThrow();
         Optional<String> refusal =
                 IssuePlan.refusal(issue.head(), operation, state.picker().login());
-        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        boolean edit = operation.edit();
         updateIssue(current -> {
             IssueScreen kept = edit ? current : current.withPopup(Optional.empty());
             return refusal.isPresent()
@@ -1989,7 +2340,7 @@ public final class AppModel {
         Optional<String> refusal =
                 IssuePlan.refusal(issue.head(), operation, state.picker().login());
         Optional<PullChange> change = issue.change();
-        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        boolean edit = operation.edit();
         if (refusal.isEmpty() && edit && change.isEmpty()) {
             refusal = Optional.of("Nothing to change");
         }
@@ -2034,8 +2385,13 @@ public final class AppModel {
                 result.number(),
                 issue -> issue.withRunning(Optional.empty())
                         .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        RepoRef repo = state.open().repo();
         if (result.ok() && isAssignment(result.operation())) {
-            setDashboard(moved(state.dashboard(), state.open().repo(), result.number(), result.operation()));
+            setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
+        } else if (result.ok() && leavesTheLists(result.operation())) {
+            setDashboard(state.dashboard()
+                    .withoutItems(item ->
+                            item.number() == result.number() && item.repo().equals(repo)));
         }
         if (result.ok() && !isAssignment(result.operation())) {
             return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadWork()));
@@ -2145,7 +2501,8 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY
-                && state.open().work().section() == Section.PULLS
+                && state.open().work().section() != Section.OVERVIEW
+                && !state.open().work().detailOpen()
                 && state.open().work().bulk().escapable()) {
             OpenRepo open = state.open();
             RepoWork work = open.work();

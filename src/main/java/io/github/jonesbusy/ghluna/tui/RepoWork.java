@@ -8,6 +8,9 @@ import java.util.Optional;
  * pull requests tab, and {@code issue} the issue open from the issues tab: while one is present, the screen shows it
  * instead of the tabs. At most one is open. {@code files} is the clone's file tree on the overview, empty when the
  * repository is not cloned.
+ *
+ * @param closedPulls whether the pull requests tab lists closed and merged pull requests too, not only open ones
+ * @param popup the branch picker or the file viewer over the overview
  */
 public record RepoWork(
         Section section,
@@ -16,11 +19,26 @@ public record RepoWork(
         Optional<PullScreen> pull,
         Optional<IssueScreen> issue,
         FileTree files,
-        Dashboard.Bulk bulk) {
+        Dashboard.Bulk bulk,
+        boolean closedPulls,
+        Optional<RepoPopup> popup) {
 
     public RepoWork(
             Section section, Pane pulls, Pane issues, Optional<PullScreen> pull, FileTree files, Dashboard.Bulk bulk) {
-        this(section, pulls, issues, pull, Optional.empty(), files, bulk);
+        this(section, pulls, issues, pull, Optional.empty(), files, bulk, false, Optional.empty());
+    }
+
+    public static RepoWork initial() {
+        return new RepoWork(
+                Section.OVERVIEW,
+                Pane.loading(),
+                Pane.loading(),
+                Optional.empty(),
+                Optional.empty(),
+                FileTree.EMPTY,
+                Dashboard.Bulk.none(),
+                false,
+                Optional.empty());
     }
 
     /** The pull request or the issue on screen, if one is open. */
@@ -32,57 +50,76 @@ public record RepoWork(
         return pull.isPresent() || issue.isPresent();
     }
 
-    /** Opening an issue closes the pull request, and the other way round. */
-    public RepoWork withIssue(Optional<IssueScreen> value) {
-        return new RepoWork(section, pulls, issues, value.isPresent() ? Optional.empty() : pull, value, files, bulk);
-    }
-
-    public static RepoWork initial() {
-        return new RepoWork(
-                Section.OVERVIEW,
-                Pane.loading(),
-                Pane.loading(),
-                Optional.empty(),
-                Optional.empty(),
-                FileTree.EMPTY,
-                Dashboard.Bulk.none());
-    }
-
     public RepoWork next() {
-        return new RepoWork(section.next(), pulls, issues, pull, issue, files, bulk);
+        return withSection(section.next());
     }
 
     public RepoWork withSection(Section value) {
-        return new RepoWork(value, pulls, issues, pull, issue, files, bulk);
+        return new RepoWork(value, pulls, issues, pull, issue, files, bulk, closedPulls, popup);
     }
 
     public RepoWork withPulls(Items items, Instant readAt) {
-        return new RepoWork(section, pulls.withItems(items, readAt), issues, pull, issue, files, bulk);
+        return new RepoWork(
+                section, pulls.withItems(items, readAt), issues, pull, issue, files, bulk, closedPulls, popup);
     }
 
     public RepoWork withIssues(Items items, Instant readAt) {
-        return new RepoWork(section, pulls, issues.withItems(items, readAt), pull, issue, files, bulk);
+        return new RepoWork(
+                section, pulls, issues.withItems(items, readAt), pull, issue, files, bulk, closedPulls, popup);
     }
 
     /** The filter of the list on the current tab. The overview has no list, so the filter is left as it is. */
     public RepoWork withFilter(ListFilter value) {
         return switch (section) {
             case OVERVIEW -> this;
-            case PULLS -> new RepoWork(section, pulls.withFilter(value), issues, pull, issue, files, bulk);
-            case ISSUES -> new RepoWork(section, pulls, issues.withFilter(value), pull, issue, files, bulk);
+            case PULLS ->
+                new RepoWork(section, pulls.withFilter(value), issues, pull, issue, files, bulk, closedPulls, popup);
+            case ISSUES ->
+                new RepoWork(section, pulls, issues.withFilter(value), pull, issue, files, bulk, closedPulls, popup);
         };
     }
 
     public RepoWork withPull(Optional<PullScreen> value) {
-        return new RepoWork(section, pulls, issues, value, value.isPresent() ? Optional.empty() : issue, files, bulk);
+        return new RepoWork(
+                section,
+                pulls,
+                issues,
+                value,
+                value.isPresent() ? Optional.empty() : issue,
+                files,
+                bulk,
+                closedPulls,
+                popup);
+    }
+
+    /** Opening an issue closes the pull request, and the other way round. */
+    public RepoWork withIssue(Optional<IssueScreen> value) {
+        return new RepoWork(
+                section,
+                pulls,
+                issues,
+                value.isPresent() ? Optional.empty() : pull,
+                value,
+                files,
+                bulk,
+                closedPulls,
+                popup);
     }
 
     public RepoWork withFiles(FileTree value) {
-        return new RepoWork(section, pulls, issues, pull, issue, value, bulk);
+        return new RepoWork(section, pulls, issues, pull, issue, value, bulk, closedPulls, popup);
     }
 
     public RepoWork withBulk(Dashboard.Bulk value) {
-        return new RepoWork(section, pulls, issues, pull, issue, files, value);
+        return new RepoWork(section, pulls, issues, pull, issue, files, value, closedPulls, popup);
+    }
+
+    public RepoWork withClosedPulls(boolean value) {
+        return new RepoWork(section, pulls, issues, pull, issue, files, bulk, value, popup);
+    }
+
+    public RepoWork withPopup(Optional<RepoPopup> value) {
+        return new RepoWork(section, pulls, issues, pull, issue, files, bulk, closedPulls, value);
     }
 
     /** The list on the current tab, or empty on the overview. */
@@ -97,8 +134,10 @@ public record RepoWork(
     public RepoWork moved(int delta) {
         return switch (section) {
             case OVERVIEW -> this;
-            case PULLS -> new RepoWork(section, pulls.moved(delta), issues, pull, issue, files, bulk);
-            case ISSUES -> new RepoWork(section, pulls, issues.moved(delta), pull, issue, files, bulk);
+            case PULLS ->
+                new RepoWork(section, pulls.moved(delta), issues, pull, issue, files, bulk, closedPulls, popup);
+            case ISSUES ->
+                new RepoWork(section, pulls, issues.moved(delta), pull, issue, files, bulk, closedPulls, popup);
         };
     }
 }

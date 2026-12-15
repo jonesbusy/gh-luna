@@ -81,7 +81,7 @@ public final class PullPlan {
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
         // GitHub lets a closed or merged pull request be renamed and relabelled
-        if (operation == PullOperation.RENAME || operation == PullOperation.RELABEL) {
+        if (operation.edit()) {
             return Optional.empty();
         }
         if (pull.state() != WorkItem.State.OPEN) {
@@ -132,6 +132,7 @@ public final class PullPlan {
             case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";
             case RENAME -> "Rename #" + pull.number() + "?";
             case RELABEL -> "Change the labels of #" + pull.number() + "?";
+            case EDIT_BODY -> "Change the description of #" + pull.number() + "?";
         };
     }
 
@@ -144,6 +145,11 @@ public final class PullPlan {
     public static String question(int number, PullChange change) {
         return switch (change) {
             case PullChange.Title title -> "Rename #" + number + " to \"" + title.title() + "\"?";
+            case PullChange.Body body ->
+                body.body().isBlank()
+                        ? "Remove the description of #" + number + "?"
+                        : "Replace the description of #" + number + " ("
+                                + body.body().lines().count() + " lines)?";
             case PullChange.Labels labels -> {
                 List<String> parts = new ArrayList<>();
                 if (!labels.added().isEmpty()) {

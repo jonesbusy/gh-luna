@@ -9,7 +9,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** A popup over the pull request screen: the title editor, the label picker or the diff. One at a time. */
+/**
+ * A popup over the pull request or issue screen: the title editor, the description editor, the label picker or the
+ * diff. One at a time.
+ */
 public sealed interface PullPopup {
 
     /**
@@ -70,6 +73,36 @@ public sealed interface PullPopup {
             return title.isEmpty() || title.equals(original.strip())
                     ? Optional.empty()
                     : Optional.of(new PullChange.Title(title));
+        }
+    }
+
+    /**
+     * The description being edited.
+     *
+     * @param original the description GitHub has, which Ctrl+S compares the edit with
+     * @param discarding whether Esc was pressed once with unsaved edits: a second Esc drops them
+     */
+    record Body(String original, TextEdit edit, boolean discarding) implements PullPopup {
+
+        static Body of(String description) {
+            return new Body(description, TextEdit.of(description), false);
+        }
+
+        public boolean changed() {
+            return !edit.text().equals(original.replace("\r\n", "\n"));
+        }
+
+        Body with(TextEdit value) {
+            return new Body(original, value, false);
+        }
+
+        Body askingToDiscard() {
+            return new Body(original, edit, true);
+        }
+
+        /** The new description, or empty when it is what GitHub has. An empty description removes it. */
+        Optional<PullChange> change() {
+            return changed() ? Optional.of(new PullChange.Body(edit.text())) : Optional.empty();
         }
     }
 

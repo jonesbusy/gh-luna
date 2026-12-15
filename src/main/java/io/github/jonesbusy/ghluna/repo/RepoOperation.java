@@ -9,7 +9,11 @@ public enum RepoOperation {
     /** Check out the default branch, then update it. */
     SWITCH_AND_UPDATE("Switch and update"),
     /** Update the fork's default branch from the upstream, on GitHub. */
-    SYNC_FORK("Sync fork");
+    SYNC_FORK("Sync fork"),
+    /** Make the checked-out branch match its upstream, dropping local changes and commits not pushed. */
+    RESET("Reset"),
+    /** Check out a branch the user picked, then update it when it has an upstream. */
+    SWITCH_BRANCH("Switch branch");
 
     private final String label;
 

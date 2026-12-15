@@ -34,9 +34,11 @@ public sealed interface Action {
         TOGGLE_STALE,
         BACKSPACE,
         DELETE,
+        SAVE,
         EDIT_TITLE,
         EDIT_LABELS,
         VIEW_DIFF,
+        BRANCHES,
         SHOW_PICKER,
         SHOW_DASHBOARD,
         TAB_OVERVIEW,
@@ -55,6 +57,9 @@ public sealed interface Action {
      * the dashboard, {@code tile} says which tile the row belongs to. Never confirms a proposal.
      */
     record Pick(Optional<Dashboard.Group> tile, int index) implements Action {}
+
+    /** Text pasted into the terminal: typed into an open editor, ignored elsewhere. */
+    record Paste(String text) implements Action {}
 
     /** A click on a link: opens it in the browser, as {@code o} would. */
     record OpenLink(String url) implements Action {}

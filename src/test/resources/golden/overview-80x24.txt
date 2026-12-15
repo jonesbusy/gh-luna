@@ -12,8 +12,8 @@
 ╭ Next step ───────────────────────────────────────────────────────────────────╮
 │  u      Update main with 2 new commits from origin/main                      │
 │  s      Update the fork's main from upstream/gh-luna on GitHub (the clone... │
+│  b      Switch to another branch and update it                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
 
 
 

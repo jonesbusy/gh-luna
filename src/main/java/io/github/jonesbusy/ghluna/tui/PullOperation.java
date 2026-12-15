@@ -18,7 +18,9 @@ public enum PullOperation {
     /** Gives the pull request the title typed in the editor. */
     RENAME("Rename"),
     /** Adds and removes the labels changed in the picker; the others stay. */
-    RELABEL("Change labels");
+    RELABEL("Change labels"),
+    /** Replaces the description with the text typed in the editor. */
+    EDIT_BODY("Edit description");
 
     private final String label;
 
@@ -28,5 +30,10 @@ public enum PullOperation {
 
     public String label() {
         return label;
+    }
+
+    /** Whether the change comes from an editor, which waits behind the confirm line with what it will write. */
+    public boolean edit() {
+        return this == RENAME || this == RELABEL || this == EDIT_BODY;
     }
 }

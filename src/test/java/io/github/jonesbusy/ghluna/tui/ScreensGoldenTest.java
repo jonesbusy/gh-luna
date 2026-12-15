@@ -352,6 +352,111 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void descriptionEditor80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(
+                PullFixtures.detail(
+                        PullFixtures.described(
+                                "## Why\n\nThe loop never ends when the token is rejected, because the retry counter is reset on every pass.\n\nFixes #3")));
+        model.update(Command.OPEN);
+        model.update(Command.EDIT_TITLE);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-description-edit-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void branchPicker80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(load.requestId(), List.of("feature/login", "feature/logout", "main", "renovate/maven"));
+        "feat".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        model.update(Command.MOVE_DOWN);
+        assertGolden("overview-branches-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void resetAwaitingEnter80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 1, 0, 2, 1));
+        model.update(Command.CLOSE);
+        assertGolden("overview-reset-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void fileViewer80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.OPEN);
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                package demo;
+
+                /** The app. */
+                public class App {
+                	public static void main(String[] args) {
+                		System.out.println("Hello, a line long enough to be cut at the right edge of the viewer");
+                	}
+                }
+                """);
+        assertGolden("overview-file-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void pullRequestsWithClosedOnes80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_PULLS);
+        model.update(Command.CHANGE_SCOPE);
+        long id = model.state().open().requestId();
+        WorkItem merged = PullFixtures.item(40);
+        merged = new WorkItem(
+                merged.kind(),
+                merged.repo(),
+                40,
+                "Old change",
+                merged.author(),
+                WorkItem.State.MERGED,
+                false,
+                merged.branch(),
+                merged.labels(),
+                Instant.parse("2026-12-14T10:00:00Z"),
+                merged.url());
+        model.onPulls(id, new Items.Ready(List.of(PullFixtures.item(42), merged)));
+        assertGolden("pulls-closed-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void issueCloseAwaitingEnter80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_ISSUES);
+        model.update(Command.CLOSE);
+        assertGolden("issues-close-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void theNewPopupsStayReadableAtTheMinimumSize() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(load.requestId(), List.of("dev", "main"));
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("dev"), frame);
+        assertTrue(frame.contains("enter"), frame);
+        model.update(Command.CLOSE_OVERLAY);
+
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), "# gh-luna\n");
+        frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("# gh-luna"), frame);
+        assertTrue(frame.contains("esc close"), frame);
+
+        AppModel pull = PullFixtures.openPull(PullFixtures.detail(PullFixtures.described("Short")));
+        pull.update(Command.OPEN);
+        pull.update(Command.EDIT_TITLE);
+        frame = Frames.toPlainText(Frames.render(VIEW.render(pull.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("Short"), frame);
+        assertTrue(frame.contains("ctrl+s"), frame);
+    }
+
+    @Test
     void overview80x24() throws IOException {
         assertGolden("overview-80x24.txt", insideAClone(), 80, 24);
     }

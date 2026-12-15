@@ -7,6 +7,7 @@
 ╭ Next step ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  u      Update main with 2 new commits from origin/main                                                              │
 │  s      Update the fork's main from upstream/gh-luna on GitHub (the clone is not changed)                            │
+│  b      Switch to another branch and update it                                                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 6 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▼ src/                                                                                                               │
@@ -19,6 +20,5 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  tab  pull requests  esc  back to dashboard  u  update  s  sync fork  f  upstream  ?  help  q  quit            ✓ 13:00
+  tab  pull requests  esc  back to dashboard  u  update  b  branch  s  sync fork  f  upstream  ?  help  q  quit ✓ 13:00

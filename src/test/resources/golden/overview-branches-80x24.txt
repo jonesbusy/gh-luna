@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1    v1.2.3
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ Open  ╭ Switch branch ───────────────────────────────────────────────╮       │
+╰───────│ branch  feat▏                                                │───────╯
+╭ Next s│  feature/login                                               │───────╮
+│  b    │› feature/logout                                              │       │
+│ main i│ enter switch · esc clear, then close                         │       │
+╰───────╰──────────────────────────────────────────────────────────────╯───────╯
+╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
+│ ▶ src/                                                                       │
+│ README.md                                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  type  to filter  ↑↓  choose  enter  switch  esc  clear or close       ✓ 13:00

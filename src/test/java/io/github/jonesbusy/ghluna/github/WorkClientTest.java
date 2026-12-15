@@ -43,6 +43,7 @@ class WorkClientTest {
     private final Map<String, String> etags = new HashMap<>();
     private final List<String> queries = new ArrayList<>();
     private final List<String> ifNoneMatch = new ArrayList<>();
+    private final List<String> asked = new ArrayList<>();
 
     @BeforeEach
     void startServer() throws IOException {
@@ -54,6 +55,7 @@ class WorkClientTest {
             if (query != null && path.startsWith("/search/")) {
                 queries.add(query);
             }
+            asked.add(path + (query == null ? "" : "?" + query));
             String sent = exchange.getRequestHeaders().getFirst("If-None-Match");
             if (sent != null) {
                 ifNoneMatch.add(sent);
@@ -168,6 +170,19 @@ class WorkClientTest {
         assertEquals("https://github.com/octocat/gh-luna/pull/42", draft.url());
         assertEquals(GH_LUNA, draft.repo());
         assertEquals(WorkItem.State.MERGED, items.get(1).state());
+    }
+
+    @Test
+    void closedPullRequestsAreListedOnlyWhenAsked() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(39, "Document prek hooks", false, "2026-12-10T09:00:00Z") + "]");
+        WorkClient client = client(Optional.of(TOKEN));
+        client.pullRequests(GH_LUNA, listed -> {});
+        client.pullRequests(GH_LUNA, true, listed -> {});
+        List<String> pulls =
+                asked.stream().filter(path -> path.startsWith(PULLS)).toList();
+        assertEquals(2, pulls.size(), asked.toString());
+        assertTrue(pulls.get(0).contains("state=open"), pulls.get(0));
+        assertTrue(pulls.get(1).contains("state=all"), pulls.get(1));
     }
 
     @Test

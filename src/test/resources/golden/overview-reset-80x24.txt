@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1    v1.2.3
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, 1 ahead origin/main                                          │
+│ Changes   2 changed files, 1 untracked file, not committed                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ Open      1 pull request · 1 issue                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Next step ───────────────────────────────────────────────────────────────────╮
+│ ? Reset to origin/main, dropping 2 changed files and 1 unpushed commit?      │
+│   Untracked files stay. Dropped changes cannot be recovered.                 │
+│  enter  confirm    esc  cancel                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
+│ ▶ src/                                                                       │
+│ README.md                                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

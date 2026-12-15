@@ -431,4 +431,24 @@ class PullClientTest {
         assertEquals(List.of("PATCH /repos/octocat/gh-luna/issues/7"), requests);
         assertEquals("{\"title\":\"Crash at start\"}", lastBody);
     }
+
+    @Test
+    void closeIssueClosesItAsCompleted() throws IOException {
+        reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");
+        client(Optional.of(TOKEN)).closeIssue(REPO, 7);
+        assertEquals(List.of("PATCH /repos/octocat/gh-luna/issues/7"), requests);
+        assertEquals("{\"state\":\"closed\",\"state_reason\":\"completed\"}", lastBody);
+    }
+
+    @Test
+    void describeSendsOnlyTheNewDescription() throws IOException {
+        reply("PATCH", PULL, 200, "{}");
+        reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");
+        PullClient client = client(Optional.of(TOKEN));
+        client.describe(REPO, 42, "## Why\nBecause");
+        assertEquals("{\"body\":\"## Why\\nBecause\"}", lastBody);
+        client.describeIssue(REPO, 7, "");
+        assertEquals("{\"body\":\"\"}", lastBody);
+        assertEquals(List.of("PATCH " + PULL, "PATCH /repos/octocat/gh-luna/issues/7"), requests);
+    }
 }

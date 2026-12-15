@@ -123,6 +123,11 @@ public final class AppView {
         return readerWidth(width) - 4;
     }
 
+    /** Columns of text in the description editor: one less than the reader, so the cursor fits after a full row. */
+    static int bodyTextWidth(int width) {
+        return readerTextWidth(width) - 1;
+    }
+
     private static int readerWidth(int width) {
         return Math.min(width - 4, 100);
     }
@@ -165,6 +170,14 @@ public final class AppView {
         if (state.detailPopup().isPresent()) {
             DetailScreen detail = state.open().work().detail().orElseThrow();
             return stack(screen, detailPopup(state.detailPopup().get(), detail, width, height));
+        }
+        if (state.repoPopup().isPresent()) {
+            return stack(
+                    screen,
+                    switch (state.repoPopup().get()) {
+                        case RepoPopup.Branches branches -> branchDialog(branches, width, height);
+                        case RepoPopup.File file -> fileDialog(file, width, height);
+                    });
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
             return stack(screen, scopeDialog(state.picker(), height));
@@ -470,8 +483,8 @@ public final class AppView {
         }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, width);
-            case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now);
-            case ISSUES -> itemList(work.issues(), Dashboard.Bulk.none(), bodyRows, inner, Section.ISSUES, now);
+            case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now, work.closedPulls());
+            case ISSUES -> itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, false);
         };
     }
 
@@ -534,18 +547,18 @@ public final class AppView {
     }
 
     /** The list of the tab, its selected item in full in a tile underneath. */
-    private Column itemList(Pane pane, Dashboard.Bulk bulk, int bodyRows, int inner, Section section, Instant now) {
+    /** {@code closed} is whether the list holds closed and merged items too, not only open ones. */
+    private Column itemList(
+            Pane pane, Dashboard.Bulk bulk, int bodyRows, int inner, Section section, Instant now, boolean closed) {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
         List<Line> lines = new ArrayList<>();
         Optional<WorkItem> selected = Optional.empty();
-        if (section == Section.PULLS) {
-            bulkStatus(bulk).ifPresent(text -> lines.add(text));
-        }
+        bulkStatus(bulk).ifPresent(text -> lines.add(text));
         Optional<String> notice = notice(pane.items());
         switch (pane.items()) {
             case Items.Ready ready
             when ready.items().isEmpty() ->
-                lines.add(line("No open " + noun + " in this repository.", Style.EMPTY.bold()));
+                lines.add(line((closed ? "No " : "No open ") + noun + " in this repository.", Style.EMPTY.bold()));
             case Items.Ready ready -> {
                 ListFilter filter = pane.filter();
                 if (filter.active()) {
@@ -590,8 +603,8 @@ public final class AppView {
             case Items.Failed failed -> lines.add(failure(failed.message()));
         }
         notice.ifPresent(text -> lines.add(0, warning(text)));
-        Element list = tile(section.label(), count(pane.items()) + hiddenNote(pane.staleHidden()), true, lines(lines))
-                .fill();
+        String note = count(pane.items()) + (closed ? " · with closed" : "") + hiddenNote(pane.staleHidden());
+        Element list = tile(section.label(), note, true, lines(lines)).fill();
         return (selected.isPresent() ? column(list, detail(selected.get(), now)) : column(list)).fill();
     }
 
@@ -1050,11 +1063,18 @@ public final class AppView {
                 spans.add(Span.styled(" u ", theme.keyChip()));
                 spans.add(Span.raw(" Unassign you   "));
             }
-            spans.add(Span.styled(" e ", theme.keyChip()));
-            spans.add(Span.raw(" Edit title   "));
-            spans.add(Span.styled(" l ", theme.keyChip()));
-            spans.add(Span.raw(" Edit labels"));
-            lines.add(Line.from(spans));
+            if (IssuePlan.refusal(screen.head(), PullOperation.CLOSE, login).isEmpty()) {
+                spans.add(Span.styled(" x ", theme.keyChip()));
+                spans.add(Span.raw(" Close   "));
+            }
+            if (!spans.isEmpty()) {
+                lines.add(Line.from(spans));
+            }
+            lines.add(Line.from(
+                    Span.styled(" e ", theme.keyChip()),
+                    Span.raw(" Edit title   "),
+                    Span.styled(" l ", theme.keyChip()),
+                    Span.raw(" Edit labels")));
         }
         screen.note().ifPresent(note -> lines.add(noteLine(note)));
         if (lines.isEmpty()) {
@@ -1081,16 +1101,19 @@ public final class AppView {
                 IssuePlan.refusal(issue.head(), PullOperation.ASSIGN, login).isEmpty();
         boolean unassign =
                 IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login).isEmpty();
+        boolean close =
+                IssuePlan.refusal(issue.head(), PullOperation.CLOSE, login).isEmpty();
         return KeyMap.issueHints(
                 assign,
                 unassign,
                 issue.fromDashboard(),
                 !issue.conversation().isEmpty(),
-                issue.head().isPresent());
+                issue.head().isPresent(),
+                close);
     }
 
     private static boolean isEdit(PullOperation operation) {
-        return operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        return operation.edit();
     }
 
     /** The description, pinned above the comments: its first line of text, read in full with Enter. */
@@ -1284,6 +1307,7 @@ public final class AppView {
                 case UNASSIGN -> "Unassigning you from ";
                 case RENAME -> "Renaming ";
                 case RELABEL -> "Relabelling ";
+                case EDIT_BODY -> "Editing ";
             };
             String noun = isAssignment(running.operation()) ? "item" : "pull request";
             return Optional.of(pending(verb + plural(String.valueOf(running.count()), noun) + " …"));
@@ -1308,12 +1332,26 @@ public final class AppView {
         return switch (proposal.operation()) {
             case APPROVE -> "Approve " + pulls + " as your review?";
             case MERGE, ADMIN_MERGE -> "Merge " + pulls + " with a merge commit? Each is checked first.";
-            case CLOSE -> "Close " + pulls + " without merging? Each is checked first.";
+            case CLOSE -> closeQuestion(proposal.items(), pulls);
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";
             case RELABEL -> "Change the labels of " + pulls + "?";
+            case EDIT_BODY -> "Edit the description of " + pulls + "?";
         };
+    }
+
+    /** A pull request closes without merging, an issue as completed: the question says which applies. */
+    private static String closeQuestion(List<WorkItem> items, String named) {
+        boolean pulls = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.PULL_REQUEST);
+        boolean issues = items.stream().allMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
+        if (pulls) {
+            return "Close " + named + " without merging? Each is checked first.";
+        }
+        if (issues) {
+            return "Close " + named + " as completed?";
+        }
+        return "Close " + named + "? Pull requests close without merging, issues as completed.";
     }
 
     /** "#42" for one item, otherwise a count with the right noun: pull requests, issues, or items when mixed. */
@@ -1561,6 +1599,9 @@ public final class AppView {
             lines.add(Line.from(
                     Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
                     Span.styled(proposal(open, plan, open.proposed().get()), Style.EMPTY.bold())));
+            if (open.proposed().get() == RepoOperation.RESET) {
+                lines.add(line("  " + RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
+            }
             lines.add(Line.from(
                     Span.styled(" enter ", theme.keyChip()),
                     Span.styled(" confirm   ", theme.keyLabel()),
@@ -1570,6 +1611,10 @@ public final class AppView {
             plan.update().ifPresent(offer -> lines.add(offerLine("u", offer.text())));
             plan.cloneOffer().ifPresent(offer -> lines.add(offerLine("c", offer.text())));
             plan.syncFork().ifPresent(offer -> lines.add(offerLine("s", offer.text())));
+            if (RepoPlan.switchRefusal(open).isEmpty()) {
+                lines.add(offerLine("b", "Switch to another branch and update it"));
+            }
+            RepoPlan.reset(open).ifPresent(offer -> lines.add(offerLine("x", offer.text())));
             // A refused u already says why in the note below: the reason is shown once
             boolean refused = open.note()
                     .filter(note -> !note.ok()
@@ -1601,6 +1646,18 @@ public final class AppView {
 
     /** Names the operation's outcome in plain words, and the exact change it will make. */
     private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
+        if (operation == RepoOperation.RESET) {
+            return RepoPlan.reset(open).map(RepoPlan.Offer::text).orElse("Reset the clone") + "?";
+        }
+        if (operation == RepoOperation.SWITCH_BRANCH) {
+            String to = open.work()
+                    .popup()
+                    .filter(RepoPopup.Branches.class::isInstance)
+                    .flatMap(popup -> ((RepoPopup.Branches) popup).chosen())
+                    .orElse("the branch");
+            String from = open.git().map(GitStatus::branch).orElse("the current branch");
+            return "Switch from " + from + " to " + to + " and update it?";
+        }
         return plan.update()
                         .or(plan::cloneOffer)
                         .filter(offer -> offer.operation() == operation)
@@ -1646,11 +1703,17 @@ public final class AppView {
             return KeyMap.UPSTREAM_HINTS;
         }
         if (state.reader().isPresent()) {
-            return KeyMap.READER_HINTS;
+            return state.reader().get().description() && state.open().work().detailOpen()
+                    ? KeyMap.DESCRIPTION_HINTS
+                    : KeyMap.READER_HINTS;
+        }
+        if (state.repoPopup().isPresent()) {
+            return state.pickingBranch() ? KeyMap.BRANCH_HINTS : KeyMap.FILE_HINTS;
         }
         if (state.detailPopup().isPresent()) {
             return switch (state.detailPopup().get()) {
                 case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
+                case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
             };
@@ -1693,7 +1756,10 @@ public final class AppView {
                             .filter(RepoInfo.Details.class::isInstance)
                             .map(info -> !((RepoInfo.Details) info).upstreams().isEmpty())
                             .orElse(false),
-                    open.path().isPresent() && !open.work().files().isEmpty());
+                    open.path().isPresent() && !open.work().files().isEmpty(),
+                    open.work().closedPulls(),
+                    RepoPlan.reset(open).isPresent(),
+                    RepoPlan.switchRefusal(open).isEmpty());
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -1930,7 +1996,8 @@ public final class AppView {
         }
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
-        elements.add(lineElement(line(" ↑↓ scroll · esc close" + position, theme.label())));
+        String keys = reader.description() ? " ↑↓ scroll · e edit · esc close" : " ↑↓ scroll · esc close";
+        elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(reader.description() ? " Description " : " Comment ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -1941,6 +2008,7 @@ public final class AppView {
     private Element detailPopup(PullPopup popup, DetailScreen detail, int width, int height) {
         return switch (popup) {
             case PullPopup.Title title -> titleDialog(title, detail, width);
+            case PullPopup.Body body -> bodyDialog(body, detail, width, height);
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
@@ -1974,6 +2042,144 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(rows.size() + 2);
+    }
+
+    /**
+     * The description editor: the text wrapped to the popup, the cursor's cell reversed, and the cursor's row kept in
+     * view. Each line keeps its Markdown as typed.
+     */
+    private Element bodyDialog(PullPopup.Body body, DetailScreen detail, int width, int height) {
+        TextEdit edit = body.edit();
+        int room = bodyTextWidth(width);
+        List<Line> rows = new ArrayList<>();
+        int cursorRow = 0;
+        for (int index = 0; index < edit.lines().size(); index++) {
+            String text = edit.lines().get(index);
+            List<Integer> starts = TextEdit.starts(text, room);
+            int cursorChunk = index == edit.row() ? TextEdit.chunkOf(starts, edit.column()) : -1;
+            for (int chunk = 0; chunk < starts.size(); chunk++) {
+                int start = starts.get(chunk);
+                int end = chunk + 1 < starts.size() ? starts.get(chunk + 1) : text.length();
+                String part = text.substring(start, end);
+                if (chunk != cursorChunk) {
+                    rows.add(Line.from(Span.raw(" "), Span.raw(part)));
+                    continue;
+                }
+                cursorRow = rows.size();
+                int at = edit.column() - start;
+                String under = at < part.length() ? part.substring(at, part.offsetByCodePoints(at, 1)) : " ";
+                rows.add(Line.from(
+                        Span.raw(" "),
+                        Span.raw(part.substring(0, at)),
+                        Span.styled(under, theme.selected()),
+                        Span.raw(at < part.length() ? part.substring(at + under.length()) : "")));
+            }
+        }
+        int visible = Math.max(1, readerRows(height) - 1);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(line(
+                " Description of #" + detail.number() + " · line " + (edit.row() + 1) + " of "
+                        + edit.lines().size() + (body.changed() ? " · edited" : ""),
+                theme.label())));
+        elements.add(lines(window(rows, cursorRow, visible)));
+        elements.add(lineElement(
+                body.discarding()
+                        ? Line.from(
+                                Span.styled(
+                                        " ! ", Style.EMPTY.fg(theme.warning()).bold()),
+                                Span.raw("Esc again drops your edits; ctrl+s keeps them"))
+                        : line(" ctrl+s done, then enter to save · enter new line · esc cancel", theme.label())));
+        return dialog(" Edit description ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /** The branch picker: the filter as typed, then the branches that match it, the current one marked. */
+    private Element branchDialog(RepoPopup.Branches branches, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 60);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(Line.from(
+                Span.styled(" branch  ", theme.label()),
+                Span.styled(
+                        branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+        int visible = Math.max(1, readerRows(height) - 1);
+        if (branches.failure().isPresent()) {
+            rows.add(lineElement(failure(branches.failure().get())));
+        } else if (branches.branches().isEmpty()) {
+            rows.add(lineElement(pending("Asking git for the branches")));
+        } else if (branches.shown().isEmpty()) {
+            rows.add(lineElement(line(" No branch matches.", theme.label())));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            List<String> shown = branches.shown();
+            int cursor = branches.clampedCursor();
+            for (int index = 0; index < shown.size(); index++) {
+                String name = shown.get(index);
+                boolean current = name.equals(branches.current());
+                lines.add(selectable(
+                        List.of(
+                                marker(index == cursor),
+                                Span.raw(fit(name, Math.max(4, inner - 14))),
+                                Span.styled(current ? " current" : "", theme.label())),
+                        index == cursor,
+                        inner));
+            }
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+        }
+        rows.add(lineElement(line(" enter switch · esc clear, then close", theme.label())));
+        return dialog(" Switch branch ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
+    private Element fileDialog(RepoPopup.File file, int width, int height) {
+        Optional<String> language = CodeView.language(file.path());
+        List<Element> elements = new ArrayList<>();
+        int visible = readerRows(height);
+        String position = "";
+        if (file.failure().isPresent()) {
+            elements.add(lineElement(line(" " + file.path(), theme.label())));
+            elements.add(lines(List.of(failure(file.failure().get()))));
+        } else if (file.text().isEmpty()) {
+            elements.add(lineElement(line(" " + file.path(), theme.label())));
+            elements.add(lines(List.of(pending("Reading the file"))));
+        } else {
+            List<Line> code = CodeView.lines(file.text().get(), language, theme);
+            elements.add(lineElement(line(
+                    " " + file.path() + " · " + plural(String.valueOf(code.size()), "line")
+                            + language.map(id -> " · " + id).orElse("") + " · read-only",
+                    theme.label())));
+            int gutter = String.valueOf(code.size()).length() + 1;
+            int room = Math.max(1, readerTextWidth(width) - gutter - 1);
+            int start = Math.min(Math.max(0, file.scroll()), Math.max(0, code.size() - visible));
+            int end = Math.min(code.size(), start + visible);
+            List<Line> shown = new ArrayList<>();
+            for (int index = start; index < end; index++) {
+                List<Span> spans = new ArrayList<>();
+                spans.add(Span.styled(padLeft(String.valueOf(index + 1), gutter) + " ", theme.label()));
+                spans.addAll(
+                        CodeView.slice(code.get(index), file.column(), room).spans());
+                shown.add(Line.from(spans));
+            }
+            elements.add(lines(shown));
+            position = code.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, code.size()) : "";
+            if (file.column() > 0) {
+                position += "  from column " + (file.column() + 1);
+            }
+        }
+        elements.add(lineElement(line(" ↑↓ scroll · ←→ shift · esc close" + position, theme.label())));
+        return dialog(
+                        " " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ",
+                        elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
     }
 
     /** The label picker: every label, the ticked ones marked, the cursor's row kept in view. */

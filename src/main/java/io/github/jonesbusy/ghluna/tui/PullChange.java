@@ -7,6 +7,9 @@ public sealed interface PullChange {
 
     record Title(String title) implements PullChange {}
 
+    /** The whole description, as typed: GitHub keeps it as Markdown. */
+    record Body(String body) implements PullChange {}
+
     /** Only the labels the user changed: the others stay as GitHub has them. */
     record Labels(List<String> added, List<String> removed) implements PullChange {
 

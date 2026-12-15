@@ -112,4 +112,64 @@ class GitTest {
         IOException failure = assertThrows(IOException.class, () -> git.status(dir));
         assertFalse(failure.getMessage().isBlank());
     }
+
+    @Test
+    void resetDropsLocalChangesAndCommitsButKeepsUntrackedFiles() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Files.writeString(clone.resolve("README.md"), "changed\n");
+        run(clone, "commit", "--quiet", "-am", "local");
+        Files.writeString(clone.resolve("README.md"), "changed again\n");
+        Files.writeString(clone.resolve("notes.txt"), "mine\n");
+
+        git.reset(clone);
+
+        assertEquals("one\n", Files.readString(clone.resolve("README.md")));
+        assertTrue(Files.exists(clone.resolve("notes.txt")));
+        GitStatus status = git.status(clone);
+        assertEquals(0, status.ahead());
+        assertEquals(0, status.changed());
+    }
+
+    @Test
+    void resetWithoutAnUpstreamIsRefusedByGit() throws Exception {
+        Path source = source();
+        assertThrows(IOException.class, () -> git.reset(source));
+    }
+
+    @Test
+    void branchesListLocalAndRemoteBranchesOnce() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature/login");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "local-only");
+
+        assertEquals(List.of("feature/login", "local-only", "main"), git.branches(clone));
+        assertTrue(git.hasUpstream(clone));
+    }
+
+    @Test
+    void switchingToARemoteBranchTracksItSoItCanBeUpdated() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.switchTo(clone, "feature");
+        assertEquals("feature", git.status(clone).branch());
+        assertTrue(git.hasUpstream(clone));
+        run(clone, "switch", "--quiet", "-c", "solo");
+        assertFalse(git.hasUpstream(clone));
+    }
+
+    @Test
+    void branchNamesDropTheRemoteAndItsHead() {
+        assertEquals(
+                List.of("a", "b/c"),
+                Git.branchNames(List.of(
+                        "refs/heads/a",
+                        "refs/remotes/origin/HEAD",
+                        "refs/remotes/origin/a",
+                        "refs/remotes/origin/b/c")));
+    }
 }
