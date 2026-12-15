@@ -6,7 +6,9 @@
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments, and the proposals `a` and `m`. Over it, one popup at a
   time (`PullPopup`): the diff (`v`), the title editor (`e`) and the label picker (`l`). An edit becomes a proposal on
-  Enter, and its editor waits behind the confirm line, so Esc goes back to it. Esc goes back to the tab, or to the dashboard when
+  Enter, and its editor waits behind the confirm line, so Esc goes back to it. Enter on an issue, on the dashboard or in
+  the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
+  `u`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked

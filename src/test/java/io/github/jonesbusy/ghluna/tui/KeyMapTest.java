@@ -291,4 +291,18 @@ class KeyMapTest {
                         .toList();
         assertFalse(before.contains("e"), before.toString());
     }
+
+    @Test
+    void theIssueBarNamesWhereEscGoesAndOffersOnlyWhatWouldBeAccepted() {
+        List<String> keys = KeyMap.issueHints(true, false, false, true, true).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertEquals("esc", keys.getFirst());
+        assertTrue(keys.containsAll(List.of("i", "e", "l", "enter")), keys.toString());
+        assertFalse(keys.contains("u"), keys.toString());
+        assertFalse(keys.contains("v"), keys.toString());
+        assertEquals(
+                "back to dashboard",
+                KeyMap.issueHints(false, false, true, false, false).getFirst().label());
+    }
 }

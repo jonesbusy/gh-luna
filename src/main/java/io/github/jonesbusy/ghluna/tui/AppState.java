@@ -108,17 +108,17 @@ public record AppState(
         REPOSITORY
     }
 
-    /** The popup over the open pull request that the keys go to, if any. */
-    public Optional<PullPopup> pullPopup() {
+    /** The popup over the open pull request or issue that the keys go to, if any. */
+    public Optional<PullPopup> detailPopup() {
         if (screen != Screen.REPOSITORY || open == null) {
             return Optional.empty();
         }
-        return open.work().pull().flatMap(PullScreen::shownPopup);
+        return open.work().detail().flatMap(DetailScreen::shownPopup);
     }
 
     /** Whether the title editor is open: the keys are then text, not commands. */
     public boolean editingText() {
-        return pullPopup().filter(PullPopup.Title.class::isInstance).isPresent();
+        return detailPopup().filter(PullPopup.Title.class::isInstance).isPresent();
     }
 
     /** Whether the list on screen takes typed text: the keys are then the keyword, not commands. */
@@ -128,7 +128,7 @@ public record AppState(
             case DASHBOARD -> dashboard.typing();
             case REPOSITORY ->
                 open != null
-                        && open.work().pull().isEmpty()
+                        && !open.work().detailOpen()
                         && open.work()
                                 .pane()
                                 .map(pane -> pane.filter().typing())

@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 0   Issues 1    v1.2.3
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ Labels    bug, crash                                                         │
+│ Assignees carol                                                              │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Next step ───────────────────────────────────────────────────────────────────╮
+│  i  Assign you    u  Unassign you    e  Edit title    l  Edit labels         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Comments 2 ──────────────────────────────────────────────────────────────────╮
+│ › Description    It crashes every time.                                      │
+│   dave           Same here on Linux                                     4h   │
+│   erin           Fixed on main?                                         1d   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  back to issues  i  assign me  u  unassign me  ?  help  q  quit   ✓ 13:00

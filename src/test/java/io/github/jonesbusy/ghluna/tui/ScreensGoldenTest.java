@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
@@ -306,6 +307,48 @@ class ScreensGoldenTest {
         frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
         assertTrue(frame.contains("a.txt"), frame);
         assertTrue(frame.contains("esc close"), frame);
+    }
+
+    @Test
+    void issue80x24() throws IOException {
+        AppModel model = IssueFixtures.opened(
+                IssueFixtures.issue(
+                        WorkItem.State.OPEN,
+                        "",
+                        List.of("carol"),
+                        List.of("bug", "crash"),
+                        "It crashes **every** time."),
+                List.of(
+                        PullFixtures.comment("dave", "Same here on Linux", "2026-12-12T09:00:00Z"),
+                        PullFixtures.comment("erin", "Fixed on main?", "2026-12-11T09:00:00Z")));
+        assertGolden("issue-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void issueStillLoading80x24() throws IOException {
+        assertGolden("issue-loading-80x24.txt", IssueFixtures.opening(), 80, 24);
+    }
+
+    @Test
+    void issueWithALabelChangeAwaitingEnter80x24() throws IOException {
+        AppModel model = IssueFixtures.opened(
+                IssueFixtures.issue(WorkItem.State.CLOSED, "completed", List.of(), List.of("bug"), ""), List.of());
+        AppModel.Effect.LoadLabels load = (AppModel.Effect.LoadLabels) model.update(Command.EDIT_LABELS);
+        model.onLabels(load.requestId(), List.of("bug", "crash"));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        model.update(Command.OPEN);
+        assertGolden("issue-relabel-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void theIssueStaysReadableAtTheMinimumSize() {
+        AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("#7"), frame);
+        assertTrue(frame.contains("Open"), frame);
+        assertTrue(frame.contains("It crashes every time."), frame);
+        assertTrue(frame.contains("esc"), frame);
     }
 
     @Test

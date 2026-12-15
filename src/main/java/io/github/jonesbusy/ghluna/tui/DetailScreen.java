@@ -1,0 +1,47 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * What the pull request screen and the issue screen share: a conversation the cursor moves over, the title editor and
+ * the label picker, a proposal waiting for Enter, and a note. Each wither returns the screen's own type.
+ */
+public sealed interface DetailScreen permits PullScreen, IssueScreen {
+
+    int number();
+
+    Optional<PullOperation> proposed();
+
+    Optional<PullOperation> running();
+
+    Optional<Note> note();
+
+    Optional<PullPopup> popup();
+
+    /** Where Esc goes back to: the dashboard, or the repository tab the item was opened from. */
+    boolean fromDashboard();
+
+    /** The description first, once the item has arrived, then the comments. */
+    List<Comment> conversation();
+
+    boolean isDescription(int row);
+
+    int clampedCursor();
+
+    /** The popup the keys go to: an editor waits behind the confirm line while its change is proposed. */
+    Optional<PullPopup> shownPopup();
+
+    /** The rename or label change the editor holds: what a confirmed proposal writes. */
+    Optional<PullChange> change();
+
+    DetailScreen moved(int delta);
+
+    DetailScreen withProposed(Optional<PullOperation> value);
+
+    DetailScreen withNote(Optional<Note> value);
+
+    DetailScreen withPopup(Optional<PullPopup> value);
+}

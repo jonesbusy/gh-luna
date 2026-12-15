@@ -30,9 +30,10 @@ import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 /**
- * One pull request with its reviews, comments and changed files, and the writes a pull request screen or the dashboard
- * can make: approve, merge, close, rename, add or remove labels, and assign or unassign the signed-in user. Each runs
- * only after the user confirms it on the screen. Each list shows the first page GitHub returns.
+ * One pull request with its reviews, comments and changed files, or one issue with its comments, and the writes their
+ * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, and assign or unassign the
+ * signed-in user. Each runs only after the user confirms it on the screen. Each list shows the first page GitHub
+ * returns.
  */
 @Singleton
 public class PullClient {
@@ -136,6 +137,41 @@ public class PullClient {
             }
             throw new IOException(cause);
         }
+    }
+
+    /** Blocking. One issue, with its description. */
+    public Issue issue(RepoRef repo, int number) throws IOException {
+        JsonNode node = send("GET", "/repos/" + repo.fullName() + "/issues/" + number, null);
+        String author = node.path("user").path("login").asText("");
+        return new Issue(
+                repo,
+                node.path("number").asInt(),
+                text(node, "title"),
+                author.isEmpty() ? "ghost" : author,
+                "closed".equals(node.path("state").asText()) ? WorkItem.State.CLOSED : WorkItem.State.OPEN,
+                text(node, "state_reason"),
+                instant(node, "created_at"),
+                text(node, "html_url"),
+                logins(node.path("assignees")),
+                names(node.path("labels")),
+                text(node, "body"));
+    }
+
+    /** Blocking. The comments of an issue, newest first: the first page GitHub returns. */
+    public List<Comment> issueComments(RepoRef repo, int number) throws IOException {
+        JsonNode nodes =
+                send("GET", "/repos/" + repo.fullName() + "/issues/" + number + "/comments?per_page=" + LIMIT, null);
+        List<Comment> comments = new ArrayList<>();
+        nodes.forEach(node -> comments.add(comment(node, false)));
+        comments.sort(Comparator.comparing(Comment::createdAt).reversed());
+        return comments;
+    }
+
+    /** Blocking. Gives the issue a new title; nothing else about it changes. */
+    public void renameIssue(RepoRef repo, int number, String title) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("title", title);
+        send("PATCH", "/repos/" + repo.fullName() + "/issues/" + number, body.toString());
     }
 
     /** Blocking. The pull request alone, in one request: what a bulk change reads before it changes anything. */
