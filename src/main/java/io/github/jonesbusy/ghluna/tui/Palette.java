@@ -134,10 +134,52 @@ public record Palette(
             .function(0x7DC4E4)
             .build();
 
+    /** Njord (github.com/mefechoel/njord), after Nord Deep: frost blues and arctic pastels on a deep slate. */
+    public static final Palette NJORD = builder("njord")
+            .accent(0x88C0D0)
+            .success(0xA3BE8C)
+            .warning(0xEBCB8B)
+            .error(0xBF616A)
+            .merged(0xB48EAD)
+            .border(0x3B4252)
+            .muted(0x78849B)
+            .band(0x232731)
+            .bandText(0xD8DEE9)
+            .chip(0x88C0D0)
+            .chipText(0x232731)
+            .selection(0x3B4252)
+            .keyword(0x81A1C1)
+            .string(0xA3BE8C)
+            .number(0xBF616A)
+            .type(0x8FBCBB)
+            .function(0x88C0D0)
+            .build();
+
+    /** Carbonfox from nightfox.nvim: IBM Carbon colours on near black. Its yellow is a teal, used here for warnings. */
+    public static final Palette CARBONFOX = builder("carbonfox")
+            .accent(0x78A9FF)
+            .success(0x25BE6A)
+            .warning(0x08BDBA)
+            .error(0xEE5396)
+            .merged(0xBE95FF)
+            .border(0x525253)
+            .muted(0x6E6F70)
+            .band(0x161616)
+            .bandText(0xF2F4F8)
+            .chip(0x78A9FF)
+            .chipText(0x161616)
+            .selection(0x2A2A2A)
+            .keyword(0xBE95FF)
+            .string(0x25BE6A)
+            .number(0x3DDBD9)
+            .type(0x08BDBA)
+            .function(0x78A9FF)
+            .build();
+
     public static final Palette DEFAULT = LUNA;
 
     /** Every look {@code GH_LUNA_THEME} can name. */
-    public static final List<Palette> ALL = List.of(LUNA, DRACULA, CATPPUCCIN, CLASSIC);
+    public static final List<Palette> ALL = List.of(LUNA, DRACULA, CATPPUCCIN, NJORD, CARBONFOX, CLASSIC);
 
     public Palette {
         if (name == null || name.isBlank()) {

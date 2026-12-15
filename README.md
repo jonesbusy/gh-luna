@@ -178,8 +178,8 @@ While a part is read again, the previous answer stays on screen and its tile is 
 
 ### Colours
 
-`GH_LUNA_THEME` picks the palette: `luna` (the default), `dracula`, `catppuccin` (Mocha) or `classic`, the colours of
-the first releases. An unknown name keeps the default.
+`GH_LUNA_THEME` picks the palette: `luna` (the default), `dracula`, `catppuccin` (Mocha), `njord`, `carbonfox`, or
+`classic`, the colours of the first releases. An unknown name keeps the default.
 
 ```shell
 GH_LUNA_THEME=dracula gh-luna
