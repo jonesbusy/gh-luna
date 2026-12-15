@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+╭ Your pull requests 3 · by number ────────────────────────────────────────────╮
+│   ● #43    Change 43                       octocat   octocat/gh-luna      3h │
+│ › ● #42    Change 42           enhancement octocat   octocat/gh-luna      3h │
+│   ● #5     Change 5                        octocat   octocat/dotfiles     3h │
+│                                                                              │
+│                                                                              │
+│                   ╭ Sort by ─────────────────────────────╮                   │
+╰───────────────────│  recently updated (default)          │───────────────────╯
+╭ Review requested 0│  least recently updated              │───────────────────╮
+│ None              │  number ✓                            │                   │
+╰───────────────────│› title                               │───────────────────╯
+╭ Assigned to you 4 │  author                              │───────────────────╮
+│   ● #7     Problem│  labels                              │at/dotfiles     1d │
+│   ● #8     Problem│  repository                          │at/gh-luna      1d │
+│   ● #9     Problem│enter sort · esc close                │at/gh-luna      1d │
+│   … 1 more        ╰──────────────────────────────────────╯                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42  Change 42  enhancement                                                  │
+│ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  sort  esc  close                                   ✓ 13:00

@@ -212,8 +212,9 @@ qualifier gh-luna does not know is matched as plain text.
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
 
-`S` goes to the next order and the tile title names it, for example `5 · by title`. The cursor stays on the item it was
-on. Pull requests and issues sort by most recently updated (GitHub's order, the default), least recently updated,
+`S` opens a popup with the orders of the list, the cursor on the current one: `↑` `↓` choose, `Enter` sorts and `Esc`
+closes it unchanged. The tile title names an order other than the default, for example `5 · by title`. The cursor stays
+on the item it was on. Pull requests and issues sort by most recently updated (GitHub's order, the default), least recently updated,
 number (newest first), title, author, and labels (unlabelled items last). On the dashboard, a last order groups the
 items by repository. The repository list sorts each group by name (the default) or by most recent push; local clones
 stay on top.
@@ -278,7 +279,7 @@ made for a dark background.
 | `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `/` | Filter the list on screen. Each word must match, and qualifiers narrow on one field (see [Filtering and sorting](#filtering-and-sorting)). Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
-| `S` | Sort the list on screen: each press goes to the next order (see [Filtering and sorting](#filtering-and-sorting)). Each dashboard tile and repository tab keeps its own order |
+| `S` | Sort the list on screen: a popup lists the orders, `↑` `↓` choose, `Enter` sorts, `Esc` closes (see [Filtering and sorting](#filtering-and-sorting)). Each dashboard tile and repository tab keeps its own order |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone into the scanned folder, over SSH or HTTPS as most of your clones are (with none, as `gh config get git_protocol` says). A folder of that name that is already a clone of the repository is used as it is; any other folder in the way is left alone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard, and the repository pull requests and issues tabs: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |

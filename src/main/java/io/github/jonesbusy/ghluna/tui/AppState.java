@@ -23,7 +23,21 @@ public record AppState(
         boolean helpVisible,
         Optional<Upstream> upstream,
         Optional<Reader> reader,
-        Optional<RepoAction> repoAction) {
+        Optional<RepoAction> repoAction,
+        Optional<SortMenu> sortMenu) {
+
+    public AppState(
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            boolean helpVisible,
+            Optional<Upstream> upstream,
+            Optional<Reader> reader,
+            Optional<RepoAction> repoAction) {
+        this(screen, home, open, picker, dashboard, helpVisible, upstream, reader, repoAction, Optional.empty());
+    }
 
     public AppState(
             Screen screen,
@@ -115,32 +129,52 @@ public record AppState(
         }
     }
 
+    /**
+     * The popup {@code S} opens over a list: its orders, the default first.
+     *
+     * @param options how each order is named, in the order they are offered
+     * @param current the list's order now
+     * @param cursor the order Enter applies
+     */
+    public record SortMenu(List<String> options, int current, int cursor) {
+
+        public SortMenu {
+            options = List.copyOf(options);
+        }
+
+        SortMenu moved(int delta) {
+            return new SortMenu(options, current, Math.min(Math.max(cursor + delta, 0), options.size() - 1));
+        }
+    }
+
     AppState withScreen(Screen value, Screen newHome) {
-        return new AppState(value, newHome, open, picker, dashboard, helpVisible, upstream, reader, repoAction);
+        return new AppState(
+                value, newHome, open, picker, dashboard, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withOpen(OpenRepo value) {
-        return new AppState(screen, home, value, picker, dashboard, helpVisible, upstream, reader, repoAction);
+        return new AppState(
+                screen, home, value, picker, dashboard, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withPicker(PickerState value) {
-        return new AppState(screen, home, open, value, dashboard, helpVisible, upstream, reader, repoAction);
+        return new AppState(screen, home, open, value, dashboard, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withDashboard(Dashboard value) {
-        return new AppState(screen, home, open, picker, value, helpVisible, upstream, reader, repoAction);
+        return new AppState(screen, home, open, picker, value, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withHelp(boolean value) {
-        return new AppState(screen, home, open, picker, dashboard, value, upstream, reader, repoAction);
+        return new AppState(screen, home, open, picker, dashboard, value, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, value, reader, repoAction);
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, value, reader, repoAction, sortMenu);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, reader, value);
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, reader, value, sortMenu);
     }
 
     /** Whether the popup that deletes a fork takes typed text: its name, to confirm. */
@@ -152,8 +186,12 @@ public record AppState(
                 .isPresent();
     }
 
+    AppState withSortMenu(Optional<SortMenu> value) {
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, reader, repoAction, value);
+    }
+
     AppState withReader(Optional<Reader> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, value, repoAction);
+        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, value, repoAction, sortMenu);
     }
 
     public enum Screen {

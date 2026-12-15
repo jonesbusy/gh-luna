@@ -20,7 +20,7 @@
   until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
   between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). Keep the same confirm-first rule
   for any new change.
-- `/` filters the list on screen, `h` shows or hides stale items and `S` goes to the next order, with one `ListFilter`
+- `/` filters the list on screen, `h` shows or hides stale items and `S` opens the sort popup (`AppState.SortMenu`), with one `ListFilter`
   per dashboard tile and per repository tab (the picker keeps its own filter and `RepoSort`). The keyword is parsed by
   `FilterQuery`; a new qualifier goes in the list's matcher and in the README's table. The pull request screen loads
   its parts (`PullScreen.Part`) separately: keep each tile independent, and after a change, read again only the parts

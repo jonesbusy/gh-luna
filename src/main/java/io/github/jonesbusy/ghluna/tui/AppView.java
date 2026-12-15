@@ -79,6 +79,8 @@ public final class AppView {
 
     /** Rows of the scope dialog that are not options: border (2), login field, blank, hints. */
     static final int DIALOG_CHROME_ROWS = 6;
+    /** Wide enough for "recently updated (default) ✓" with the marker, the border and room to spare. */
+    private static final int SORT_DIALOG_WIDTH = 40;
 
     /** The detail tile of the selected item: title, facts, link, and the borders. */
     static final int DETAIL_ROWS = 3 + TILE_ROWS;
@@ -165,6 +167,9 @@ public final class AppView {
             return stack(
                     screen,
                     upstreamDialog(state.upstream().get(), state.picker().login(), cloned));
+        }
+        if (state.sortMenu().isPresent()) {
+            return stack(screen, sortDialog(state.sortMenu().get(), height));
         }
         if (state.reader().isPresent()) {
             return stack(screen, readerDialog(state.reader().get(), width, height, now));
@@ -1908,6 +1913,9 @@ public final class AppView {
         if (state.upstream().isPresent()) {
             return KeyMap.UPSTREAM_HINTS;
         }
+        if (state.sortMenu().isPresent()) {
+            return KeyMap.SORT_HINTS;
+        }
         if (state.reader().isPresent()) {
             return state.reader().get().description() && state.open().work().detailOpen()
                     ? KeyMap.DESCRIPTION_HINTS
@@ -2191,6 +2199,33 @@ public final class AppView {
                 .rounded()
                 .borderColor(theme.accent())
                 .width(56)
+                .length(rows.size() + 2);
+    }
+
+    /** The orders of the list in view: the cursor's is highlighted, the current one ticked, the default named. */
+    private Element sortDialog(AppState.SortMenu menu, int height) {
+        List<Element> rows = new ArrayList<>();
+        List<String> options = menu.options();
+        int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
+        int start = Math.max(0, Math.min(menu.cursor() - room / 2, options.size() - room));
+        for (int index = start; index < Math.min(options.size(), start + room); index++) {
+            boolean selected = index == menu.cursor();
+            List<Span> spans = new ArrayList<>();
+            spans.add(marker(selected));
+            spans.add(Span.raw(options.get(index)));
+            if (index == 0) {
+                spans.add(Span.styled(" (default)", theme.label()));
+            }
+            if (index == menu.current()) {
+                spans.add(Span.styled(" ✓", Style.EMPTY.fg(theme.accent()).bold()));
+            }
+            rows.add(lineElement(selectable(spans, selected, SORT_DIALOG_WIDTH - 4)));
+        }
+        rows.add(lineElement(line("enter sort · esc close", theme.label())));
+        return dialog(" Sort by ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(SORT_DIALOG_WIDTH)
                 .length(rows.size() + 2);
     }
 

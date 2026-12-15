@@ -163,6 +163,7 @@ public final class GhLunaApp extends ToolkitApp {
         return state.helpVisible()
                 || state.repoAction().isPresent()
                 || state.upstream().isPresent()
+                || state.sortMenu().isPresent()
                 || state.reader().isPresent()
                 || state.detailPopup().isPresent()
                 || (state.screen() == AppState.Screen.PICKER
