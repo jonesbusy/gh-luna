@@ -91,6 +91,9 @@ class MouseMapTest {
     void clickingARepositoryTabSelectsIt() {
         AppModel model = dashboard();
         model.update(click(model, "#7"));
+        // The click opened issue #7; Tab leaves it for the repository tabs
+        assertTrue(model.state().open().work().issue().isPresent());
+        model.update(Command.NEXT_TAB);
         assertEquals(Command.TAB_PULLS, click(model, "Pull requests"));
         model.update(click(model, "Pull requests"));
         assertEquals(Section.PULLS, model.state().open().work().section());

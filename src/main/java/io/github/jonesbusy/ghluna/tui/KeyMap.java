@@ -284,6 +284,38 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /**
+     * Status bar of an open issue: a key appears only when it would be accepted now. Esc goes back to the issues tab, or
+     * to the dashboard when the issue was opened from it.
+     *
+     * @param read whether there is a row under the cursor to read in full
+     * @param edit whether the issue has arrived, so its title and labels can be edited
+     */
+    public static List<Hint> issueHints(
+            boolean assign, boolean unassign, boolean fromDashboard, boolean read, boolean edit) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to issues"));
+        if (assign) {
+            hints.add(new Hint("i", "assign me"));
+        }
+        if (unassign) {
+            hints.add(new Hint("u", "unassign me"));
+        }
+        if (edit) {
+            hints.add(new Hint("e", "title"));
+            hints.add(new Hint("l", "labels"));
+        }
+        hints.add(new Hint("↑↓", "comments"));
+        if (read) {
+            hints.add(new Hint("enter", "read"));
+        }
+        hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("r", "refresh"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     public static final List<Hint> FILTER_HINTS =
             List.of(new Hint("type", "to filter"), new Hint("enter", "open"), new Hint("esc", "clear"));
 
@@ -312,7 +344,7 @@ public final class KeyMap {
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x", "Approve, merge or close (or the marked)"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
-            new Hint("v e l", "Pull request: diff, edit title, edit labels"),
+            new Hint("v e l", "Diff (pull request), edit title, edit labels"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("q ctrl+c", "Quit"));

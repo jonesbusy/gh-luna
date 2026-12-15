@@ -46,11 +46,16 @@ when you confirm a change.
   Enter on it, or on a comment, shows it in full in a popup, wrapped to the terminal, with basic Markdown laid out
   (headings, lists, quotes, code blocks, links as text and address); the arrows scroll it and Esc closes it. From the
   dashboard, Enter opens the pull request directly.
+- **Issue screen:** Enter on an issue, in the issues tab or on the dashboard, opens it: its title, its state (open,
+  or closed as completed or not planned), author, labels, assignees and link, then its description and the first 30
+  comments, newest first. Enter on a row shows it in full, as on a pull request. `e` and `l` edit the title and the
+  labels, and `i` and `u` assign or unassign you, each confirmed with a second Enter. Comments are read only: gh-luna
+  does not post them.
 - **Diff:** `v` on a pull request shows the files it changes: an index of the files with their added and removed line
   counts, then the patch of each file, with every line marked `+` or `-`. `←` `→` jump between files, and `o` opens the
   files tab on GitHub. It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
-- **Edit the title and the labels:** `e` edits the title of a pull request in place, and `l` ticks and unticks its
-  labels among the first 100 of the repository. Enter turns the edit into a proposal that names the change, and a
+- **Edit the title and the labels:** `e` edits the title of a pull request or an issue in place, and `l` ticks and
+  unticks its labels among the first 100 of the repository. Enter turns the edit into a proposal that names the change, and a
   second Enter sends it. A label change adds and removes only the labels you changed, so a label someone else added
   meanwhile stays.
 - **Bulk approve, merge and close:** on the dashboard or the repository pull requests tab, mark pull requests with `space`, then approve, merge or close
@@ -59,15 +64,15 @@ when you confirm a change.
   dashboard for the marked items (pull requests and issues) or the one under the cursor. Other assignees are never
   changed.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, sync a fork, approve a
-  pull request, merge one (as an admin when branch protection blocks it), close one without merging, rename one, change
-  its labels, or add or remove yourself as an assignee of a pull request or an issue. Each runs after you confirm it.
+  pull request, merge one (as an admin when branch protection blocks it), close one without merging, rename a pull
+  request or an issue, change its labels, or add or remove yourself as an assignee of a pull request or an issue. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
   and `NO_COLOR` gives a monochrome screen.
 
 > [!IMPORTANT]
 > gh-luna only writes what you confirm: clone, update a branch, sync a fork, approve a pull request, merge a pull
-> request, close a pull request without merging it, rename a pull request, add or remove labels on a pull request, and
-> add or remove yourself (only yourself) as an assignee of a pull request or an issue. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
+> request, close a pull request without merging it, rename a pull request or an issue, add or remove labels on a pull
+> request or an issue, and add or remove yourself (only yourself) as an assignee of a pull request or an issue. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
 > the dashboard. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
 > only from an admin, and it stays on the pull request screen. It never comments, reopens or re-runs anything.
 
@@ -166,34 +171,34 @@ While a part is read again, the previous answer stays on screen and its tile is 
 
 | Key | Action |
 | --- | --- |
-| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request, through its description and comments; on the overview of a clone, through its files) |
+| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request or an issue, through its description and comments; on the overview of a clone, through its files) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
 | `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs |
 | `1` `2` `3` | Repository overview, pull requests, issues |
 | `d` | Dashboard |
 | `p` | Repository list |
-| `Enter` | Open the item or repository, or confirm a proposal. On a pull request without a proposal, show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `Esc` or `Enter` closes it). On the overview of a clone, open or close the folder under the cursor. It never starts an operation by itself |
+| `Enter` | Open the item or repository, or confirm a proposal. On a pull request or an issue without a proposal, show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `Esc` or `Enter` closes it). On the overview of a clone, open or close the folder under the cursor. It never starts an operation by itself |
 | `space` | Dashboard or repository pull requests tab: mark or unmark the pull request under the cursor, for a bulk change |
-| `i` | Pull request: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
+| `i` | Pull request or issue: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
 | `x` | Pull request: propose closing it without merging. Dashboard or repository pull requests tab: propose closing the marked pull requests. `Enter` sends it |
 | `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
-| `e` | Pull request: edit its title. Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
-| `l` | Pull request: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |
+| `e` | Pull request or issue: edit its title. Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
+| `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone |
-| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request and dashboard: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
+| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue and dashboard: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
 | `F` | Repository list or overview: open your fork of the repository. gh-luna looks up your fork under your login, then the first 300 forks GitHub lists, and keeps yours and the ones cloned under the folder. One opens at once, with its local clone when there is one; several go to a popup, yours first. Read-only |
-| `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request, that pull request). Nothing changes on GitHub |
-| `r` | Refresh the current screen. On a pull request, only that pull request is read again. The right of the status bar shows `⋯ refreshing` until every part has answered, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer. While a refresh runs, `r` does nothing |
+| `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request or an issue, that one). Nothing changes on GitHub |
+| `r` | Refresh the current screen. On a pull request or an issue, only that one is read again. The right of the status bar shows `⋯ refreshing` until every part has answered, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer. While a refresh runs, `r` does nothing |
 | `?` | Show or hide help |
-| `Esc` | Close help or the comment popup, clear a filter, a proposal or the marks, or go back (from a pull request, back to the pull requests tab, or to the dashboard when it was opened there) |
+| `Esc` | Close help or the comment popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
 | `q`, `Ctrl+C` | Quit |
 
 ### Mouse

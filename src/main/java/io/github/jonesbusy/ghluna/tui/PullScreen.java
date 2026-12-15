@@ -41,7 +41,8 @@ public record PullScreen(
         Optional<Note> note,
         Optional<PullPopup> popup,
         boolean fromDashboard,
-        Optional<Instant> updatedAt) {
+        Optional<Instant> updatedAt)
+        implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. The checks need the head commit, so they follow the head. */
     public enum Part {

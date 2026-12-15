@@ -203,7 +203,7 @@ class WorkNavigationTest {
     }
 
     @Test
-    void anIssueItemOpensTheIssuesTab() {
+    void anIssueItemOpensTheIssueOnItsRepositorysIssuesTab() {
         AppModel model = outsideAClone();
         long id = dashboardRequest(model);
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(issue(DOTFILES, 7))));
@@ -212,6 +212,11 @@ class WorkNavigationTest {
 
         assertEquals(DOTFILES, model.state().open().repo());
         assertEquals(Section.ISSUES, model.state().open().work().section());
+        IssueScreen issue = model.state().open().work().issue().orElseThrow();
+        assertEquals(7, issue.number());
+        assertTrue(issue.fromDashboard());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
     }
 
     @Test

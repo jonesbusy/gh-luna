@@ -392,4 +392,43 @@ class PullClientTest {
                 IOException.class, () -> client(Optional.of(TOKEN)).relabel(REPO, 42, List.of(), List.of("bug")));
         assertEquals("Must have admin rights", failure.getMessage());
     }
+
+    @Test
+    void issueReadsTheIssueWithItsDescriptionAndWhyItClosed() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, """
+                {"number":7,"title":"Crash on start","state":"closed","state_reason":"not_planned",
+                 "user":{"login":"bob"},"body":"It crashes\\nevery time","created_at":"2026-12-01T10:00:00Z",
+                 "html_url":"https://github.com/octocat/gh-luna/issues/7",
+                 "assignees":[{"login":"me"}],"labels":[{"name":"bug"}]}
+                """);
+        Issue issue = client(Optional.of(TOKEN)).issue(REPO, 7);
+        assertEquals("Crash on start", issue.title());
+        assertEquals("bob", issue.author());
+        assertEquals(WorkItem.State.CLOSED, issue.state());
+        assertEquals("not_planned", issue.stateReason());
+        assertEquals("It crashes\nevery time", issue.body());
+        assertEquals(List.of("me"), issue.assignees());
+        assertEquals(List.of("bug"), issue.labels());
+        assertEquals("https://github.com/octocat/gh-luna/issues/7", issue.url());
+    }
+
+    @Test
+    void issueCommentsAreNewestFirst() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7/comments", 200, """
+                [{"user":{"login":"old"},"created_at":"2026-12-01T10:00:00Z","body":"first"},
+                 {"user":{"login":"new"},"created_at":"2026-12-02T10:00:00Z","body":"second"}]
+                """);
+        List<Comment> comments = client(Optional.of(TOKEN)).issueComments(REPO, 7);
+        assertEquals(
+                List.of("new", "old"), comments.stream().map(Comment::author).toList());
+        assertFalse(comments.getFirst().inline());
+    }
+
+    @Test
+    void renameIssueSendsOnlyTheNewTitleToTheIssue() throws IOException {
+        reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");
+        client(Optional.of(TOKEN)).renameIssue(REPO, 7, "Crash at start");
+        assertEquals(List.of("PATCH /repos/octocat/gh-luna/issues/7"), requests);
+        assertEquals("{\"title\":\"Crash at start\"}", lastBody);
+    }
 }

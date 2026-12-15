@@ -14,6 +14,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -142,7 +143,7 @@ public final class GhLunaApp extends ToolkitApp {
         return state.helpVisible()
                 || state.upstream().isPresent()
                 || state.reader().isPresent()
-                || state.pullPopup().isPresent()
+                || state.detailPopup().isPresent()
                 || (state.screen() == AppState.Screen.PICKER
                         && state.picker().context().open());
     }
@@ -177,6 +178,9 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadPull load -> loadPull(load);
             case AppModel.Effect.RunPull run ->
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
+            case AppModel.Effect.LoadIssue load -> loadIssue(load);
+            case AppModel.Effect.RunIssue run ->
+                Thread.ofVirtual().name("gh-luna-issue-change").start(() -> performIssue(run));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
             case AppModel.Effect.LoadDiff load ->
@@ -416,6 +420,80 @@ public final class GhLunaApp extends ToolkitApp {
                     .name("gh-luna-pull")
                     .start(() -> loadChecks(load, load.headSha().orElse("")));
         }
+    }
+
+    /** The issue and its comments, each on its own thread and reported as soon as it arrives. */
+    private void loadIssue(AppModel.Effect.LoadIssue load) {
+        long id = load.requestId();
+        int number = load.number();
+        if (load.parts().contains(IssueScreen.Part.HEAD)) {
+            issuePart(load, IssueScreen.Part.HEAD, () -> {
+                Issue issue = pulls.issue(load.repo(), number);
+                return () -> model.onIssueHead(id, issue);
+            });
+        }
+        if (load.parts().contains(IssueScreen.Part.COMMENTS)) {
+            issuePart(load, IssueScreen.Part.COMMENTS, () -> {
+                var comments = pulls.issueComments(load.repo(), number);
+                return () -> model.onIssueComments(id, number, comments);
+            });
+        }
+    }
+
+    private void issuePart(AppModel.Effect.LoadIssue load, IssueScreen.Part part, PartRead read) {
+        Thread.ofVirtual().name("gh-luna-issue").start(() -> {
+            Runnable apply;
+            try {
+                apply = read.read();
+            } catch (IOException | RuntimeException failure) {
+                String message = messageOf(failure);
+                apply = () -> model.onIssueFailure(load.requestId(), load.number(), part, message);
+            }
+            runner().runOnRenderThread(apply);
+        });
+    }
+
+    /** The one place an issue changes on GitHub: only a change the user confirmed on the screen reaches it. */
+    private void performIssue(AppModel.Effect.RunIssue run) {
+        PullActionResult result;
+        try {
+            String message = switch (run.operation()) {
+                case ASSIGN -> {
+                    pulls.assign(run.repo(), run.number());
+                    yield "Assigned #" + run.number() + " to you";
+                }
+                case UNASSIGN -> {
+                    pulls.unassign(run.repo(), run.number());
+                    yield "Removed you from the assignees of #" + run.number();
+                }
+                case RENAME, RELABEL -> {
+                    PullChange change = run.change()
+                            .orElseThrow(() -> new IllegalStateException("Nothing to change on #" + run.number()));
+                    yield switch (change) {
+                        case PullChange.Title title -> {
+                            pulls.renameIssue(run.repo(), run.number(), title.title());
+                            yield "Renamed #" + run.number();
+                        }
+                        case PullChange.Labels labels -> {
+                            pulls.relabel(run.repo(), run.number(), labels.added(), labels.removed());
+                            yield "Changed the labels of #" + run.number();
+                        }
+                    };
+                }
+                case APPROVE, MERGE, ADMIN_MERGE, CLOSE ->
+                    throw new IllegalStateException(run.operation().label() + " is for pull requests");
+            };
+            result = new PullActionResult(run.requestId(), run.operation(), run.number(), true, message);
+        } catch (IOException | RuntimeException failure) {
+            result = new PullActionResult(
+                    run.requestId(),
+                    run.operation(),
+                    run.number(),
+                    false,
+                    run.operation().label() + " failed: " + messageOf(failure));
+        }
+        PullActionResult done = result;
+        runner().runOnRenderThread(() -> run(model.onIssueActionDone(done)));
     }
 
     private void loadLabels(AppModel.Effect.LoadLabels load) {

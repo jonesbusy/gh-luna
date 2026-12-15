@@ -137,7 +137,11 @@ public final class PullPlan {
 
     /** The question for a rename or a label change, naming what it writes. */
     public static String question(PullDetail detail, PullChange change) {
-        int number = detail.pull().number();
+        return question(detail.pull().number(), change);
+    }
+
+    /** The question for a rename or a label change of #{@code number}, pull request or issue. */
+    public static String question(int number, PullChange change) {
         return switch (change) {
             case PullChange.Title title -> "Rename #" + number + " to \"" + title.title() + "\"?";
             case PullChange.Labels labels -> {

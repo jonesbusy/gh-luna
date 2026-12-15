@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -161,9 +162,9 @@ public final class AppView {
         if (state.reader().isPresent()) {
             return stack(screen, readerDialog(state.reader().get(), width, height, now));
         }
-        if (state.pullPopup().isPresent()) {
-            PullScreen pull = state.open().work().pull().orElseThrow();
-            return stack(screen, pullPopup(state.pullPopup().get(), pull, width, height));
+        if (state.detailPopup().isPresent()) {
+            DetailScreen detail = state.open().work().detail().orElseThrow();
+            return stack(screen, detailPopup(state.detailPopup().get(), detail, width, height));
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
             return stack(screen, scopeDialog(state.picker(), height));
@@ -463,6 +464,9 @@ public final class AppView {
         int inner = width - TILE_COLUMNS;
         if (work.pull().isPresent()) {
             return pullScreen(open, work.pull().get(), login, bodyRows, inner, now);
+        }
+        if (work.issue().isPresent()) {
+            return issueScreen(work.issue().get(), login, bodyRows, inner, now);
         }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, width);
@@ -942,6 +946,147 @@ public final class AppView {
                 pull.fromDashboard(),
                 read,
                 pull.head().isPresent());
+    }
+
+    // Issue
+
+    /**
+     * One issue in three tiles: its title, state and facts, what the user can do next, and its description and
+     * comments, with the cursor's row kept in view.
+     */
+    private Column issueScreen(IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
+        List<Line> summary = issueHead(issue, now);
+        List<Line> next = issueNextStep(issue, login);
+        int room = Math.max(1, bodyRows - summary.size() - next.size() - TILE_ROWS * 3);
+        List<Line> comments = new ArrayList<>();
+        issue.failure(IssueScreen.Part.COMMENTS)
+                .ifPresent(message -> comments.add(warning("Cannot read the comments: " + message)));
+        List<Line> rows = new ArrayList<>();
+        List<Comment> conversation = issue.conversation();
+        for (int index = 0; index < conversation.size(); index++) {
+            boolean selected = index == issue.clampedCursor();
+            rows.add(
+                    issue.isDescription(index)
+                            ? descriptionRow(conversation.get(index), selected, inner)
+                            : commentRow(conversation.get(index), selected, inner, now));
+        }
+        if (issue.comments().isEmpty()) {
+            if (issue.failure(IssueScreen.Part.COMMENTS).isEmpty()) {
+                rows.add(pending("Asking GitHub for the comments"));
+            }
+        } else if (issue.comments().get().isEmpty()) {
+            rows.add(line("No comments yet.", theme.label()));
+        }
+        comments.addAll(window(rows, issue.clampedCursor(), Math.max(1, room - comments.size())));
+        String count = issue.comments().map(list -> String.valueOf(list.size())).orElse("");
+        String commentNote =
+                issue.comments().isPresent() && issue.loading(IssueScreen.Part.COMMENTS) ? count + " ⋯" : count;
+        String headNote = issue.head().isPresent() && issue.loading(IssueScreen.Part.HEAD) ? "⋯" : "";
+        return column(
+                        fitted("Issue", headNote, false, summary),
+                        fitted("Next step", "", true, next),
+                        tile("Comments", commentNote, true, lines(comments)).fill())
+                .fill();
+    }
+
+    private List<Line> issueHead(IssueScreen screen, Instant now) {
+        if (screen.head().isEmpty()) {
+            return List.of(screen.failure()
+                    .map(this::failure)
+                    .orElseGet(() -> pending("Asking GitHub for #" + screen.number())));
+        }
+        Issue issue = screen.head().get();
+        List<Line> lines = new ArrayList<>();
+        lines.add(line("#" + issue.number() + "  " + issue.title(), Style.EMPTY.bold()));
+        lines.add(line(
+                issue.repo().fullName() + " · by " + issue.author() + " · opened " + age(issue.createdAt(), now)
+                        + " ago",
+                theme.label()));
+        PullPlan.Status status = IssuePlan.status(issue);
+        lines.add(Line.from(
+                Span.styled(pad("State", LABEL_WIDTH), theme.label()),
+                Span.styled(status.symbol() + " " + status.text(), toneStyle(status.tone()))));
+        // Labels and assignees only when there are some: a line saying "none" would push the comments down
+        if (!issue.labels().isEmpty()) {
+            lines.add(field("Labels", String.join(", ", issue.labels())));
+        }
+        if (!issue.assignees().isEmpty()) {
+            lines.add(field("Assignees", String.join(", ", issue.assignees())));
+        }
+        lines.add(link(issue.url()));
+        screen.failure().ifPresent(message -> lines.add(failure(message)));
+        return lines;
+    }
+
+    /** The proposal waiting for Enter, or the keys that would be accepted now. */
+    private List<Line> issueNextStep(IssueScreen screen, Optional<String> login) {
+        List<Line> lines = new ArrayList<>();
+        if (screen.running().isPresent()) {
+            lines.add(pending(screen.running().get().label() + " running"));
+        } else if (screen.proposed().isPresent() && screen.head().isPresent()) {
+            String question = IssuePlan.question(
+                    screen.head().get(),
+                    screen.proposed().get(),
+                    screen.change().filter(ignored -> isEdit(screen.proposed().get())));
+            lines.add(Line.from(
+                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.styled(question, Style.EMPTY.bold())));
+            lines.add(Line.from(
+                    Span.styled(" enter ", theme.keyChip()),
+                    Span.styled(" confirm   ", theme.keyLabel()),
+                    Span.styled(" esc ", theme.keyChip()),
+                    Span.styled(" cancel", theme.keyLabel())));
+        } else if (screen.head().isPresent()) {
+            boolean assign = IssuePlan.refusal(screen.head(), PullOperation.ASSIGN, login)
+                    .isEmpty();
+            boolean unassign = IssuePlan.refusal(screen.head(), PullOperation.UNASSIGN, login)
+                    .isEmpty();
+            List<Span> spans = new ArrayList<>();
+            if (assign) {
+                spans.add(Span.styled(" i ", theme.keyChip()));
+                spans.add(Span.raw(" Assign you   "));
+            }
+            if (unassign) {
+                spans.add(Span.styled(" u ", theme.keyChip()));
+                spans.add(Span.raw(" Unassign you   "));
+            }
+            spans.add(Span.styled(" e ", theme.keyChip()));
+            spans.add(Span.raw(" Edit title   "));
+            spans.add(Span.styled(" l ", theme.keyChip()));
+            spans.add(Span.raw(" Edit labels"));
+            lines.add(Line.from(spans));
+        }
+        screen.note().ifPresent(note -> lines.add(noteLine(note)));
+        if (lines.isEmpty()) {
+            lines.add(pending("Asking GitHub for the issue"));
+        }
+        return lines;
+    }
+
+    private Line noteLine(AppState.OpenRepo.Note note) {
+        return Line.from(
+                Span.styled(
+                        note.ok() ? "✓ " : "✗ ",
+                        Style.EMPTY
+                                .fg(note.ok() ? theme.success() : theme.error())
+                                .bold()),
+                Span.styled(note.text(), Style.EMPTY.fg(note.ok() ? theme.success() : theme.error())));
+    }
+
+    private static List<KeyMap.Hint> issueHints(IssueScreen issue, Optional<String> login) {
+        if (issue.proposed().isPresent()) {
+            return KeyMap.CONFIRM_HINTS;
+        }
+        boolean assign =
+                IssuePlan.refusal(issue.head(), PullOperation.ASSIGN, login).isEmpty();
+        boolean unassign =
+                IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login).isEmpty();
+        return KeyMap.issueHints(
+                assign,
+                unassign,
+                issue.fromDashboard(),
+                !issue.conversation().isEmpty(),
+                issue.head().isPresent());
     }
 
     private static boolean isEdit(PullOperation operation) {
@@ -1503,8 +1648,8 @@ public final class AppView {
         if (state.reader().isPresent()) {
             return KeyMap.READER_HINTS;
         }
-        if (state.pullPopup().isPresent()) {
-            return switch (state.pullPopup().get()) {
+        if (state.detailPopup().isPresent()) {
+            return switch (state.detailPopup().get()) {
                 case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
@@ -1526,6 +1671,9 @@ public final class AppView {
             AppState.OpenRepo open = state.open();
             if (open.work().pull().isPresent()) {
                 return pullHints(open.work().pull().get(), state.picker().login());
+            }
+            if (open.work().issue().isPresent()) {
+                return issueHints(open.work().issue().get(), state.picker().login());
             }
             if (open.proposed().isPresent() || open.work().bulk().proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
@@ -1601,6 +1749,11 @@ public final class AppView {
                 boolean failed = !pull.failures().isEmpty()
                         || pull.checks().flatMap(PullDetail.Checks::failure).isPresent();
                 return readLabel(pull.busy(), pull.updatedAt(), failed);
+            }
+            if (open.work().issue().isPresent()) {
+                IssueScreen issue = open.work().issue().get();
+                return readLabel(
+                        issue.busy(), issue.updatedAt(), !issue.failures().isEmpty());
             }
             boolean failed = unanswered(open.work().pulls().items())
                     || unanswered(open.work().issues().items());
@@ -1785,16 +1938,17 @@ public final class AppView {
                 .length(height - 2);
     }
 
-    private Element pullPopup(PullPopup popup, PullScreen pull, int width, int height) {
+    private Element detailPopup(PullPopup popup, DetailScreen detail, int width, int height) {
         return switch (popup) {
-            case PullPopup.Title title -> titleDialog(title, pull, width);
-            case PullPopup.Labels labels -> labelDialog(labels, pull, width, height);
-            case PullPopup.Diff diff -> diffDialog(diff, pull, width, height);
+            case PullPopup.Title title -> titleDialog(title, detail, width);
+            case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
+            // Only a pull request opens the diff
+            case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
         };
     }
 
     /** The title editor: one line of text, scrolled sideways so the cursor stays in view. */
-    private Element titleDialog(PullPopup.Title title, PullScreen pull, int width) {
+    private Element titleDialog(PullPopup.Title title, DetailScreen pull, int width) {
         int room = readerTextWidth(width) - 1;
         String before = title.text().substring(0, title.cursor());
         String after = title.text().substring(title.cursor());
@@ -1823,7 +1977,7 @@ public final class AppView {
     }
 
     /** The label picker: every label, the ticked ones marked, the cursor's row kept in view. */
-    private Element labelDialog(PullPopup.Labels labels, PullScreen pull, int width, int height) {
+    private Element labelDialog(PullPopup.Labels labels, DetailScreen pull, int width, int height) {
         List<Element> rows = new ArrayList<>();
         int inner = Math.min(readerTextWidth(width), 60);
         rows.add(lineElement(

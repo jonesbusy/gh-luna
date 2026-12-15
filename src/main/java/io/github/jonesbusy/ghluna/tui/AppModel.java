@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoForks;
@@ -106,6 +107,24 @@ public final class AppModel {
                 this(requestId, operation, repo, number, headSha, Optional.empty());
             }
         }
+
+        /**
+         * Parts of one issue, each read on its own and reported as it arrives: {@link #onIssueHead}, {@link
+         * #onIssueComments}, or {@link #onIssueFailure}.
+         */
+        record LoadIssue(long requestId, RepoRef repo, int number, Set<IssueScreen.Part> parts) implements Effect {
+
+            public LoadIssue {
+                parts = Set.copyOf(parts);
+            }
+        }
+
+        /**
+         * Runs a confirmed change on an issue, reported through {@link #onIssueActionDone}. {@code change} holds the
+         * new title or the labels for a rename or a label change.
+         */
+        record RunIssue(long requestId, PullOperation operation, RepoRef repo, int number, Optional<PullChange> change)
+                implements Effect {}
 
         /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
         record LoadLabels(long requestId, RepoRef repo) implements Effect {}
@@ -222,7 +241,7 @@ public final class AppModel {
         if (state.helpVisible()
                 || state.upstream().isPresent()
                 || state.reader().isPresent()
-                || state.pullPopup().isPresent()) {
+                || state.detailPopup().isPresent()) {
             return Effect.NONE;
         }
         return switch (state.screen()) {
@@ -248,7 +267,7 @@ public final class AppModel {
             }
             case REPOSITORY -> {
                 RepoWork work = state.open().work();
-                if (state.open().proposed().isPresent() || work.pull().isPresent()) {
+                if (state.open().proposed().isPresent() || work.detailOpen()) {
                     yield Effect.NONE;
                 }
                 yield switch (work.section()) {
@@ -257,7 +276,10 @@ public final class AppModel {
                         move(pick.index() - work.pulls().clampedCursor());
                         yield open();
                     }
-                    case ISSUES -> move(pick.index() - work.issues().clampedCursor());
+                    case ISSUES -> {
+                        move(pick.index() - work.issues().clampedCursor());
+                        yield open();
+                    }
                 };
             }
         };
@@ -270,8 +292,8 @@ public final class AppModel {
         if (state.reader().isPresent()) {
             return readerCommand(command);
         }
-        if (state.pullPopup().isPresent()) {
-            return popupCommand(state.pullPopup().get(), command);
+        if (state.detailPopup().isPresent()) {
+            return popupCommand(state.detailPopup().get(), command);
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -303,7 +325,7 @@ public final class AppModel {
                         && state.open().work().pull().isEmpty()) {
                     yield proposeRepoAssignment(PullOperation.UNASSIGN);
                 }
-                yield pullOpen() ? proposePull(PullOperation.UNASSIGN) : proposeUpdate();
+                yield detailOpen() ? proposeDetail(PullOperation.UNASSIGN) : proposeUpdate();
             }
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
             case APPROVE ->
@@ -326,7 +348,7 @@ public final class AppModel {
                 if (repoPullList()) {
                     yield proposeRepoAssignment(PullOperation.ASSIGN);
                 }
-                yield pullOpen() ? proposePull(PullOperation.ASSIGN) : Effect.NONE;
+                yield detailOpen() ? proposeDetail(PullOperation.ASSIGN) : Effect.NONE;
             }
             case OPEN_BROWSER -> openInBrowser();
             case UPSTREAM -> upstream();
@@ -340,7 +362,7 @@ public final class AppModel {
             case DELETE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
             case EDIT_LABELS -> popupAllowed() ? openLabels() : Effect.NONE;
-            case VIEW_DIFF -> popupAllowed() ? openDiff() : Effect.NONE;
+            case VIEW_DIFF -> popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
@@ -402,7 +424,9 @@ public final class AppModel {
                 finishEdit(
                         title.change(),
                         PullOperation.RENAME,
-                        title.text().isBlank() ? "A pull request needs a title" : "The title is unchanged");
+                        title.text().isBlank()
+                                ? (issueOpen() ? "An issue needs a title" : "A pull request needs a title")
+                                : "The title is unchanged");
             default -> Effect.NONE;
         };
     }
@@ -462,43 +486,58 @@ public final class AppModel {
      */
     private Effect finishEdit(Optional<PullChange> change, PullOperation operation, String unchanged) {
         if (change.isEmpty()) {
-            updatePull(pull -> pull.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, unchanged))));
+            updateDetail(
+                    detail -> detail.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, unchanged))));
             return Effect.NONE;
         }
-        return proposePull(operation);
+        return proposeDetail(operation);
+    }
+
+    /** What the editors start from: the title and the labels GitHub has, once the pull request or issue arrived. */
+    private record Editable(String title, List<String> labels) {}
+
+    private Optional<Editable> editable() {
+        RepoWork work = state.open().work();
+        return work.pull()
+                .flatMap(PullScreen::head)
+                .map(pull -> new Editable(pull.title(), pull.labels()))
+                .or(() -> work.issue()
+                        .flatMap(IssueScreen::head)
+                        .map(issue -> new Editable(issue.title(), issue.labels())));
     }
 
     /** The key e: the title editor, filled with the title GitHub has. */
     private Effect openTitleEditor() {
-        return openEditor(pull -> {
-            updatePull(current -> current.withPopup(Optional.of(PullPopup.Title.of(pull.title()))));
+        return openEditor(item -> {
+            updateDetail(current -> current.withPopup(Optional.of(PullPopup.Title.of(item.title()))));
             return Effect.NONE;
         });
     }
 
-    /** The key l: the label picker, with the pull request's labels ticked while the repository's are read. */
+    /** The key l: the label picker, with the item's labels ticked while the repository's are read. */
     private Effect openLabels() {
-        return openEditor(pull -> {
+        return openEditor(item -> {
             long id = nextId();
-            updatePull(current -> current.withPopup(Optional.of(PullPopup.Labels.loading(id, pull.labels()))));
+            updateDetail(current -> current.withPopup(Optional.of(PullPopup.Labels.loading(id, item.labels()))));
             return new Effect.LoadLabels(id, state.open().repo());
         });
     }
 
-    /** An editor opens once the pull request is on screen, and not while a change runs. */
-    private Effect openEditor(Function<PullRequest, Effect> open) {
-        PullScreen pull = state.open().work().pull().orElseThrow();
-        if (pull.head().isEmpty()) {
-            updatePull(current -> current.withNote(Optional.of(new Note(false, "Still loading the pull request"))));
+    /** An editor opens once the pull request or issue is on screen, and not while a change runs. */
+    private Effect openEditor(Function<Editable, Effect> open) {
+        Optional<Editable> item = editable();
+        if (item.isEmpty()) {
+            String what = issueOpen() ? "the issue" : "the pull request";
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
             return Effect.NONE;
         }
         if (isBusy(state.open())) {
-            updatePull(current ->
+            updateDetail(current ->
                     current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
             return Effect.NONE;
         }
-        updatePull(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
-        return open.apply(pull.head().get());
+        updateDetail(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
+        return open.apply(item.get());
     }
 
     /** The key v: the changed files, read from GitHub each time the diff opens. Nothing changes on GitHub. */
@@ -521,14 +560,17 @@ public final class AppModel {
     }
 
     private void updateLabels(long requestId, UnaryOperator<PullPopup.Labels> change) {
+        if (state.open() == null) {
+            return;
+        }
         state.open()
                 .work()
-                .pull()
-                .flatMap(PullScreen::popup)
+                .detail()
+                .flatMap(DetailScreen::popup)
                 .filter(PullPopup.Labels.class::isInstance)
                 .map(PullPopup.Labels.class::cast)
                 .filter(picker -> picker.requestId() == requestId)
-                .ifPresent(picker -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(picker)))));
+                .ifPresent(picker -> updateDetail(detail -> detail.withPopup(Optional.of(change.apply(picker)))));
     }
 
     /** The changed files, for the diff that asked for them. */
@@ -552,8 +594,18 @@ public final class AppModel {
     }
 
     private Effect setPopup(Optional<? extends PullPopup> popup) {
-        updatePull(pull -> pull.withPopup(popup.map(PullPopup.class::cast)));
+        updateDetail(detail -> detail.withPopup(popup.map(PullPopup.class::cast)));
         return Effect.NONE;
+    }
+
+    /** Applies a change to the pull request or the issue on screen; each wither keeps the screen's own type. */
+    private void updateDetail(UnaryOperator<DetailScreen> change) {
+        RepoWork work = state.open().work();
+        if (work.pull().isPresent()) {
+            updatePull(pull -> (PullScreen) change.apply(pull));
+        } else if (work.issue().isPresent()) {
+            updateIssue(issue -> (IssueScreen) change.apply(issue));
+        }
     }
 
     private Effect setReader(Optional<AppState.Reader> reader) {
@@ -607,7 +659,7 @@ public final class AppModel {
             }
             case REPOSITORY -> {
                 OpenRepo open = state.open();
-                if (open.work().pull().isPresent()
+                if (open.work().detailOpen()
                         || open.work().section() != Section.OVERVIEW
                         || open.proposed().isPresent()) {
                     return Effect.NONE;
@@ -651,7 +703,7 @@ public final class AppModel {
                         : state.picker().selected().map(Entry::repo);
             case REPOSITORY -> {
                 OpenRepo open = state.open();
-                yield open.work().pull().isPresent()
+                yield open.work().detailOpen()
                                 || open.work().section() != Section.OVERVIEW
                                 || open.proposed().isPresent()
                         ? Optional.empty()
@@ -781,7 +833,7 @@ public final class AppModel {
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
         if (state.editingText()) {
-            PullPopup.Title title = (PullPopup.Title) state.pullPopup().orElseThrow();
+            PullPopup.Title title = (PullPopup.Title) state.detailPopup().orElseThrow();
             return setPopup(Optional.of(title.typed(text)));
         }
         if (state.screen() == Screen.PICKER && picker.context().open()) {
@@ -808,7 +860,7 @@ public final class AppModel {
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
             case REPOSITORY ->
-                state.open().work().pull().isPresent()
+                state.open().work().detailOpen()
                         ? Optional.empty()
                         : state.open().work().pane().map(pane -> pane.filter());
         };
@@ -999,8 +1051,8 @@ public final class AppModel {
             }
             case REPOSITORY -> {
                 RepoWork work = state.open().work();
-                if (work.pull().isPresent()) {
-                    updatePull(pull -> pull.moved(delta));
+                if (work.detailOpen()) {
+                    updateDetail(detail -> detail.moved(delta));
                 } else if (work.section() != Section.OVERVIEW) {
                     setOpen(state.open().withWork(work.moved(delta)));
                 } else {
@@ -1065,13 +1117,13 @@ public final class AppModel {
                 if (state.open().proposed().isPresent()) {
                     yield Effect.NONE;
                 }
-                if (state.open().work().pull().isPresent()) {
-                    PullScreen pull = state.open().work().pull().get();
-                    if (pull.proposed().isPresent() || pull.shownPopup().isPresent()) {
+                if (state.open().work().detailOpen()) {
+                    DetailScreen detail = state.open().work().detail().orElseThrow();
+                    if (detail.proposed().isPresent() || detail.shownPopup().isPresent()) {
                         yield Effect.NONE;
                     }
                     OpenRepo open = state.open();
-                    setOpen(open.withWork(open.work().withPull(Optional.empty())));
+                    setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
                     yield Effect.NONE;
                 }
                 Section section = state.open().work().section();
@@ -1084,7 +1136,7 @@ public final class AppModel {
 
     /** The keys 1, 2 and 3: the tabs of the open repository. Elsewhere they do nothing. */
     private Effect selectTab(Section section) {
-        if (state.screen() == Screen.REPOSITORY && state.open().work().pull().isEmpty()) {
+        if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen()) {
             setOpen(state.open().withWork(state.open().work().withSection(section)));
         }
         return Effect.NONE;
@@ -1105,6 +1157,9 @@ public final class AppModel {
         if (work.pull().isPresent()) {
             return confirmPull();
         }
+        if (work.issue().isPresent()) {
+            return confirmIssue();
+        }
         return switch (work.section()) {
             case OVERVIEW -> {
                 if (state.open().proposed().isPresent()) {
@@ -1114,7 +1169,7 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             case PULLS -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openPull();
-            case ISSUES -> Effect.NONE;
+            case ISSUES -> openIssue();
         };
     }
 
@@ -1164,12 +1219,12 @@ public final class AppModel {
                 .findFirst();
         boolean pull = item.kind() == WorkItem.Kind.PULL_REQUEST;
         RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
-        if (pull) {
-            work = work.withPull(Optional.of(PullScreen.opening(item.number(), true)));
-        }
+        work = pull
+                ? work.withPull(Optional.of(PullScreen.opening(item.number(), true)))
+                : work.withIssue(Optional.of(IssueScreen.opening(item.number(), true)));
         OpenRepo open = OpenRepo.of(item.repo(), path, picker.root()).withWork(work);
         state = new AppState(Screen.REPOSITORY, Screen.DASHBOARD, open, picker, state.dashboard(), false);
-        // reloadRepo also asks GitHub for the pull request, since the work now holds it
+        // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
 
@@ -1192,6 +1247,9 @@ public final class AppModel {
         if (work.pull().isPresent()) {
             return work.pull().get().detail().map(detail -> detail.pull().url());
         }
+        if (work.issue().isPresent()) {
+            return work.issue().get().head().map(Issue::url);
+        }
         return switch (work.section()) {
             case OVERVIEW -> Optional.empty();
             case PULLS -> work.pulls().selected().map(WorkItem::url);
@@ -1205,9 +1263,8 @@ public final class AppModel {
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(note))));
-        } else if (state.screen() == Screen.REPOSITORY
-                && state.open().work().pull().isPresent()) {
-            updatePull(pull -> pull.withNote(Optional.of(note)));
+        } else if (state.screen() == Screen.REPOSITORY && state.open().work().detailOpen()) {
+            updateDetail(detail -> detail.withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY) {
             setOpen(state.open().withNote(Optional.of(note)));
         }
@@ -1455,6 +1512,11 @@ public final class AppModel {
                             ? Effect.NONE
                             : loadPull(PullScreen.Part.all());
                 }
+                if (issueOpen()) {
+                    yield state.open().work().issue().orElseThrow().busy()
+                            ? Effect.NONE
+                            : loadIssue(IssueScreen.Part.all());
+                }
                 yield state.open().progress().busy() ? Effect.NONE : reloadRepo();
             }
         };
@@ -1472,6 +1534,9 @@ public final class AppModel {
                 List.of(new Effect.LoadRepo(id, open.repo(), open.path()), new Effect.LoadWork(id, open.repo())));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
+        }
+        if (open.work().issue().isPresent()) {
+            effects.add(loadIssue(IssueScreen.Part.all(), id));
         }
         return new Effect.Batch(effects);
     }
@@ -1502,7 +1567,7 @@ public final class AppModel {
     private boolean onFiles() {
         return state.screen() == Screen.REPOSITORY
                 && state.upstream().isEmpty()
-                && state.open().work().pull().isEmpty()
+                && !state.open().work().detailOpen()
                 && state.open().work().section() == Section.OVERVIEW
                 && state.open().proposed().isEmpty();
     }
@@ -1655,18 +1720,18 @@ public final class AppModel {
     }
 
     /**
-     * Esc closes a proposal first, then the pull request: back to the pull requests tab, or to the dashboard when the
-     * pull request was opened from there.
+     * Esc closes a proposal first, then the pull request or issue: back to its tab, or to the dashboard when it was
+     * opened from there.
      */
-    private void closePull() {
-        PullScreen pull = state.open().work().pull().orElseThrow();
-        if (pull.proposed().isPresent()) {
-            updatePull(current -> current.withProposed(Optional.empty()));
+    private void closeDetail() {
+        DetailScreen detail = state.open().work().detail().orElseThrow();
+        if (detail.proposed().isPresent()) {
+            updateDetail(current -> current.withProposed(Optional.empty()));
             return;
         }
         OpenRepo open = state.open();
-        setOpen(open.withWork(open.work().withPull(Optional.empty())));
-        if (pull.fromDashboard()) {
+        setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
+        if (detail.fromDashboard()) {
             state = new AppState(state.home(), state.home(), state.open(), state.picker(), state.dashboard(), false);
         }
     }
@@ -1712,13 +1777,17 @@ public final class AppModel {
         if (pull.proposed().isPresent()) {
             return startPull(pull.proposed().get());
         }
-        // Without a proposal, Enter reads the description or the comment under the cursor in full
-        List<Comment> rows = pull.conversation();
+        return readRow(pull);
+    }
+
+    /** Without a proposal, Enter reads the description or the comment under the cursor in full. */
+    private Effect readRow(DetailScreen detail) {
+        List<Comment> rows = detail.conversation();
         if (rows.isEmpty()) {
             return Effect.NONE;
         }
-        int row = pull.clampedCursor();
-        return setReader(Optional.of(new AppState.Reader(rows.get(row), 0, pull.isDescription(row))));
+        int row = detail.clampedCursor();
+        return setReader(Optional.of(new AppState.Reader(rows.get(row), 0, detail.isDescription(row))));
     }
 
     private Effect startPull(PullOperation operation) {
@@ -1844,9 +1913,157 @@ public final class AppModel {
         }
     }
 
-    /** A popup opens over the pull request, never under the help, where ? could not close the help. */
+    /** A popup opens over the pull request or issue, never under the help, where ? could not close the help. */
     private boolean popupAllowed() {
-        return pullOpen() && !state.helpVisible();
+        return detailOpen() && !state.helpVisible();
+    }
+
+    private boolean detailOpen() {
+        return state.screen() == Screen.REPOSITORY && state.open().work().detailOpen();
+    }
+
+    private boolean issueOpen() {
+        return state.screen() == Screen.REPOSITORY
+                && state.open().work().issue().isPresent();
+    }
+
+    /** a, m, x, i, u and the editors' Enter propose on whichever is open: the pull request or the issue. */
+    private Effect proposeDetail(PullOperation operation) {
+        return issueOpen() ? proposeIssue(operation) : proposePull(operation);
+    }
+
+    // Issue screen
+
+    /** Enter on an issue in the list: opens it and asks GitHub for it and its comments. Nothing changes on GitHub. */
+    private Effect openIssue() {
+        OpenRepo open = state.open();
+        Optional<WorkItem> selected = open.work().issues().selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        setOpen(open.withWork(open.work()
+                .withIssue(Optional.of(IssueScreen.opening(selected.get().number(), false)))));
+        return loadIssue(IssueScreen.Part.all(), open.requestId());
+    }
+
+    /** Reads only the given parts of the open issue: the rest stays on screen as it is. */
+    private Effect loadIssue(Set<IssueScreen.Part> parts) {
+        return issueOpen() ? loadIssue(parts, nextId()) : Effect.NONE;
+    }
+
+    private Effect loadIssue(Set<IssueScreen.Part> parts, long id) {
+        updateIssue(issue -> issue.requesting(parts, id));
+        IssueScreen issue = state.open().work().issue().orElseThrow();
+        return new Effect.LoadIssue(id, state.open().repo(), issue.number(), parts);
+    }
+
+    /** Waits for Enter. A change GitHub would refuse is refused here, with the reason. */
+    private Effect proposeIssue(PullOperation operation) {
+        OpenRepo open = state.open();
+        if (isBusy(open)) {
+            updateIssue(
+                    issue -> issue.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        IssueScreen issue = open.work().issue().orElseThrow();
+        Optional<String> refusal =
+                IssuePlan.refusal(issue.head(), operation, state.picker().login());
+        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        updateIssue(current -> {
+            IssueScreen kept = edit ? current : current.withPopup(Optional.empty());
+            return refusal.isPresent()
+                    ? kept.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get())))
+                    : kept.withProposed(Optional.of(operation)).withNote(Optional.empty());
+        });
+        return Effect.NONE;
+    }
+
+    /** Enter confirms a proposal on the issue, checked again first; without one, it reads the row in full. */
+    private Effect confirmIssue() {
+        IssueScreen issue = state.open().work().issue().orElseThrow();
+        if (issue.proposed().isEmpty()) {
+            return readRow(issue);
+        }
+        PullOperation operation = issue.proposed().get();
+        Optional<String> refusal =
+                IssuePlan.refusal(issue.head(), operation, state.picker().login());
+        Optional<PullChange> change = issue.change();
+        boolean edit = operation == PullOperation.RENAME || operation == PullOperation.RELABEL;
+        if (refusal.isEmpty() && edit && change.isEmpty()) {
+            refusal = Optional.of("Nothing to change");
+        }
+        if (refusal.isPresent()) {
+            String reason = refusal.get();
+            updateIssue(current -> current.withProposed(Optional.empty())
+                    .withPopup(Optional.empty())
+                    .withNote(Optional.of(new Note(false, reason))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        OpenRepo open = state.open();
+        setOpen(open.withRequest(id));
+        updateIssue(current -> current.withProposed(Optional.empty())
+                .withPopup(Optional.empty())
+                .withRunning(Optional.of(operation))
+                .withNote(Optional.empty()));
+        return new Effect.RunIssue(id, operation, open.repo(), issue.number(), edit ? change : Optional.empty());
+    }
+
+    public void onIssueHead(long requestId, Issue head) {
+        updateIssuePart(head.number(), issue -> issue.withHead(requestId, head));
+    }
+
+    public void onIssueComments(long requestId, int number, List<Comment> comments) {
+        updateIssuePart(number, issue -> issue.withComments(requestId, comments));
+    }
+
+    public void onIssueFailure(long requestId, int number, IssueScreen.Part part, String message) {
+        updateIssuePart(number, issue -> issue.withFailure(requestId, part, message));
+    }
+
+    /**
+     * Shows the outcome of a change on the issue, then reads again what it changed: the issue after an assignment, and
+     * the issue and the lists after a rename or a label change, since the lists show titles and labels too.
+     */
+    public Effect onIssueActionDone(PullActionResult result) {
+        if (!isCurrent(result.requestId())) {
+            return Effect.NONE;
+        }
+        updateIssueNumbered(
+                result.number(),
+                issue -> issue.withRunning(Optional.empty())
+                        .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        if (result.ok() && isAssignment(result.operation())) {
+            setDashboard(moved(state.dashboard(), state.open().repo(), result.number(), result.operation()));
+        }
+        if (result.ok() && !isAssignment(result.operation())) {
+            return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadWork()));
+        }
+        return loadIssue(EnumSet.of(IssueScreen.Part.HEAD));
+    }
+
+    private void updateIssue(UnaryOperator<IssueScreen> change) {
+        OpenRepo open = state.open();
+        setOpen(open.withWork(open.work().withIssue(open.work().issue().map(change))));
+    }
+
+    /** An answer for the open issue. When it is the last one awaited, the screen is up to date as of now. */
+    private void updateIssuePart(int number, UnaryOperator<IssueScreen> change) {
+        updateIssueNumbered(number, issue -> {
+            IssueScreen next = change.apply(issue);
+            return issue.busy() && !next.busy() ? next.withUpdatedAt(now()) : next;
+        });
+    }
+
+    private void updateIssueNumbered(int number, UnaryOperator<IssueScreen> change) {
+        if (state.open() != null
+                && state.open()
+                        .work()
+                        .issue()
+                        .filter(issue -> issue.number() == number)
+                        .isPresent()) {
+            updateIssue(change);
+        }
     }
 
     private boolean pullOpen() {
@@ -1855,7 +2072,7 @@ public final class AppModel {
 
     private static boolean isBusy(OpenRepo open) {
         return open.running().isPresent()
-                || open.work().pull().flatMap(PullScreen::running).isPresent();
+                || open.work().detail().flatMap(DetailScreen::running).isPresent();
     }
 
     private boolean isCurrent(long requestId) {
@@ -1934,8 +2151,8 @@ public final class AppModel {
             setOpen(open.withWork(work.withBulk(work.bulk().escaped())));
             return Effect.NONE;
         }
-        if (state.screen() == Screen.REPOSITORY && state.open().work().pull().isPresent()) {
-            closePull();
+        if (state.screen() == Screen.REPOSITORY && state.open().work().detailOpen()) {
+            closeDetail();
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY && state.open().proposed().isPresent()) {
