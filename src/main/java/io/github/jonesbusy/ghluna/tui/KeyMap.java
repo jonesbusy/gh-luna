@@ -21,7 +21,10 @@ public final class KeyMap {
         BROWSE,
         FILTER,
         CONTEXT,
-        /** A one-line editor: the arrows, Home and End move in the text, Delete removes the next character. */
+        /**
+         * The title or the description editor: the arrows, Home and End move in the text, Delete removes the next
+         * character.
+         */
         EDIT
     }
 

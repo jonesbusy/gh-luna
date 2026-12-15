@@ -195,7 +195,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `d` | Dashboard |
 | `p` | Repository list |
 | `Enter` | Open the item or repository, or confirm a proposal. On a pull request or an issue without a proposal, show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `Esc` or `Enter` closes it). On the overview of a clone, open or close the folder under the cursor, or show the file under it (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll; `←` `→` shift long lines; `Esc` closes). It never starts an operation by itself |
-| `space` | Dashboard or repository pull requests tab: mark or unmark the pull request under the cursor, for a bulk change |
+| `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change. Repository pull requests tab: the same for the pull request under the cursor |
 | `i` | Pull request or issue: propose assigning it to you. Dashboard or repository pull requests tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
 | `x` | Pull request: propose closing it without merging. Issue, or the issues tab: propose closing the issue as completed. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. Repository pull requests tab: propose closing the marked pull requests. Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
@@ -208,7 +208,7 @@ While a part is read again, the previous answer stays on screen and its tile is 
 | `/` | Filter the list on screen. Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `c` | Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
-| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue and dashboard: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
+| `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard and repository pull requests tab: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
 | `F` | Repository list or overview: open your fork of the repository. gh-luna looks up your fork under your login, then the first 300 forks GitHub lists, and keeps yours and the ones cloned under the folder. One opens at once, with its local clone when there is one; several go to a popup, yours first. Read-only |

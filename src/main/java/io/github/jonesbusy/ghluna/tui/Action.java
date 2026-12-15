@@ -49,7 +49,7 @@ public sealed interface Action {
         NONE
     }
 
-    /** A printable character typed while the filter is open. */
+    /** A printable character typed while a filter, the scope dialog, the branch picker or an editor takes text. */
     record Type(int codePoint) implements Action {}
 
     /**
