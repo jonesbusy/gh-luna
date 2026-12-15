@@ -71,7 +71,7 @@ class ScreensGoldenTest {
                 id,
                 Dashboard.Group.MINE,
                 new Items.Ready(List.of(
-                        WorkNavigationTest.pull(GH_LUNA, 42),
+                        WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement")),
                         WorkNavigationTest.pull(GH_LUNA, 43),
                         WorkNavigationTest.pull(DOTFILES, 5))));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
@@ -101,7 +101,9 @@ class ScreensGoldenTest {
         model.onGitStatus(id, new GitStatus("main", Optional.of("origin/main"), 0, 2, 0, 0));
         model.onPulls(
                 id,
-                new Items.Ready(List.of(WorkNavigationTest.pull(GH_LUNA, 42), WorkNavigationTest.pull(GH_LUNA, 43))));
+                new Items.Ready(List.of(
+                        WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement", "dependencies")),
+                        WorkNavigationTest.pull(GH_LUNA, 43))));
         model.onIssues(id, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 8))));
         model.onRepoDone(id);
         model.onWorkDone(id);

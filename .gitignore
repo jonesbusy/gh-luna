@@ -49,3 +49,7 @@ Thumbs.db
 
 # JVM crash logs
 hs_err_pid*.log
+
+# Agent worktrees and local settings
+.claude/worktrees/
+.claude/settings.local.json

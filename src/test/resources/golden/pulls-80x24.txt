@@ -1,6 +1,6 @@
  ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 2   Issues 1    v1.2.3
 ╭ Pull requests 2 ─────────────────────────────────────────────────────────────╮
-│ › ● #42    Change 42                            feat/42        open       3h │
+│ › ● #42    Change 42 enhancement, dependencies  feat/42        open       3h │
 │   ● #43    Change 43                            feat/43        open       3h │
 │                                                                              │
 │                                                                              │
@@ -17,7 +17,7 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
-│ #42  Change 42                                                               │
+│ #42  Change 42  enhancement, dependencies                                    │
 │ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
 │ https://github.com/octocat/gh-luna/pull/42                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
