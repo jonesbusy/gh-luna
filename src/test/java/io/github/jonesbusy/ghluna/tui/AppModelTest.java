@@ -274,6 +274,19 @@ class AppModelTest {
     }
 
     @Test
+    void backspaceOnAnEmptyFilterDoesNothing() {
+        AppModel model = loaded(picker());
+        model.update(Command.START_FILTER);
+        model.update(Command.BACKSPACE);
+        assertEquals("", model.state().picker().filter());
+        assertTrue(model.state().picker().filtering());
+        model.update(new Action.Type('P'));
+        model.update(Command.BACKSPACE);
+        model.update(Command.BACKSPACE);
+        assertEquals("", model.state().picker().filter());
+    }
+
+    @Test
     void backspaceEditsTheTypedLogin() {
         AppModel model = loaded(picker());
         model.update(Command.CHANGE_SCOPE);

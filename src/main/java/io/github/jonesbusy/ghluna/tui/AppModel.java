@@ -2658,19 +2658,19 @@ public final class AppModel {
                 slug = slug.substring(0, slug.offsetByCodePoints(slug.length(), -1));
                 setPicker(picker.withContext(new Context(true, context.cursor(), slug, "", false)));
             }
-        } else if (state.screen() == Screen.PICKER
-                && picker.filtering()
-                && !picker.filter().isEmpty()) {
-            String filter = picker.filter();
-            int last = filter.offsetByCodePoints(filter.length(), -1);
-            setPicker(picker.withFilter(filter.substring(0, last), true, 0));
+        } else if (state.screen() == Screen.PICKER) {
+            // The picker keeps its own filter: an empty one has nothing to erase
+            if (picker.filtering() && !picker.filter().isEmpty()) {
+                String filter = picker.filter();
+                int last = filter.offsetByCodePoints(filter.length(), -1);
+                setPicker(picker.withFilter(filter.substring(0, last), true, 0));
+            }
         } else if (state.filtering()) {
-            ListFilter filter = focusedFilter().orElseThrow();
-            if (!filter.keyword().isEmpty()) {
+            focusedFilter().filter(filter -> !filter.keyword().isEmpty()).ifPresent(filter -> {
                 String keyword = filter.keyword();
                 keyword = keyword.substring(0, keyword.offsetByCodePoints(keyword.length(), -1));
                 setFocusedFilter(filter.withKeyword(keyword, true));
-            }
+            });
         }
         return Effect.NONE;
     }
