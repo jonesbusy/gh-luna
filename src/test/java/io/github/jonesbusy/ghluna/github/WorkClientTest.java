@@ -101,7 +101,7 @@ class WorkClientTest {
     /** Every report of one pull request list, in the order the client gave them. */
     private static List<WorkClient.Listed> pulls(WorkClient client) throws IOException {
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client.pullRequests(GH_LUNA, reports::add);
+        client.pullRequests(GH_LUNA, false, reports::add);
         return reports;
     }
 
@@ -176,7 +176,7 @@ class WorkClientTest {
     void closedPullRequestsAreListedOnlyWhenAsked() throws IOException {
         bodies.put(PULLS, "[" + pullJson(39, "Document prek hooks", false, "2026-12-10T09:00:00Z") + "]");
         WorkClient client = client(Optional.of(TOKEN));
-        client.pullRequests(GH_LUNA, listed -> {});
+        client.pullRequests(GH_LUNA, false, listed -> {});
         client.pullRequests(GH_LUNA, true, listed -> {});
         List<String> pulls =
                 asked.stream().filter(path -> path.startsWith(PULLS)).toList();
@@ -225,9 +225,8 @@ class WorkClientTest {
     void withoutATokenNothingIsAskedAndTheCallerIsToldToSignIn() {
         WorkClient signedOut = client(Optional.empty());
 
-        assertThrows(WorkClient.SignInRequired.class, () -> signedOut.pullRequests(GH_LUNA, report -> {}));
-        assertThrows(
-                WorkClient.SignInRequired.class, () -> signedOut.search(WorkClient.Query.REVIEW, true, report -> {}));
+        assertThrows(SignInRequired.class, () -> signedOut.pullRequests(GH_LUNA, false, report -> {}));
+        assertThrows(SignInRequired.class, () -> signedOut.search(WorkClient.Query.REVIEW, true, report -> {}));
         assertTrue(queries.isEmpty());
     }
 
@@ -238,6 +237,8 @@ class WorkClientTest {
         IOException failure = assertThrows(IOException.class, () -> pulls(client(Optional.of(TOKEN))));
 
         assertTrue(failure.getMessage().contains("HTTP 404"), failure.getMessage());
+        assertTrue(
+                failure.getMessage().startsWith("Not Found"), "GitHub's reason comes first: " + failure.getMessage());
         assertFalse(failure.getMessage().contains("fake-test-token"));
     }
 

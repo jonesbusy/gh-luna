@@ -55,4 +55,35 @@ class TokenSourceTest {
         assertTrue(source(Map.of(), Optional.of("\n")).find().isEmpty());
         assertTrue(source(Map.of(), Optional.of("one\ntwo\n")).find().isEmpty());
     }
+
+    @Test
+    void ghIsAskedOnceWhileItsTokenIsReused() {
+        long[] now = {0};
+        TokenSource source = new TokenSource(
+                Map.<String, String>of()::get,
+                command -> {
+                    commands.add(command);
+                    return Optional.of("gh-value");
+                },
+                () -> now[0]);
+        source.find();
+        source.find();
+        assertEquals(1, commands.size());
+
+        now[0] = TokenSource.GH_REUSE.toNanos();
+        source.find();
+        assertEquals(2, commands.size(), "after the reuse window gh is asked again");
+
+        source.forget();
+        source.find();
+        assertEquals(3, commands.size(), "a rejected token is not reused");
+    }
+
+    @Test
+    void aMissingTokenIsNotReused() {
+        TokenSource source = source(Map.of(), Optional.empty());
+        source.find();
+        source.find();
+        assertEquals(2, commands.size(), "after gh auth login the next call finds the token");
+    }
 }

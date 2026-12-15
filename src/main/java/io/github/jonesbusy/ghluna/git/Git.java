@@ -1,24 +1,18 @@
 package io.github.jonesbusy.ghluna.git;
 
+import io.github.jonesbusy.ghluna.process.Processes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 /**
  * Runs the {@code git} command for the repository screen. Git never prompts: a clone or update that needs a password
@@ -29,7 +23,8 @@ public class Git {
 
     static final Duration TIMEOUT = Duration.ofMinutes(2);
 
-    private static final Executor READERS = Executors.newVirtualThreadPerTaskExecutor();
+    /** A clone, a fetch or a pull reads the network, and a large repository takes a while. */
+    static final Duration NETWORK_TIMEOUT = Duration.ofMinutes(15);
 
     private final String executable;
 
@@ -48,17 +43,20 @@ public class Git {
 
     /** Without a fetch, {@link #status} counts "behind" against the last fetch only. */
     public void fetch(Path repository) throws IOException {
-        run(repository, List.of("fetch", "--quiet"));
+        run(repository, List.of("fetch", "--quiet"), NETWORK_TIMEOUT);
     }
 
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
     public String pull(Path repository) throws IOException {
-        return lastLine(run(repository, List.of("pull", "--ff-only")), "Pulled.");
+        return lastLine(run(repository, List.of("pull", "--ff-only"), NETWORK_TIMEOUT), "Pulled.");
     }
 
     /** Checks out {@code branch}. Git creates a local branch from the remote one when only the remote has it. */
     public String switchTo(Path repository, String branch) throws IOException {
-        return lastLine(run(repository, List.of("switch", branch)), "Switched to " + branch + ".");
+        if (branch.isBlank() || branch.startsWith("-")) {
+            throw new IOException("Not a branch name: " + branch);
+        }
+        return lastLine(run(repository, List.of("switch", "--", branch)), "Switched to " + branch + ".");
     }
 
     /**
@@ -151,7 +149,8 @@ public class Git {
                     int slash = remote.indexOf('/');
                     return slash < 0 ? "" : remote.substring(slash + 1);
                 })
-                .filter(name -> !name.isEmpty() && !name.equals("HEAD"))
+                // A name git could read as an option is never offered
+                .filter(name -> !name.isEmpty() && !name.equals("HEAD") && !name.startsWith("-"))
                 .distinct()
                 .sorted()
                 .toList();
@@ -183,53 +182,68 @@ public class Git {
         Path parent = destination.toAbsolutePath().getParent();
         run(
                 parent,
-                List.of("clone", "--quiet", url, destination.toAbsolutePath().toString()));
+                List.of(
+                        "clone",
+                        "--quiet",
+                        "--",
+                        url,
+                        destination.toAbsolutePath().toString()),
+                NETWORK_TIMEOUT);
     }
 
     private List<String> run(Path directory, List<String> arguments) throws IOException {
+        return run(directory, arguments, TIMEOUT);
+    }
+
+    /**
+     * Runs git in {@code directory}. Git never prompts and never takes an optional lock, so a commit in another terminal
+     * does not meet a lock this screen holds.
+     */
+    private List<String> run(Path directory, List<String> arguments, Duration timeout) throws IOException {
         List<String> command = new ArrayList<>(arguments.size() + 1);
         command.add(executable);
         command.addAll(arguments);
-        ProcessBuilder builder =
-                new ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true);
-        Map<String, String> environment = builder.environment();
+        Map<String, String> environment = new HashMap<>();
         environment.put("GIT_TERMINAL_PROMPT", "0");
-        environment.putIfAbsent("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
-        Process process = builder.start();
-        process.getOutputStream().close();
+        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        if (timeout.equals(NETWORK_TIMEOUT) && sshUnconfigured(directory)) {
+            environment.put("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+        }
         String name = arguments.stream()
                 .filter(argument -> !argument.startsWith("-") && !argument.contains("="))
                 .findFirst()
                 .orElse("");
+        Processes.Result result;
         try {
-            String output = CompletableFuture.supplyAsync(() -> read(process), READERS)
-                    .get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-            if (!process.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                throw new IOException("git " + name + " did not finish in time");
-            }
-            List<String> lines = output.lines().toList();
-            if (process.exitValue() != 0) {
-                throw new IOException(lastLine(lines, "git " + name + " failed"));
-            }
-            return lines;
-        } catch (TimeoutException e) {
-            process.destroyForcibly();
-            throw new IOException("git " + name + " did not finish in time", e);
-        } catch (ExecutionException e) {
-            throw new IOException("Could not read git output", e.getCause());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            process.destroyForcibly();
-            throw new IOException("git " + name + " was interrupted", e);
+            result = Processes.run(command, Optional.of(directory), environment, true, timeout);
+        } catch (Processes.TimedOut late) {
+            throw new IOException("git " + name + " did not finish in time", late);
         }
+        List<String> lines = result.lines();
+        if (!result.ok()) {
+            throw new IOException(lastLine(lines, "git " + name + " failed"));
+        }
+        return lines;
     }
 
-    private static String read(Process process) {
+    /**
+     * Whether ssh is left to git's default, so batch mode can be asked for. A user's own ssh command (a key, an agent
+     * wrapper) is kept as it is: git ranks the environment above {@code core.sshCommand}.
+     */
+    private boolean sshUnconfigured(Path directory) {
+        if (System.getenv("GIT_SSH_COMMAND") != null || System.getenv("GIT_SSH") != null) {
+            return false;
+        }
         try {
-            return new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            Processes.Result configured = Processes.run(
+                    List.of(executable, "config", "--get", "core.sshCommand"),
+                    Optional.of(directory),
+                    Map.of(),
+                    false,
+                    TIMEOUT);
+            return !configured.ok() || configured.output().isBlank();
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            return true;
         }
     }
 

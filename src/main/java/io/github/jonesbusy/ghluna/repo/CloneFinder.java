@@ -1,21 +1,20 @@
 package io.github.jonesbusy.ghluna.repo;
 
+import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
@@ -129,29 +128,16 @@ public final class CloneFinder {
 
     /** Runs {@code git -C dir remote -v}. Git applies {@code url.<base>.insteadOf} rewrites, which a config read would miss. */
     static List<Remote> gitRemotes(Path clone) {
-        Process process;
         try {
-            process = new ProcessBuilder("git", "-C", clone.toString(), "remote", "-v")
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .redirectInput(ProcessBuilder.Redirect.from(nullDevice()))
-                    .start();
+            Processes.Result result = Processes.run(
+                    List.of("git", "-C", clone.toString(), "remote", "-v"),
+                    Optional.empty(),
+                    Map.of("GIT_OPTIONAL_LOCKS", "0"),
+                    false,
+                    GIT_TIMEOUT);
+            return result.ok() ? parseRemoteVerbose(result.output()) : List.of();
         } catch (IOException e) {
-            // git is not installed: the clone has no readable remote, so it is not listed
-            return List.of();
-        }
-        try (InputStream out = process.getInputStream()) {
-            String output = new String(out.readAllBytes(), StandardCharsets.UTF_8);
-            if (!process.waitFor(GIT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS) || process.exitValue() != 0) {
-                process.destroyForcibly();
-                return List.of();
-            }
-            return parseRemoteVerbose(output);
-        } catch (IOException e) {
-            process.destroyForcibly();
-            return List.of();
-        } catch (InterruptedException e) {
-            process.destroyForcibly();
-            Thread.currentThread().interrupt();
+            // git is not installed or did not answer: the clone has no readable remote, so it is not listed
             return List.of();
         }
     }
@@ -166,9 +152,5 @@ public final class CloneFinder {
             }
         }
         return remotes;
-    }
-
-    private static java.io.File nullDevice() {
-        return new java.io.File(System.getProperty("os.name", "").startsWith("Windows") ? "NUL" : "/dev/null");
     }
 }

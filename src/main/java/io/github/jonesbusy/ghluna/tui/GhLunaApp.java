@@ -24,6 +24,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
@@ -270,7 +271,7 @@ public final class GhLunaApp extends ToolkitApp {
     private static void showing(Lister lister, Consumer<Items> show) {
         try {
             lister.list(listed -> show.accept(shown(listed)));
-        } catch (WorkClient.SignInRequired needed) {
+        } catch (SignInRequired needed) {
             show.accept(new Items.NeedsSignIn());
         } catch (IOException | RuntimeException failure) {
             show.accept(new Items.Failed(messageOf(failure)));

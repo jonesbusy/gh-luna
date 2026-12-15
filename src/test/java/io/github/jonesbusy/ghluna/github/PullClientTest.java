@@ -64,6 +64,13 @@ class PullClientTest {
         server.stop(0);
     }
 
+    /** Every part the pull request screen reads, as the app reads them: the checks follow the head. */
+    private static PullDetail load(PullClient client, RepoRef repo, int number) throws IOException {
+        PullRequest pull = client.pull(repo, number);
+        return new PullDetail(
+                pull, client.reviews(repo, number), client.comments(repo, number), client.checks(repo, pull.headSha()));
+    }
+
     private PullClient client(Optional<Token> token) {
         return new PullClient(
                 () -> token, "http://127.0.0.1:" + server.getAddress().getPort());
@@ -93,7 +100,7 @@ class PullClientTest {
     @Test
     void loadReadsThePullReviewsAndBothKindsOfCommentsNewestFirst() throws IOException {
         replyWithAFullPull();
-        PullDetail detail = client(Optional.of(TOKEN)).load(REPO, 42);
+        PullDetail detail = load(client(Optional.of(TOKEN)), REPO, 42);
 
         PullRequest pull = detail.pull();
         assertEquals(42, pull.number());
@@ -146,7 +153,7 @@ class PullClientTest {
                  {"context":"ci/jenkins","state":"pending"},
                  {"context":"deploy","state":"error"}]}""");
 
-        PullDetail.Checks checks = client(Optional.of(TOKEN)).load(REPO, 42).checks();
+        PullDetail.Checks checks = load(client(Optional.of(TOKEN)), REPO, 42).checks();
 
         assertEquals(Optional.empty(), checks.failure());
         assertEquals(
@@ -166,7 +173,7 @@ class PullClientTest {
         reply("GET", CHECK_RUNS, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
         reply("GET", STATUSES, 200, "{\"statuses\":[]}");
 
-        PullDetail detail = client(Optional.of(TOKEN)).load(REPO, 42);
+        PullDetail detail = load(client(Optional.of(TOKEN)), REPO, 42);
 
         assertEquals(42, detail.pull().number());
         assertEquals(2, detail.comments().size());
@@ -192,7 +199,7 @@ class PullClientTest {
         reply("GET", PULL + "/reviews", 200, "[]");
         reply("GET", "/repos/octocat/gh-luna/issues/42/comments", 200, "[]");
         reply("GET", PULL + "/comments", 200, "[]");
-        PullDetail detail = client(Optional.of(TOKEN)).load(REPO, 42);
+        PullDetail detail = load(client(Optional.of(TOKEN)), REPO, 42);
         assertEquals(Optional.empty(), detail.pull().mergeable());
         assertFalse(detail.pull().adminAccess());
     }
@@ -284,15 +291,12 @@ class PullClientTest {
     @Test
     void aRejectedTokenIsReportedAsSuch() {
         reply("GET", PULL, 401, "{\"message\":\"Bad credentials\"}");
-        assertThrows(
-                ViewerClient.RejectedTokenException.class,
-                () -> client(Optional.of(TOKEN)).load(REPO, 42));
+        assertThrows(ViewerClient.RejectedTokenException.class, () -> load(client(Optional.of(TOKEN)), REPO, 42));
     }
 
     @Test
     void withoutATokenNothingIsSent() {
-        assertThrows(
-                PullClient.SignInRequired.class, () -> client(Optional.empty()).load(REPO, 42));
+        assertThrows(SignInRequired.class, () -> load(client(Optional.empty()), REPO, 42));
         assertTrue(requests.isEmpty());
     }
 

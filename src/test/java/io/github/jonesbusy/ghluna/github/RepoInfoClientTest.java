@@ -148,7 +148,7 @@ class RepoInfoClientTest {
     void syncNeedsATokenBeforeAnyRequest() {
         IOException failure = assertThrows(
                 IOException.class, () -> client(Optional.empty()).syncFork(new RepoRef("octocat", "gh-luna"), "main"));
-        assertEquals("Sign in to sync the fork", failure.getMessage());
+        assertEquals("No GitHub token", failure.getMessage());
         assertEquals(List.of(), merges);
     }
 }
