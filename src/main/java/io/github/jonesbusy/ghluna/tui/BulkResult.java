@@ -31,6 +31,10 @@ public record BulkResult(long requestId, PullOperation operation, List<Outcome> 
         outcomes = List.copyOf(outcomes);
     }
 
+    public boolean allOk() {
+        return outcomes.stream().allMatch(Outcome::ok);
+    }
+
     public boolean succeeded(RepoRef repo, int number) {
         return outcomes.stream()
                 .anyMatch(outcome -> outcome.ok()

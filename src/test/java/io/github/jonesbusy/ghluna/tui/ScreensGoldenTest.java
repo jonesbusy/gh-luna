@@ -405,7 +405,7 @@ class ScreensGoldenTest {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_PULLS);
         model.update(Command.CHANGE_SCOPE);
-        long id = model.state().open().requestId();
+        long id = model.state().open().listsId();
         WorkItem merged = PullFixtures.item(40);
         merged = new WorkItem(
                 merged.kind(),

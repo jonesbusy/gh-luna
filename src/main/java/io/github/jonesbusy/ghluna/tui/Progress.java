@@ -31,6 +31,13 @@ public record Progress<P extends Enum<P>>(Set<P> pending, Optional<Instant> done
         return new Progress<>(parts, doneAt);
     }
 
+    /** These parts are asked for again, while the parts already on their way still count. */
+    public Progress<P> adding(Set<P> parts) {
+        Set<P> all = new HashSet<>(pending);
+        all.addAll(parts);
+        return new Progress<>(all, doneAt);
+    }
+
     /** The part has answered. The read is done when it was the last one. */
     public Progress<P> done(P part, Instant at) {
         if (!pending.contains(part)) {

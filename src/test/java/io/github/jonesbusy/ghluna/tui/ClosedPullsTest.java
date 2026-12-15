@@ -39,7 +39,7 @@ class ClosedPullsTest {
     void aRefreshKeepsTheChoice() {
         AppModel model = onThePullsTab();
         model.update(Command.CHANGE_SCOPE);
-        model.onWorkDone(model.state().open().requestId());
+        model.onWorkDone(model.state().open().listsId());
         Effect effect = model.update(Command.REFRESH);
         assertTrue(
                 effect instanceof Effect.Batch batch
