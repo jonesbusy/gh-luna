@@ -192,7 +192,7 @@ class PullPlanTest {
                 PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, "blocked", false)));
         assertEquals(Optional.empty(), PullPlan.mergeOffer(blockedUser));
         assertEquals(
-                "Only an admin can merge past branch protection",
+                "Only an admin or a bypass actor can merge past branch protection",
                 PullPlan.refusal(blockedUser, PullOperation.ADMIN_MERGE).orElseThrow());
     }
 

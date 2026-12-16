@@ -10,7 +10,8 @@ import java.util.Optional;
  * mergeState} is GitHub's word for the merge: clean, blocked, behind, dirty, unstable, draft, has_hooks or unknown.
  * {@code body} is the description, in Markdown, empty when there is none. {@code labelColors} holds GitHub's colour of
  * each label, as {@code 0xRRGGBB}. {@code autoMerge} is the method GitHub will merge with once the requirements pass,
- * empty when auto-merge is off; {@code settings} is what the repository allows.
+ * empty when auto-merge is off; {@code settings} is what the repository allows. {@code adminAccess} says the user may
+ * merge past branch protection: an admin of the repository, or a bypass actor of its rulesets.
  */
 public record PullRequest(
         RepoRef repo,
@@ -79,6 +80,30 @@ public record PullRequest(
                 labelColors,
                 Optional.empty(),
                 MergeSettings.UNKNOWN);
+    }
+
+    /** The same pull request, with whether the user may merge it past branch protection. */
+    public PullRequest withAdminAccess(boolean value) {
+        return new PullRequest(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                value,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings);
     }
 
     /** The same pull request, with what its repository allows when it merges. */

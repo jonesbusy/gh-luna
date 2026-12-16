@@ -192,6 +192,38 @@ class PullClientTest {
     }
 
     @Test
+    void aMaintainerARulesetLetsBypassIsOfferedTheAdminMerge() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"node_id":"PR_abc","title":"t","state":"open","mergeable":true,
+                 "mergeable_state":"blocked","user":{"login":"alice"},"head":{"ref":"h","sha":"s"},
+                 "base":{"ref":"main","repo":{"permissions":{"admin":false,"maintain":true}}}}""");
+        reply("POST", "/graphql", 200, "{\"data\":{\"node\":{\"viewerCanMergeAsAdmin\":true}}}");
+        assertTrue(client(Optional.of(TOKEN)).pull(REPO, 42).adminAccess());
+        assertTrue(lastBody.contains("viewerCanMergeAsAdmin"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"PR_abc\""), lastBody);
+    }
+
+    @Test
+    void whenGitHubCannotTellWhetherTheUserMayBypassNoAdminMergeIsOffered() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"node_id":"PR_abc","title":"t","state":"open","mergeable":true,
+                 "mergeable_state":"blocked","user":{"login":"alice"},"head":{"ref":"h","sha":"s"},
+                 "base":{"ref":"main","repo":{"permissions":{"admin":false}}}}""");
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Something went wrong\"}]}");
+        assertFalse(client(Optional.of(TOKEN)).pull(REPO, 42).adminAccess());
+    }
+
+    @Test
+    void aPullRequestBranchProtectionDoesNotBlockNeedsNoBypassQuestion() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"node_id":"PR_abc","title":"t","state":"open","mergeable":true,
+                 "mergeable_state":"clean","user":{"login":"alice"},"head":{"ref":"h","sha":"s"},
+                 "base":{"ref":"main","repo":{"permissions":{"admin":false}}}}""");
+        assertFalse(client(Optional.of(TOKEN)).pull(REPO, 42).adminAccess());
+        assertEquals(List.of("GET " + PULL), requests);
+    }
+
+    @Test
     void mergeableIsEmptyWhileGitHubIsStillComputingIt() throws IOException {
         reply("GET", PULL, 200, """
                 {"number":42,"title":"t","state":"open","mergeable":null,"mergeable_state":"unknown",

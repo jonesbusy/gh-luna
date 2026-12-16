@@ -31,8 +31,10 @@
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch and reset are local `git` commands, not API
   writes. A new write needs a user confirmation on a repository screen and an update to the scope in `README.md`.
-- Admin merge has no separate API call: it is the merge call, and GitHub accepts it from an admin past branch
-  protection. The screen offers it only when the merge is blocked and the token's user is an admin.
+- Admin merge has no separate API call: it is the merge call, and GitHub accepts it past branch protection from an
+  admin or a ruleset bypass actor. The screen offers it only when the merge is blocked and the token's user can
+  bypass: `permissions.admin` of the base repository, otherwise GraphQL's `viewerCanMergeAsAdmin`, asked by
+  `PullClient.pull` only for an open, blocked pull request.
 - The merge popup reads the repository's merge settings with `GET /repos/{repo}` (`PullClient.mergeSettings`), next to
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.
 - Before you change auth, read [auth and feature gaps](../research/auth-and-feature-gaps.md). It records the decision

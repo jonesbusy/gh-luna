@@ -98,8 +98,8 @@ when you confirm a change.
 - **Merge popup:** `m` on a pull request opens a popup with the merges it accepts now, one row per method the
   repository allows: create a merge commit, squash and merge, rebase and merge. Where a required review or check is
   still missing and the repository allows auto-merge, the popup offers auto-merge with each method, so GitHub merges
-  once the requirements pass; where auto-merge is on, it offers to turn it off. An admin is also offered an admin
-  merge past branch protection. The popup names the exact change for the row under the cursor, and Enter confirms
+  once the requirements pass; where auto-merge is on, it offers to turn it off. An admin, or anyone a ruleset lets
+  bypass the requirements, is also offered an admin merge past branch protection. The popup names the exact change for the row under the cursor, and Enter confirms
   it. A repository that hides its settings from you (you cannot push to it) gets every method, and GitHub refuses the
   ones it does not allow.
 - **Confirmation popup:** every other change (approve, close, assign, rename, labels, description, comment, the overview's
@@ -131,7 +131,7 @@ when you confirm a change.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, switch a clone to another
   branch, reset a clone to its upstream, delete the clone of a repository GitHub no longer has, sync a fork, fork a
   repository, delete one of your own forks, approve a pull request, merge one with the method you choose (as an
-  admin when branch protection blocks it), turn auto-merge on or off, close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
+  admin or a bypass actor when branch protection blocks it), turn auto-merge on or off, close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
   description, change its labels, add or remove yourself as an assignee of a pull request or an issue, post a comment
   in its conversation, or hide, unhide or delete a comment. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
@@ -148,7 +148,7 @@ when you confirm a change.
 > yourself) as an assignee of a pull request or an issue, post a comment (or a reply that quotes one) in the
 > conversation of a pull request or an issue, and hide, unhide or delete one comment (only those GitHub lets you). The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
 > the dashboard or on a repository's pull requests and issues tabs. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
-> only from an admin, and it stays on the pull request screen. It never edits a comment, comments on the
+> only from an admin or a ruleset bypass actor, and it stays on the pull request screen. It never edits a comment, comments on the
 > diff, reopens or re-runs anything.
 
 ## Install
