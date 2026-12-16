@@ -2,7 +2,8 @@
 
 ## Screens
 
-- Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues).
+- Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues,
+  actions).
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
   (`v`), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
@@ -12,6 +13,8 @@
   reason, unhide or delete. `g` opens the Copilot popup (`PullPopup.Copilot`): Copilot's earlier reviews, then one
   row per `CopilotEffort`. Enter on a row proposes it, and the popup waits behind the confirmation as an editor does.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
+  `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
+  a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks.
   The description has its own tile above the comments (`AppView.conversationTiles`); the cursor still starts on it, as
   row 0 of `DetailScreen.conversation`. An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in
@@ -25,6 +28,12 @@
   popup is `proposed`. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
+- The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`: it has no filter, sort or marks, and
+  `RepoWork.onItemList()` is false on it. Its popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a
+  run), which holds the log of a job once Enter opens it. Both are read-only (`RepoPopup.readOnly()`). A log is laid out
+  by `LogText`, as `DiffText` lays out a diff, and opens at its first error.
+- On a header too narrow for the tabs and the repository's name, the tabs take their short labels
+  (`Section.shortLabel()`): "Pulls" instead of "Pull requests".
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
   pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The
   repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal waits in the

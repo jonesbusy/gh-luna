@@ -124,6 +124,32 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The workflow picker over the actions tab. */
+    public static final List<Hint> WORKFLOW_HINTS = List.of(
+            new Hint("↑↓", "choose"),
+            new Hint("enter", "show its runs"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** A run over the actions tab, or the checks of a pull request: Enter reads a job's log. */
+    public static final List<Hint> JOB_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("enter", "log"),
+            new Hint("o", "browser"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The log of a job: ← and → jump between its steps. */
+    public static final List<Hint> LOG_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("←→", "step"),
+            new Hint("pgup/dn", "page"),
+            new Hint("o", "browser"),
+            new Hint("esc", "back"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> BRANCH_HINTS = List.of(
             new Hint("type", "to filter"),
             new Hint("↑↓", "choose"),
@@ -348,14 +374,23 @@ public final class KeyMap {
             }
             hints.add(new Hint("tab", section.next().label().toLowerCase()));
         }
+        // The actions tab's own keys go before refresh: the bar is cut from its end
+        if (section == Section.ACTIONS) {
+            hints.add(new Hint("enter", "jobs"));
+            hints.add(new Hint("w", "workflow"));
+        }
         hints.add(new Hint("r", "refresh"));
+        if (section == Section.ACTIONS) {
+            hints.add(new Hint("↑↓", "move"));
+            hints.add(new Hint("o", "browser"));
+        }
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
             hints.add(new Hint("enter", "open"));
             hints.add(new Hint("←→", "fold"));
         }
         // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious
-        if (section != Section.OVERVIEW) {
+        if (section == Section.PULLS || section == Section.ISSUES) {
             hints.add(new Hint("/", "filter"));
             hints.add(new Hint("S", "sort"));
             hints.add(new Hint("↑↓", "move"));
@@ -470,6 +505,7 @@ public final class KeyMap {
         }
         if (edit) {
             hints.add(new Hint("v", "diff"));
+            hints.add(new Hint("C", "checks"));
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
         }
@@ -580,10 +616,10 @@ public final class KeyMap {
             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d p", "Dashboard, or the repository list"),
-            new Hint("1 2 3", "Repository: overview, pull requests, issues"),
+            new Hint("1 2 3 4", "Repository: overview, pulls, issues, actions"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o", "Open the selected item on GitHub"),
-            new Hint("u s b w", "Overview: update, sync, branch, reset"),
+            new Hint("u s b w", "Update, sync, branch, reset; actions: workflow"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S", "Filter (esc clears), or choose an order"),
             new Hint("h", "Show or hide items idle for a month"),
@@ -594,7 +630,7 @@ public final class KeyMap {
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x t", "Approve, merge, close, draft or ready"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
-            new Hint("v e l g", "Diff, edit title, edit labels, Copilot review"),
+            new Hint("v e l g C", "Diff, title, labels, Copilot, every check"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("q ctrl+c", "Quit"));
@@ -708,6 +744,9 @@ public final class KeyMap {
         if (event.isChar('3')) {
             return Command.TAB_ISSUES;
         }
+        if (event.isChar('4')) {
+            return Command.TAB_ACTIONS;
+        }
         if (event.isChar('/')) {
             return Command.START_FILTER;
         }
@@ -728,8 +767,11 @@ public final class KeyMap {
         if (event.isChar('m') || event.isChar('M')) {
             return Command.MERGE;
         }
-        if (event.isChar('c') || event.isChar('C')) {
+        if (event.isChar('c')) {
             return Command.CHANGE_SCOPE;
+        }
+        if (event.isChar('C')) {
+            return Command.CHECKS;
         }
         if (event.isChar(' ')) {
             return Command.MARK;
@@ -740,6 +782,7 @@ public final class KeyMap {
         if (event.isChar('x') || event.isChar('X')) {
             return Command.CLOSE;
         }
+        // w resets the clone on the overview, and picks a workflow on the actions tab: the model tells them apart
         if (event.isChar('w') || event.isChar('W')) {
             return Command.RESET;
         }

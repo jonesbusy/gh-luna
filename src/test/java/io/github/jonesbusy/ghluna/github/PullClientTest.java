@@ -158,13 +158,15 @@ class PullClientTest {
         assertEquals(Optional.empty(), checks.failure());
         assertEquals(
                 List.of(
-                        new Check("build", Check.Outcome.FAILING),
-                        new Check("deploy", Check.Outcome.FAILING),
-                        new Check("lint", Check.Outcome.PENDING),
-                        new Check("ci/jenkins", Check.Outcome.PENDING),
-                        new Check("test", Check.Outcome.PASSING),
-                        new Check("docs", Check.Outcome.NEUTRAL)),
-                checks.items());
+                        "build FAILING failure",
+                        "deploy FAILING error",
+                        "lint PENDING in progress",
+                        "ci/jenkins PENDING pending",
+                        "test PASSING success",
+                        "docs NEUTRAL skipped"),
+                checks.items().stream()
+                        .map(check -> check.name() + " " + check.outcome() + " " + check.state())
+                        .toList());
     }
 
     @Test

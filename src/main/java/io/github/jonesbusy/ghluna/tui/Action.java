@@ -50,12 +50,15 @@ public sealed interface Action {
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */
         DRAFT,
         VIEW_DIFF,
+        /** C: every check of a pull request's head commit, and the log of a GitHub Actions job among them. */
+        CHECKS,
         BRANCHES,
         SHOW_PICKER,
         SHOW_DASHBOARD,
         TAB_OVERVIEW,
         TAB_PULLS,
         TAB_ISSUES,
+        TAB_ACTIONS,
         NEXT_TAB,
         PREVIOUS_TAB,
         NONE

@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 0   Issues 1    v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 0   Issues 1   Actions  v1.2.3
 ╭ Issue ───────────────────────────────────────────────────────────────────────╮
 │ #7  Crash on start                                                           │
 │ octocat/gh-luna · by bob · opened 2d ago                                     │

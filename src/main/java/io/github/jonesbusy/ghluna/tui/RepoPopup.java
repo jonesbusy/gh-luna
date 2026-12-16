@@ -1,18 +1,134 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
 /**
- * A popup over a repository tab: the branch picker or the file viewer over the overview, or the new issue popup over the
- * issues tab. One at a time.
+ * A popup over a repository tab: the branch picker or the file viewer over the overview, the new issue popup over the
+ * issues tab, or the workflow picker and a run over the actions tab. One at a time.
  */
 public sealed interface RepoPopup {
+
+    /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
+    default boolean readOnly() {
+        return this instanceof File || this instanceof Workflows || this instanceof Run;
+    }
+
+    /**
+     * The workflows of the repository, to narrow the actions tab to one. Row 0 is every workflow.
+     *
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param workflows empty while GitHub is asked
+     */
+    record Workflows(long requestId, Optional<List<Workflow>> workflows, Optional<String> failure, int cursor)
+            implements RepoPopup {
+
+        public Workflows {
+            workflows = workflows.map(List::copyOf);
+        }
+
+        static Workflows loading(long requestId) {
+            return new Workflows(requestId, Optional.empty(), Optional.empty(), 0);
+        }
+
+        /** The workflows, the cursor on {@code current}, or on every workflow. */
+        Workflows withWorkflows(List<Workflow> value, Optional<Workflow> current) {
+            int index = current.map(
+                            chosen -> value.stream().map(Workflow::id).toList().indexOf(chosen.id()) + 1)
+                    .orElse(0);
+            return new Workflows(requestId, Optional.of(value), Optional.empty(), Math.max(0, index));
+        }
+
+        Workflows withFailure(String message) {
+            return new Workflows(requestId, workflows, Optional.of(message), cursor);
+        }
+
+        Workflows moved(int delta) {
+            int last = workflows.map(List::size).orElse(0);
+            return new Workflows(requestId, workflows, failure, Math.min(Math.max(cursor + delta, 0), last));
+        }
+
+        /** The row under the cursor: empty for every workflow. */
+        Optional<Workflow> chosen() {
+            return cursor == 0 || workflows.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(workflows.get().get(cursor - 1));
+        }
+    }
+
+    /**
+     * One workflow run: its jobs, the steps of the job under the cursor, and over them the log of a job once Enter
+     * opened it.
+     *
+     * @param requestId id of the read of the jobs: an answer with another id is dropped
+     * @param jobs empty while GitHub is asked
+     * @param log the log of a job, over the run until Esc closes it
+     */
+    record Run(
+            long requestId,
+            WorkflowRun run,
+            Optional<List<RunJob>> jobs,
+            Optional<String> failure,
+            int cursor,
+            Optional<LogView> log)
+            implements RepoPopup {
+
+        public Run {
+            jobs = jobs.map(List::copyOf);
+        }
+
+        static Run loading(long requestId, WorkflowRun run) {
+            return new Run(requestId, run, Optional.empty(), Optional.empty(), 0, Optional.empty());
+        }
+
+        /** The jobs, the cursor on the first one that failed: the one to read first. */
+        Run withJobs(List<RunJob> value) {
+            int failing = 0;
+            for (int index = 0; index < value.size(); index++) {
+                if (value.get(index).outcome() == Check.Outcome.FAILING) {
+                    failing = index;
+                    break;
+                }
+            }
+            return new Run(requestId, run, Optional.of(value), Optional.empty(), failing, log);
+        }
+
+        /** Jobs read again keep the cursor where it was. */
+        Run withJobsKept(List<RunJob> value) {
+            return new Run(requestId, run, Optional.of(value), Optional.empty(), cursor, log);
+        }
+
+        Run withFailure(String message) {
+            return new Run(requestId, run, jobs, Optional.of(message), cursor, log);
+        }
+
+        Run requesting(long id) {
+            return new Run(id, run, jobs, Optional.empty(), cursor, log);
+        }
+
+        Run moved(int delta) {
+            int last = Math.max(0, jobs.map(List::size).orElse(0) - 1);
+            return new Run(requestId, run, jobs, failure, Math.min(Math.max(cursor + delta, 0), last), log);
+        }
+
+        Run withLog(Optional<LogView> value) {
+            return new Run(requestId, run, jobs, failure, cursor, value);
+        }
+
+        Optional<RunJob> selected() {
+            List<RunJob> list = jobs.orElse(List.of());
+            return list.isEmpty() ? Optional.empty() : Optional.of(list.get(Math.min(cursor, list.size() - 1)));
+        }
+    }
 
     /**
      * The branches of the clone to switch to, filtered by what the user types.

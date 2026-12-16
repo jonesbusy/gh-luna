@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0    v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions  v1.2.3
 ╭ Pull request ────────────────────────────────────────────────────────────────╮
 │ #42  Add the thing                                                           │
 │ octocat/gh-luna · by alice · feature into main                               │

@@ -240,8 +240,13 @@ class AppViewTest {
         model.update(Action.Command.MOVE_DOWN);
         model.update(Action.Command.OPEN);
         String header = frame(model, 80, 24).split("\n")[0];
+        // Short of room, the tabs take their short labels before the name is cut further
         assertTrue(
-                header.contains("Overview") && header.contains("Pull requests") && header.contains("Issues"), header);
+                header.contains("Overview")
+                        && header.contains("Pulls")
+                        && header.contains("Issues")
+                        && header.contains("Actions"),
+                header);
         assertTrue(header.contains("an-organisation"), header);
     }
 

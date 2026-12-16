@@ -94,9 +94,11 @@ class MouseMapTest {
         // The click opened issue #7; Tab leaves it for the repository tabs
         assertTrue(model.state().open().work().issue().isPresent());
         model.update(Command.NEXT_TAB);
-        assertEquals(Command.TAB_PULLS, click(model, "Pull requests"));
-        model.update(click(model, "Pull requests"));
+        // At 80 columns the tabs take their short labels, so the repository's name keeps its room
+        assertEquals(Command.TAB_PULLS, click(model, "Pulls"));
+        model.update(click(model, "Pulls"));
         assertEquals(Section.PULLS, model.state().open().work().section());
+        assertEquals(Command.TAB_ACTIONS, click(model, "Actions"));
         assertEquals(Command.TAB_OVERVIEW, click(model, "Overview"));
     }
 

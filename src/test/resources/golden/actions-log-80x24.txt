@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3
+╭ ╭ test ────────────────────────────────────────────────────────────────────╮─╮
+│ │ 36 lines · 1 error                                                       │ │
+│ │ [INFO] Building module 15                                                │ │
+│ │ [INFO] Building module 16                                                │ │
+│ │ [INFO] Building module 17                                                │ │
+│ │ [INFO] Building module 18                                                │ │
+│ │ [INFO] Building module 19                                                │ │
+│ │ [INFO] Building module 20                                                │ │
+│ │ [INFO] Building module 21                                                │ │
+│ │ [INFO] Building module 22                                                │ │
+│ │ [INFO] Building module 23                                                │ │
+│ │ [INFO] Building module 24                                                │ │
+│ │ [INFO] Building module 25                                                │ │
+│ │ [INFO] Building module 26                                                │ │
+│ │ [INFO] Building module 27                                                │ │
+│ │ [INFO] Building module 28                                                │ │
+╰─│ [INFO] Building module 29                                                │─╯
+╭ │ [INFO] Building module 30                                                │─╮
+│ │ [ERROR] Tests run: 12, Failures: 1                                       │ │
+│ │ ✗ Process completed with exit code 1.                                    │ │
+│ │ ↑↓ scroll · ←→ step · o browser · esc back  lines 19–36 of 36            │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  ←→  step  pgup/dn  page  o  browser  esc  back  q  quit   ✓ 13:00

@@ -1,0 +1,220 @@
+package io.github.jonesbusy.ghluna.github;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Runs the real Actions client, and the paged checks, against a local fake API: no network, no real token. */
+class ActionsClientTest {
+
+    private static final Token TOKEN = new Token("fake-test-token", "test");
+    private static final RepoRef REPO = new RepoRef("octocat", "gh-luna");
+
+    private record Reply(int status, String body, Optional<String> location) {}
+
+    private HttpServer server;
+    private final Map<String, Reply> replies = new HashMap<>();
+    private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, Optional<String>> authorizations = Collections.synchronizedMap(new HashMap<>());
+
+    @BeforeEach
+    void startServer() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            String key = exchange.getRequestMethod() + " " + exchange.getRequestURI();
+            requests.add(key);
+            authorizations.put(
+                    exchange.getRequestURI().getPath(),
+                    Optional.ofNullable(exchange.getRequestHeaders().getFirst("Authorization")));
+            Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}", Optional.empty()));
+            byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
+            reply.location().ifPresent(location -> exchange.getResponseHeaders().add("Location", location));
+            exchange.sendResponseHeaders(reply.status(), bytes.length == 0 ? -1 : bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+    }
+
+    @AfterEach
+    void stopServer() {
+        server.stop(0);
+    }
+
+    private String endpoint() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    private ActionsClient client() {
+        return new ActionsClient(() -> Optional.of(TOKEN), endpoint());
+    }
+
+    private void reply(String request, int status, String body) {
+        replies.put(request, new Reply(status, body, Optional.empty()));
+    }
+
+    @Test
+    void runsAreReadNewestFirstWithTheirOutcome() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs?per_page=30", 200, """
+                {"total_count":2,"workflow_runs":[
+                 {"id":11,"workflow_id":7,"name":"CI","display_title":"Fix the thing","run_number":42,
+                  "run_attempt":2,"head_branch":"main","event":"push","status":"completed","conclusion":"failure",
+                  "actor":{"login":"alice"},"run_started_at":"2026-12-16T10:00:00Z",
+                  "updated_at":"2026-12-16T10:03:30Z","html_url":"https://github.com/octocat/gh-luna/actions/runs/11"},
+                 {"id":12,"workflow_id":8,"name":"Docs","display_title":"Docs","run_number":3,
+                  "head_branch":"feat/x","event":"pull_request","status":"in_progress","conclusion":null,
+                  "actor":{"login":"bob"},"created_at":"2026-12-16T11:00:00Z","updated_at":"2026-12-16T11:01:00Z"}]}""");
+
+        List<WorkflowRun> runs = client().runs(REPO, Optional.empty());
+
+        assertEquals(2, runs.size());
+        WorkflowRun first = runs.getFirst();
+        assertEquals("CI", first.workflow());
+        assertEquals("Fix the thing", first.title());
+        assertEquals(Check.Outcome.FAILING, first.outcome());
+        assertEquals("failure", first.state());
+        assertEquals(2, first.attempt());
+        assertEquals(Optional.of(Duration.ofSeconds(210)), first.took());
+        WorkflowRun second = runs.get(1);
+        assertEquals(Check.Outcome.PENDING, second.outcome());
+        assertEquals("in progress", second.state());
+        assertEquals(Optional.empty(), second.took(), "a running run has no length yet");
+        assertEquals(1, second.attempt());
+    }
+
+    @Test
+    void theRunsOfOneWorkflowAreAskedOfThatWorkflow() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/workflows/7/runs?per_page=30", 200, "{\"workflow_runs\":[]}");
+
+        assertTrue(client().runs(REPO, Optional.of(7L)).isEmpty());
+        assertEquals(List.of("GET /repos/octocat/gh-luna/actions/workflows/7/runs?per_page=30"), requests);
+    }
+
+    @Test
+    void workflowsAreSortedByName() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/workflows?per_page=100", 200, """
+                {"workflows":[
+                 {"id":2,"name":"release","path":".github/workflows/release.yml","state":"disabled_manually"},
+                 {"id":1,"name":"CI","path":".github/workflows/ci.yml","state":"active"}]}""");
+
+        List<Workflow> workflows = client().workflows(REPO);
+
+        assertEquals(
+                List.of("CI", "release"), workflows.stream().map(Workflow::name).toList());
+        assertEquals("ci.yml", workflows.getFirst().file());
+        assertTrue(workflows.getFirst().active());
+        assertFalse(workflows.get(1).active());
+    }
+
+    @Test
+    void jobsComeWithTheirSteps() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs/11/jobs?filter=latest&per_page=100&page=1", 200, """
+                {"total_count":1,"jobs":[
+                 {"id":99,"name":"build","status":"completed","conclusion":"failure",
+                  "started_at":"2026-12-16T10:00:00Z","completed_at":"2026-12-16T10:01:05Z",
+                  "html_url":"https://github.com/octocat/gh-luna/actions/runs/11/job/99",
+                  "steps":[
+                   {"number":1,"name":"Set up job","status":"completed","conclusion":"success",
+                    "started_at":"2026-12-16T10:00:00Z","completed_at":"2026-12-16T10:00:02Z"},
+                   {"number":2,"name":"Test","status":"completed","conclusion":"failure"},
+                   {"number":3,"name":"Upload","status":"completed","conclusion":"skipped"}]}]}""");
+
+        List<RunJob> jobs = client().jobs(REPO, 11);
+
+        assertEquals(1, jobs.size());
+        RunJob job = jobs.getFirst();
+        assertEquals(Check.Outcome.FAILING, job.outcome());
+        assertEquals(Optional.of(Duration.ofSeconds(65)), job.took());
+        assertEquals(
+                List.of(Check.Outcome.PASSING, Check.Outcome.FAILING, Check.Outcome.NEUTRAL),
+                job.steps().stream().map(RunJob.Step::outcome).toList());
+        assertEquals(Optional.of(Duration.ofSeconds(2)), job.steps().getFirst().took());
+    }
+
+    @Test
+    void aLogFollowsGitHubsLinkWithoutTheToken() throws IOException {
+        replies.put(
+                "GET /repos/octocat/gh-luna/actions/jobs/99/logs",
+                new Reply(302, "", Optional.of(endpoint() + "/blob/log.txt?sig=secret")));
+        reply("GET /blob/log.txt?sig=secret", 200, "line 1\nline 2\nline 3\n");
+
+        JobLog log = client().log(REPO, 99);
+
+        assertEquals(List.of("line 1", "line 2", "line 3"), log.lines());
+        assertEquals(0, log.dropped());
+        assertEquals(
+                Optional.of("Bearer fake-test-token"),
+                authorizations.get("/repos/octocat/gh-luna/actions/jobs/99/logs"));
+        assertEquals(Optional.empty(), authorizations.get("/blob/log.txt"), "the token goes to GitHub only");
+    }
+
+    @Test
+    void aLinkToAnotherHostOverPlainHttpIsRefused() {
+        replies.put(
+                "GET /repos/octocat/gh-luna/actions/jobs/99/logs",
+                new Reply(302, "", Optional.of("http://example.invalid/log.txt")));
+
+        IOException failure = assertThrows(IOException.class, () -> client().log(REPO, 99));
+
+        assertTrue(failure.getMessage().contains("no secure link"), failure.getMessage());
+    }
+
+    @Test
+    void aMissingLogSaysWhy() {
+        IOException failure = assertThrows(IOException.class, () -> client().log(REPO, 99));
+
+        assertTrue(failure.getMessage().contains("no log for this job"), failure.getMessage());
+    }
+
+    @Test
+    void checksAreReadPageAfterPageAndKeepTheirActionsJob() {
+        String base = "GET /repos/octocat/gh-luna/commits/abc123/check-runs?per_page=100&page=";
+        StringBuilder page1 = new StringBuilder("{\"total_count\":101,\"check_runs\":[");
+        for (int index = 0; index < 100; index++) {
+            page1.append(index == 0 ? "" : ",")
+                    .append("{\"id\":")
+                    .append(index)
+                    .append(",\"name\":\"job ")
+                    .append(index)
+                    .append(
+                            "\",\"status\":\"completed\",\"conclusion\":\"success\",\"app\":{\"slug\":\"github-actions\"}}");
+        }
+        page1.append("]}");
+        reply(base + "1", 200, page1.toString());
+        reply(base + "2", 200, """
+                {"total_count":101,"check_runs":[
+                 {"id":500,"name":"external","status":"completed","conclusion":"failure","app":{"slug":"circleci"},
+                  "details_url":"https://ci.example/500"}]}""");
+        reply("GET /repos/octocat/gh-luna/commits/abc123/status?per_page=100&page=1", 200, "{\"statuses\":[]}");
+
+        PullDetail.Checks checks = new PullClient(() -> Optional.of(TOKEN), endpoint()).checks(REPO, "abc123");
+
+        assertEquals(101, checks.items().size(), "the second page is read too");
+        Check failing = checks.items().getFirst();
+        assertEquals("external", failing.name());
+        assertEquals(Optional.empty(), failing.jobId(), "only GitHub Actions has a job log to read");
+        assertEquals("https://ci.example/500", failing.url());
+        assertEquals(Optional.of(0L), checks.items().get(1).jobId());
+    }
+}

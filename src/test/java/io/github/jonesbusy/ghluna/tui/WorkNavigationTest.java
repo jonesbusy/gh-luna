@@ -122,10 +122,12 @@ class WorkNavigationTest {
         model.update(Command.NEXT_TAB);
         assertEquals(Section.ISSUES, model.state().open().work().section());
         model.update(Command.NEXT_TAB);
+        assertEquals(Section.ACTIONS, model.state().open().work().section());
+        model.update(Command.NEXT_TAB);
         assertEquals(Section.OVERVIEW, model.state().open().work().section());
 
         model.update(Command.PREVIOUS_TAB);
-        assertEquals(Section.ISSUES, model.state().open().work().section());
+        assertEquals(Section.ACTIONS, model.state().open().work().section());
         assertEquals(Screen.REPOSITORY, model.state().screen());
     }
 

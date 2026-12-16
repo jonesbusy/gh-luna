@@ -1,19 +1,24 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
@@ -149,6 +154,21 @@ public final class AppModel {
 
         /** The changed files of a pull request, reported through {@link #onDiff}. Read-only. */
         record LoadDiff(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /**
+         * The latest workflow runs, of every workflow or of {@code workflowId}, reported through {@link #onRuns}.
+         * Read-only.
+         */
+        record LoadRuns(long requestId, RepoRef repo, Optional<Long> workflowId) implements Effect {}
+
+        /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
+        record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
+
+        /** The jobs of a workflow run with their steps, reported through {@link #onJobs}. Read-only. */
+        record LoadJobs(long requestId, RepoRef repo, long runId) implements Effect {}
+
+        /** The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only. */
+        record LoadJobLog(long requestId, RepoRef repo, long jobId) implements Effect {}
 
         /**
          * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
@@ -347,6 +367,10 @@ public final class AppModel {
                         move(pick.index() - work.issues().clampedCursor());
                         yield open();
                     }
+                    case ACTIONS -> {
+                        move(pick.index() - work.actions().clampedCursor());
+                        yield open();
+                    }
                 };
             }
         };
@@ -378,6 +402,7 @@ public final class AppModel {
             case TAB_OVERVIEW -> selectTab(Section.OVERVIEW);
             case TAB_PULLS -> selectTab(Section.PULLS);
             case TAB_ISSUES -> selectTab(Section.ISSUES);
+            case TAB_ACTIONS -> selectTab(Section.ACTIONS);
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
             case TOGGLE_HELP -> {
@@ -402,7 +427,9 @@ public final class AppModel {
                 yield detailOpen() ? proposeDetail(PullOperation.UNASSIGN) : proposeUpdate();
             }
             case SYNC_FORK -> repositoryCommand(RepoOperation.SYNC_FORK);
-            case RESET -> onOverview() ? repositoryCommand(RepoOperation.RESET) : Effect.NONE;
+            // w resets the clone on the overview, and picks a workflow on the actions tab
+            case RESET ->
+                onOverview() ? repositoryCommand(RepoOperation.RESET) : onActions() ? openWorkflows() : Effect.NONE;
             case APPROVE ->
                 state.screen() == Screen.DASHBOARD
                         ? proposeBulk(PullOperation.APPROVE)
@@ -462,6 +489,7 @@ public final class AppModel {
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
             case EDIT_LABELS -> popupAllowed() ? openLabels() : Effect.NONE;
             case VIEW_DIFF -> popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
+            case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : Effect.NONE;
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
             case DRAFT ->
                 popupAllowed() && pullOpen()
@@ -695,6 +723,7 @@ public final class AppModel {
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
+            case PullPopup.Checks checks -> checksCommand(checks, command);
         };
     }
 
@@ -1587,10 +1616,16 @@ public final class AppModel {
         };
     }
 
-    /** The keys 1, 2 and 3: the tabs of the open repository. Elsewhere they do nothing. */
+    /**
+     * The keys 1 to 4: the tabs of the open repository. Elsewhere they do nothing. The actions tab reads its runs the
+     * first time it is shown.
+     */
     private Effect selectTab(Section section) {
         if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen()) {
             setOpen(state.open().withWork(state.open().work().withSection(section)));
+            if (section == Section.ACTIONS && !state.open().work().actions().asked()) {
+                return loadRuns();
+            }
         }
         return Effect.NONE;
     }
@@ -1627,6 +1662,7 @@ public final class AppModel {
             }
             case PULLS -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openPull();
             case ISSUES -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openIssue();
+            case ACTIONS -> openRun();
         };
     }
 
@@ -1711,6 +1747,7 @@ public final class AppModel {
             case OVERVIEW -> Optional.empty();
             case PULLS -> work.pulls().selected().map(WorkItem::url);
             case ISSUES -> work.issues().selected().map(WorkItem::url);
+            case ACTIONS -> work.actions().selected().map(WorkflowRun::url);
         };
     }
 
@@ -2115,6 +2152,9 @@ public final class AppModel {
         if (open.work().issue().isPresent()) {
             effects.add(loadIssue(IssueScreen.Part.all(), id));
         }
+        if (open.work().actions().asked()) {
+            effects.add(loadRuns());
+        }
         return new Effect.Batch(effects);
     }
 
@@ -2302,6 +2342,8 @@ public final class AppModel {
                     case RepoPopup.Branches branches -> branches.requestId() == requestId;
                     case RepoPopup.File file -> file.requestId() == requestId;
                     case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
+                    case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
+                    case RepoPopup.Run run -> run.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -2317,7 +2359,270 @@ public final class AppModel {
             case RepoPopup.Branches branches -> branchCommand(branches, command);
             case RepoPopup.File file -> fileCommand(file, command);
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
+            case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
+            case RepoPopup.Run run -> runCommand(run, command);
         };
+    }
+
+    // Actions and checks
+
+    /** Whether the actions tab is on screen, with no pull request or issue open over it. */
+    private boolean onActions() {
+        return state.screen() == Screen.REPOSITORY
+                && !state.open().work().detailOpen()
+                && state.open().work().section() == Section.ACTIONS;
+    }
+
+    private void setActions(ActionsTab actions) {
+        setOpen(state.open().withWork(state.open().work().withActions(actions)));
+    }
+
+    /** Reads the runs of the actions tab again, of the workflow chosen there. The runs on screen stay meanwhile. */
+    private Effect loadRuns() {
+        long id = nextId();
+        ActionsTab actions = state.open().work().actions();
+        setActions(actions.requesting(id));
+        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id));
+    }
+
+    /** Narrows the actions tab to one workflow, or to every workflow again, and reads its runs. */
+    private Effect narrowRuns(Optional<Workflow> workflow) {
+        long id = nextId();
+        setActions(state.open().work().actions().narrowedTo(workflow, id));
+        return new Effect.LoadRuns(id, state.open().repo(), workflow.map(Workflow::id));
+    }
+
+    /** The key w on the actions tab: the workflows of the repository, to narrow the runs to one. */
+    private Effect openWorkflows() {
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.Workflows.loading(id)));
+        return new Effect.LoadWorkflows(id, state.open().repo());
+    }
+
+    /** Enter on a run: its jobs and their steps, read from GitHub each time. */
+    private Effect openRun() {
+        Optional<WorkflowRun> run = state.open().work().actions().selected();
+        if (run.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.Run.loading(id, run.get())));
+        return new Effect.LoadJobs(id, state.open().repo(), run.get().id());
+    }
+
+    private Effect workflowsCommand(RepoPopup.Workflows workflows, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(workflows.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(workflows.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(workflows.moved(-DEFAULT_PAGE_ROWS)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(workflows.moved(DEFAULT_PAGE_ROWS)));
+            case HOME -> setRepoPopup(Optional.of(workflows.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(workflows.moved(FAR)));
+            case OPEN -> {
+                if (workflows.workflows().isEmpty()) {
+                    yield Effect.NONE;
+                }
+                setRepoPopup(Optional.empty());
+                Optional<Workflow> chosen = workflows.chosen();
+                Optional<Long> current =
+                        state.open().work().actions().workflow().map(Workflow::id);
+                yield chosen.map(Workflow::id).equals(current) ? Effect.NONE : narrowRuns(chosen);
+            }
+            case OPEN_BROWSER ->
+                browse(workflows
+                        .chosen()
+                        .map(Workflow::url)
+                        .orElse("https://github.com/" + state.open().repo().fullName() + "/actions"));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect runCommand(RepoPopup.Run run, Command command) {
+        if (run.log().isPresent()) {
+            return logCommand(run.log().get(), command, log -> setRepoPopup(Optional.of(run.withLog(log))));
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(run.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(run.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(run.moved(-DEFAULT_PAGE_ROWS)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(run.moved(DEFAULT_PAGE_ROWS)));
+            case HOME -> setRepoPopup(Optional.of(run.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(run.moved(FAR)));
+            case OPEN ->
+                run.selected()
+                        .map(job -> {
+                            long id = nextId();
+                            setRepoPopup(
+                                    Optional.of(run.withLog(Optional.of(LogView.loading(id, job.name(), job.url())))));
+                            return (Effect)
+                                    new Effect.LoadJobLog(id, state.open().repo(), job.id());
+                        })
+                        .orElse(Effect.NONE);
+            case OPEN_BROWSER ->
+                browse(run.selected().map(RunJob::url).orElse(run.run().url()));
+            case REFRESH, REPLY -> {
+                long id = nextId();
+                setRepoPopup(Optional.of(run.requesting(id)));
+                yield new Effect.LoadJobs(id, state.open().repo(), run.run().id());
+            }
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The key C on a pull request: every check of its head commit. */
+    private Effect openChecks() {
+        updatePull(pull -> pull.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.Checks.of())));
+        return Effect.NONE;
+    }
+
+    private Effect checksCommand(PullPopup.Checks checks, Command command) {
+        if (checks.log().isPresent()) {
+            return logCommand(checks.log().get(), command, log -> setPopup(Optional.of(checks.withLog(log))));
+        }
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        List<Check> items = pull.checks().map(PullDetail.Checks::items).orElse(List.of());
+        Optional<Check> selected = items.isEmpty()
+                ? Optional.empty()
+                : Optional.of(items.get(Math.min(checks.cursor(), items.size() - 1)));
+        int size = items.size();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(checks.moved(-1, size)));
+            case MOVE_DOWN -> setPopup(Optional.of(checks.moved(1, size)));
+            case PAGE_UP -> setPopup(Optional.of(checks.moved(-DEFAULT_PAGE_ROWS, size)));
+            case PAGE_DOWN -> setPopup(Optional.of(checks.moved(DEFAULT_PAGE_ROWS, size)));
+            case HOME -> setPopup(Optional.of(checks.moved(-FAR, size)));
+            case END -> setPopup(Optional.of(checks.moved(FAR, size)));
+            // Enter reads the log of a GitHub Actions job; any other check is shown where it lives
+            case OPEN ->
+                selected.map(check -> {
+                            if (check.jobId().isEmpty()) {
+                                return browse(check.url());
+                            }
+                            long id = nextId();
+                            setPopup(Optional.of(
+                                    checks.withLog(Optional.of(LogView.loading(id, check.name(), check.url())))));
+                            return (Effect) new Effect.LoadJobLog(
+                                    id, state.open().repo(), check.jobId().get());
+                        })
+                        .orElse(Effect.NONE);
+            case OPEN_BROWSER -> selected.map(check -> browse(check.url())).orElse(Effect.NONE);
+            case REFRESH, REPLY ->
+                pull.busy() || pull.head().isEmpty() ? Effect.NONE : loadPull(Set.of(PullScreen.Part.CHECKS));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The log of a job takes the keys while it is open: it scrolls, jumps between groups, or closes. */
+    private Effect logCommand(LogView log, Command command, Function<Optional<LogView>, Effect> set) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (command == Command.CLOSE_OVERLAY || command == Command.OPEN) {
+            return set.apply(Optional.empty());
+        }
+        if (command == Command.OPEN_BROWSER) {
+            return browse(log.url());
+        }
+        LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
+        int visible = AppView.readerRows(height);
+        int last = layout.rows().size() - visible;
+        int page = Math.max(1, visible - 1);
+        int scroll = log.scroll();
+        return switch (command) {
+            case MOVE_UP -> set.apply(Optional.of(log.scrolledTo(scroll - 1, last)));
+            case MOVE_DOWN -> set.apply(Optional.of(log.scrolledTo(scroll + 1, last)));
+            case PAGE_UP -> set.apply(Optional.of(log.scrolledTo(scroll - page, last)));
+            case PAGE_DOWN -> set.apply(Optional.of(log.scrolledTo(scroll + page, last)));
+            case HOME -> set.apply(Optional.of(log.scrolledTo(0, last)));
+            case END -> set.apply(Optional.of(log.scrolledTo(FAR, last)));
+            case FOLD -> set.apply(Optional.of(log.scrolledTo(layout.previousGroup(scroll), last)));
+            case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextGroup(scroll), last)));
+            default -> Effect.NONE;
+        };
+    }
+
+    private static Effect browse(String url) {
+        return url == null || url.isBlank() ? Effect.NONE : new Effect.OpenUrl(url);
+    }
+
+    /** The runs of the actions tab, for the read that asked for them. */
+    public void onRuns(long requestId, List<WorkflowRun> runs) {
+        updateActions(requestId, actions -> actions.withRuns(runs));
+    }
+
+    public void onRunsFailure(long requestId, String message) {
+        updateActions(requestId, actions -> actions.withFailure(message));
+    }
+
+    public void onRunsSignIn(long requestId) {
+        updateActions(requestId, ActionsTab::needingSignIn);
+    }
+
+    private void updateActions(long requestId, UnaryOperator<ActionsTab> change) {
+        if (state.open() == null || state.open().work().actions().requestId() != requestId) {
+            return;
+        }
+        setActions(change.apply(state.open().work().actions()));
+    }
+
+    public void onWorkflows(long requestId, List<Workflow> workflows) {
+        Optional<Workflow> current = state.open() == null
+                ? Optional.empty()
+                : state.open().work().actions().workflow();
+        updateRepoPopup(requestId, RepoPopup.Workflows.class, popup -> popup.withWorkflows(workflows, current));
+    }
+
+    public void onWorkflowsFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.Workflows.class, popup -> popup.withFailure(message));
+    }
+
+    /** The jobs of a run: the first read puts the cursor on the first failed job, a reread keeps it. */
+    public void onJobs(long requestId, List<RunJob> jobs) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Run.class,
+                run -> run.jobs().isPresent() ? run.withJobsKept(jobs) : run.withJobs(jobs));
+    }
+
+    public void onJobsFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.Run.class, run -> run.withFailure(message));
+    }
+
+    /** The log of a job, for the run or the checks popup that asked for it, from its first error. */
+    public void onJobLog(long requestId, JobLog log) {
+        List<LogText.Line> lines = LogText.parse(log.lines());
+        int textWidth = AppView.readerTextWidth(width);
+        int visible = AppView.readerRows(height);
+        updateLog(requestId, view -> view.withLines(lines, log.dropped(), textWidth, visible));
+    }
+
+    public void onJobLogFailure(long requestId, String message) {
+        updateLog(requestId, view -> view.withFailure(message));
+    }
+
+    private void updateLog(long requestId, UnaryOperator<LogView> change) {
+        if (state.open() == null) {
+            return;
+        }
+        RepoWork work = state.open().work();
+        if (work.popup().orElse(null) instanceof RepoPopup.Run run
+                && run.log().filter(log -> log.requestId() == requestId).isPresent()) {
+            setRepoPopup(Optional.of(run.withLog(run.log().map(change))));
+            return;
+        }
+        if (work.pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.Checks checks
+                && checks.log().filter(log -> log.requestId() == requestId).isPresent()) {
+            updatePull(pull ->
+                    pull.withPopup(Optional.of(checks.withLog(checks.log().map(change)))));
+        }
     }
 
     // New issue
@@ -3221,7 +3526,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY
-                && state.open().work().section() != Section.OVERVIEW
+                && state.open().work().onItemList()
                 && !state.open().work().detailOpen()
                 && state.open().work().bulk().escapable()) {
             OpenRepo open = state.open();
@@ -3236,6 +3541,10 @@ public final class AppModel {
         if (state.screen() == Screen.REPOSITORY && state.open().proposed().isPresent()) {
             setOpen(state.open().withProposed(Optional.empty()));
             return Effect.NONE;
+        }
+        // The chosen workflow goes before the screen does, as a filter does
+        if (onActions() && state.open().work().actions().workflow().isPresent()) {
+            return narrowRuns(Optional.empty());
         }
         // The filter of the focused list goes before the screen does, as the picker's filter does below
         Optional<ListFilter> filter = focusedFilter().filter(ListFilter::active);

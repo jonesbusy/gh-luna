@@ -389,12 +389,14 @@ public record PullScreen(
     }
 
     /**
-     * The popup the keys go to: the diff, or an editor that has not been turned into a proposal yet. While a rename or
+     * The popup the keys go to: the diff or the checks, or an editor that has not been turned into a proposal yet. While a rename or
      * a label change waits for Enter, its editor stays behind the confirm line, and Esc brings it back. A comment's
      * composer also waits while the comment is posted, so a refused comment comes back with its text.
      */
     public Optional<PullPopup> shownPopup() {
-        return popup.filter(value -> value instanceof PullPopup.Diff || (proposed.isEmpty() && running.isEmpty()));
+        return popup.filter(value -> value instanceof PullPopup.Diff
+                || value instanceof PullPopup.Checks
+                || (proposed.isEmpty() && running.isEmpty()));
     }
 
     /** The rename or label change the editor holds: what a confirmed proposal writes. */
@@ -405,6 +407,7 @@ public record PullScreen(
             case PullPopup.Body body -> body.change();
             case PullPopup.Compose compose -> compose.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
+            case PullPopup.Checks ignored -> Optional.<PullChange>empty();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
             case PullPopup.Copilot copilot -> copilot.change();

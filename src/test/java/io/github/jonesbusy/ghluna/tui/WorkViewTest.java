@@ -125,7 +125,7 @@ class WorkViewTest {
         String frame = frame(model);
 
         assertTrue(frame.contains("Overview"), frame);
-        assertEquals("Pull requests 2", activeTab(model));
+        assertEquals("Pulls 2", activeTab(model));
         assertTrue(frame.contains("feat/42"), frame);
         assertTrue(frame.contains("#43"), frame);
         assertTrue(frame.contains("Change 43"), frame);

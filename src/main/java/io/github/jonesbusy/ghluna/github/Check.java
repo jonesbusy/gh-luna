@@ -1,15 +1,65 @@
 package io.github.jonesbusy.ghluna.github;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+
 /**
  * One check on a commit: a check run or a commit status, reduced to what the screen shows. The constants are in the
  * order the screen lists them: what needs attention first.
+ *
+ * @param state GitHub's word for where it stands: {@code success}, {@code failure}, {@code in progress}, …
+ * @param url where GitHub shows it, empty when it gave none
+ * @param jobId the GitHub Actions job behind a check run, whose log gh-luna can read; empty for other apps and for
+ *     commit statuses
+ * @param took how long it ran, once it finished
  */
-public record Check(String name, Outcome outcome) {
+public record Check(
+        String name, Outcome outcome, String state, String url, Optional<Long> jobId, Optional<Duration> took) {
+
+    public Check {
+        state = state == null ? "" : state;
+        url = url == null ? "" : url;
+    }
+
+    public Check(String name, Outcome outcome) {
+        this(name, outcome, "", "", Optional.empty(), Optional.empty());
+    }
 
     public enum Outcome {
         FAILING,
         PENDING,
         PASSING,
-        NEUTRAL
+        NEUTRAL;
+
+        /**
+         * The outcome of a check run, a workflow run, a job or a step: pending until it completes, then what its
+         * conclusion says.
+         */
+        public static Outcome of(String status, String conclusion) {
+            if (!"completed".equals(status)) {
+                return PENDING;
+            }
+            return switch (conclusion == null ? "" : conclusion) {
+                case "success" -> PASSING;
+                case "failure", "timed_out", "cancelled", "action_required", "startup_failure" -> FAILING;
+                case "neutral", "skipped", "stale" -> NEUTRAL;
+                default -> PENDING;
+            };
+        }
+    }
+
+    /** GitHub's status or conclusion in words: the conclusion once it completed, otherwise the status. */
+    public static String stateWord(String status, String conclusion) {
+        String word = "completed".equals(status) && conclusion != null && !conclusion.isBlank() ? conclusion : status;
+        return word == null ? "" : word.replace('_', ' ');
+    }
+
+    /** The time between two moments GitHub reported, when both are known and in order. */
+    public static Optional<Duration> between(Instant start, Instant end) {
+        if (start == null || end == null || Instant.EPOCH.equals(start) || Instant.EPOCH.equals(end)) {
+            return Optional.empty();
+        }
+        return end.isBefore(start) ? Optional.empty() : Optional.of(Duration.between(start, end));
     }
 }

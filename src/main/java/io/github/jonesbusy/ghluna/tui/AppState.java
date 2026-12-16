@@ -209,8 +209,8 @@ public record AppState(
     }
 
     /**
-     * The popup over the overview that the keys go to, if any: the file viewer, or the branch picker until a branch is
-     * picked and its switch waits for Enter.
+     * The popup over a repository tab that the keys go to, if any: one that only reads (the file viewer, the workflow
+     * picker, a run), or the branch picker until a branch is picked and its switch waits for Enter.
      */
     public Optional<RepoPopup> repoPopup() {
         if (screen != Screen.REPOSITORY || open == null || open.work().detailOpen()) {
@@ -218,8 +218,7 @@ public record AppState(
         }
         return open.work()
                 .popup()
-                .filter(popup ->
-                        popup instanceof RepoPopup.File || open.proposed().isEmpty());
+                .filter(popup -> popup.readOnly() || open.proposed().isEmpty());
     }
 
     /** Whether the branch picker is open: the keys then type its filter. */
