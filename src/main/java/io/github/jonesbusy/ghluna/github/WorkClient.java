@@ -85,17 +85,20 @@ public class WorkClient {
     }
 
     /**
-     * Blocking: call it off the UI thread. Reports a saved copy first, when there is one. With {@code closed}, closed and merged pull requests are listed too, the most recently updated first.
+     * Blocking: call it off the UI thread. Reports a saved copy first, when there is one and {@code showSaved} asks for
+     * it: after a change, the copy saved before it would show the old state. With {@code closed}, closed and merged pull
+     * requests are listed too, the most recently updated first.
      * Each listing is saved on its own, since its address differs.
      */
-    public void pullRequests(RepoRef repo, boolean closed, Consumer<Listed> reporter) throws IOException {
+    public void pullRequests(RepoRef repo, boolean closed, boolean showSaved, Consumer<Listed> reporter)
+            throws IOException {
         list(
                 "/repos/" + repo.fullName() + "/pulls?state=" + (closed ? "all" : "open")
                         + "&sort=updated&direction=desc&per_page=" + LIMIT,
                 Optional.of(repo),
                 Listing.PULLS,
                 Duration.ZERO,
-                true,
+                showSaved,
                 reporter);
     }
 
@@ -103,9 +106,10 @@ public class WorkClient {
      * Blocking. Pull requests are left out: GitHub's issue listing includes them. The open pinned issues come first, as
      * on GitHub, even when they are not among the most recently updated. The REST listing does not say which issues
      * are pinned, so one GraphQL request asks after the list is read. When it fails, the saved pinned issues are used.
-     * With {@code closed}, closed issues are listed too, the most recently updated first.
+     * With {@code closed}, closed issues are listed too, the most recently updated first. {@code showSaved} is as for
+     * the pull requests.
      */
-    public void issues(RepoRef repo, boolean closed, Consumer<Listed> reporter) throws IOException {
+    public void issues(RepoRef repo, boolean closed, boolean showSaved, Consumer<Listed> reporter) throws IOException {
         Token token = http.token();
         String pinnedKey = "/graphql#pinnedIssues/" + repo.fullName();
         List<WorkItem> saved = cache.read(token, pinnedKey)
@@ -118,7 +122,7 @@ public class WorkClient {
                 Optional.of(repo),
                 Listing.ISSUES,
                 Duration.ZERO,
-                true,
+                showSaved,
                 listed -> {
                     last.set(listed);
                     reporter.accept(pinnedFirst(listed, saved));

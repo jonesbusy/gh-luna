@@ -435,10 +435,10 @@ public final class GhLunaApp extends ToolkitApp {
         long id = load.requestId();
         try {
             showing(
-                    report -> work.pullRequests(load.repo(), load.closedPulls(), report),
+                    report -> work.pullRequests(load.repo(), load.closedPulls(), !load.fresh(), report),
                     items -> post(() -> model.onPulls(id, items)));
             showing(
-                    report -> work.issues(load.repo(), load.closedIssues(), report),
+                    report -> work.issues(load.repo(), load.closedIssues(), !load.fresh(), report),
                     items -> post(() -> model.onIssues(id, items)));
         } finally {
             post(() -> model.onWorkDone(id));

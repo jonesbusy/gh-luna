@@ -50,6 +50,7 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
@@ -92,14 +93,10 @@ public final class AppModel {
         /**
          * The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. With
          * {@code closedPulls}, the pull requests include closed and merged ones, and with {@code closedIssues}, the issues
-         * include closed ones.
+         * include closed ones. With {@code fresh}, after a change, the copy saved before it is not shown again.
          */
-        record LoadWork(long requestId, RepoRef repo, boolean closedPulls, boolean closedIssues) implements Effect {
-
-            public LoadWork(long requestId, RepoRef repo) {
-                this(requestId, repo, false, false);
-            }
-        }
+        record LoadWork(long requestId, RepoRef repo, boolean closedPulls, boolean closedIssues, boolean fresh)
+                implements Effect {}
 
         /**
          * The three dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
@@ -1545,8 +1542,21 @@ public final class AppModel {
     /** Both lists of the repository have given their last answer. */
     public void onWorkDone(long requestId) {
         if (isCurrentLists(requestId)) {
-            setOpen(state.open().withProgress(state.open().progress().done(OpenRepo.Part.LISTS, now())));
+            OpenRepo open = state.open().withProgress(state.open().progress().done(OpenRepo.Part.LISTS, now()));
+            RepoWork work = open.work();
+            // A marked item GitHub no longer lists (merged or closed elsewhere) must not be acted on unseen
+            if (work.pulls().items() instanceof Items.Ready
+                    && work.issues().items() instanceof Items.Ready
+                    && work.bulk().running().isEmpty()) {
+                open = open.withWork(work.withBulk(work.bulk().retaining(item -> listed(work, item))));
+            }
+            setOpen(open);
         }
+    }
+
+    private static boolean listed(RepoWork work, WorkItem item) {
+        return Stream.concat(work.pulls().allRows().stream(), work.issues().allRows().stream())
+                .anyMatch(row -> Dashboard.Bulk.sameItem(row, item));
     }
 
     public void onPulls(long requestId, Items items) {
@@ -2303,7 +2313,7 @@ public final class AppModel {
             setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
                     .withIssues(Items.mapped(work.issues().items(), change), now())
                     .withBulk(changed.finished(changed.marked(), note))));
-            return reloadRepo();
+            return loadWork();
         }
         if (isAssignment(result.operation())) {
             setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
@@ -2319,7 +2329,7 @@ public final class AppModel {
         } else {
             setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
         }
-        return reloadRepo();
+        return loadWork();
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
@@ -2414,7 +2424,7 @@ public final class AppModel {
         List<Effect> effects = new ArrayList<>(List.of(
                 new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
                 new Effect.LoadWork(
-                        id, open.repo(), open.work().closedPulls(), open.work().closedIssues())));
+                        id, open.repo(), open.work().closedPulls(), open.work().closedIssues(), false)));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
         }
@@ -2450,7 +2460,8 @@ public final class AppModel {
                 id,
                 state.open().repo(),
                 state.open().work().closedPulls(),
-                state.open().work().closedIssues());
+                state.open().work().closedIssues(),
+                true);
     }
 
     /** Whether the arrows go to the file tree: the overview of a clone, with nothing proposed or open over it. */

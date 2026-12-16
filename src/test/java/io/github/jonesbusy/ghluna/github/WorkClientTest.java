@@ -101,7 +101,7 @@ class WorkClientTest {
     /** Every report of one pull request list, in the order the client gave them. */
     private static List<WorkClient.Listed> pulls(WorkClient client) throws IOException {
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client.pullRequests(GH_LUNA, false, reports::add);
+        client.pullRequests(GH_LUNA, false, true, reports::add);
         return reports;
     }
 
@@ -176,8 +176,8 @@ class WorkClientTest {
     void closedPullRequestsAreListedOnlyWhenAsked() throws IOException {
         bodies.put(PULLS, "[" + pullJson(39, "Document prek hooks", false, "2026-12-10T09:00:00Z") + "]");
         WorkClient client = client(Optional.of(TOKEN));
-        client.pullRequests(GH_LUNA, false, listed -> {});
-        client.pullRequests(GH_LUNA, true, listed -> {});
+        client.pullRequests(GH_LUNA, false, true, listed -> {});
+        client.pullRequests(GH_LUNA, true, true, listed -> {});
         List<String> pulls =
                 asked.stream().filter(path -> path.startsWith(PULLS)).toList();
         assertEquals(2, pulls.size(), asked.toString());
@@ -190,8 +190,8 @@ class WorkClientTest {
         String issues = "/repos/octocat/gh-luna/issues";
         bodies.put(issues, "[" + issueJson(7, "Crash on resize", false) + "]");
         WorkClient client = client(Optional.of(TOKEN));
-        client.issues(GH_LUNA, false, listed -> {});
-        client.issues(GH_LUNA, true, listed -> {});
+        client.issues(GH_LUNA, false, true, listed -> {});
+        client.issues(GH_LUNA, true, true, listed -> {});
         List<String> asks =
                 asked.stream().filter(path -> path.startsWith(issues)).toList();
         assertEquals(2, asks.size(), asked.toString());
@@ -206,7 +206,7 @@ class WorkClientTest {
                 "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(8, "A pull request", true) + "]");
 
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, false, reports::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
         List<WorkItem> items = last(reports).items();
 
         assertEquals(1, items.size());
@@ -233,7 +233,7 @@ class WorkClientTest {
                     "author":{"login":"octocat"},"labels":{"nodes":[]}}}]}}}}""");
 
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, false, reports::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
 
         List<Integer> numbers =
                 last(reports).items().stream().map(WorkItem::number).toList();
@@ -243,7 +243,7 @@ class WorkClientTest {
 
         // A second open shows the saved pinned issues at once, before GitHub answers
         List<WorkClient.Listed> again = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, false, again::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, again::add);
         assertEquals(
                 List.of(9, 3, 7),
                 again.get(0).items().stream().map(WorkItem::number).toList());
@@ -256,7 +256,7 @@ class WorkClientTest {
                 "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(9, "Dependency Dashboard", false) + "]");
 
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, false, reports::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
 
         assertEquals(
                 List.of(7, 9),
@@ -288,7 +288,7 @@ class WorkClientTest {
     void withoutATokenNothingIsAskedAndTheCallerIsToldToSignIn() {
         WorkClient signedOut = client(Optional.empty());
 
-        assertThrows(SignInRequired.class, () -> signedOut.pullRequests(GH_LUNA, false, report -> {}));
+        assertThrows(SignInRequired.class, () -> signedOut.pullRequests(GH_LUNA, false, true, report -> {}));
         assertThrows(SignInRequired.class, () -> signedOut.search(WorkClient.Query.REVIEW, true, report -> {}));
         assertTrue(queries.isEmpty());
     }
@@ -336,6 +336,22 @@ class WorkClientTest {
         assertEquals(42, reports.get(0).items().get(0).number());
         assertEquals(43, last(reports).items().get(0).number());
         assertTrue(last(reports).failure().isEmpty());
+    }
+
+    @Test
+    void afterAChangeTheSavedListIsNotShownFirst() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        etags.put(PULLS, "W/\"v1\"");
+        WorkClient client = client(Optional.of(TOKEN));
+        pulls(client);
+
+        bodies.put(PULLS, "[" + pullJson(43, "Add the issue list", false, null) + "]");
+        etags.put(PULLS, "W/\"v2\"");
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client.pullRequests(GH_LUNA, false, false, reports::add);
+
+        assertEquals(1, reports.size(), "only GitHub's answer: the saved list predates the change");
+        assertEquals(43, reports.getFirst().items().getFirst().number());
     }
 
     @Test
