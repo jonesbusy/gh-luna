@@ -51,6 +51,17 @@ class CommentComposeTest {
     }
 
     @Test
+    void tabStaysInTheComposer() {
+        AppModel model = pullWithAComment();
+        model.update(Command.CHANGE_SCOPE);
+        type(model, "hi");
+        model.update(Command.NEXT_TAB);
+        model.update(Command.PREVIOUS_TAB);
+        assertEquals("hi", compose(model).edit().text());
+        assertEquals(Section.PULLS, model.state().open().work().section());
+    }
+
+    @Test
     void ctrlSProposesTheCommentAndEnterPostsIt() {
         AppModel model = pullWithAComment();
         model.update(Command.CHANGE_SCOPE);

@@ -125,6 +125,13 @@ when you confirm a change.
   100 of the repository. In the description editor, Enter breaks the line and `Ctrl+S` finishes. Enter turns the edit into a proposal that names the change, and a
   second Enter sends it. A label change adds and removes only the labels you changed, so a label someone else added
   meanwhile stays.
+- **New issue from a template:** `n` on the issues tab lists the repository's issue templates (issue forms and
+  Markdown templates in `.github/ISSUE_TEMPLATE`, or the owner's `.github` repository when it has none), then the
+  blank issue when the repository allows one, then its contact links. The chosen template fills the title and the
+  description: an issue form becomes the Markdown GitHub writes from it, one `###` heading per field, and what the form
+  shows around a field (its description, placeholder, options, whether it is required) goes in HTML comments that GitHub
+  does not show. `Tab` moves between the title and the description, `Ctrl+S` finishes, and Enter on the proposal creates
+  the issue with the template's labels, assignees and type, then opens it.
 - **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back),
   as GitHub offers. It works on the issue's screen, on the issues tab, or on the dashboard, for the marked items or the
   one under the cursor.
@@ -139,7 +146,7 @@ when you confirm a change.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, switch a clone to another
   branch, reset a clone to its upstream, delete the clone of a repository GitHub no longer has, sync a fork, fork a
   repository, delete one of your own forks, approve a pull request, merge one with the method you choose (as an
-  admin or a bypass actor when branch protection blocks it), turn auto-merge on or off, mark a draft ready for review or convert one to a draft, close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
+  admin or a bypass actor when branch protection blocks it), turn auto-merge on or off, mark a draft ready for review or convert one to a draft, close one without merging, create an issue, close an issue as completed or not planned, rename a pull request or an issue, edit its
   description, change its labels, add or remove yourself as an assignee of a pull request or an issue, post a comment
   in its conversation, hide, unhide or delete a comment, or ask Copilot to review a pull request. Each runs after you
   confirm it.
@@ -152,7 +159,7 @@ when you confirm a change.
 > repository GitHub no longer has (only once you type its name), sync a fork, fork a repository into your
 > account or one of your organisations, delete one of your own forks (never a repository that is not a fork, and only
 > once you type its name), approve a pull request, merge a
-> pull request, turn auto-merge on or off for a pull request, mark a draft pull request ready for review or convert one back to a draft, close a pull request without merging it, close an issue as completed or as not planned, rename or edit the description of
+> pull request, turn auto-merge on or off for a pull request, mark a draft pull request ready for review or convert one back to a draft, close a pull request without merging it, create an issue (from a template or blank), close an issue as completed or as not planned, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue, post a comment (or a reply that quotes one) in the
 > conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), and ask
@@ -304,7 +311,7 @@ made for a dark background.
 | `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request or an issue, through its description and comments; on the overview of a clone, through its files) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
-| `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier |
+| `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description |
 | `1` `2` `3` | Repository overview, pull requests, issues |
 | `d` | Dashboard |
 | `p` | Repository list |
@@ -330,7 +337,7 @@ made for a dark background.
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard, and the repository pull requests and issues tabs: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
-| `n` | Repository list, on another owner's repository: fork it. A popup lists your account first, then your organisations; `↑` `↓` choose, `Enter` forks, `Esc` cancels. Refused when the destination already has a repository of that name or a fork of it. The list is read again after |
+| `n` | Issues tab: write a new issue. A popup lists the repository's issue templates, then the blank issue and the contact links; `↑` `↓` choose, `Enter` starts from a template (or opens a contact link in the browser), `Esc` cancels. The editor holds the title and the description: `Tab` moves between them, `Enter` on the title goes to the description, `Ctrl+S` proposes the issue, `Esc` asks once before dropping your text and goes back to the templates. `Enter` creates it, and it opens. Repository list, on another owner's repository: fork it. A popup lists your account first, then your organisations; `↑` `↓` choose, `Enter` forks, `Esc` cancels. Refused when the destination already has a repository of that name or a fork of it. The list is read again after |
 | `F` | Repository list or overview: open your fork of the repository. gh-luna looks up your fork under your login, then the first 300 forks GitHub lists, and keeps yours and the ones cloned under the folder. One opens at once, with its local clone when there is one; several go to a popup, yours first. Read-only |
 | `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request or an issue, that one). Nothing changes on GitHub |
 | `R` | Pull request or issue: reply to the description or the comment under the cursor, quoting it and mentioning its author, in the same editor as `c`. A comment on the diff is answered on GitHub. Elsewhere, `R` refreshes as `r` does |

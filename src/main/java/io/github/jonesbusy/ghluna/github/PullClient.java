@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -32,8 +33,8 @@ import java.util.function.Supplier;
 /**
  * One pull request with its reviews, comments and changed files, or one issue with its comments, and the writes their
  * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
- * signed-in user, comment, and hide, unhide or delete a comment. Each runs only after the user confirms it on the
- * screen. Each list shows the first page GitHub returns.
+ * signed-in user, comment, hide, unhide or delete a comment, and create an issue from one of the repository's issue
+ * templates. Each runs only after the user confirms it on the screen. Each list shows the first page GitHub returns.
  */
 @Singleton
 public class PullClient {
@@ -377,6 +378,139 @@ public class PullClient {
      * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
      * the issue. Nothing else changes, and no comment is ever edited.
      */
+    /** Where GitHub keeps the issue templates of a repository. */
+    static final String TEMPLATE_FOLDER = ".github/ISSUE_TEMPLATE";
+
+    /** Template files read at most: a template chooser longer than this would not fit the popup anyway. */
+    static final int TEMPLATE_LIMIT = 20;
+
+    /**
+     * Blocking. The issue templates a new issue of {@code repo} can start from. As on GitHub, a repository without any
+     * takes those of its owner's {@code .github} repository. A template that cannot be read or parsed is left out.
+     */
+    public IssueTemplates issueTemplates(RepoRef repo) throws IOException {
+        Optional<IssueTemplates> own = templatesOf(repo);
+        if (own.isPresent()) {
+            return own.get();
+        }
+        if (!repo.name().equalsIgnoreCase(".github")) {
+            Optional<IssueTemplates> shared = templatesOf(new RepoRef(repo.owner(), ".github"));
+            if (shared.isPresent()) {
+                return shared.get();
+            }
+        }
+        return IssueTemplates.none(repo.fullName());
+    }
+
+    /** The templates in the repository's template folder, or empty when it has no such folder. */
+    private Optional<IssueTemplates> templatesOf(RepoRef repo) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/contents/" + TEMPLATE_FOLDER;
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.status() == 404) {
+            return Optional.empty();
+        }
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, path);
+        }
+        JsonNode entries = response.json();
+        if (!entries.isArray()) {
+            return Optional.empty();
+        }
+        List<String> files = new ArrayList<>();
+        Optional<String> config = Optional.empty();
+        for (JsonNode entry : entries) {
+            String name = text(entry, "name");
+            if (!"file".equals(text(entry, "type"))) {
+                continue;
+            }
+            if (IssueTemplates.isConfig(name)) {
+                config = Optional.of(name);
+            } else if (IssueTemplates.templateFile(name) && files.size() < TEMPLATE_LIMIT) {
+                files.add(name);
+            }
+        }
+        if (files.isEmpty() && config.isEmpty()) {
+            return Optional.empty();
+        }
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Optional<String>>> reads = files.stream()
+                    .map(name -> pool.submit(() -> templateText(repo, name)))
+                    .toList();
+            Optional<String> configName = config;
+            Future<Optional<String>> configRead = pool.submit(
+                    () -> configName.isPresent() ? templateText(repo, configName.get()) : Optional.<String>empty());
+            List<IssueTemplate> templates = new ArrayList<>();
+            for (int index = 0; index < files.size(); index++) {
+                String name = files.get(index);
+                join(reads.get(index))
+                        .flatMap(text -> IssueTemplates.parse(name, text))
+                        .ifPresent(templates::add);
+            }
+            return Optional.of(IssueTemplates.of(templates, join(configRead), repo.fullName()));
+        }
+    }
+
+    /** The text of one file of the template folder, or empty when GitHub does not give it. */
+    private Optional<String> templateText(RepoRef repo, String name) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/contents/" + TEMPLATE_FOLDER + "/"
+                + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            return Optional.empty();
+        }
+        JsonNode node = response.json();
+        if (!"base64".equals(text(node, "encoding"))) {
+            return Optional.empty();
+        }
+        try {
+            byte[] bytes = Base64.getMimeDecoder().decode(text(node, "content"));
+            return Optional.of(new String(bytes, StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Blocking. Creates an issue in {@code repo}. A type GitHub refuses, such as one the organisation no longer has,
+     * would block the issue: it is then created again without the type, which the answer names.
+     */
+    public IssueDraft.Created createIssue(RepoRef repo, IssueDraft draft) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/issues";
+        GitHubHttp.Response response = http.exchange(
+                http.token(), "POST", path, Optional.of(issueBody(draft, true)), Map.of(), GitHubHttp.TIMEOUT);
+        Optional<String> dropped = Optional.empty();
+        if (response.status() == 422 && draft.type().isPresent()) {
+            response = http.exchange(
+                    http.token(), "POST", path, Optional.of(issueBody(draft, false)), Map.of(), GitHubHttp.TIMEOUT);
+            dropped = draft.type();
+        }
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, path);
+        }
+        JsonNode node = response.json();
+        return new IssueDraft.Created(node.path("number").asInt(), text(node, "html_url"), dropped);
+    }
+
+    private static ObjectNode issueBody(IssueDraft draft, boolean withType) {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("title", draft.title());
+        if (!draft.body().isBlank()) {
+            body.put("body", draft.body());
+        }
+        if (!draft.labels().isEmpty()) {
+            draft.labels().forEach(body.putArray("labels")::add);
+        }
+        if (!draft.assignees().isEmpty()) {
+            draft.assignees().forEach(body.putArray("assignees")::add);
+        }
+        if (withType) {
+            draft.type().ifPresent(type -> body.put("type", type));
+        }
+        return body;
+    }
+
     public void comment(RepoRef repo, int number, String text) throws IOException {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("A comment cannot be blank");

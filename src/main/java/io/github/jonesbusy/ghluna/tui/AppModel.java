@@ -4,6 +4,9 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.IssueDraft;
+import io.github.jonesbusy.ghluna.github.IssueTemplate;
+import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoForks;
@@ -183,6 +186,12 @@ public final class AppModel {
         /** Opens a GitHub link in the browser. Nothing changes on GitHub. */
         record OpenUrl(String url) implements Effect {}
 
+        /** Reads the issue templates of {@code repo}, reported through {@link #onIssueTemplates}. Read-only. */
+        record LoadIssueTemplates(long requestId, RepoRef repo) implements Effect {}
+
+        /** Creates the issue the user confirmed, reported through {@link #onIssueCreated} or {@link #onIssueRefused}. */
+        record CreateIssue(long requestId, RepoRef repo, IssueDraft draft) implements Effect {}
+
         /**
          * Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when
          * unknown; {@code branch} is the branch a switch goes to.
@@ -295,7 +304,8 @@ public final class AppModel {
                 || state.sortMenu().isPresent()
                 || state.reader().isPresent()
                 || state.repoAction().isPresent()
-                || state.detailPopup().isPresent()) {
+                || state.detailPopup().isPresent()
+                || state.repoPopup().isPresent()) {
             return Effect.NONE;
         }
         return switch (state.screen()) {
@@ -402,7 +412,12 @@ public final class AppModel {
                         ? proposeBulk(PullOperation.MERGE)
                         : repoPullList() ? proposeRepoBulk(PullOperation.MERGE) : proposeMerge();
             case MARK -> toggleMark();
-            case FORK -> state.screen() == Screen.PICKER ? proposeFork() : Effect.NONE;
+            case FORK -> {
+                if (state.screen() == Screen.PICKER) {
+                    yield proposeFork();
+                }
+                yield repoIssueList() ? openNewIssue() : Effect.NONE;
+            }
             case CLOSE -> {
                 if (switchCloseReason()) {
                     yield Effect.NONE;
@@ -657,6 +672,9 @@ public final class AppModel {
 
     /** Pasted text goes into the open editor; a title stays on one line. Elsewhere it is ignored. */
     private Effect paste(String text) {
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
+            return typeIntoDraft(issue, text);
+        }
         return switch (state.detailPopup().orElse(null)) {
             case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
             case PullPopup.Body body ->
@@ -2283,6 +2301,7 @@ public final class AppModel {
                 .filter(popup -> switch (popup) {
                     case RepoPopup.Branches branches -> branches.requestId() == requestId;
                     case RepoPopup.File file -> file.requestId() == requestId;
+                    case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -2297,7 +2316,210 @@ public final class AppModel {
         return switch (popup) {
             case RepoPopup.Branches branches -> branchCommand(branches, command);
             case RepoPopup.File file -> fileCommand(file, command);
+            case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
         };
+    }
+
+    // New issue
+
+    /** The key n on the issues tab: the template chooser, once GitHub lists the repository's templates. */
+    private Effect openNewIssue() {
+        OpenRepo open = state.open();
+        if (isBusy(open)) {
+            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        // A bulk change waiting for Enter is dropped, so Enter in the popup never confirms it
+        Dashboard.Bulk bulk = open.work().bulk();
+        bulk = new Dashboard.Bulk(bulk.marked(), Optional.empty(), bulk.running(), bulk.note());
+        setOpen(open.withNote(Optional.empty())
+                .withWork(open.work().withBulk(bulk).withPopup(Optional.of(RepoPopup.NewIssue.loading(id)))));
+        return new Effect.LoadIssueTemplates(id, open.repo());
+    }
+
+    public void onIssueTemplates(long requestId, IssueTemplates templates) {
+        updateRepoPopup(requestId, RepoPopup.NewIssue.class, issue -> {
+            RepoPopup.NewIssue loaded = issue.withTemplates(templates);
+            // Nothing to choose: the editor opens at once on a blank issue
+            return templates.templates().isEmpty() && templates.links().isEmpty()
+                    ? loaded.withDraft(Optional.of(RepoPopup.NewIssue.Draft.of(IssueTemplate.blank())))
+                    : loaded;
+        });
+    }
+
+    public void onIssueTemplatesFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.NewIssue.class,
+                issue -> issue.withFailure("Cannot read the issue templates: " + message));
+    }
+
+    /** The chooser, the editor, the confirmation or the running call, each with its own keys. */
+    private Effect newIssueCommand(RepoPopup.NewIssue issue, Command command) {
+        if (issue.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (issue.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> createIssue(issue);
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(issue.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        if (issue.draft().isPresent()) {
+            return draftCommand(issue, issue.draft().get(), command);
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(issue.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(issue.moved(1)));
+            case HOME -> setRepoPopup(Optional.of(issue.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(issue.moved(FAR)));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            case OPEN -> chooseTemplate(issue);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the chooser: a template opens the editor on its text; a contact link opens in the browser. */
+    private Effect chooseTemplate(RepoPopup.NewIssue issue) {
+        if (issue.loading()) {
+            return Effect.NONE;
+        }
+        int row = issue.clampedCursor();
+        List<IssueTemplate> choices = issue.choices();
+        if (row < choices.size()) {
+            return setRepoPopup(
+                    Optional.of(issue.withDraft(Optional.of(RepoPopup.NewIssue.Draft.of(choices.get(row))))));
+        }
+        int link = row - choices.size();
+        return link < issue.links().size()
+                ? new Effect.OpenUrl(issue.links().get(link).url())
+                : Effect.NONE;
+    }
+
+    /**
+     * The editor: Tab moves between the title and the description, Enter on the title goes to the description, and
+     * Ctrl+S proposes the issue. Esc with edits asks first, then goes back to the chooser.
+     */
+    private Effect draftCommand(RepoPopup.NewIssue issue, RepoPopup.NewIssue.Draft draft, Command command) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (command == Command.SAVE) {
+            if (draft.issue().isEmpty()) {
+                return setRepoPopup(Optional.of(issue.withDraft(Optional.of(draft.onTitle(true)))
+                        .withNote(Optional.of("An issue needs a title"))));
+            }
+            return setRepoPopup(Optional.of(issue.withProposed(true)));
+        }
+        if (command == Command.CLOSE_OVERLAY) {
+            if (draft.changed() && !draft.discarding()) {
+                return setRepoPopup(Optional.of(issue.withDraft(Optional.of(draft.askingToDiscard()))));
+            }
+            boolean chooser = issue.rows() > 1;
+            return setRepoPopup(chooser ? Optional.of(issue.withDraft(Optional.empty())) : Optional.empty());
+        }
+        if (command == Command.NEXT_TAB || command == Command.PREVIOUS_TAB) {
+            return editDraft(issue, draft.switched());
+        }
+        if (draft.onTitle()) {
+            PullPopup.Title title = draft.title();
+            return switch (command) {
+                case FOLD -> editDraft(issue, draft.withTitle(title.left()));
+                case UNFOLD -> editDraft(issue, draft.withTitle(title.right()));
+                case HOME -> editDraft(issue, draft.withTitle(title.home()));
+                case END -> editDraft(issue, draft.withTitle(title.end()));
+                case BACKSPACE -> editDraft(issue, draft.withTitle(title.backspace()));
+                case DELETE -> editDraft(issue, draft.withTitle(title.delete()));
+                case OPEN, MOVE_DOWN -> editDraft(issue, draft.onTitle(false));
+                default -> Effect.NONE;
+            };
+        }
+        int width = AppView.bodyTextWidth(this.width);
+        int page = Math.max(1, AppView.newIssueRows(height));
+        TextEdit edit = draft.body();
+        return switch (command) {
+            case MOVE_UP ->
+                edit.row() == 0 && TextEdit.chunkOf(TextEdit.starts(edit.lines().getFirst(), width), edit.column()) == 0
+                        ? editDraft(issue, draft.onTitle(true))
+                        : editDraft(issue, draft.withBody(edit.up(width)));
+            case MOVE_DOWN -> editDraft(issue, draft.withBody(edit.down(width)));
+            case PAGE_UP -> editDraft(issue, draft.withBody(edit.up(width, page)));
+            case PAGE_DOWN -> editDraft(issue, draft.withBody(edit.down(width, page)));
+            case FOLD -> editDraft(issue, draft.withBody(edit.left()));
+            case UNFOLD -> editDraft(issue, draft.withBody(edit.right()));
+            case HOME -> editDraft(issue, draft.withBody(edit.home()));
+            case END -> editDraft(issue, draft.withBody(edit.end()));
+            case BACKSPACE -> editDraft(issue, draft.withBody(edit.backspace()));
+            case DELETE -> editDraft(issue, draft.withBody(edit.delete()));
+            case OPEN -> editDraft(issue, draft.withBody(edit.newline()));
+            default -> Effect.NONE;
+        };
+    }
+
+    /** An edit of the draft: the reason an earlier Ctrl+S or GitHub gave goes, since the text changed. */
+    private Effect editDraft(RepoPopup.NewIssue issue, RepoPopup.NewIssue.Draft draft) {
+        return setRepoPopup(Optional.of(issue.withDraft(Optional.of(draft))));
+    }
+
+    /** Text typed or pasted into the new issue editor: the title stays on one line. */
+    private Effect typeIntoDraft(RepoPopup.NewIssue issue, String text) {
+        RepoPopup.NewIssue.Draft draft = issue.draft().orElseThrow();
+        return editDraft(
+                issue,
+                draft.onTitle()
+                        ? draft.withTitle(draft.title().typed(text.replaceAll("\\R+", " ")))
+                        : draft.withBody(draft.body().typed(text)));
+    }
+
+    /** Enter in the confirmation: the only place a new issue is sent to GitHub. */
+    private Effect createIssue(RepoPopup.NewIssue issue) {
+        Optional<IssueDraft> draft = issue.draft().flatMap(RepoPopup.NewIssue.Draft::issue);
+        if (draft.isEmpty()) {
+            return setRepoPopup(Optional.of(issue.withProposed(false)));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(issue.started(id)));
+        return new Effect.CreateIssue(id, state.open().repo(), draft.get());
+    }
+
+    /** GitHub created the issue: the popup closes on it, opened, and the list is read again to show it. */
+    public Effect onIssueCreated(long requestId, IssueDraft.Created created) {
+        if (runningNewIssue(requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        String text = "Created #" + created.number()
+                + created.typeDropped()
+                        .map(type -> " without the type " + type + ", which GitHub refused")
+                        .orElse("");
+        setOpen(open.withWork(open.work()
+                .withPopup(Optional.empty())
+                .withSection(Section.ISSUES)
+                .withIssue(Optional.of(
+                        IssueScreen.opening(created.number(), false).withNote(Optional.of(new Note(true, text)))))));
+        return new Effect.Batch(List.of(loadIssue(IssueScreen.Part.all()), loadWork()));
+    }
+
+    /** GitHub refused the issue: the editor comes back with the text as it was, and GitHub's reason under it. */
+    public void onIssueRefused(long requestId, String message) {
+        runningNewIssue(requestId)
+                .ifPresent(issue -> setRepoPopup(Optional.of(issue.withNote(Optional.of("Not created: " + message)))));
+    }
+
+    private Optional<RepoPopup.NewIssue> runningNewIssue(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.NewIssue.class::isInstance)
+                .map(RepoPopup.NewIssue.class::cast)
+                .filter(issue -> issue.running().filter(id -> id == requestId).isPresent());
     }
 
     /** The branch picker: typing filters, Enter proposes the switch, Esc clears the filter, then closes. */

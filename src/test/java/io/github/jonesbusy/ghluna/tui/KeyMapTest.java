@@ -210,7 +210,18 @@ class KeyMapTest {
                 KeyMap.repositoryTabHints(Section.ISSUES, Optional.empty(), false, false, "dashboard").stream()
                         .map(KeyMap.Hint::key)
                         .toList();
-        assertTrue(keys.containsAll(List.of("space", "x", "i u")), keys.toString());
+        assertTrue(keys.containsAll(List.of("n", "space", "x", "i u")), keys.toString());
+    }
+
+    @Test
+    void nOpensANewIssueOnlyOnTheIssuesTab() {
+        assertEquals(Command.FORK, KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('n'), KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.EDIT));
+        List<String> pulls =
+                KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "dashboard").stream()
+                        .map(KeyMap.Hint::key)
+                        .toList();
+        assertFalse(pulls.contains("n"), pulls.toString());
     }
 
     @Test
@@ -246,6 +257,11 @@ class KeyMapTest {
         assertEquals(
                 Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT), KeyMap.Mode.FILTER));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.CONTEXT));
+        // In an editor, Tab moves between its fields: the new issue's title and description
+        assertEquals(Command.NEXT_TAB, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.EDIT));
+        assertEquals(
+                Command.PREVIOUS_TAB,
+                KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT), KeyMap.Mode.EDIT));
     }
 
     @Test
@@ -381,7 +397,8 @@ class KeyMapTest {
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.EDIT));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.EDIT));
         assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.EDIT));
+        // Tab moves between an editor's fields; an editor with one field ignores it, so it never leaves the editor
+        assertEquals(Command.NEXT_TAB, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.EDIT));
     }
 
     @Test
