@@ -186,13 +186,27 @@ class WorkClientTest {
     }
 
     @Test
+    void closedIssuesAreListedOnlyWhenAsked() throws IOException {
+        String issues = "/repos/octocat/gh-luna/issues";
+        bodies.put(issues, "[" + issueJson(7, "Crash on resize", false) + "]");
+        WorkClient client = client(Optional.of(TOKEN));
+        client.issues(GH_LUNA, false, listed -> {});
+        client.issues(GH_LUNA, true, listed -> {});
+        List<String> asks =
+                asked.stream().filter(path -> path.startsWith(issues)).toList();
+        assertEquals(2, asks.size(), asked.toString());
+        assertTrue(asks.get(0).contains("state=open"), asks.get(0));
+        assertTrue(asks.get(1).contains("state=all"), asks.get(1));
+    }
+
+    @Test
     void issueListingLeavesPullRequestsOut() throws IOException {
         bodies.put(
                 "/repos/octocat/gh-luna/issues",
                 "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(8, "A pull request", true) + "]");
 
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, reports::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, reports::add);
         List<WorkItem> items = last(reports).items();
 
         assertEquals(1, items.size());
@@ -219,7 +233,7 @@ class WorkClientTest {
                     "author":{"login":"octocat"},"labels":{"nodes":[]}}}]}}}}""");
 
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, reports::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, reports::add);
 
         List<Integer> numbers =
                 last(reports).items().stream().map(WorkItem::number).toList();
@@ -229,7 +243,7 @@ class WorkClientTest {
 
         // A second open shows the saved pinned issues at once, before GitHub answers
         List<WorkClient.Listed> again = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, again::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, again::add);
         assertEquals(
                 List.of(9, 3, 7),
                 again.get(0).items().stream().map(WorkItem::number).toList());
@@ -242,7 +256,7 @@ class WorkClientTest {
                 "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(9, "Dependency Dashboard", false) + "]");
 
         List<WorkClient.Listed> reports = new ArrayList<>();
-        client(Optional.of(TOKEN)).issues(GH_LUNA, reports::add);
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, reports::add);
 
         assertEquals(
                 List.of(7, 9),

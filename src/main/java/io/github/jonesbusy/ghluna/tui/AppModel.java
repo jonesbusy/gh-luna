@@ -89,12 +89,13 @@ public final class AppModel {
 
         /**
          * The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. With
-         * {@code closedPulls}, the pull requests include closed and merged ones.
+         * {@code closedPulls}, the pull requests include closed and merged ones, and with {@code closedIssues}, the issues
+         * include closed ones.
          */
-        record LoadWork(long requestId, RepoRef repo, boolean closedPulls) implements Effect {
+        record LoadWork(long requestId, RepoRef repo, boolean closedPulls, boolean closedIssues) implements Effect {
 
             public LoadWork(long requestId, RepoRef repo) {
-                this(requestId, repo, false);
+                this(requestId, repo, false, false);
             }
         }
 
@@ -549,8 +550,8 @@ public final class AppModel {
                 if (detailOpen()) {
                     yield popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
                 }
-                if (repoPullList()) {
-                    yield toggleClosedPulls();
+                if (repoPullList() || repoIssueList()) {
+                    yield toggleClosed();
                 }
                 if (state.screen() == Screen.REPOSITORY) {
                     yield repositoryCommand(RepoOperation.CLONE);
@@ -1907,16 +1908,20 @@ public final class AppModel {
     }
 
     /**
-     * The key c on the pull requests tab: lists closed and merged pull requests too, or open ones only again. The list
-     * is read again; what is on screen stays until the answer arrives.
+     * The key c on the pull requests or the issues tab: lists closed (and merged) items too, or open ones only again. Each
+     * tab keeps its own choice. The lists are read again; what is on screen stays until the answer arrives.
      */
-    private Effect toggleClosedPulls() {
+    private Effect toggleClosed() {
         OpenRepo open = state.open();
         if (open.work().bulk().proposed().isPresent()
                 || open.work().bulk().running().isPresent()) {
             return Effect.NONE;
         }
-        setOpen(open.withWork(open.work().withClosedPulls(!open.work().closedPulls())));
+        RepoWork work = open.work();
+        setOpen(open.withWork(
+                work.section() == Section.ISSUES
+                        ? work.withClosedIssues(!work.closedIssues())
+                        : work.withClosedPulls(!work.closedPulls())));
         return loadWork();
     }
 
@@ -2125,7 +2130,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (result.operation() != PullOperation.APPROVE) {
-            // A closed or merged item leaves the open lists now; with closed pull requests shown, the reload
+            // A closed or merged item leaves the open lists now; with closed items shown, the reload
             // brings it back with its new state
             Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
             setOpen(open.withWork(work.withPulls(without(work.pulls().items(), result), now())
@@ -2222,7 +2227,8 @@ public final class AppModel {
         setOpen(open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class))));
         List<Effect> effects = new ArrayList<>(List.of(
                 new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
-                new Effect.LoadWork(id, open.repo(), open.work().closedPulls())));
+                new Effect.LoadWork(
+                        id, open.repo(), open.work().closedPulls(), open.work().closedIssues())));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
         }
@@ -2254,7 +2260,11 @@ public final class AppModel {
     private Effect loadWork() {
         long id = nextId();
         setOpen(state.open().withListsRequest(id));
-        return new Effect.LoadWork(id, state.open().repo(), state.open().work().closedPulls());
+        return new Effect.LoadWork(
+                id,
+                state.open().repo(),
+                state.open().work().closedPulls(),
+                state.open().work().closedIssues());
     }
 
     /** Whether the arrows go to the file tree: the overview of a clone, with nothing proposed or open over it. */

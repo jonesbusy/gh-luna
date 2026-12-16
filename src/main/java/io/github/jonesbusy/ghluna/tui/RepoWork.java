@@ -10,6 +10,7 @@ import java.util.Optional;
  * not cloned.
  *
  * @param closedPulls whether the pull requests tab lists closed and merged pull requests too, not only open ones
+ * @param closedIssues whether the issues tab lists closed issues too, not only open ones
  * @param popup the branch picker or the file viewer over the overview, the new issue popup, the workflow picker and a
  *     run over the actions tab, or a release over the releases tab
  * @param actions the workflow runs of the actions tab
@@ -24,6 +25,7 @@ public record RepoWork(
         FileTree files,
         Dashboard.Bulk bulk,
         boolean closedPulls,
+        boolean closedIssues,
         Optional<RepoPopup> popup,
         ActionsTab actions,
         ReleasesTab releases) {
@@ -38,6 +40,7 @@ public record RepoWork(
                 Optional.empty(),
                 files,
                 bulk,
+                false,
                 false,
                 Optional.empty(),
                 ActionsTab.initial(),
@@ -63,6 +66,7 @@ public record RepoWork(
                 files,
                 bulk,
                 closedPulls,
+                false,
                 popup,
                 ActionsTab.initial(),
                 ReleasesTab.initial());
@@ -77,6 +81,7 @@ public record RepoWork(
                 Optional.empty(),
                 FileTree.EMPTY,
                 Dashboard.Bulk.none(),
+                false,
                 false,
                 Optional.empty(),
                 ActionsTab.initial(),
@@ -102,7 +107,8 @@ public record RepoWork(
     }
 
     public RepoWork withSection(Section value) {
-        return new RepoWork(value, pulls, issues, pull, issue, files, bulk, closedPulls, popup, actions, releases);
+        return new RepoWork(
+                value, pulls, issues, pull, issue, files, bulk, closedPulls, closedIssues, popup, actions, releases);
     }
 
     public RepoWork withPulls(Items items, Instant readAt) {
@@ -115,6 +121,7 @@ public record RepoWork(
                 files,
                 bulk,
                 closedPulls,
+                closedIssues,
                 popup,
                 actions,
                 releases);
@@ -130,6 +137,7 @@ public record RepoWork(
                 files,
                 bulk,
                 closedPulls,
+                closedIssues,
                 popup,
                 actions,
                 releases);
@@ -151,6 +159,7 @@ public record RepoWork(
                         files,
                         bulk,
                         closedPulls,
+                        closedIssues,
                         popup,
                         actions,
                         releases);
@@ -164,6 +173,7 @@ public record RepoWork(
                         files,
                         bulk,
                         closedPulls,
+                        closedIssues,
                         popup,
                         actions,
                         releases);
@@ -180,6 +190,7 @@ public record RepoWork(
                 files,
                 bulk,
                 closedPulls,
+                closedIssues,
                 popup,
                 actions,
                 releases);
@@ -196,33 +207,45 @@ public record RepoWork(
                 files,
                 bulk,
                 closedPulls,
+                closedIssues,
                 popup,
                 actions,
                 releases);
     }
 
     public RepoWork withFiles(FileTree value) {
-        return new RepoWork(section, pulls, issues, pull, issue, value, bulk, closedPulls, popup, actions, releases);
+        return new RepoWork(
+                section, pulls, issues, pull, issue, value, bulk, closedPulls, closedIssues, popup, actions, releases);
     }
 
     public RepoWork withBulk(Dashboard.Bulk value) {
-        return new RepoWork(section, pulls, issues, pull, issue, files, value, closedPulls, popup, actions, releases);
+        return new RepoWork(
+                section, pulls, issues, pull, issue, files, value, closedPulls, closedIssues, popup, actions, releases);
     }
 
     public RepoWork withClosedPulls(boolean value) {
-        return new RepoWork(section, pulls, issues, pull, issue, files, bulk, value, popup, actions, releases);
+        return new RepoWork(
+                section, pulls, issues, pull, issue, files, bulk, value, closedIssues, popup, actions, releases);
+    }
+
+    public RepoWork withClosedIssues(boolean value) {
+        return new RepoWork(
+                section, pulls, issues, pull, issue, files, bulk, closedPulls, value, popup, actions, releases);
     }
 
     public RepoWork withPopup(Optional<RepoPopup> value) {
-        return new RepoWork(section, pulls, issues, pull, issue, files, bulk, closedPulls, value, actions, releases);
+        return new RepoWork(
+                section, pulls, issues, pull, issue, files, bulk, closedPulls, closedIssues, value, actions, releases);
     }
 
     public RepoWork withActions(ActionsTab value) {
-        return new RepoWork(section, pulls, issues, pull, issue, files, bulk, closedPulls, popup, value, releases);
+        return new RepoWork(
+                section, pulls, issues, pull, issue, files, bulk, closedPulls, closedIssues, popup, value, releases);
     }
 
     public RepoWork withReleases(ReleasesTab value) {
-        return new RepoWork(section, pulls, issues, pull, issue, files, bulk, closedPulls, popup, actions, value);
+        return new RepoWork(
+                section, pulls, issues, pull, issue, files, bulk, closedPulls, closedIssues, popup, actions, value);
     }
 
     /** The list of pull requests or issues on the current tab, or empty on the other tabs. */
@@ -256,6 +279,7 @@ public record RepoWork(
                         files,
                         bulk,
                         closedPulls,
+                        closedIssues,
                         popup,
                         actions,
                         releases);
@@ -269,6 +293,7 @@ public record RepoWork(
                         files,
                         bulk,
                         closedPulls,
+                        closedIssues,
                         popup,
                         actions,
                         releases);

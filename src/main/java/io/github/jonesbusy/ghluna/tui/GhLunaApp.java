@@ -434,7 +434,7 @@ public final class GhLunaApp extends ToolkitApp {
                     report -> work.pullRequests(load.repo(), load.closedPulls(), report),
                     items -> runner().runOnRenderThread(() -> model.onPulls(id, items)));
             showing(
-                    report -> work.issues(load.repo(), report),
+                    report -> work.issues(load.repo(), load.closedIssues(), report),
                     items -> runner().runOnRenderThread(() -> model.onIssues(id, items)));
         } finally {
             runner().runOnRenderThread(() -> model.onWorkDone(id));

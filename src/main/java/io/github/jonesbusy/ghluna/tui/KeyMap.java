@@ -326,7 +326,7 @@ public final class KeyMap {
         return repositoryTabHints(section, update, clone, syncFork, homeLabel, hidingStale, upstream, files, false);
     }
 
-    /** {@code closedPulls} is whether the pull requests tab lists closed ones too: c then offers open only. */
+    /** {@code closed} is whether the pull requests or issues tab lists closed ones too: c then offers open only. */
     public static List<Hint> repositoryTabHints(
             Section section,
             Optional<RepoOperation> update,
@@ -336,7 +336,7 @@ public final class KeyMap {
             boolean hidingStale,
             boolean upstream,
             boolean files,
-            boolean closedPulls) {
+            boolean closed) {
         return repositoryTabHints(
                 section,
                 update,
@@ -346,7 +346,7 @@ public final class KeyMap {
                 hidingStale,
                 upstream,
                 files,
-                closedPulls,
+                closed,
                 false,
                 false,
                 Optional.empty());
@@ -365,7 +365,7 @@ public final class KeyMap {
             boolean hidingStale,
             boolean upstream,
             boolean files,
-            boolean closedPulls,
+            boolean closed,
             boolean reset,
             boolean branches,
             Optional<String> delete) {
@@ -426,8 +426,8 @@ public final class KeyMap {
             hints.add(new Hint("↑↓", "move"));
             hints.add(new Hint("o", "browser"));
             hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
+            hints.add(new Hint("c", closed ? "open only" : "show closed"));
             if (section == Section.PULLS) {
-                hints.add(new Hint("c", closedPulls ? "open only" : "show closed"));
                 hints.add(new Hint("space", "mark"));
                 hints.add(new Hint("a m x", "approve, merge or close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
@@ -653,7 +653,7 @@ public final class KeyMap {
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S", "Filter (esc clears), or choose an order"),
             new Hint("h", "Show or hide items idle for a month"),
-            new Hint("c", "Comment; scope, clone, or show closed pulls"),
+            new Hint("c", "Comment; scope, clone, or show closed"),
             new Hint("r R H", "Refresh; on a comment: reply, hide or delete"),
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("n x", "Fork or delete a fork; issues tab: new issue"),
