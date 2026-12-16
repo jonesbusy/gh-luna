@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions  v1.2.3
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
 ╭ ╭ Checks of #42 ───────────────────────────────────────────────────────────╮─╮
 │ │ ✗ 2 failing   ✓ 1 passing                                                │ │
 │ │› ✗ build                                failure                  1m 23s  │ │

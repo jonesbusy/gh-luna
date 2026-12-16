@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 
 @EnabledOnOs({OS.LINUX, OS.MAC})
 class ProcessesTest {
@@ -69,5 +72,25 @@ class ProcessesTest {
                 IOException.class,
                 () -> Processes.run(
                         List.of("gh-luna-no-such-command"), Optional.empty(), Map.of(), false, Duration.ofSeconds(1)));
+    }
+
+    @Test
+    void feedPassesTheInputAndReturnsTheExitCode(@TempDir Path dir) throws IOException {
+        Path out = dir.resolve("copied");
+        int code = Processes.feed(
+                List.of("sh", "-c", "cat > \"$0\"; exit 4", out.toString()),
+                "https://github.com/octocat/gh-luna",
+                Duration.ofSeconds(10));
+        assertEquals(4, code);
+        assertEquals("https://github.com/octocat/gh-luna", Files.readString(out));
+    }
+
+    @Test
+    void feedDoesNotWaitForAChildThatKeepsRunning() throws IOException {
+        long start = System.nanoTime();
+        // Like xclip: the command exits at once and leaves a child behind
+        int code = Processes.feed(List.of("sh", "-c", "cat >/dev/null; sleep 30 &"), "text", Duration.ofSeconds(10));
+        assertEquals(0, code);
+        assertTrue(Duration.ofNanos(System.nanoTime() - start).compareTo(Duration.ofSeconds(5)) < 0);
     }
 }

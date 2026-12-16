@@ -3,7 +3,7 @@
 ## Screens
 
 - Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues,
-  actions).
+  actions, releases).
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
   (`v`), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
@@ -34,8 +34,16 @@
   which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). A log is laid out by `LogText`, as
   `DiffText` lays out a diff, and opens at its first error. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
   follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
+- The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
+  (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
+  `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.
+  Tab moves the arrows between the two; `AppView.releaseNotesRows` is the notes' height, shared by the view and the
+  model's scroll bound. `y` (`Command.COPY_LINK`) emits `Effect.Copy`; `GhLunaApp` tries `Clipboard.commands`, then
+  writes `Clipboard.osc52` through the TamboUI backend on the render thread, and reports a `Note` through
+  `AppModel.onCopied`. An OSC 52 copy cannot be confirmed, so its note is information, not a success.
 - On a header too narrow for the tabs and the repository's name, the tabs take their short labels
-  (`Section.shortLabel()`): "Pulls" instead of "Pull requests".
+  (`Section.shortLabel()`): "Pulls" instead of "Pull requests". Narrower still, the brand drops its name, then only
+  the tab on screen keeps its count.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
   pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The
   repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal waits in the

@@ -59,6 +59,9 @@ public sealed interface Action {
         TAB_PULLS,
         TAB_ISSUES,
         TAB_ACTIONS,
+        TAB_RELEASES,
+        /** y: copies a link to the clipboard: a release page on the releases tab, a file's download in a release. */
+        COPY_LINK,
         NEXT_TAB,
         PREVIOUS_TAB,
         NONE

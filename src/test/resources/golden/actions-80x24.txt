@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
 ╭ Workflow runs 3 ─────────────────────────────────────────────────────────────╮
 │ › ✗ CI             Fix the parser                          main          5m  │
 │   ⋯ Docs           Publish the docs                        main         12m  │
@@ -21,4 +21,4 @@
 │ ✗ failure · push · main · by alice · 5m ago · took 3m 15s                    │
 │ https://github.com/octocat/gh-luna/actions/runs/103                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  overview  esc  back  enter  jobs  w  workflow  ?  help  q  quit  ✓ 13:00
+  tab  releases  esc  back  enter  jobs  w  workflow  ?  help  q  quit  ✓ 13:00

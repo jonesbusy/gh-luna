@@ -53,6 +53,11 @@
   workflow by hand (`POST .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch
   form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. There is no
   re-run and no cancel: adding one is a write, so update the scope in `README.md` first.
+- Releases are read only, in `ReleasesClient`: the latest 30 (`GET /repos/{repo}/releases`), and which one GitHub
+  marks as the latest (`GET .../releases/latest`, a 404 when there is none: no release is marked). The source archive
+  links are built from the tag (`https://github.com/{repo}/archive/refs/tags/{tag}.zip`), as GitHub's release page
+  links them, and left out for a draft. There is no write: creating, editing or deleting a release needs an update to
+  the scope in `README.md` first.
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps
   the last lines of a long log. Use it for any other download GitHub hands out through a redirect.
@@ -74,9 +79,10 @@
 
 - Load the signed-in user's own repositories by default. Other owners load only when the user asks.
 - Repositories arrive 100 per request. Show local clones at once, then add the GitHub list as pages arrive.
-- Lists on a repository screen show the first 30 open items, and the actions tab the latest 30 runs. Do not add paging
-  to a new list without asking for it. The actions tab reads its runs the first time it is shown, not with the
-  repository.
+- Lists on a repository screen show the first 30 open items, the actions tab the latest 30 runs, and the releases tab
+  the latest 30 releases. Do not add paging
+  to a new list without asking for it. The actions and releases tabs read their lists the first time they are
+  shown, not with the repository.
 - Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `WorkClient`
   reports the saved copy first, then GitHub's answer. Pull request and issue lists send `If-None-Match`, because a 304

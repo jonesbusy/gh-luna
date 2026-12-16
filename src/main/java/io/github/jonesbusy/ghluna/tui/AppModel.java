@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -194,6 +196,15 @@ public final class AppModel {
 
         /** The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only. */
         record LoadJobLog(long requestId, RepoRef repo, long jobId) implements Effect {}
+
+        /** The latest releases of a repository, reported through {@link #onReleases}. Read-only. */
+        record LoadReleases(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * Puts {@code text} on the clipboard, reported through {@link #onCopied}. {@code what} names it in the note:
+         * "the link of v1.2.0".
+         */
+        record Copy(String text, String what) implements Effect {}
 
         /**
          * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
@@ -396,6 +407,10 @@ public final class AppModel {
                         move(pick.index() - work.actions().clampedCursor());
                         yield open();
                     }
+                    case RELEASES -> {
+                        move(pick.index() - work.releases().clampedCursor());
+                        yield open();
+                    }
                 };
             }
         };
@@ -428,6 +443,7 @@ public final class AppModel {
             case TAB_PULLS -> selectTab(Section.PULLS);
             case TAB_ISSUES -> selectTab(Section.ISSUES);
             case TAB_ACTIONS -> selectTab(Section.ACTIONS);
+            case TAB_RELEASES -> selectTab(Section.RELEASES);
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
             case TOGGLE_HELP -> {
@@ -501,6 +517,7 @@ public final class AppModel {
                 yield detailOpen() ? proposeDetail(PullOperation.ASSIGN) : Effect.NONE;
             }
             case OPEN_BROWSER -> openInBrowser();
+            case COPY_LINK -> onReleases() ? copyRelease() : Effect.NONE;
             case UPSTREAM -> upstream();
             case FORKS -> forks();
             case START_FILTER -> startFilter();
@@ -1270,6 +1287,13 @@ public final class AppModel {
             state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
             return Effect.NONE;
         }
+        if (onReleases()) {
+            List<String> options =
+                    Arrays.stream(ReleaseSort.values()).map(ReleaseSort::label).toList();
+            int current = state.open().work().releases().sort().ordinal();
+            state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
+            return Effect.NONE;
+        }
         focusedFilter().ifPresent(filter -> {
             List<ListSort> choices = ListSort.choices(acrossRepos());
             List<String> options = choices.stream().map(ListSort::label).toList();
@@ -1313,6 +1337,10 @@ public final class AppModel {
             setActions(state.open().work().actions().withSort(RunSort.values()[index]));
             return;
         }
+        if (onReleases()) {
+            setReleases(state.open().work().releases().withSort(ReleaseSort.values()[index]));
+            return;
+        }
         ListSort chosen = ListSort.choices(acrossRepos()).get(index);
         focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withSort(chosen)));
     }
@@ -1331,10 +1359,8 @@ public final class AppModel {
         }
         focusedFilter()
                 .filter(ListFilter::typing)
-                .ifPresent(filter -> setFocusedFilter(filter.withKeyword(
-                        FilterQuery.complete(
-                                filter.keyword(), onActions() ? ActionsTab.QUALIFIERS : ListFilter.QUALIFIERS),
-                        true)));
+                .ifPresent(filter -> setFocusedFilter(
+                        filter.withKeyword(FilterQuery.complete(filter.keyword(), qualifiers()), true)));
         return Effect.NONE;
     }
 
@@ -1663,14 +1689,17 @@ public final class AppModel {
     }
 
     /**
-     * The keys 1 to 4: the tabs of the open repository. Elsewhere they do nothing. The actions tab reads its runs the
-     * first time it is shown.
+     * The keys 1 to 5: the tabs of the open repository. Elsewhere they do nothing. The actions and releases tabs read
+     * their lists the first time they are shown.
      */
     private Effect selectTab(Section section) {
         if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen()) {
             setOpen(state.open().withWork(state.open().work().withSection(section)));
             if (section == Section.ACTIONS && !state.open().work().actions().asked()) {
                 return loadRuns();
+            }
+            if (section == Section.RELEASES && !state.open().work().releases().asked()) {
+                return loadReleases();
             }
         }
         return Effect.NONE;
@@ -1709,6 +1738,7 @@ public final class AppModel {
             case PULLS -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openPull();
             case ISSUES -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openIssue();
             case ACTIONS -> openRun();
+            case RELEASES -> openRelease();
         };
     }
 
@@ -1794,6 +1824,7 @@ public final class AppModel {
             case PULLS -> work.pulls().selected().map(WorkItem::url);
             case ISSUES -> work.issues().selected().map(WorkItem::url);
             case ACTIONS -> work.actions().selected().map(WorkflowRun::url);
+            case RELEASES -> work.releases().selected().map(Release::url);
         };
     }
 
@@ -2201,6 +2232,9 @@ public final class AppModel {
         if (open.work().actions().asked()) {
             effects.add(loadRuns());
         }
+        if (open.work().releases().asked()) {
+            effects.add(loadReleases());
+        }
         return new Effect.Batch(effects);
     }
 
@@ -2391,6 +2425,7 @@ public final class AppModel {
                     case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
                     case RepoPopup.Run run -> run.requestId() == requestId;
                     case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
+                    case RepoPopup.ReleasePage ignored -> false;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -2409,6 +2444,7 @@ public final class AppModel {
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
+            case RepoPopup.ReleasePage page -> releaseCommand(page, command);
         };
     }
 
@@ -2859,6 +2895,115 @@ public final class AppModel {
                 && checks.log().filter(log -> log.requestId() == requestId).isPresent()) {
             updatePull(pull ->
                     pull.withPopup(Optional.of(checks.withLog(checks.log().map(change)))));
+        }
+    }
+
+    // Releases
+
+    /** Whether the releases tab is on screen, with no pull request or issue open over it. */
+    private boolean onReleases() {
+        return state.screen() == Screen.REPOSITORY
+                && !state.open().work().detailOpen()
+                && state.open().work().section() == Section.RELEASES;
+    }
+
+    private void setReleases(ReleasesTab releases) {
+        setOpen(state.open().withWork(state.open().work().withReleases(releases)));
+    }
+
+    /** The qualifiers of the list on screen, suggested while its keyword is typed. */
+    private List<String> qualifiers() {
+        if (onActions()) {
+            return ActionsTab.QUALIFIERS;
+        }
+        return onReleases() ? ReleasesTab.QUALIFIERS : ListFilter.QUALIFIERS;
+    }
+
+    /** Reads the releases again. The releases on screen stay meanwhile. */
+    private Effect loadReleases() {
+        long id = nextId();
+        setReleases(state.open().work().releases().requesting(id));
+        return new Effect.LoadReleases(id, state.open().repo());
+    }
+
+    /** Enter on a release: its notes and files, from the list already read. */
+    private Effect openRelease() {
+        return state.open()
+                .work()
+                .releases()
+                .selected()
+                .map(release -> setRepoPopup(Optional.of(RepoPopup.ReleasePage.of(release))))
+                .orElse(Effect.NONE);
+    }
+
+    /** The key y on the releases tab: the link of the release under the cursor. */
+    private Effect copyRelease() {
+        return state.open()
+                .work()
+                .releases()
+                .selected()
+                .filter(release -> !release.url().isBlank())
+                .<Effect>map(release -> new Effect.Copy(release.url(), "the link of " + release.tag()))
+                .orElse(Effect.NONE);
+    }
+
+    /** A release takes the keys while it is open: the arrows go to the notes or the files, as Tab chose. */
+    private Effect releaseCommand(RepoPopup.ReleasePage page, Command command) {
+        int visible = AppView.releaseNotesRows(height, page.release());
+        int last = CommentText.layout(page.release().notes(), AppView.readerTextWidth(width))
+                        .size()
+                - visible;
+        IntFunction<Effect> step = delta -> setRepoPopup(
+                Optional.of(page.onFiles() ? page.moved(delta) : page.scrolledTo(page.scroll() + delta, last)));
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case NEXT_TAB, PREVIOUS_TAB ->
+                page.release().downloads().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(page.switched()));
+            case MOVE_UP -> step.apply(-1);
+            case MOVE_DOWN -> step.apply(1);
+            case PAGE_UP -> step.apply(-Math.max(1, visible - 1));
+            case PAGE_DOWN -> step.apply(Math.max(1, visible - 1));
+            case HOME -> step.apply(-FAR);
+            case END -> step.apply(FAR);
+            case COPY_LINK ->
+                page.selected()
+                        .<Effect>map(asset -> new Effect.Copy(asset.url(), "the link of " + asset.name()))
+                        .orElse(Effect.NONE);
+            case OPEN_BROWSER -> browse(page.release().url());
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The releases of the releases tab, for the read that asked for them. */
+    public void onReleases(long requestId, List<Release> releases) {
+        updateReleases(requestId, tab -> tab.withReleases(releases));
+    }
+
+    public void onReleasesFailure(long requestId, String message) {
+        updateReleases(requestId, tab -> tab.withFailure(message));
+    }
+
+    public void onReleasesSignIn(long requestId) {
+        updateReleases(requestId, ReleasesTab::needingSignIn);
+    }
+
+    private void updateReleases(long requestId, UnaryOperator<ReleasesTab> change) {
+        if (state.open() == null || state.open().work().releases().requestId() != requestId) {
+            return;
+        }
+        setReleases(change.apply(state.open().work().releases()));
+    }
+
+    /** What a copy reported: the note goes on the release open over the tab, or else on the tab. */
+    public void onCopied(Note note) {
+        if (state.screen() != Screen.REPOSITORY || state.open() == null) {
+            return;
+        }
+        if (state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
+            setRepoPopup(Optional.of(page.withNote(Optional.of(note))));
+        } else {
+            setReleases(state.open().work().releases().withNotice(Optional.of(note)));
         }
     }
 

@@ -94,6 +94,38 @@ public final class Processes {
         }
     }
 
+    /**
+     * Runs {@code command} with {@code input} on its standard input, and returns its exit code. Its output is dropped,
+     * not read: a clipboard tool such as xclip leaves a child behind that keeps the selection, and would hold a pipe open.
+     *
+     * @throws IOException when the command cannot start or fails to finish before {@code timeout}
+     */
+    public static int feed(List<String> command, String input, Duration timeout) throws IOException {
+        Process process = new ProcessBuilder(command)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        String name =
+                command.isEmpty() ? "command" : Path.of(command.getFirst()).getFileName() + "";
+        try {
+            try (var in = process.getOutputStream()) {
+                in.write(input.getBytes(StandardCharsets.UTF_8));
+            }
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                stop(process);
+                throw new TimedOut(name + " did not finish in time");
+            }
+            return process.exitValue();
+        } catch (IOException e) {
+            stop(process);
+            throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            stop(process);
+            throw new IOException(name + " was interrupted", e);
+        }
+    }
+
     /** Asks the process and its children to stop, so git can clean up, then kills what is left. */
     static void stop(Process process) {
         List<ProcessHandle> children = process.descendants().toList();

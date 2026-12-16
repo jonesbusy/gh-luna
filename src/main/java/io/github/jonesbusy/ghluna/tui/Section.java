@@ -5,7 +5,8 @@ public enum Section {
     OVERVIEW("Overview", "Overview"),
     PULLS("Pull requests", "Pulls"),
     ISSUES("Issues", "Issues"),
-    ACTIONS("Actions", "Actions");
+    ACTIONS("Actions", "Actions"),
+    RELEASES("Releases", "Releases");
 
     private final String label;
     private final String shortLabel;

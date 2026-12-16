@@ -1,0 +1,16 @@
+ ◆ octoc...    Overview   Pulls   Issues   Actions   Rele...
+╭ ╭ v1.2.0 · gh-luna 1.2.0 ──────────────────────────────╮─╮
+│ │ ✓ Latest · published 3d ago · by alice · 2 files ·...│ │
+│ │ What's changed                                       │ │
+│ │                                                      │ │
+│ │ • Show the releases of a repository                  │ │
+│ │ • Copy a download link with y                        │ │
+│ │                                                      │ │
+│ │ Full changelog:                                      │ │
+╰─│ Files 2 + source code · notes 1–6 of 8               │─╯
+╭ │› gh-luna-linux-x86_64               12 MB  ↓ 1,204   │─╮
+│ │  gh-luna-macos-aarch64              12 MB    ↓ 310   │ │
+│ │ https://github.com/octocat/gh-luna/releases/downlo...│ │
+│ │ ↑↓ scroll · y copy link · tab files · o browser · ...│ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  y  copy link  esc  close  q  quit            ✓

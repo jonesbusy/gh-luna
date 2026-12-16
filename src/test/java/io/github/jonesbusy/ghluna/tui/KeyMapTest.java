@@ -495,4 +495,23 @@ class KeyMapTest {
         assertFalse(none.contains("w"), none.toString());
         assertFalse(none.contains("b"), none.toString());
     }
+
+    @Test
+    void fiveOpensTheReleasesAndYCopiesALink() {
+        assertEquals(Command.TAB_RELEASES, KeyMap.actionFor(KeyEvent.ofChar('5'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.COPY_LINK, KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.COPY_LINK, KeyMap.actionFor(KeyEvent.ofChar('Y'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('y'), KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void theReleasesTabOffersItsKeysBeforeRefresh() {
+        List<String> keys = KeyMap.repositoryTabHints(Section.RELEASES, Optional.empty(), false, false, "home").stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(keys.indexOf("y") < keys.indexOf("r"), keys.toString());
+        assertTrue(keys.contains("/") && keys.contains("S") && keys.contains("o"), keys.toString());
+        assertEquals("files", KeyMap.releaseHints(false).get(2).label());
+        assertEquals("notes", KeyMap.releaseHints(true).get(2).label());
+    }
 }
