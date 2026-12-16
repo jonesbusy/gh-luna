@@ -54,7 +54,7 @@
   so Esc goes back to it. Keep the same confirm-first rule for any new change.
 - `/` filters the list on screen, `h` shows or hides stale items and `S` opens the sort popup (`AppState.SortMenu`), with one `ListFilter`
   per dashboard tile and per repository tab (the picker keeps its own filter and `RepoSort`). The keyword is parsed by
-  `FilterQuery`; a new qualifier goes in the list's matcher, in its `QUALIFIERS` (suggested while typing) and in the README's table. The pull request screen loads
+  `FilterQuery`; a new qualifier goes in the list's matcher, in its `QUALIFIERS` (suggested while typing) and in the table in `docs/configuration.md`. The pull request screen loads
   its parts (`PullScreen.Part`) separately: keep each tile independent, and after a change, read again only the parts
   it changed.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
@@ -74,7 +74,7 @@
 - Text goes to the filter (`Mode.FILTER`), the scope dialog (`Mode.CONTEXT`) or an editor (`Mode.EDIT`: the title,
   the description or a comment). In
   these modes letters are text, never commands, so `q` is typed and only Ctrl+C quits.
-- When you add or change a key, update the key table in `README.md` and the `KeyMapTest` cases.
+- When you add or change a key, update `docs/keys.md` (and the quick start table in `README.md` if it lists the key) and the `KeyMapTest` cases.
 - `MouseMap` is the only place that turns a mouse event into an `Action`. The view marks clickable tabs, rows and
   links with `MouseMap.clicking` or `MouseMap.picking`; a click reads the mark from the rendered frame. A click never
   confirms a proposal. Test new click targets in `MouseMapTest`.
@@ -89,7 +89,7 @@
 - Colour carries meaning, never decoration: `reference` for a name the user acts on (a branch, a repository), the
   status roles for a state, `label()` for secondary text and for a neutral fact such as "not a fork". A label keeps
   GitHub's colour through `Theme.labelColor`, which lightens one too dark for a dark screen.
-- A new palette is a `Palette.builder(...)` constant added to `Palette.ALL`, then listed in `README.md`.
+- A new palette is a `Palette.builder(...)` constant added to `Palette.ALL`, then listed in `docs/configuration.md`.
   `GH_LUNA_THEME` picks it by name.
 - With `NO_COLOR` or `TERM=dumb`, the screen is monochrome. Key chips and the selection are reversed.
 - Every status also carries a symbol (`✓`, `!`, `✗`), so the meaning survives without colour. Keep that rule for any

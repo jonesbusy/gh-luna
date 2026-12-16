@@ -1,0 +1,188 @@
+# Features
+
+[← Back to README](../README.md) · [Keys](keys.md) · [Configuration](configuration.md)
+
+- [Dashboard](#dashboard)
+- [Repositories](#repositories)
+- [Local clones](#local-clones)
+- [Pull requests](#pull-requests)
+- [Issues](#issues)
+- [Comments](#comments)
+- [GitHub Actions](#github-actions)
+- [Releases](#releases)
+- [Bulk changes](#bulk-changes)
+- [What gh-luna writes](#what-gh-luna-writes)
+
+## Dashboard
+
+Your open pull requests, pull requests waiting for your review, and the pull requests and issues assigned to you.
+Each item shows in one tile only, so a review request you assign to yourself with `i` moves to *Assigned to you*, and
+`u` there takes you off it again. Each row shows the item's labels and its author in their own columns. Enter opens a
+pull request or an issue directly.
+
+Items nobody updated in the month before the list was read are [stale](configuration.md#stale-items) and hidden at
+first; `h` shows them.
+
+## Repositories
+
+- **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
+  the `local` scope (`c`) to see the clones only, which asks GitHub for nothing and works without a token. A clone that
+  GitHub's list leaves out is asked about once the list is in, and marked `✗ not on GitHub` when GitHub cannot find
+  its repository. Each row marks a private repository with `private`, a fork with `fork` and an archived repository
+  with `archived`, in words so they show without colour. The groups say where a repository was found
+  (`Cloned locally`, `Personal`, an organisation).
+- **Filter and sort every list:** `/` filters with GitHub-style qualifiers (`label:bug -is:draft`), and `S` sorts by
+  date, number, title, author, labels, repository or last push. See
+  [Filtering and sorting](configuration.md#filtering-and-sorting).
+- **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, the first 30 open
+  issues, the latest GitHub Actions runs and the latest releases. A pull request row shows its labels, author and
+  branch in their own columns, an issue row its labels; the *Selected* tile under the list names every label. `c` on
+  the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too (each tab on its
+  own); `c` again goes back to open ones only.
+- **Forks:** `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. `s` syncs a fork's
+  default branch from upstream. `n` forks another owner's repository into your account or one of your organisations,
+  chosen in a popup (your account first). It is refused when the destination already has a repository of that name or
+  a fork of it. `x` deletes one of your own forks once you type its full name, from the list or from the fork's
+  overview; a repository that is not a fork, or that someone else owns, is never deleted. Deleting needs the
+  `delete_repo` scope: `gh auth refresh -s delete_repo`.
+
+## Local clones
+
+- **File navigator:** for a cloned repository, the overview shows the working tree as git lists it (tracked and
+  untracked files, without `.git` and what `.gitignore` excludes). Enter on a file shows it, read-only, with syntax
+  colours for common languages; files over 1 MB, binary files and files that are not UTF-8 are not shown.
+- **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
+  none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
+  found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the
+  error says how to fix it.
+- **Git on a clone:** `u` updates the branch, or switches to the default branch and updates it, without merge
+  commits. `b` picks any local or remote branch, filtered as you type, to switch to and update. `w` resets the branch
+  to its upstream (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped,
+  untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is
+  refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
+  switch when one is in the way. `u` on a branch that is already up to date says so as information, not as an error.
+- **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
+  for example), the overview says so and `x` offers to delete the clone from the disk. The popup lists what is lost
+  (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
+  repository's full name. Just before deleting, gh-luna asks GitHub again and checks that git cannot reach the clone's
+  remote either; any doubt keeps the clone. Only a real clone folder strictly inside the scanned folder is deleted:
+  never a link to one, a worktree, a submodule, the scanned folder itself or a clone you started gh-luna in. Links
+  inside the clone are removed as links, never followed.
+
+## Pull requests
+
+- **Pull request screen:** its link, its merge status, who approved or asked for changes, the checks of its head
+  commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
+  description, and the latest 30 or more conversation comments and the latest 30 diff comments, newest first. The
+  description has its own tile above the comments (on a terminal too short for both, it is the first row of the
+  comments). Enter on it, or on a comment, shows it in full in a popup with basic Markdown laid out. See
+  [how the screen loads](configuration.md#pull-request-screen).
+- **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
+  `←` `→` jump between files, and `o` opens the files tab on GitHub. It shows the first 100 files; a binary file, or
+  one too large for GitHub to send, says so.
+- **Every check:** `C` lists every check of the head commit (up to a thousand check runs and a thousand commit
+  statuses), failing ones first, with what each reported and how long it ran. Enter on a GitHub Actions check shows
+  the [log of its job](#github-actions); Enter on a check of another app (Jenkins, CircleCI, …) opens it in the browser.
+- **Merge popup:** `m` lists the merges the pull request accepts now, one row per method the repository allows
+  (merge commit, squash, rebase). Where a required review or check is still missing and the repository allows
+  auto-merge, it offers auto-merge with each method; where auto-merge is on, it offers to turn it off. An admin, or
+  anyone a ruleset lets bypass the requirements, is also offered an admin merge past branch protection. A repository
+  that hides its settings from you gets every method, and GitHub refuses the ones it does not allow.
+- **Approve, close, draft:** `a` approves, `x` closes without merging, `t` marks a draft ready for review or converts
+  it back to a draft.
+- **Copilot review:** `g` opens a popup that says whether Copilot has reviewed the pull request already, then lists
+  the review efforts: the repository's default, lite, balanced, max or adaptive. Each review uses Copilot credits, so
+  the confirmation names the effort and the earlier reviews. GitHub refuses an effort your plan or the repository does
+  not allow, and a new request while Copilot is still on the last one. Copilot takes a few minutes: `r` shows its
+  review once it is there.
+- **Edit:** `e` edits the title in place, `e` in the description popup edits the description (Enter breaks the line,
+  `Ctrl+S` finishes), and `l` ticks and unticks labels among the first 100 of the repository. A label change adds and
+  removes only the labels you changed, so a label someone else added meanwhile stays.
+- **Assign yourself:** `i` adds you to the assignees and `u` removes you. Other assignees are never changed.
+
+## Issues
+
+- **Issue screen:** its title, its state (open, or closed as completed or not planned), author, labels, assignees and
+  link, then its description and the latest 30 comments, newest first. `e`, `l`, `i` and `u` work as on a pull request.
+- **New issue from a template:** `n` on the issues tab lists the repository's issue templates (issue forms and
+  Markdown templates in `.github/ISSUE_TEMPLATE`, or the owner's `.github` repository when it has none), then the blank
+  issue when the repository allows one, then its contact links. An issue form becomes the Markdown GitHub writes from
+  it, one `###` heading per field; what the form shows around a field goes in HTML comments that GitHub does not show.
+  `Tab` moves between the title and the description, `Ctrl+S` finishes, and the issue is created with the template's
+  labels, assignees and type, then opens.
+- **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back).
+  It works on the issue's screen, on the issues tab, or on the dashboard.
+- **Pinned issues** come first in the issues tab in the default order, as on GitHub.
+
+## Comments
+
+- **Comment and reply:** `c` writes a new comment. `R` replies to the description or the comment under the cursor:
+  the reply starts with its first lines quoted and a mention of its author, as GitHub's quote reply does. You, bots and
+  deleted accounts are not mentioned. Write Markdown; Enter breaks the line, `Ctrl+S` proposes the comment and a
+  second Enter posts it. A comment GitHub refuses comes back with your text. Comments on the diff are answered on
+  GitHub, in their thread; gh-luna never edits a comment.
+- **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
+  outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
+  and Enter still reads it in full.
+
+## GitHub Actions
+
+- **Actions tab (`4`):** the latest 30 workflow runs, newest first: outcome, workflow, title, branch and age, and the
+  selected run in full underneath (event, actor, length, attempt). `w` lists the repository's workflows (a disabled
+  one says why) to show the runs of one only; Esc shows every workflow again. Enter on a run lists its jobs, the
+  cursor on the first one that failed, with the steps of the job under the cursor.
+- **Run a workflow:** `t` runs a workflow that has a `workflow_dispatch` trigger. Its file is read for the trigger's
+  inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
+  Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
+  `Ctrl+S` proposes the run and `Enter` starts it. A required input left empty, or a number input that is not a
+  number, keeps the run from being proposed.
+- **Job logs:** opened at the first error. Timestamps and terminal colours are removed, a group (usually a step)
+  starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
+  GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
+  last 50,000 lines. gh-luna never re-runs or cancels a workflow.
+
+## Releases
+
+- **Releases tab (`5`):** the latest 30 releases, newest first: tag, name, whether it is the latest release (`✓`), a
+  pre-release (`!`) or a draft (`–`), and its age, with the selected release in full underneath. Drafts show only to
+  users who can push. Enter shows its notes, then its files and the source code archives. The tab only reads: it never
+  creates, edits or deletes a release.
+- **Copy a download link:** `y` copies the link of the chosen file, or on the tab the link of the release under the
+  cursor. gh-luna uses the system's clipboard command (`pbcopy`, `clip`, `clip.exe` under WSL, `wl-copy`, `xclip` or
+  `xsel`). Without one, or over SSH, it asks the terminal to copy the link (OSC 52): most terminals do, some only once
+  allowed in their settings, and inside tmux `set-clipboard on` or `allow-passthrough on` is needed.
+
+## Bulk changes
+
+Mark items with `space` on the dashboard or on a repository's pull requests and issues tabs. Each tab acts on its own
+marks.
+
+- **Approve, merge and close pull requests:** each one is read again and checked before its change, five at a time.
+  A bulk merge is never an admin merge; each merges with a merge commit where its repository allows one, otherwise
+  squashed or rebased.
+- **Close or assign issues**, as completed or not planned.
+- **Labels:** `l` opens the label picker for the marked items, all of one repository. The labels every item has start
+  ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent
+  as adds and removes per item, so a label added on GitHub since the list was read stays.
+
+## What gh-luna writes
+
+> [!IMPORTANT]
+> gh-luna changes nothing until you confirm. Every change opens a popup that names it exactly: Enter confirms, Esc
+> cancels. A mouse click never confirms.
+
+The full list of writes:
+
+- **On disk:** clone a repository, update a branch, switch a clone to another branch, reset a clone to its upstream,
+  delete the clone of a repository GitHub no longer has (only once you type its name).
+- **Repositories:** sync a fork, fork a repository, delete one of your own forks (never a repository that is not a
+  fork, and only once you type its name).
+- **Pull requests:** approve, merge with the method you choose (as an admin or a bypass actor when branch protection
+  blocks it), turn auto-merge on or off, mark a draft ready or convert to a draft, close without merging, ask Copilot
+  for a review (it uses your Copilot credits).
+- **Issues:** create one (from a template or blank), close as completed or not planned.
+- **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
+  a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you).
+- **Actions:** run a workflow that has a `workflow_dispatch` trigger.
+
+It never edits a comment, comments on the diff, reopens or re-runs anything. The file viewer never writes.

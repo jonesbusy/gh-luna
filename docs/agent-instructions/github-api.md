@@ -42,7 +42,7 @@
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch and reset are local `git` commands, not API
-  writes. A new write needs a user confirmation on a repository screen and an update to the scope in `README.md`.
+  writes. A new write needs a user confirmation on a repository screen and an update to the scope in `docs/features.md#what-gh-luna-writes`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it past branch protection from an
   admin or a ruleset bypass actor. The screen offers it only when the merge is blocked and the token's user can
   bypass: `permissions.admin` of the base repository, otherwise GraphQL's `viewerCanMergeAsAdmin`, asked by
@@ -54,12 +54,12 @@
   (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`). Its one write runs a
   workflow by hand (`POST .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch
   form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. There is no
-  re-run and no cancel: adding one is a write, so update the scope in `README.md` first.
+  re-run and no cancel: adding one is a write, so update the scope in `docs/features.md#what-gh-luna-writes` first.
 - Releases are read only, in `ReleasesClient`: the latest 30 (`GET /repos/{repo}/releases`), and which one GitHub
   marks as the latest (`GET .../releases/latest`, a 404 when there is none: no release is marked). The source archive
   links are built from the tag (`https://github.com/{repo}/archive/refs/tags/{tag}.zip`), as GitHub's release page
   links them, and left out for a draft. There is no write: creating, editing or deleting a release needs an update to
-  the scope in `README.md` first.
+  the scope in `docs/features.md#what-gh-luna-writes` first.
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps
   the last lines of a long log. Use it for any other download GitHub hands out through a redirect.

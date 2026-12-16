@@ -1,0 +1,107 @@
+# Keys
+
+[← Back to README](../README.md) · [Features](features.md) · [Configuration](configuration.md)
+
+Press `?` in gh-luna for help; the status bar always shows the keys that work on the current screen.
+
+> [!TIP]
+> Nothing changes on GitHub or on disk from a single key. A key that changes something only *proposes* it; `Enter`
+> confirms and `Esc` cancels.
+
+## Navigation
+
+| Key | Action |
+| --- | --- |
+| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request or an issue, through its description and comments; on the overview of a clone, through its files) |
+| `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
+| `Home` `End` | First or last row |
+| `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description |
+| `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
+| `1` – `5` | Repository overview, pull requests, issues, actions, releases |
+| `d` | Dashboard |
+| `p` | Repository list |
+| `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
+| `Esc` | Close help or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
+| `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job) |
+| `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
+| `?` | Show or hide help |
+| `q`, `Ctrl+C` | Quit |
+
+## Lists
+
+| Key | Action |
+| --- | --- |
+| `/` | Filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `PgUp` `PgDn` `Home` `End` move the list while you type; `Enter` opens and ends typing; `Esc` clears |
+| `S` | Sort the list on screen |
+| `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
+| `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change |
+| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not |
+
+## Pull requests and issues
+
+On a pull request or an issue these act on that item; on the dashboard and the pull requests and issues tabs they act
+on the marked items, or the one under the cursor.
+
+| Key | Action |
+| --- | --- |
+| `a` | Approve pull requests |
+| `m` | Pull request: open the merge popup (merge commit, squash, rebase, auto-merge with one of them, admin merge, or turning auto-merge off). In a list: merge the marked pull requests, never as an admin |
+| `x` | Close pull requests without merging, or issues as completed. On the proposal, `x` again switches an issue between completed and not planned |
+| `t` | Open pull request: mark the draft ready for review, or convert it to a draft |
+| `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive) |
+| `i` / `u` | Add / remove yourself as an assignee. Other assignees stay |
+| `l` | Edit labels: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked labels |
+| `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it) |
+| `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
+| `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. Elsewhere, `R` refreshes as `r` does |
+| `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
+| `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub) |
+| `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log or opens another app's check in the browser |
+| `n` | Issues tab: write a new issue from a template |
+
+## Repositories and clones
+
+| Key | Action |
+| --- | --- |
+| `c` | Overview of a repository not yet cloned: clone it into the scanned folder |
+| `u` | Overview of a clone: update the branch (pull, or switch to the default branch and pull) |
+| `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed |
+| `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
+| `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub |
+| `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |
+| `F` | Open your fork of the repository (under your login, then among the first 300 forks; several go to a popup, yours first) |
+| `n` | Repository list, on another owner's repository: fork it into your account or an organisation |
+| `x` | One of your own forks: delete it on GitHub once you type its full name. Clone of a repository GitHub no longer has: delete the clone from the disk once you type the repository's full name |
+
+## Actions and releases
+
+| Key | Action |
+| --- | --- |
+| `w` | Actions tab: choose the workflow whose runs are listed (`o` opens it on GitHub); `Esc` on the tab shows every workflow again |
+| `t` | Actions tab or workflow popup: run a workflow by hand. A form asks for the branch and the inputs, `Ctrl+S` proposes the run |
+| `←` `→` | In a job log: jump between groups |
+| `y` | Releases tab: copy the link of the release. In a release: copy the download link of the chosen file |
+
+## Enter in detail
+
+`Enter` never starts an operation by itself; it only confirms one that is already proposed.
+
+- **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
+  `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes; `Esc` or `Enter` closes).
+- **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines).
+- **Actions tab:** list the jobs of the run; on a job, show its log.
+- **Releases tab:** show the release's notes and files (`Tab` moves between them, `y` copies the chosen file's link,
+  `o` opens the release on GitHub).
+
+## Mouse
+
+| Mouse | Action |
+| --- | --- |
+| Click a tab | Switch to it, as `Tab` or `1` to `5` would |
+| Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal |
+| Click a link | Open it in your browser, as `o` would |
+| Wheel | Move the selection, as `↑` `↓` would |
+
+Clicks do nothing while the help or a dialog is open. gh-luna captures the mouse, so the terminal's own text selection
+needs a modifier: usually `Shift` while dragging (`Option` on macOS Terminal and iTerm2). Terminals without mouse
+reporting send no mouse events, and the keys keep working.

@@ -15,14 +15,14 @@ picocli and TamboUI, built with the Maven wrapper and shipped as a native execut
 ## Rules that always apply
 
 - **Read-only.** The only writes are the ones the user confirms on a repository screen (clone, branch update, fork
-  sync). Do not add a write call to GitHub without updating the scope in `README.md`.
+  sync). Do not add a write call to GitHub without updating the scope in `docs/features.md#what-gh-luna-writes`.
 - **Never expose a token.** `Token.toString()` masks the value. Error messages and logs must not contain it.
 - **No client secret.** None exists in this project and none may be added.
 - **Stay on Quarkus 4.0.x.** Renovate enforces it. Do not change the platform version by hand.
 - **Renovate owns the pins.** Do not hand-edit the action SHAs, the Mandrel version, or the release hashes in
   `flake.nix`.
 - **Keep the README current.** When you change a key, a command, a flag, or the scope of what gh-luna does, update
-  `README.md` in the same change.
+  `README.md` and the user guides in `docs/` (`features.md`, `keys.md`, `configuration.md`) in the same change.
 - **Leave generated output alone.** Do not edit `target/` or `hs_err_pid*.log`.
 
 ## Conventions
@@ -42,4 +42,4 @@ Read the file that matches the task before you start:
 - [Testing](docs/agent-instructions/testing.md): test types, what each covers, when to add one.
 - [Native image and releases](docs/agent-instructions/release-and-native.md): native constraints, tags, Homebrew, Nix.
 
-`README.md` is the source of truth for behaviour. Keep it current instead of adding planning documents.
+`README.md` and the user guides it links in `docs/` are the source of truth for behaviour. Keep it current instead of adding planning documents.

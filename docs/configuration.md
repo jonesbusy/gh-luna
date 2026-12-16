@@ -1,0 +1,127 @@
+# Configuration
+
+[← Back to README](../README.md) · [Features](features.md) · [Keys](keys.md)
+
+## Command line
+
+| Command | What it does |
+| --- | --- |
+| `gh-luna` | Start the TUI: the repository inside a clone, the dashboard elsewhere |
+| `gh-luna --pick` | Start on the repository list, even inside a clone |
+| `gh-luna --root ~/git` | Scan this folder for clones (default: the current folder) |
+| `gh-luna --repo owner/name` | Open one repository |
+| `gh-luna whoami` | Print your GitHub login as plain text (exit code 1 when no token works) |
+| `gh-luna smoke` | Render the first screen offline, for CI (no terminal, network or token needed) |
+| `gh-luna --version` | Print the version |
+
+Without a terminal (pipes, CI), `gh-luna` prints a hint and exits with code 2.
+
+## Authentication
+
+gh-luna reads a token from `GH_TOKEN`, then from `gh auth token` (the GitHub CLI login). Without a token, the
+repository list shows local clones only.
+
+With a fine-grained token, the releases tab needs the repository permission `Contents: Read-only`, the actions tab and
+the job logs need `Actions: Read-only`, and running a workflow needs `Actions: Read and write` (and
+`Contents: Read-only`, to read the workflow file). A classic token needs the `workflow` scope to run a workflow.
+Deleting a fork needs the `delete_repo` scope: `gh auth refresh -s delete_repo`.
+
+> [!WARNING]
+> Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
+> which includes write access to every private repository you can reach. gh-luna never prints the token.
+
+## Colours
+
+`GH_LUNA_THEME` picks the palette: `luna` (the default), `dracula`, `catppuccin` (Mocha), `njord`, `carbonfox`, or
+`classic`, the colours of the first releases. An unknown name keeps the default.
+
+```sh
+GH_LUNA_THEME=dracula gh-luna
+```
+
+Labels keep the colours they have on GitHub, lightened when one is too dark to read on a dark screen. Branch and
+repository names have a colour of their own, and statuses are green, yellow or red by what they mean. In the lists,
+the last activity is green within a week, yellow within a month, and red after. On the repository list, `private`,
+`fork` and `archived` have their own colours. In the file tree, folders stand out from files, and dotfiles step back.
+
+A terminal with `COLORTERM=truecolor` shows the palette as it is, one with 256 colours its nearest match, and others
+the 16 ANSI colours. `NO_COLOR` gives a monochrome screen, where every status still carries a symbol. All palettes are
+made for a dark background.
+
+## Filtering and sorting
+
+`/` takes a filter in the manner of GitHub's search box. Each word must appear somewhere in the item, `-` in front of
+a word or qualifier excludes what it matches, and double quotes keep spaces together (`label:"good first issue"`). A
+qualifier gh-luna does not know is matched as plain text. While you type, the filter line lists the qualifiers the
+list knows, narrowed to the ones the current word could become (`is:` shows `is:fork is:archived …`). `Tab` completes
+the word as far as those qualifiers agree (`is:f` becomes `is:fork`). A qualifier with no value yet, such as `label:`
+half typed, is left out, so the list does not empty while you type.
+
+| List | Qualifiers |
+| --- | --- |
+| Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:stale` |
+| Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
+| Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
+| Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
+
+For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
+
+`S` opens a popup with the orders of the list, the cursor on the current one: `↑` `↓` choose, `Enter` sorts and `Esc`
+closes it unchanged. The tile title names an order other than the default, for example `5 · by title`. The cursor
+stays on the item it was on. Each dashboard tile and repository tab keeps its own order.
+
+| List | Orders (default first) |
+| --- | --- |
+| Pull requests and issues | Most recently updated, least recently updated, number, title, author, labels (unlabelled last); on the dashboard also by repository |
+| Repository list | Name, most recent push (local clones stay on top) |
+| Actions tab | Newest, oldest, failing first, workflow, branch, longest first |
+| Releases tab | Newest, oldest, tag, most downloaded |
+
+In the default order, a repository's open pinned issues come first in its issues tab, as on GitHub.
+
+## Stale items
+
+A pull request or issue is stale when nobody updated it in the month before its list was read. Each dashboard tile,
+and the pull requests and issues tabs of a repository, hide stale items at first. The tile title counts them, for
+example `3 · 2 stale hidden`, and `h` shows or hides them for that tile or tab. Staleness is measured from the moment
+the list was read, so rows do not move while you look at them; `r` reads the list again.
+
+## Saved lists
+
+gh-luna keeps each list it reads (the pull requests and issues of a repository, and the dashboard searches) in one
+file, in these folders:
+
+- Linux: `$XDG_CACHE_HOME/gh-luna`, or `~/.cache/gh-luna` when `XDG_CACHE_HOME` is not set
+- macOS: `~/Library/Caches/gh-luna`
+- Windows: `%LOCALAPPDATA%\gh-luna\cache`
+
+Each signed-in account has its own folder, named after a hash of the token. The token itself is never saved. On Linux
+and macOS each account folder is readable by you only. The files hold the titles and authors of the items you saw, so
+delete the folder to clear them.
+
+When you open a list, the saved copy shows first and GitHub's answer replaces it. Pressing `r` on the dashboard keeps
+what is on screen until GitHub answers, so a pull request you merged does not come back from the saved copy. The three
+dashboard searches run side by side. GitHub confirms an unchanged pull request or issue list without counting it
+against your rate limit. Dashboard searches have no such confirmation, so gh-luna reuses a search for five minutes
+after reading it, and asks again when you start it or press `r`. The search limit is 30 requests a minute. If GitHub
+cannot answer, the saved copy stays on screen with a notice that gives the time it was saved and the reason.
+
+## Pull request screen
+
+The pull request, its reviews, its comments and its checks are read side by side, and each tile fills in as its
+answer arrives: a slow check list does not hold back the rest. The checks wait only for the pull request itself,
+since they need its head commit. The diff is read only when you open it with `v`, each time you open it. A change
+reads again only what it changed: the assignees after an assignment, the reviews after an approval, the pull request
+and the lists after a rename or a label change, the pull request after auto-merge is turned on or off, and the pull
+request lists after a merge or a close. The repository's merge settings are read with the pull request itself, for the
+merge popup. While a part is read again, the previous answer stays on screen and its tile is marked `⋯`.
+
+## Requirements
+
+- Java 25 for the runner JAR. The native executable has no dependencies.
+- `git` on the `PATH`, to read the remotes of local clones.
+- A UTF-8 terminal of at least 60×16. The layout is designed for 80×24, and from 100 columns the overview places its
+  tiles side by side.
+
+The terminal, mouse capture included, is restored on every exit, including errors and `SIGTERM`. If a crash ever
+leaves it broken, run `reset`.
