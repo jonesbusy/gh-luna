@@ -1,8 +1,8 @@
 package io.github.jonesbusy.ghluna.tui;
 
 /**
- * A change gh-luna can make to a pull request. Each one runs only after the user confirms it. Assign and unassign also
- * apply to an issue.
+ * A change gh-luna can make to a pull request. Each one runs only after the user confirms it. Assign, unassign, the
+ * editors and the comment also apply to an issue.
  */
 public enum PullOperation {
     APPROVE("Approve", "Approving", "approved"),
@@ -22,7 +22,9 @@ public enum PullOperation {
     /** Adds and removes the labels changed in the picker; the others stay. */
     RELABEL("Change labels", "Changing the labels", "relabelled"),
     /** Replaces the description with the text typed in the editor. */
-    EDIT_BODY("Edit description", "Editing the description", "edited");
+    EDIT_BODY("Edit description", "Editing the description", "edited"),
+    /** Adds the comment typed in the composer to the conversation. */
+    COMMENT("Comment", "Posting the comment", "commented");
 
     private final String label;
     private final String progressive;
@@ -64,6 +66,6 @@ public enum PullOperation {
 
     /** Whether the change comes from an editor, which waits behind the confirm line with what it will write. */
     public boolean edit() {
-        return this == RENAME || this == RELABEL || this == EDIT_BODY;
+        return this == RENAME || this == RELABEL || this == EDIT_BODY || this == COMMENT;
     }
 }

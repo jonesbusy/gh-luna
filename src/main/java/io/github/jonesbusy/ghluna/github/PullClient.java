@@ -315,6 +315,19 @@ public class PullClient {
         patch(repo, ISSUES, number, "body", description);
     }
 
+    /**
+     * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
+     * the issue. Nothing else changes, and no comment is ever edited or deleted.
+     */
+    public void comment(RepoRef repo, int number, String text) throws IOException {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        send("POST", "/repos/" + repo.fullName() + "/issues/" + number + "/comments", body);
+    }
+
     /** Blocking. Gives the pull request a new title; nothing else about it changes. */
     public void rename(RepoRef repo, int number, String title) throws IOException {
         patch(repo, PULLS, number, "title", requireTitle(title));

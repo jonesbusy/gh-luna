@@ -451,7 +451,11 @@ public final class AppModel {
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
+            case REPLY -> detailOpen() ? (popupAllowed() ? openReply(Optional.empty()) : Effect.NONE) : refresh();
             case CHANGE_SCOPE -> {
+                if (detailOpen()) {
+                    yield popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
+                }
                 if (repoPullList()) {
                     yield toggleClosedPulls();
                 }
@@ -487,8 +491,41 @@ public final class AppModel {
             case CLOSE_OVERLAY, OPEN -> setReader(Optional.empty());
             // e on the description edits it: the reader closes, the editor opens on the same text
             case EDIT_TITLE -> reader.description() && popupAllowed() ? openBodyEditor() : Effect.NONE;
+            case CHANGE_SCOPE -> popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
+            case REPLY -> popupAllowed() ? openReply(Optional.of(reader.comment())) : Effect.NONE;
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The key R: a reply to {@code comment}, or to the row under the cursor, that quotes it and mentions its author.
+     * A comment on the diff is answered on GitHub, where its thread is.
+     */
+    private Effect openReply(Optional<Comment> comment) {
+        Optional<Comment> target = comment.or(() -> state.open().work().detail().flatMap(detail -> {
+            List<Comment> rows = detail.conversation();
+            return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(detail.clampedCursor()));
+        }));
+        if (target.isEmpty()) {
+            return openComposer(PullPopup.Compose.blank());
+        }
+        if (target.get().inline()) {
+            setReader(Optional.empty());
+            updateDetail(detail -> detail.withNote(
+                    Optional.of(new Note(false, "Reply to a diff comment on GitHub, in its thread: o opens it"))));
+            return Effect.NONE;
+        }
+        return openComposer(
+                PullPopup.Compose.replyingTo(target.get(), state.picker().login()));
+    }
+
+    /** The key c, or R: the comment composer, once the pull request or issue is on screen. */
+    private Effect openComposer(PullPopup.Compose compose) {
+        return openEditor(ignored -> {
+            setReader(Optional.empty());
+            updateDetail(detail -> detail.withPopup(Optional.of(compose)));
+            return Effect.NONE;
+        });
     }
 
     /** The description editor, filled with the description GitHub has. */
@@ -510,6 +547,7 @@ public final class AppModel {
             case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
             case PullPopup.Body body ->
                 setPopup(Optional.of(body.with(body.edit().typed(text))));
+            case PullPopup.Compose compose -> typing(compose.with(compose.edit().typed(text)));
             case null, default -> Effect.NONE;
         };
     }
@@ -519,6 +557,7 @@ public final class AppModel {
         return switch (popup) {
             case PullPopup.Title title -> titleCommand(title, command);
             case PullPopup.Body body -> bodyCommand(body, command);
+            case PullPopup.Compose compose -> composeCommand(compose, command);
             case PullPopup.Labels labels -> labelsCommand(labels, command);
             case PullPopup.Diff diff -> diffCommand(diff, command);
         };
@@ -573,6 +612,49 @@ public final class AppModel {
                         : setPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The comment composer, which takes the keys as the description editor does: Ctrl+S proposes the comment, and Esc
+     * with unsent text asks first.
+     */
+    private Effect composeCommand(PullPopup.Compose compose, Command command) {
+        int width = AppView.bodyTextWidth(this.width);
+        int page = Math.max(1, AppView.readerRows(height) - 1);
+        TextEdit edit = compose.edit();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> typing(compose.with(edit.up(width)));
+            case MOVE_DOWN -> typing(compose.with(edit.down(width)));
+            case PAGE_UP -> typing(compose.with(edit.up(width, page)));
+            case PAGE_DOWN -> typing(compose.with(edit.down(width, page)));
+            case FOLD -> typing(compose.with(edit.left()));
+            case UNFOLD -> typing(compose.with(edit.right()));
+            case HOME -> typing(compose.with(edit.home()));
+            case END -> typing(compose.with(edit.end()));
+            case BACKSPACE -> typing(compose.with(edit.backspace()));
+            case DELETE -> typing(compose.with(edit.delete()));
+            case OPEN -> typing(compose.with(edit.newline()));
+            case SAVE -> {
+                // Nothing to post keeps the composer open, so the reason shows beside the text it is about
+                if (compose.change().isEmpty()) {
+                    updateDetail(detail -> detail.withNote(Optional.of(new Note(false, compose.nothingToPost()))));
+                    yield Effect.NONE;
+                }
+                yield proposeDetail(PullOperation.COMMENT);
+            }
+            case CLOSE_OVERLAY ->
+                compose.changed() && !compose.discarding()
+                        ? setPopup(Optional.of(compose.askingToDiscard()))
+                        : setPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** An edit in the composer: the reason an earlier Ctrl+S gave goes, since the text changed. */
+    private Effect typing(PullPopup.Compose compose) {
+        updateDetail(detail -> detail.withPopup(Optional.of(compose)).withNote(Optional.empty()));
+        return Effect.NONE;
     }
 
     private Effect labelsCommand(PullPopup.Labels labels, Command command) {
@@ -2375,7 +2457,7 @@ public final class AppModel {
         long id = nextId();
         setOpen(open.withAction(id));
         updatePull(current -> current.withProposed(Optional.empty())
-                .withPopup(Optional.empty())
+                .withPopup(keptWhileRunning(current, operation))
                 .withRunning(Optional.of(operation))
                 .withNote(Optional.empty()));
         // The head sha the user was shown: GitHub refuses the merge if a newer commit has arrived since
@@ -2426,10 +2508,9 @@ public final class AppModel {
         if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
-        updatePullNumbered(
-                result.number(),
-                pull -> pull.withRunning(Optional.empty())
-                        .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        updatePullNumbered(result.number(), pull -> (PullScreen) commented(
+                pull.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
+                result));
         RepoRef repo = state.open().repo();
         if (result.ok() && isAssignment(result.operation())) {
             setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
@@ -2443,6 +2524,7 @@ public final class AppModel {
         }
         return switch (result.operation()) {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
+            case COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
@@ -2450,11 +2532,29 @@ public final class AppModel {
         };
     }
 
+    /**
+     * A comment's composer stays, hidden, while the comment is posted: a refused comment comes back with its text, and
+     * a posted one closes it. Any other editor closes when its change starts.
+     */
+    private static Optional<PullPopup> keptWhileRunning(DetailScreen detail, PullOperation operation) {
+        return operation == PullOperation.COMMENT
+                ? detail.popup().filter(PullPopup.Compose.class::isInstance)
+                : Optional.empty();
+    }
+
+    /** After a posted comment: the composer closes, and the cursor goes to the newest comment, below the description. */
+    private static DetailScreen commented(DetailScreen detail, PullActionResult result) {
+        if (!result.ok() || result.operation() != PullOperation.COMMENT) {
+            return detail;
+        }
+        return detail.withPopup(Optional.empty()).withCursor(1);
+    }
+
     /** A merge or a close takes the pull request off the dashboard; an approval, a rename or new labels do not. */
     private static boolean leavesTheLists(PullOperation operation) {
         return switch (operation) {
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
-            case APPROVE, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY -> false;
+            case APPROVE, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY, COMMENT -> false;
         };
     }
 
@@ -2568,7 +2668,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         setOpen(open.withAction(id));
         updateIssue(current -> current.withProposed(Optional.empty())
-                .withPopup(Optional.empty())
+                .withPopup(keptWhileRunning(current, operation))
                 .withRunning(Optional.of(operation))
                 .withNote(Optional.empty()));
         return new Effect.RunIssue(id, operation, open.repo(), issue.number(), edit ? change : Optional.empty());
@@ -2594,10 +2694,9 @@ public final class AppModel {
         if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
-        updateIssueNumbered(
-                result.number(),
-                issue -> issue.withRunning(Optional.empty())
-                        .withNote(Optional.of(new Note(result.ok(), result.message()))));
+        updateIssueNumbered(result.number(), issue -> (IssueScreen) commented(
+                issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
+                result));
         RepoRef repo = state.open().repo();
         if (result.ok() && isAssignment(result.operation())) {
             setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
@@ -2605,6 +2704,9 @@ public final class AppModel {
             setDashboard(state.dashboard()
                     .withoutItems(item ->
                             item.number() == result.number() && item.repo().equals(repo)));
+        }
+        if (result.ok() && result.operation() == PullOperation.COMMENT) {
+            return loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS));
         }
         if (result.ok() && !isAssignment(result.operation())) {
             return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadWork()));

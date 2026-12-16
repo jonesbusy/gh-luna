@@ -465,4 +465,19 @@ class PullClientTest {
         assertEquals("{\"body\":\"\"}", lastBody);
         assertEquals(List.of("PATCH " + PULL, "PATCH /repos/octocat/gh-luna/issues/7"), requests);
     }
+
+    @Test
+    void commentAddsOneCommentToTheConversation() throws IOException {
+        reply("POST", "/repos/octocat/gh-luna/issues/42/comments", 201, "{}");
+        client(Optional.of(TOKEN)).comment(REPO, 42, "> quoted\n\n@dave yes");
+        assertEquals(List.of("POST /repos/octocat/gh-luna/issues/42/comments"), requests);
+        assertEquals("{\"body\":\"> quoted\\n\\n@dave yes\"}", lastBody);
+    }
+
+    @Test
+    void aBlankCommentIsNeverSent() {
+        assertThrows(
+                IllegalArgumentException.class, () -> client(Optional.of(TOKEN)).comment(REPO, 42, " \n"));
+        assertEquals(List.of(), requests);
+    }
 }

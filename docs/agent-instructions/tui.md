@@ -5,7 +5,8 @@
 - Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues).
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments, and the proposals `a` and `m`. Over it, one popup at a
-  time (`PullPopup`): the diff (`v`), the title editor (`e`) and the label picker (`l`). An edit becomes a proposal on
+  time (`PullPopup`): the diff (`v`), the title editor (`e`), the label picker (`l`) and the comment composer
+  (`PullPopup.Compose`: `c` for a new comment, `R` for a reply that quotes the row under the cursor). An edit becomes a proposal on
   Enter, and its editor waits behind the confirm line, so Esc goes back to it. Enter on an issue, on the dashboard or in
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
   `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the
@@ -36,7 +37,8 @@
 - `GhLunaApp` unbinds TamboUI's focus bindings, so Tab reaches `KeyMap`. Keep that when you change the app loop.
 - `Enter` confirms or navigates. It never starts a write by itself. Writes need a proposal, then `Enter` to confirm.
 - Tab in `Mode.FILTER` completes a qualifier (`Command.COMPLETE`), so a filter never loses the keyboard to it.
-- Text goes to the filter (`Mode.FILTER`), the scope dialog (`Mode.CONTEXT`) or the title editor (`Mode.EDIT`). In
+- Text goes to the filter (`Mode.FILTER`), the scope dialog (`Mode.CONTEXT`) or an editor (`Mode.EDIT`: the title,
+  the description or a comment). In
   these modes letters are text, never commands, so `q` is typed and only Ctrl+C quits.
 - When you add or change a key, update the key table in `README.md` and the `KeyMapTest` cases.
 - `MouseMap` is the only place that turns a mouse event into an `Action`. The view marks clickable tabs, rows and

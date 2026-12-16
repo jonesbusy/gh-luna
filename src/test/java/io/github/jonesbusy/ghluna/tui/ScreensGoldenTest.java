@@ -393,6 +393,27 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void replyComposer80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(PullFixtures.comment(
+                        "dave", "Why a loop here?\n\nA stream would read better.", "2026-12-12T09:00:00Z")),
+                List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.REPLY);
+        "Fair point, done.".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("pull-reply-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void emptyCommentRefused80x24() throws IOException {
+        AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.SAVE);
+        assertGolden("issue-comment-empty-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void branchPicker80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);

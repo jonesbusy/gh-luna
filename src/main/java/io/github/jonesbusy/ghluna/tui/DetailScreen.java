@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * What the pull request screen and the issue screen share: a conversation the cursor moves over, the title editor and
- * the label picker, a proposal waiting for Enter, and a note. Each wither returns the screen's own type.
+ * What the pull request screen and the issue screen share: a conversation the cursor moves over, the editors, the
+ * comment composer and the label picker, a proposal waiting for Enter, and a note. Each wither returns the screen's own type.
  */
 public sealed interface DetailScreen permits PullScreen, IssueScreen {
 
@@ -38,6 +38,9 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
     Optional<PullChange> change();
 
     DetailScreen moved(int delta);
+
+    /** The cursor on {@code value}, kept as given: it is clamped when read, so it may wait for a row still on its way. */
+    DetailScreen withCursor(int value);
 
     DetailScreen withProposed(Optional<PullOperation> value);
 
