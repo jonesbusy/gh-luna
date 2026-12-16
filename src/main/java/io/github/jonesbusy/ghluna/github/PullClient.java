@@ -258,6 +258,32 @@ public class PullClient {
         send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", body);
     }
 
+    /** The API version that has the Copilot review endpoint: the other calls keep the version they were written for. */
+    static final String COPILOT_API_VERSION = "2026-03-10";
+
+    /**
+     * Blocking. Asks Copilot for a new review of the pull request, at {@code effort}. Each request uses Copilot credits
+     * of the token's user. GitHub answers 409 while an earlier request is still pending, and creates none.
+     */
+    public void requestCopilotReview(RepoRef repo, int number, CopilotEffort effort) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        effort.api().ifPresent(level -> body.put("review_effort", level));
+        String path = "/repos/" + repo.fullName() + "/pulls/" + number + "/copilot-code-review";
+        GitHubHttp.Response response = http.exchange(
+                http.token(),
+                "POST",
+                path,
+                Optional.of(body),
+                Map.of("X-GitHub-Api-Version", COPILOT_API_VERSION),
+                GitHubHttp.TIMEOUT);
+        if (response.status() == 409) {
+            throw new IOException("Copilot has not finished the review requested on #" + number);
+        }
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, path);
+        }
+    }
+
     /**
      * Blocking. Adds the token's user to the assignees of a pull request or an issue; the others stay. GitHub ignores
      * an assignee it cannot accept without an error, so the answer is checked for the user.

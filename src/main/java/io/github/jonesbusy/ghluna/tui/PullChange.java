@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import java.util.List;
@@ -31,6 +32,13 @@ public sealed interface PullChange {
     record Moderation(
             PullOperation operation, long id, String nodeId, boolean inline, String author, Optional<HideReason> reason)
             implements PullChange {}
+
+    /**
+     * A Copilot review at the effort chosen in the Copilot popup.
+     *
+     * @param earlier how many reviews Copilot has already left, which the confirmation names
+     */
+    record CopilotReview(CopilotEffort effort, int earlier) implements PullChange {}
 
     /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
     record Merge(MergeMethod method) implements PullChange {}

@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.util.ArrayList;
 import java.util.List;
@@ -116,6 +117,10 @@ public final class PullPlan {
         }
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
+        if (operation == PullOperation.COPILOT_REVIEW && pull.state() != WorkItem.State.OPEN) {
+            return Optional.of("Copilot reviews open pull requests only: " + name + " is "
+                    + (pull.state() == WorkItem.State.MERGED ? "merged" : "closed"));
+        }
         // GitHub lets a closed or merged pull request be renamed, relabelled and commented on
         if (operation.edit()) {
             return Optional.empty();
@@ -219,6 +224,7 @@ public final class PullPlan {
             case HIDE_COMMENT -> "Hide a comment on #" + pull.number() + "?";
             case UNHIDE_COMMENT -> "Unhide a comment on #" + pull.number() + "?";
             case DELETE_COMMENT -> "Delete a comment on #" + pull.number() + "?";
+            case COPILOT_REVIEW -> "Ask Copilot to review #" + pull.number() + "? It uses Copilot credits.";
         };
     }
 
@@ -252,7 +258,26 @@ public final class PullPlan {
             case PullChange.Moderation moderation -> moderationQuestion(number, moderation);
             case PullChange.Merge merge ->
                 "Merge #" + number + " " + merge.method().words() + "?";
+            case PullChange.CopilotReview review -> copilotQuestion(number, review);
         };
+    }
+
+    /** A review uses Copilot credits: the question says so, and says when Copilot has reviewed before. */
+    private static String copilotQuestion(int number, PullChange.CopilotReview review) {
+        String ask = review.earlier() == 0
+                ? "Ask Copilot to review #" + number
+                : "Ask Copilot for another review of #" + number;
+        String before = switch (review.earlier()) {
+            case 0 -> "";
+            case 1 -> " It has reviewed it once already.";
+            default -> " It has reviewed it " + review.earlier() + " times already.";
+        };
+        return ask + " with " + review.effort().words() + "?" + before + " It uses Copilot credits.";
+    }
+
+    /** Copilot's reviews of the pull request, oldest first, as far as the first page of reviews goes. */
+    public static List<Review> copilotReviews(PullDetail detail) {
+        return detail.reviews().stream().filter(Review::copilot).toList();
     }
 
     private static String moderationQuestion(int number, PullChange.Moderation moderation) {

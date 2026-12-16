@@ -970,7 +970,11 @@ public final class AppView {
                 !pull.conversation().isEmpty(),
                 idle && pull.head().isPresent(),
                 idle && replyable(pull),
-                idle && manageable(pull));
+                idle && manageable(pull),
+                idle
+                        && pull.reviews().isPresent()
+                        && PullPlan.refusal(detail, PullOperation.COPILOT_REVIEW)
+                                .isEmpty());
     }
 
     // Issue
@@ -1448,7 +1452,7 @@ public final class AppView {
             case RELABEL -> "Change the labels of " + pulls + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
-            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
+            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, COPILOT_REVIEW ->
                 proposal.operation().label() + " on " + pulls + "?";
         };
     }
@@ -1916,6 +1920,7 @@ public final class AppView {
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
+                case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
             };
         }
         if (state.screen() == Screen.DASHBOARD) {
@@ -2347,6 +2352,7 @@ public final class AppView {
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
+            case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
         };
     }
 
@@ -2519,6 +2525,51 @@ public final class AppView {
                 Span.styled(" cancel", theme.keyLabel())))));
         String what = comment.inline() ? " Diff comment" : " Comment";
         return dialog(what + " on #" + detail.number() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /**
+     * The Copilot popup: whether Copilot has reviewed the pull request already, then one row per effort. Enter proposes
+     * the row under the cursor, and the confirmation says that a review uses Copilot credits.
+     */
+    private Element copilotDialog(PullPopup.Copilot copilot, DetailScreen detail, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        String history = switch (copilot.earlier()) {
+            case 0 -> "Copilot has not reviewed it yet";
+            case 1 -> "Copilot has reviewed it once";
+            default -> "Copilot has reviewed it " + copilot.earlier() + " times";
+        };
+        String when = copilot.last()
+                .filter(instant -> instant.isAfter(Instant.EPOCH))
+                .map(instant -> age(instant, Instant.now(clock)))
+                .map(age -> "now".equals(age) ? ", the latest just now" : ", the latest " + age + " ago")
+                .orElse("");
+        rows.add(lineElement(padded(line(history + when, theme.label()))));
+        rows.add(lineElement(padded(line("Each review uses Copilot credits", Style.EMPTY.fg(theme.warning())))));
+        rows.add(lineElement(Line.empty()));
+        for (int index = 0; index < copilot.choices().size(); index++) {
+            boolean selected = index == copilot.cursor();
+            rows.add(lineElement(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.raw(copilot.choices().get(index).label())),
+                    selected,
+                    inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" effort   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" select   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())))));
+        return dialog(" Copilot review of #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)

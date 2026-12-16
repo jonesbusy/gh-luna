@@ -45,6 +45,8 @@ public sealed interface Action {
         REPLY,
         /** H: hide, unhide or delete the comment under the cursor on a pull request or an issue; h elsewhere. */
         MODERATE,
+        /** g: the Copilot popup on a pull request, to ask Copilot for a review. */
+        COPILOT,
         VIEW_DIFF,
         BRANCHES,
         SHOW_PICKER,

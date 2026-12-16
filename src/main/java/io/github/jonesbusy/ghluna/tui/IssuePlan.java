@@ -47,7 +47,7 @@ public final class IssuePlan {
                         .map(ignored ->
                                 assign ? "You are already assigned to " + name : "You are not assigned to " + name);
             }
-            case APPROVE, MERGE, ADMIN_MERGE, AUTO_MERGE, DISABLE_AUTO_MERGE ->
+            case APPROVE, MERGE, ADMIN_MERGE, AUTO_MERGE, DISABLE_AUTO_MERGE, COPILOT_REVIEW ->
                 Optional.of(operation.label() + " is for pull requests");
         };
     }

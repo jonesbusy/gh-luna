@@ -159,6 +159,10 @@ public final class KeyMap {
     public static final List<Hint> MODERATE_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
+    /** The Copilot popup: Enter proposes the effort, which a second Enter confirms, since a review uses credits. */
+    public static final List<Hint> COPILOT_HINTS = List.of(
+            new Hint("↑↓", "effort"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
     public static final List<Hint> SORT_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
 
@@ -394,6 +398,18 @@ public final class KeyMap {
     /** {@code manage} is whether the row under the cursor is a comment, which H hides, unhides or deletes. */
     public static List<Hint> pullHints(
             Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply, boolean manage) {
+        return pullHints(offers, fromDashboard, read, edit, reply, manage, false);
+    }
+
+    /** {@code copilot} is whether g may ask Copilot for a review: the pull request is open and its reviews are read. */
+    public static List<Hint> pullHints(
+            Offers offers,
+            boolean fromDashboard,
+            boolean read,
+            boolean edit,
+            boolean reply,
+            boolean manage,
+            boolean copilot) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -427,6 +443,9 @@ public final class KeyMap {
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
+        }
+        if (copilot) {
+            hints.add(new Hint("g", "copilot"));
         }
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("r", "refresh"));
@@ -546,7 +565,7 @@ public final class KeyMap {
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x", "Approve, merge (pick a method) or close"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
-            new Hint("v e l", "Diff (pull request), edit title, edit labels"),
+            new Hint("v e l g", "Diff, edit title, edit labels, Copilot review"),
             new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("q ctrl+c", "Quit"));
@@ -709,6 +728,9 @@ public final class KeyMap {
         // H manages a comment on a pull request or an issue; the model shows or hides stale items with it elsewhere
         if (event.isChar('H')) {
             return Command.MODERATE;
+        }
+        if (event.isChar('g') || event.isChar('G')) {
+            return Command.COPILOT;
         }
         if (event.isChar('e') || event.isChar('E')) {
             return Command.EDIT_TITLE;

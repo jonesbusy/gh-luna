@@ -95,6 +95,12 @@ when you confirm a change.
   Hiding is GitHub's own: the comment folds for everyone, and can be shown again. Enter on a row asks in the
   confirmation popup, and a second Enter makes the change. A hidden comment shows why instead of its text, and Enter
   still reads it in full.
+- **Copilot review:** `g` on an open pull request opens a popup that says whether Copilot has reviewed it already
+  (how many times, and when last), then lists the review efforts: the repository's default, lite, balanced, max or
+  adaptive. Each review uses Copilot credits, so Enter on a row only asks in the confirmation popup, which names the
+  effort and the earlier reviews, and a second Enter sends the request. GitHub refuses an effort your plan or the
+  repository does not allow, and a new request while Copilot is still on the last one. Copilot takes a few minutes:
+  `r` shows its review once it is there.
 - **Merge popup:** `m` on a pull request opens a popup with the merges it accepts now, one row per method the
   repository allows: create a merge commit, squash and merge, rebase and merge. Where a required review or check is
   still missing and the repository allows auto-merge, the popup offers auto-merge with each method, so GitHub merges
@@ -133,7 +139,8 @@ when you confirm a change.
   repository, delete one of your own forks, approve a pull request, merge one with the method you choose (as an
   admin or a bypass actor when branch protection blocks it), turn auto-merge on or off, close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
   description, change its labels, add or remove yourself as an assignee of a pull request or an issue, post a comment
-  in its conversation, or hide, unhide or delete a comment. Each runs after you confirm it.
+  in its conversation, hide, unhide or delete a comment, or ask Copilot to review a pull request. Each runs after you
+  confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
   `GH_LUNA_THEME` picks a palette, and `NO_COLOR` gives a monochrome screen.
 
@@ -146,7 +153,8 @@ when you confirm a change.
 > pull request, turn auto-merge on or off for a pull request, close a pull request without merging it, close an issue as completed or as not planned, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue, post a comment (or a reply that quotes one) in the
-> conversation of a pull request or an issue, and hide, unhide or delete one comment (only those GitHub lets you). The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
+> conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), and ask
+> Copilot to review a pull request at the effort you choose (it uses your Copilot credits). The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
 > the dashboard or on a repository's pull requests and issues tabs. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
 > only from an admin or a ruleset bypass actor, and it stays on the pull request screen. It never edits a comment, comments on the
 > diff, reopens or re-runs anything.
@@ -306,6 +314,7 @@ made for a dark background.
 | `w` | Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: open the merge popup. `↑` `↓` choose a merge commit, squash or rebase, auto-merge with one of them, an admin merge, or turning auto-merge off; `Enter` sends the row under the cursor; `Esc` closes it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge), each with a merge commit where its repository allows one, otherwise squashed or rebased. `Enter` sends it |
+| `g` | Open pull request: open the Copilot popup, which says how often Copilot has reviewed it. `↑` `↓` choose the effort (default, lite, balanced, max or adaptive); `Enter` proposes the review, naming the effort and that it uses Copilot credits, and a second `Enter` asks Copilot; `Esc` on the proposal goes back to the popup |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
 | `e` | Pull request or issue: edit its title. In the popup that shows the description: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your edits). Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
 | `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |
