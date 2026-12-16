@@ -202,6 +202,55 @@ class WorkClientTest {
     }
 
     @Test
+    void pinnedIssuesComeFirstEvenWhenNotRecentlyUpdated() throws IOException {
+        bodies.put(
+                "/repos/octocat/gh-luna/issues",
+                "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(9, "Dependency Dashboard", false) + "]");
+        bodies.put("/graphql", """
+                {"data":{"repository":{"pinnedIssues":{"nodes":[
+                  {"issue":{"number":9,"title":"Dependency Dashboard","state":"OPEN",
+                    "updatedAt":"2026-12-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/9",
+                    "author":{"login":"renovate"},"labels":{"nodes":[{"name":"deps","color":"0366d6"}]}}},
+                  {"issue":{"number":3,"title":"Roadmap","state":"OPEN",
+                    "updatedAt":"2025-01-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/3",
+                    "author":null,"labels":{"nodes":[]}}},
+                  {"issue":{"number":2,"title":"Closed but pinned","state":"CLOSED",
+                    "updatedAt":"2025-01-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/2",
+                    "author":{"login":"octocat"},"labels":{"nodes":[]}}}]}}}}""");
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, reports::add);
+
+        List<Integer> numbers =
+                last(reports).items().stream().map(WorkItem::number).toList();
+        assertEquals(List.of(9, 3, 7), numbers);
+        assertEquals("ghost", last(reports).items().get(1).author());
+        assertEquals(Map.of("deps", 0x0366d6), last(reports).items().get(0).labelColors());
+
+        // A second open shows the saved pinned issues at once, before GitHub answers
+        List<WorkClient.Listed> again = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, again::add);
+        assertEquals(
+                List.of(9, 3, 7),
+                again.get(0).items().stream().map(WorkItem::number).toList());
+    }
+
+    @Test
+    void aFailedPinnedRequestLeavesTheListAsGitHubOrdersIt() throws IOException {
+        bodies.put(
+                "/repos/octocat/gh-luna/issues",
+                "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(9, "Dependency Dashboard", false) + "]");
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, reports::add);
+
+        assertEquals(
+                List.of(7, 9),
+                last(reports).items().stream().map(WorkItem::number).toList());
+        assertTrue(last(reports).failure().isEmpty());
+    }
+
+    @Test
     void dashboardSearchesAskForTheSignedInUsersWork() throws IOException {
         bodies.put(
                 "/search/issues",

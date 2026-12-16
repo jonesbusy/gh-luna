@@ -245,7 +245,8 @@ For example, `-is:draft label:bug` keeps the pull requests and issues labelled b
 closes it unchanged. The tile title names an order other than the default, for example `5 · by title`. The cursor stays
 on the item it was on. Pull requests and issues sort by most recently updated (GitHub's order, the default), least recently updated,
 number (newest first), title, author, and labels (unlabelled items last). On the dashboard, a last order groups the
-items by repository. The repository list sorts each group by name (the default) or by most recent push; local clones
+items by repository. In the default order, a repository's open pinned issues come first in its issues tab, as on
+GitHub, even when they were not updated recently. The repository list sorts each group by name (the default) or by most recent push; local clones
 stay on top.
 
 ### Pull request screen
