@@ -79,7 +79,7 @@ when you confirm a change.
 - **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
   changes, the checks of its head commit (check runs and commit statuses, failing ones first; the tile shows the
   first five, `C` lists them all), its description, and
-  the first 30 conversation and diff comments of each kind. The description has its own tile above the comments, with
+  the latest 30 or more conversation comments and the latest 30 diff comments, newest first. The description has its own tile above the comments, with
   its first lines (on a terminal too short for both tiles, it is the first row of the comments). The cursor starts on
   it and moves down into the comments. Enter on it, or on a comment, shows it in full in a popup, wrapped to the terminal, with basic Markdown laid out
   (headings, lists, quotes, code blocks, links as text and address); the arrows scroll it and Esc closes it. From the
@@ -114,7 +114,7 @@ when you confirm a change.
 - **Confirmation popup:** every other change (approve, close, assign, rename, labels, description, comment, the overview's
   operations and the bulk changes) asks in a popup that names it exactly. Enter confirms, Esc cancels.
 - **Issue screen:** Enter on an issue, in the issues tab or on the dashboard, opens it: its title, its state (open,
-  or closed as completed or not planned), author, labels, assignees and link, then its description and the first 30
+  or closed as completed or not planned), author, labels, assignees and link, then its description and the latest 30
   comments, newest first. Enter on a row shows it in full, as on a pull request. `e` and `l` edit the title and the
   labels, and `i` and `u` assign or unassign you, each confirmed with a second Enter. `c` and `R` comment and reply, as on
   a pull request.

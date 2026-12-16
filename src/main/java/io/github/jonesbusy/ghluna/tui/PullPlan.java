@@ -295,7 +295,7 @@ public final class PullPlan {
         return ask + " with " + review.effort().words() + "?" + before + " It uses Copilot credits.";
     }
 
-    /** Copilot's reviews of the pull request, oldest first, as far as the first page of reviews goes. */
+    /** Copilot's reviews of the pull request, oldest first, among the latest reviews read. */
     public static List<Review> copilotReviews(PullDetail detail) {
         return detail.reviews().stream().filter(Review::copilot).toList();
     }

@@ -28,6 +28,7 @@ public class RepoInfoClient {
     private static final Duration SYNC_TIMEOUT = Duration.ofSeconds(60);
 
     private final Supplier<Optional<Token>> tokens;
+    private final Runnable rejected;
     private final String endpoint;
     private final GitHubHttp http;
 
@@ -42,6 +43,7 @@ public class RepoInfoClient {
 
     private RepoInfoClient(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint) {
         this.tokens = tokens;
+        this.rejected = rejected;
         this.endpoint = endpoint;
         this.http = new GitHubHttp(tokens, rejected, endpoint);
     }
@@ -70,7 +72,7 @@ public class RepoInfoClient {
         } catch (GHFileNotFoundException e) {
             return new RepoInfo.Gone(repo);
         } catch (HttpException e) {
-            return unavailable(GitHubConnection.failure(e, value), value);
+            return unavailable(mapped(e, value), value);
         } catch (IOException e) {
             return unavailable(e, value);
         } catch (RuntimeException e) {
@@ -107,7 +109,7 @@ public class RepoInfoClient {
             }
             return RepoForks.of(List.copyOf(found));
         } catch (HttpException e) {
-            return RepoForks.failed(reason(GitHubConnection.failure(e, value), value));
+            return RepoForks.failed(reason(mapped(e, value), value));
         } catch (IOException | RuntimeException e) {
             return RepoForks.failed(reason(e, value));
         }
@@ -257,5 +259,14 @@ public class RepoInfoClient {
                     : "GitHub did not answer as expected";
         }
         return line;
+    }
+
+    /** GitHub's error, as the REST calls map it; a refused token is dropped, so the next call looks for a fresh one. */
+    private IOException mapped(HttpException e, Token token) {
+        IOException failure = GitHubConnection.failure(e, token);
+        if (failure instanceof ViewerClient.RejectedTokenException) {
+            rejected.run();
+        }
+        return failure;
     }
 }

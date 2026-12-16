@@ -172,6 +172,25 @@ class ActionsClientTest {
     }
 
     @Test
+    void aRenamedRepositoryIsFollowedOnTheApiOnly() throws IOException {
+        replies.put(
+                "GET /repos/octocat/gh-luna/actions/runs?per_page=30",
+                new Reply(301, "", Optional.of(endpoint() + "/repositories/1/actions/runs?per_page=30")));
+        reply("GET /repositories/1/actions/runs?per_page=30", 200, "{\"workflow_runs\":[]}");
+
+        assertEquals(List.of(), client().runs(REPO, Optional.empty()));
+        assertEquals(Optional.of("Bearer fake-test-token"), authorizations.get("/repositories/1/actions/runs"));
+
+        replies.put(
+                "GET /repos/octocat/gh-luna/actions/runs?per_page=30",
+                new Reply(301, "", Optional.of("https://example.invalid/repositories/1/actions/runs")));
+        assertThrows(IOException.class, () -> client().runs(REPO, Optional.empty()));
+        assertTrue(
+                requests.stream().noneMatch(request -> request.contains("example.invalid")),
+                "the token never follows a link to another host");
+    }
+
+    @Test
     void aLinkToAnotherHostOverPlainHttpIsRefused() {
         replies.put(
                 "GET /repos/octocat/gh-luna/actions/jobs/99/logs",

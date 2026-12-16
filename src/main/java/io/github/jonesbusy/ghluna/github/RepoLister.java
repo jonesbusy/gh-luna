@@ -36,15 +36,22 @@ public class RepoLister {
     static final int PAGE_SIZE = 100;
 
     private final Supplier<Optional<Token>> tokens;
+    private final Runnable rejected;
     private final String endpoint;
 
     @Inject
     public RepoLister(TokenSource tokens) {
-        this(tokens::find, GitHubViewerClient.DEFAULT_ENDPOINT);
+        this(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
     }
 
     RepoLister(Supplier<Optional<Token>> tokens, String endpoint) {
+        this(tokens, () -> {}, endpoint);
+    }
+
+    /** {@code rejected} runs when GitHub refuses the token, so the next call looks for a fresh one. */
+    RepoLister(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint) {
         this.tokens = tokens;
+        this.rejected = rejected;
         this.endpoint = endpoint;
     }
 
@@ -149,9 +156,10 @@ public class RepoLister {
         }
     }
 
-    private static RepoListing failed(HttpException e, Token token) {
+    private RepoListing failed(HttpException e, Token token) {
         IOException failure = GitHubConnection.failure(e, token);
         if (failure instanceof ViewerClient.RejectedTokenException) {
+            rejected.run();
             return new RepoListing.Rejected(token.source());
         }
         return new RepoListing.Failed(describe(failure, token));

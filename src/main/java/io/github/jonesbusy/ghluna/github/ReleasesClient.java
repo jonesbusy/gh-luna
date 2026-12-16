@@ -56,13 +56,20 @@ public class ReleasesClient {
      * is asked for rather than guessed. Without one, or when GitHub will not say, no release is marked.
      */
     private OptionalLong latest(RepoRef repo) throws IOException {
-        GitHubHttp.Response response = http.exchange(
-                http.token(),
-                "GET",
-                "/repos/" + repo.fullName() + "/releases/latest",
-                Optional.empty(),
-                Map.of(),
-                GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response;
+        try {
+            response = http.exchange(
+                    http.token(),
+                    "GET",
+                    "/repos/" + repo.fullName() + "/releases/latest",
+                    Optional.empty(),
+                    Map.of(),
+                    GitHubHttp.TIMEOUT);
+        } catch (ViewerClient.RejectedTokenException rejected) {
+            throw rejected;
+        } catch (IOException silent) {
+            return OptionalLong.empty();
+        }
         if (!response.ok()) {
             return OptionalLong.empty();
         }
