@@ -238,6 +238,18 @@ public record AppState(
         return repoPopup().filter(RepoPopup.Branches.class::isInstance).isPresent();
     }
 
+    /** Whether the help or a dialog covers the screen: a click on what lies under it does nothing. */
+    public boolean overlaid() {
+        return helpVisible()
+                || repoAction().isPresent()
+                || upstream().isPresent()
+                || sortMenu().isPresent()
+                || reader().isPresent()
+                || detailPopup().isPresent()
+                || repoPopup().isPresent()
+                || bulkLabels().isPresent();
+    }
+
     /**
      * Whether the title, the description, the comment or the new issue editor is open: the keys are then text, not
      * commands.

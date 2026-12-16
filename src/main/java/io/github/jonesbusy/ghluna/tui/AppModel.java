@@ -369,14 +369,7 @@ public final class AppModel {
      * does nothing while a dialog, the help or a proposal is on screen.
      */
     private Effect pick(Action.Pick pick) {
-        if (state.helpVisible()
-                || state.upstream().isPresent()
-                || state.sortMenu().isPresent()
-                || state.reader().isPresent()
-                || state.repoAction().isPresent()
-                || state.detailPopup().isPresent()
-                || state.repoPopup().isPresent()
-                || state.bulkLabels().isPresent()) {
+        if (state.overlaid()) {
             return Effect.NONE;
         }
         return switch (state.screen()) {
@@ -432,6 +425,17 @@ public final class AppModel {
     }
 
     private Effect command(Command command, int pageRows) {
+        // The help hides every dialog: a key must not propose or confirm what the user cannot see
+        if (state.helpVisible()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case TOGGLE_HELP, CLOSE_OVERLAY -> {
+                    state = state.withHelp(false);
+                    yield Effect.NONE;
+                }
+                default -> Effect.NONE;
+            };
+        }
         if (state.repoAction().isPresent()) {
             return repoActionCommand(state.repoAction().get(), command);
         }
