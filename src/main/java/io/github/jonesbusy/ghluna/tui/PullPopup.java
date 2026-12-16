@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.HideReason;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -13,7 +14,7 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff or the merge popup. One at a time.
+ * label picker, the diff, the merge popup or the comment popup. One at a time.
  */
 public sealed interface PullPopup {
 
@@ -299,6 +300,80 @@ public sealed interface PullPopup {
 
         Diff scrolledTo(int row, int last) {
             return new Diff(requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)));
+        }
+    }
+
+    /**
+     * The comment popup: hide the comment under the cursor for a reason, show it again, or delete it. Enter on a row
+     * proposes it, and the popup waits behind the confirmation.
+     */
+    record Moderate(Comment comment, List<Choice> choices, int cursor) implements PullPopup {
+
+        public Moderate {
+            choices = List.copyOf(choices);
+            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+        }
+
+        /** One row: a hide with its reason, an unhide or a delete. */
+        public record Choice(PullOperation operation, Optional<HideReason> reason) {
+
+            public Choice {
+                if (!operation.moderates()) {
+                    throw new IllegalArgumentException(operation + " does not change a comment");
+                }
+                if (reason.isPresent() != (operation == PullOperation.HIDE_COMMENT)) {
+                    throw new IllegalArgumentException(operation + " needs a reason, and only it");
+                }
+            }
+
+            public String label() {
+                return switch (operation) {
+                    case HIDE_COMMENT -> "Hide as " + reason.orElseThrow().words();
+                    case UNHIDE_COMMENT -> "Unhide";
+                    default -> "Delete";
+                };
+            }
+        }
+
+        /**
+         * The rows GitHub would accept for {@code comment}: unhide a hidden one or hide a shown one, then delete. Empty
+         * when the user may do neither.
+         */
+        static Optional<Moderate> of(Comment comment) {
+            Comment.Moderation moderation = comment.moderation();
+            List<Choice> choices = new ArrayList<>();
+            if (moderation.canHide()) {
+                if (moderation.hidden()) {
+                    choices.add(new Choice(PullOperation.UNHIDE_COMMENT, Optional.empty()));
+                } else {
+                    for (HideReason reason : HideReason.values()) {
+                        choices.add(new Choice(PullOperation.HIDE_COMMENT, Optional.of(reason)));
+                    }
+                }
+            }
+            if (moderation.canDelete()) {
+                choices.add(new Choice(PullOperation.DELETE_COMMENT, Optional.empty()));
+            }
+            return choices.isEmpty() ? Optional.empty() : Optional.of(new Moderate(comment, choices, 0));
+        }
+
+        Moderate moved(int delta) {
+            return new Moderate(comment, choices, cursor + delta);
+        }
+
+        Optional<Choice> chosen() {
+            return choices.isEmpty() ? Optional.empty() : Optional.of(choices.get(cursor));
+        }
+
+        /** What the row under the cursor writes. */
+        Optional<PullChange> change() {
+            return chosen().map(choice -> new PullChange.Moderation(
+                    choice.operation(),
+                    comment.id(),
+                    comment.nodeId(),
+                    comment.inline(),
+                    comment.author(),
+                    choice.reason()));
         }
     }
 

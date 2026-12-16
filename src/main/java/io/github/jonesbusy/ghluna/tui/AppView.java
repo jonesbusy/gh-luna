@@ -749,14 +749,14 @@ public final class AppView {
         int count = pull.comments().map(List::size).orElse(0);
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? String.valueOf(count) : "");
-        Element commentTile = conversationTile(
+        List<Element> conversation = conversationTiles(
                 pull, pull.comments(), pull.failure(PullScreen.Part.COMMENTS), commentNote, room, inner, now);
         List<Element> parts = new ArrayList<>();
         parts.add(fitted("Pull request", refreshing(pull, PullScreen.Part.HEAD, ""), false, summary));
         if (ownTile) {
             parts.add(fitted("Checks", checkNote, false, checks));
         }
-        parts.add(commentTile);
+        parts.addAll(conversation);
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
         }
@@ -969,7 +969,8 @@ public final class AppView {
                 pull.fromDashboard(),
                 !pull.conversation().isEmpty(),
                 idle && pull.head().isPresent(),
-                idle && replyable(pull));
+                idle && replyable(pull),
+                idle && manageable(pull));
     }
 
     // Issue
@@ -989,7 +990,7 @@ public final class AppView {
         String headNote = issue.head().isPresent() && issue.loading(IssueScreen.Part.HEAD) ? "⋯" : "";
         List<Element> parts = new ArrayList<>();
         parts.add(fitted("Issue", headNote, false, summary));
-        parts.add(conversationTile(
+        parts.addAll(conversationTiles(
                 issue, issue.comments(), issue.failure(IssueScreen.Part.COMMENTS), commentNote, room, inner, now));
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
@@ -1012,8 +1013,15 @@ public final class AppView {
         return Math.max(1, available - summary.size() - next.size());
     }
 
-    /** The description, then the comments, with the cursor's row kept in view, and what is still missing. */
-    private Element conversationTile(
+    /** The description tile shows this many lines at most: Enter reads the rest. */
+    static final int DESCRIPTION_ROWS = 3;
+
+    /**
+     * The description in its own tile, then the comments, with the cursor's row kept in view, and what is still
+     * missing. The tile holding the cursor wears the accent. When {@code room} cannot hold both tiles, the description
+     * is the first row of the comments, as one line.
+     */
+    private List<Element> conversationTiles(
             DetailScreen detail,
             Optional<List<Comment>> comments,
             Optional<String> failure,
@@ -1021,12 +1029,26 @@ public final class AppView {
             int room,
             int inner,
             Instant now) {
+        List<Comment> conversation = detail.conversation();
+        int cursor = detail.clampedCursor();
+        boolean described = !conversation.isEmpty() && detail.isDescription(0);
+        // The description tile needs its border and a line, and the comments keep at least one row
+        boolean ownTile = described && room >= TILE_ROWS + 2;
+        List<Element> tiles = new ArrayList<>();
+        int skipped = 0;
+        if (ownTile) {
+            boolean selected = cursor == 0;
+            List<Line> description = descriptionLines(
+                    conversation.getFirst(), selected, inner, Math.min(DESCRIPTION_ROWS, room - TILE_ROWS - 1));
+            tiles.add(fitted("Description", "", selected, description));
+            room -= description.size() + TILE_ROWS;
+            skipped = 1;
+        }
         List<Line> lines = new ArrayList<>();
         failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
         List<Line> rows = new ArrayList<>();
-        List<Comment> conversation = detail.conversation();
-        for (int index = 0; index < conversation.size(); index++) {
-            boolean selected = index == detail.clampedCursor();
+        for (int index = skipped; index < conversation.size(); index++) {
+            boolean selected = index == cursor;
             rows.add(
                     detail.isDescription(index)
                             ? descriptionRow(conversation.get(index), selected, inner)
@@ -1039,8 +1061,47 @@ public final class AppView {
         } else if (comments.get().isEmpty()) {
             rows.add(line("No comments yet.", theme.label()));
         }
-        lines.addAll(window(rows, detail.clampedCursor(), Math.max(1, room - lines.size())));
-        return tile("Comments", note, true, lines(lines)).fill();
+        lines.addAll(window(rows, Math.max(0, cursor - skipped), Math.max(1, room - lines.size())));
+        boolean focused = !ownTile || cursor > 0;
+        tiles.add(tile("Comments", note, focused, lines(lines)).fill());
+        return tiles;
+    }
+
+    /**
+     * The first lines of the description, laid out as the reader lays them out, the last one ending in an ellipsis when
+     * there is more. The cursor's marker sits on the first line.
+     */
+    private List<Line> descriptionLines(Comment description, boolean selected, int inner, int limit) {
+        int width = Math.max(10, inner - 2);
+        List<CommentText.Row> rows = description.body().isBlank()
+                ? List.of()
+                : CommentText.layout(description.body(), width).stream()
+                        .filter(row -> !row.text().isBlank())
+                        .toList();
+        List<Line> lines = new ArrayList<>();
+        if (rows.isEmpty()) {
+            lines.add(selectable(
+                    List.of(marker(selected), Span.styled("(no description)", theme.label())), selected, inner));
+            return lines;
+        }
+        int shown = Math.min(Math.max(1, limit), rows.size());
+        for (int index = 0; index < shown; index++) {
+            CommentText.Row row = rows.get(index);
+            String text = index == shown - 1 && shown < rows.size() ? fit(row.text() + " …", width) : row.text();
+            Span lead = index == 0 ? marker(selected) : Span.raw("  ");
+            Line line = Line.from(lead, Span.styled(text, rowStyle(row.kind())));
+            lines.add(index == 0 ? selectable(line.spans(), selected, inner) : line);
+        }
+        return lines;
+    }
+
+    private Style rowStyle(CommentText.Kind kind) {
+        return switch (kind) {
+            case HEADING -> Style.EMPTY.bold().fg(theme.accent());
+            case CODE -> theme.label();
+            case QUOTE -> Style.EMPTY.italic();
+            case TEXT -> Style.EMPTY;
+        };
     }
 
     private List<Line> issueHead(IssueScreen screen, Instant now) {
@@ -1131,13 +1192,25 @@ public final class AppView {
                 issue.fromDashboard(),
                 !issue.conversation().isEmpty(),
                 idle && issue.head().isPresent(),
-                idle && replyable(issue));
+                idle && replyable(issue),
+                idle && manageable(issue));
     }
 
     /** Whether R can quote the row under the cursor: a diff comment is answered on GitHub, in its thread. */
     private static boolean replyable(DetailScreen detail) {
         List<Comment> rows = detail.conversation();
         return !rows.isEmpty() && !rows.get(detail.clampedCursor()).inline();
+    }
+
+    /** Whether H can open the comment popup: the row under the cursor is a comment the user may hide or delete. */
+    private static boolean manageable(DetailScreen detail) {
+        List<Comment> rows = detail.conversation();
+        int row = detail.clampedCursor();
+        if (rows.isEmpty() || detail.isDescription(row)) {
+            return false;
+        }
+        Comment comment = rows.get(row);
+        return comment.identified() && PullPopup.Moderate.of(comment).isPresent();
     }
 
     /** The description, pinned above the comments: its first line of text, read in full with Enter. */
@@ -1168,17 +1241,23 @@ public final class AppView {
     private Line commentRow(Comment comment, boolean selected, int inner, Instant now) {
         int authorWidth = Math.min(16, Math.max(6, inner / 5));
         int textWidth = Math.max(10, inner - 2 - authorWidth - AGE_WIDTH - 2);
-        String first = comment.body()
-                .lines()
-                .map(String::strip)
-                .filter(text -> !text.isEmpty())
-                .findFirst()
-                .orElse("(no text)");
+        boolean hidden = comment.moderation().hidden();
+        // A hidden comment shows why, as GitHub folds it, and Enter still reads it
+        String first = hidden
+                ? "(" + comment.moderation().hiddenWords() + ")"
+                : comment.body()
+                        .lines()
+                        .map(String::strip)
+                        .filter(text -> !text.isEmpty())
+                        .findFirst()
+                        .orElse("(no text)");
         return selectable(
                 List.of(
                         marker(selected),
-                        Span.styled(fit(comment.author(), authorWidth - 1) + " ", Style.EMPTY.bold()),
-                        Span.styled(fit(first, textWidth - 1) + " ", Style.EMPTY),
+                        Span.styled(
+                                fit(comment.author(), authorWidth - 1) + " ",
+                                hidden ? theme.label() : Style.EMPTY.bold()),
+                        Span.styled(fit(first, textWidth - 1) + " ", hidden ? theme.label() : Style.EMPTY),
                         Span.styled(padLeft(age(comment.createdAt(), now), AGE_WIDTH), theme.label())),
                 selected,
                 inner);
@@ -1369,6 +1448,8 @@ public final class AppView {
             case RELABEL -> "Change the labels of " + pulls + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
+            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
+                proposal.operation().label() + " on " + pulls + "?";
         };
     }
 
@@ -1821,7 +1902,7 @@ public final class AppView {
             if (reader.description()) {
                 return KeyMap.DESCRIPTION_HINTS;
             }
-            return reader.comment().inline() ? KeyMap.READER_HINTS : KeyMap.COMMENT_HINTS;
+            return reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
         }
         if (state.repoPopup().isPresent()) {
             return state.pickingBranch() ? KeyMap.BRANCH_HINTS : KeyMap.FILE_HINTS;
@@ -1834,6 +1915,7 @@ public final class AppView {
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
+                case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
             };
         }
         if (state.screen() == Screen.DASHBOARD) {
@@ -2229,24 +2311,24 @@ public final class AppView {
         List<Element> elements = new ArrayList<>();
         String about = reader.description()
                 ? " · description"
-                : " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : "");
+                : " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : "")
+                        + (comment.moderation().hidden()
+                                ? " · " + comment.moderation().hiddenWords()
+                                : "");
         elements.add(lineElement(Line.from(
                 Span.raw(" "), Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(about, theme.label()))));
         List<Line> text = new ArrayList<>();
         for (CommentText.Row row : rows.subList(start, end)) {
-            Style style = switch (row.kind()) {
-                case HEADING -> Style.EMPTY.bold().fg(theme.accent());
-                case CODE -> theme.label();
-                case QUOTE -> Style.EMPTY.italic();
-                case TEXT -> Style.EMPTY;
-            };
+            Style style = rowStyle(row.kind());
             text.add(Line.from(Span.raw(" "), Span.styled(row.text(), style)));
         }
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         String keys = reader.description()
                 ? " ↑↓ scroll · e edit · R reply · esc close"
-                : comment.inline() ? " ↑↓ scroll · esc close" : " ↑↓ scroll · R reply · esc close";
+                : comment.inline()
+                        ? " ↑↓ scroll · H manage · esc close"
+                        : " ↑↓ scroll · R reply · H manage · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(reader.description() ? " Description " : " Comment ", elements.toArray(Element[]::new))
                 .rounded()
@@ -2264,6 +2346,7 @@ public final class AppView {
             // Only a pull request opens the diff
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
+            case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
         };
     }
 
@@ -2299,6 +2382,7 @@ public final class AppView {
                     return Optional.empty();
                 }
                 PullOperation proposed = pull.proposed().get();
+                danger = proposed == PullOperation.DELETE_COMMENT;
                 question.add(questionLine(pull.change()
                         .filter(ignored -> proposed.edit())
                         .map(change -> PullPlan.question(pull.detail().get(), change))
@@ -2309,6 +2393,7 @@ public final class AppView {
                     return Optional.empty();
                 }
                 PullOperation proposed = issue.proposed().get();
+                danger = proposed == PullOperation.DELETE_COMMENT;
                 question.add(questionLine(IssuePlan.question(
                         issue.head().get(), proposed, issue.change().filter(ignored -> proposed.edit()))));
                 middle = proposed.closes() ? reasonChip(proposed) : List.of();
@@ -2393,6 +2478,55 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(rows.size() + 2);
+    }
+
+    /**
+     * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
+     * Enter proposes the row under the cursor, and the confirmation names it.
+     */
+    private Element moderateDialog(PullPopup.Moderate moderate, DetailScreen detail, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        Comment comment = moderate.comment();
+        List<Element> rows = new ArrayList<>();
+        String first = comment.body()
+                .lines()
+                .map(String::strip)
+                .filter(text -> !text.isEmpty())
+                .findFirst()
+                .orElse("(no text)");
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(" · " + first, theme.label())))));
+        if (comment.moderation().hidden()) {
+            rows.add(lineElement(padded(line(capitalised(comment.moderation().hiddenWords()), theme.label()))));
+        }
+        rows.add(lineElement(Line.empty()));
+        for (int index = 0; index < moderate.choices().size(); index++) {
+            boolean selected = index == moderate.cursor();
+            PullPopup.Moderate.Choice choice = moderate.choices().get(index);
+            Style style =
+                    choice.operation() == PullOperation.DELETE_COMMENT ? Style.EMPTY.fg(theme.error()) : Style.EMPTY;
+            rows.add(lineElement(
+                    selectable(List.of(marker(selected), Span.styled(choice.label(), style)), selected, inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" choose   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" select   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())))));
+        String what = comment.inline() ? " Diff comment" : " Comment";
+        return dialog(what + " on #" + detail.number() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    private static String capitalised(String text) {
+        return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     /**

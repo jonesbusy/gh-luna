@@ -21,8 +21,12 @@
   rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed or as not planned
   (`PATCH .../issues/{n}`, `state` and `state_reason`) and the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),
-  and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). Comments
-  are never edited or deleted, and none is posted on the diff.
+  and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
+  can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
+  `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
+  a diff comment). Whether a comment is hidden, and whether the user may hide or delete it, comes from one GraphQL
+  `nodes` query after the comments are read (`PullClient.moderated`); when it fails the comments still show. Comments
+  are never edited, and none is posted on the diff.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch and reset are local `git` commands, not API

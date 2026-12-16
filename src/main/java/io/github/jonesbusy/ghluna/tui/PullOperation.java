@@ -28,7 +28,13 @@ public enum PullOperation {
     /** Replaces the description with the text typed in the editor. */
     EDIT_BODY("Edit description", "Editing the description", "edited"),
     /** Adds the comment typed in the composer to the conversation. */
-    COMMENT("Comment", "Posting the comment", "commented");
+    COMMENT("Comment", "Posting the comment", "commented"),
+    /** Hides a comment for a reason, as GitHub's "Hide" does: it stays, folded. */
+    HIDE_COMMENT("Hide comment", "Hiding the comment", "hidden"),
+    /** Shows a hidden comment again. */
+    UNHIDE_COMMENT("Unhide comment", "Unhiding the comment", "shown again"),
+    /** Deletes a comment for good. */
+    DELETE_COMMENT("Delete comment", "Deleting the comment", "deleted");
 
     private final String label;
     private final String progressive;
@@ -73,8 +79,16 @@ public enum PullOperation {
         return this == MERGE || this == ADMIN_MERGE || this == AUTO_MERGE || this == DISABLE_AUTO_MERGE;
     }
 
-    /** Whether the change comes from an editor, which waits behind the confirm line with what it will write. */
+    /**
+     * Whether the change comes from an editor or the comment popup, which waits behind the confirm line with what it
+     * will write.
+     */
     public boolean edit() {
-        return this == RENAME || this == RELABEL || this == EDIT_BODY || this == COMMENT;
+        return this == RENAME || this == RELABEL || this == EDIT_BODY || this == COMMENT || moderates();
+    }
+
+    /** Whether the change hides, unhides or deletes one comment. */
+    public boolean moderates() {
+        return this == HIDE_COMMENT || this == UNHIDE_COMMENT || this == DELETE_COMMENT;
     }
 }

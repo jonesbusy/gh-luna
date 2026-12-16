@@ -216,6 +216,9 @@ public final class PullPlan {
             case RELABEL -> "Change the labels of #" + pull.number() + "?";
             case EDIT_BODY -> "Change the description of #" + pull.number() + "?";
             case COMMENT -> "Post a comment on #" + pull.number() + "?";
+            case HIDE_COMMENT -> "Hide a comment on #" + pull.number() + "?";
+            case UNHIDE_COMMENT -> "Unhide a comment on #" + pull.number() + "?";
+            case DELETE_COMMENT -> "Delete a comment on #" + pull.number() + "?";
         };
     }
 
@@ -246,8 +249,20 @@ public final class PullPlan {
                 }
                 yield "On #" + number + ", " + String.join(" and ", parts) + "?";
             }
+            case PullChange.Moderation moderation -> moderationQuestion(number, moderation);
             case PullChange.Merge merge ->
                 "Merge #" + number + " " + merge.method().words() + "?";
+        };
+    }
+
+    private static String moderationQuestion(int number, PullChange.Moderation moderation) {
+        String whose =
+                moderation.author() + "'s " + (moderation.inline() ? "diff comment" : "comment") + " on #" + number;
+        return switch (moderation.operation()) {
+            case HIDE_COMMENT ->
+                "Hide " + whose + " as " + moderation.reason().orElseThrow().words() + "?";
+            case UNHIDE_COMMENT -> "Unhide " + whose + "?";
+            default -> "Delete " + whose + " for good? GitHub cannot bring it back.";
         };
     }
 

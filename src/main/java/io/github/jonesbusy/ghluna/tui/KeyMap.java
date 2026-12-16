@@ -103,11 +103,23 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The reader on a conversation comment: R replies to it, c comments. A diff comment is answered on GitHub. */
+    /**
+     * The reader on a conversation comment: R replies to it, H hides or deletes it, c comments. A diff comment is
+     * answered on GitHub.
+     */
     public static final List<Hint> COMMENT_HINTS = List.of(
             new Hint("↑↓", "scroll"),
             new Hint("R", "reply"),
             new Hint("c", "comment"),
+            new Hint("H", "manage"),
+            new Hint("pgup/dn", "page"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The reader on a diff comment: it is answered on GitHub, but H still hides or deletes it. */
+    public static final List<Hint> DIFF_COMMENT_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("H", "manage"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
@@ -142,6 +154,10 @@ public final class KeyMap {
 
     public static final List<Hint> MERGE_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
+    /** The comment popup: Enter proposes the row, which a second Enter confirms. */
+    public static final List<Hint> MODERATE_HINTS = List.of(
+            new Hint("↑↓", "choose"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
     public static final List<Hint> SORT_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
@@ -372,6 +388,12 @@ public final class KeyMap {
     /** {@code reply} is whether the row under the cursor is in the conversation, which R answers with a quote. */
     public static List<Hint> pullHints(
             Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply) {
+        return pullHints(offers, fromDashboard, read, edit, reply, false);
+    }
+
+    /** {@code manage} is whether the row under the cursor is a comment, which H hides, unhides or deletes. */
+    public static List<Hint> pullHints(
+            Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply, boolean manage) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -397,6 +419,9 @@ public final class KeyMap {
         }
         if (reply) {
             hints.add(new Hint("R", "reply"));
+        }
+        if (manage) {
+            hints.add(new Hint("H", "manage"));
         }
         if (edit) {
             hints.add(new Hint("v", "diff"));
@@ -434,6 +459,12 @@ public final class KeyMap {
     /** {@code reply} is whether there is a row under the cursor, which R answers with a quote. */
     public static List<Hint> issueHints(
             Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply) {
+        return issueHints(offers, fromDashboard, read, edit, reply, false);
+    }
+
+    /** {@code manage} is whether the row under the cursor is a comment, which H hides, unhides or deletes. */
+    public static List<Hint> issueHints(
+            Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply, boolean manage) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to issues"));
         if (offers.close()) {
@@ -450,6 +481,9 @@ public final class KeyMap {
         }
         if (reply) {
             hints.add(new Hint("R", "reply"));
+        }
+        if (manage) {
+            hints.add(new Hint("H", "manage"));
         }
         if (edit) {
             hints.add(new Hint("e", "title"));
@@ -506,7 +540,7 @@ public final class KeyMap {
             new Hint("/ S", "Filter (esc clears), or choose an order"),
             new Hint("h", "Show or hide items idle for a month"),
             new Hint("c", "Comment; scope, clone, or show closed pulls"),
-            new Hint("r R", "Refresh; on a comment, R replies quoting it"),
+            new Hint("r R H", "Refresh; on a comment: reply, hide or delete"),
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("n x", "Repository list: fork it, or delete your fork"),
             new Hint("space", "Mark an item for a bulk change"),
@@ -669,8 +703,12 @@ public final class KeyMap {
         if (event.isChar('n') || event.isChar('N')) {
             return Command.FORK;
         }
-        if (event.isChar('h') || event.isChar('H')) {
+        if (event.isChar('h')) {
             return Command.TOGGLE_STALE;
+        }
+        // H manages a comment on a pull request or an issue; the model shows or hides stale items with it elsewhere
+        if (event.isChar('H')) {
+            return Command.MODERATE;
         }
         if (event.isChar('e') || event.isChar('E')) {
             return Command.EDIT_TITLE;

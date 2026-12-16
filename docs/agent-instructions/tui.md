@@ -8,7 +8,10 @@
   (`v`), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
   comment, `R` for a reply that quotes the row under the cursor) and the merge popup (`m`, `PullPopup.Merge`). The
   merge popup lists `PullPlan.mergeChoices` (method × merge, auto-merge, admin merge, or auto-merge off) and is its own
-  confirmation: Enter starts the row under the cursor. An edit becomes a proposal on Enter, and its editor waits behind
+  confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a
+  reason, unhide or delete. Enter on a row proposes it, and the popup waits behind the confirmation as an editor does.
+  The description has its own tile above the comments (`AppView.conversationTiles`); the cursor still starts on it, as
+  row 0 of `DetailScreen.conversation`. An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
   `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the
