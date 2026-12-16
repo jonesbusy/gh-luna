@@ -11,6 +11,7 @@
   confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a
   reason, unhide or delete. `g` opens the Copilot popup (`PullPopup.Copilot`): Copilot's earlier reviews, then one
   row per `CopilotEffort`. Enter on a row proposes it, and the popup waits behind the confirmation as an editor does.
+  `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
   The description has its own tile above the comments (`AppView.conversationTiles`); the cursor still starts on it, as
   row 0 of `DetailScreen.conversation`. An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in

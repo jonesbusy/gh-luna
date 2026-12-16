@@ -13,6 +13,10 @@ public enum PullOperation {
     AUTO_MERGE("Enable auto-merge", "Enabling auto-merge", "set to merge automatically"),
     /** Turns auto-merge off again: the pull request waits for someone to merge it. */
     DISABLE_AUTO_MERGE("Disable auto-merge", "Disabling auto-merge", "no longer set to merge automatically"),
+    /** Marks a draft ready for review, so it can merge. */
+    MARK_READY("Mark ready for review", "Marking it ready for review", "ready for review"),
+    /** Turns the pull request back into a draft, which cannot merge. */
+    CONVERT_TO_DRAFT("Convert to draft", "Converting it to a draft", "a draft again"),
     /** Closes the pull request without merging it, or the issue as completed. */
     CLOSE("Close", "Closing", "closed"),
     /** Closes the issue as not planned. A pull request has no reason: it closes without merging. */

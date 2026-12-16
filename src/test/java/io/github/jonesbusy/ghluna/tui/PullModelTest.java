@@ -244,6 +244,40 @@ class PullModelTest {
     }
 
     @Test
+    void tMarksADraftReadyOnlyOnEnterThenReadsItAndTheListsAgain() {
+        AppModel model = openWith(PullFixtures.pull(WorkItem.State.OPEN, true, Optional.of(true), "draft", false));
+        assertEquals(Effect.NONE, model.update(Command.DRAFT));
+        assertEquals(
+                Optional.of(PullOperation.MARK_READY),
+                model.state().open().work().pull().orElseThrow().proposed());
+
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.MARK_READY, run.operation());
+        Effect after = model.onPullActionDone(new PullActionResult(
+                run.requestId(), PullOperation.MARK_READY, 42, true, "Marked #42 ready for review"));
+        find(after, Effect.LoadPull.class);
+        find(after, Effect.LoadWork.class);
+    }
+
+    @Test
+    void tProposesConvertingAnOpenPullRequestToADraft() {
+        AppModel model = openWith(PullFixtures.clean());
+        model.update(Command.DRAFT);
+        assertEquals(
+                Optional.of(PullOperation.CONVERT_TO_DRAFT),
+                model.state().open().work().pull().orElseThrow().proposed());
+    }
+
+    @Test
+    void tOnAMergedPullRequestIsRefusedWithTheReason() {
+        AppModel model = openWith(PullFixtures.pull(WorkItem.State.MERGED, false, Optional.of(true), "clean", false));
+        model.update(Command.DRAFT);
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertTrue(pull.proposed().isEmpty());
+        assertEquals("#42 is already merged", pull.note().orElseThrow().text());
+    }
+
+    @Test
     void aRefusedChangeShowsGitHubsReasonAndChangesNothing() {
         AppModel model = openWith(PullFixtures.clean());
         model.update(Command.APPROVE);

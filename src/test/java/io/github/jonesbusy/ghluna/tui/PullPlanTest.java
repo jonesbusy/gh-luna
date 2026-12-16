@@ -47,6 +47,30 @@ class PullPlanTest {
     }
 
     @Test
+    void tMarksADraftReadyAndTurnsAnyOtherOpenPullRequestIntoADraft() {
+        Optional<PullDetail> draft = Optional.of(
+                PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, true, MERGEABLE, "draft", false)));
+        Optional<PullDetail> ready = Optional.of(PullFixtures.detail(PullFixtures.clean()));
+
+        assertEquals(PullOperation.MARK_READY, PullPlan.draftToggle(draft));
+        assertEquals(PullOperation.CONVERT_TO_DRAFT, PullPlan.draftToggle(ready));
+        assertTrue(PullPlan.refusal(draft, PullOperation.MARK_READY).isEmpty());
+        assertTrue(PullPlan.refusal(ready, PullOperation.CONVERT_TO_DRAFT).isEmpty());
+        assertEquals(Optional.of("#42 is not a draft"), PullPlan.refusal(ready, PullOperation.MARK_READY));
+        assertEquals(Optional.of("#42 is already a draft"), PullPlan.refusal(draft, PullOperation.CONVERT_TO_DRAFT));
+    }
+
+    @Test
+    void aClosedOrMergedPullRequestKeepsItsDraftState() {
+        Optional<PullDetail> closed = Optional.of(
+                PullFixtures.detail(PullFixtures.pull(WorkItem.State.CLOSED, true, MERGEABLE, "draft", false)));
+        Optional<PullDetail> merged = Optional.of(
+                PullFixtures.detail(PullFixtures.pull(WorkItem.State.MERGED, false, MERGEABLE, "clean", false)));
+        assertTrue(PullPlan.refusal(closed, PullOperation.MARK_READY).isPresent());
+        assertTrue(PullPlan.refusal(merged, PullOperation.CONVERT_TO_DRAFT).isPresent());
+    }
+
+    @Test
     void aDraftAndAFinishedPullRequestSayWhy() {
         PullPlan.Status draft = PullPlan.status(
                 PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, true, MERGEABLE, "draft", false)));
