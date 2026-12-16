@@ -156,9 +156,39 @@ public class PullClient {
         patch(repo, ISSUES, number, "title", requireTitle(title));
     }
 
-    /** Blocking. The pull request alone, in one request: what a bulk change reads before it changes anything. */
+    /**
+     * Blocking. The pull request alone: what a bulk change reads before it changes anything. One request, and a second
+     * only when branch protection blocks an open pull request of a repository the user does not administer: a ruleset
+     * can still let them bypass it, which only GraphQL's {@code viewerCanMergeAsAdmin} tells.
+     */
     public PullRequest pull(RepoRef repo, int number) throws IOException {
-        return pullRequest(repo, send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null));
+        JsonNode node = send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null);
+        PullRequest pull = pullRequest(repo, node);
+        if (pull.adminAccess() || pull.state() != WorkItem.State.OPEN || !"blocked".equals(pull.mergeState())) {
+            return pull;
+        }
+        return canBypass(text(node, "node_id")) ? pull.withAdminAccess(true) : pull;
+    }
+
+    /** Whether the user may merge past the requirements. Only a hint: when GitHub cannot tell, the merge is not offered. */
+    private boolean canBypass(String id) {
+        if (id.isEmpty()) {
+            return false;
+        }
+        try {
+            return graphql("""
+                            query($id: ID!) {
+                              node(id: $id) {
+                                ... on PullRequest { viewerCanMergeAsAdmin }
+                              }
+                            }""", Map.of("id", id))
+                    .path("data")
+                    .path("node")
+                    .path("viewerCanMergeAsAdmin")
+                    .asBoolean(false);
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        }
     }
 
     /**
@@ -485,7 +515,8 @@ public class PullClient {
      * Blocking. Merges with {@code method}, only if the head is still {@code headSha}: a newer commit makes GitHub
      * refuse, so the user never merges code they did not see. Returns GitHub's message.
      *
-     * <p>Admin merge is this same call: GitHub lets an admin past branch protection, and refuses otherwise.
+     * <p>Admin merge is this same call: GitHub lets an admin, or a bypass actor of the rulesets, past branch protection,
+     * and refuses otherwise.
      */
     public String merge(RepoRef repo, int number, String headSha, MergeMethod method) throws IOException {
         requireHead(number, headSha);
@@ -540,11 +571,11 @@ public class PullClient {
         return id;
     }
 
-    /** One GraphQL call. GitHub answers a refused mutation with 200 and an error list: its first message is the reason. */
-    private void graphql(String query, Map<String, String> variables) throws IOException {
+    /** One GraphQL call. GitHub answers a refused call with 200 and an error list: its first message is the reason. */
+    private JsonNode graphql(String query, Map<String, String> variables) throws IOException {
         ObjectNode values = JSON.createObjectNode();
         variables.forEach(values::put);
-        graphql(query, values);
+        return graphql(query, values);
     }
 
     private JsonNode graphql(String query, ObjectNode variables) throws IOException {

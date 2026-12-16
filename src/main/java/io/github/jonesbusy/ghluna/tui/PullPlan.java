@@ -153,7 +153,7 @@ public final class PullPlan {
             return Optional.of(name + " is behind its base branch: update the branch first");
         }
         if (operation == PullOperation.ADMIN_MERGE && !pull.adminAccess()) {
-            return Optional.of("Only an admin can merge past branch protection");
+            return Optional.of("Only an admin or a bypass actor can merge past branch protection");
         }
         if (operation == PullOperation.ADMIN_MERGE && !"blocked".equals(pull.mergeState())) {
             return Optional.of("Branch protection does not block " + name + ": merge it without admin rights");
