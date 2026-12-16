@@ -187,6 +187,7 @@ public final class GhLunaApp extends ToolkitApp {
                 || state.sortMenu().isPresent()
                 || state.reader().isPresent()
                 || state.detailPopup().isPresent()
+                || state.bulkLabels().isPresent()
                 || (state.screen() == AppState.Screen.PICKER
                         && state.picker().context().open());
     }
@@ -1154,26 +1155,46 @@ public final class GhLunaApp extends ToolkitApp {
         List<BulkResult.Outcome> outcomes;
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<CompletableFuture<BulkResult.Outcome>> pending = run.items().stream()
-                    .map(item -> CompletableFuture.supplyAsync(() -> throttled(slots, run.operation(), item), pool))
+                    .map(item -> CompletableFuture.supplyAsync(() -> throttled(slots, run, item), pool))
                     .toList();
             outcomes = pending.stream().map(CompletableFuture::join).toList();
         }
         BulkResult done =
                 new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
-        runner().runOnRenderThread(() -> run(model.onBulkDone(done)));
+        runner().runOnRenderThread(() -> run(model.onBulkDone(done, run.labels())));
     }
 
-    private BulkResult.Outcome throttled(Semaphore slots, PullOperation operation, WorkItem item) {
+    private BulkResult.Outcome throttled(Semaphore slots, AppModel.Effect.RunBulk run, WorkItem item) {
         try {
             slots.acquire();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new BulkResult.Outcome(item.repo(), item.number(), false, operation.label() + " was interrupted");
+            return new BulkResult.Outcome(
+                    item.repo(), item.number(), false, run.operation().label() + " was interrupted");
         }
         try {
-            return bulkOutcome(operation, item);
+            return run.operation() == PullOperation.RELABEL
+                    ? relabelOutcome(item, run.labels())
+                    : bulkOutcome(run.operation(), item);
         } finally {
             slots.release();
+        }
+    }
+
+    /**
+     * Gives the item the chosen labels: adds the ones it lacks and removes the others it has, as the list showed them.
+     * A label added on GitHub since the list was read stays.
+     */
+    private BulkResult.Outcome relabelOutcome(WorkItem item, List<String> labels) {
+        try {
+            pulls.relabel(item.repo(), item.number(), BulkLabels.added(item, labels), BulkLabels.removed(item, labels));
+            return new BulkResult.Outcome(item.repo(), item.number(), true, "Changed the labels of #" + item.number());
+        } catch (IOException | RuntimeException failure) {
+            return new BulkResult.Outcome(
+                    item.repo(),
+                    item.number(),
+                    false,
+                    PullOperation.RELABEL.label() + " failed: " + messageOf(failure));
         }
     }
 

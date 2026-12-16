@@ -48,8 +48,10 @@
   pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The
   repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal waits in the
   confirmation popup until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
-  between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). Keep the same confirm-first rule
-  for any new change.
+  between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). `l` opens the bulk label picker
+  (`BulkLabels`, held in `Dashboard.Bulk.labels` and shown by `AppState.bulkLabels()`): the ticked labels are what each
+  item ends with, Enter proposes `RELABEL` with them in `Proposal.labels`, and the picker waits behind the confirmation
+  so Esc goes back to it. Keep the same confirm-first rule for any new change.
 - `/` filters the list on screen, `h` shows or hides stale items and `S` opens the sort popup (`AppState.SortMenu`), with one `ListFilter`
   per dashboard tile and per repository tab (the picker keeps its own filter and `RepoSort`). The keyword is parsed by
   `FilterQuery`; a new qualifier goes in the list's matcher, in its `QUALIFIERS` (suggested while typing) and in the README's table. The pull request screen loads

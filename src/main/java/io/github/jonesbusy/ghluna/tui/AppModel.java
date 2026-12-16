@@ -210,7 +210,18 @@ public final class AppModel {
          * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
          * {@link #onBulkDone}.
          */
-        record RunBulk(long requestId, PullOperation operation, List<WorkItem> items) implements Effect {}
+        record RunBulk(long requestId, PullOperation operation, List<WorkItem> items, List<String> labels)
+                implements Effect {
+
+            public RunBulk {
+                items = List.copyOf(items);
+                labels = List.copyOf(labels);
+            }
+
+            public RunBulk(long requestId, PullOperation operation, List<WorkItem> items) {
+                this(requestId, operation, items, List.of());
+            }
+        }
 
         /** Asks GitHub where a fork comes from, reported through {@link #onUpstream}. Read-only. */
         record FindUpstream(long requestId, RepoRef fork) implements Effect {}
@@ -361,7 +372,8 @@ public final class AppModel {
                 || state.reader().isPresent()
                 || state.repoAction().isPresent()
                 || state.detailPopup().isPresent()
-                || state.repoPopup().isPresent()) {
+                || state.repoPopup().isPresent()
+                || state.bulkLabels().isPresent()) {
             return Effect.NONE;
         }
         return switch (state.screen()) {
@@ -434,6 +446,9 @@ public final class AppModel {
         }
         if (state.repoPopup().isPresent()) {
             return repoPopupCommand(state.repoPopup().get(), command);
+        }
+        if (state.bulkLabels().isPresent()) {
+            return bulkLabelsCommand(state.bulkLabels().get(), command);
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -529,7 +544,8 @@ public final class AppModel {
             case BACKSPACE -> backspace();
             case DELETE, SAVE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
-            case EDIT_LABELS -> popupAllowed() ? openLabels() : Effect.NONE;
+            case EDIT_LABELS ->
+                popupAllowed() ? openLabels() : !state.helpVisible() && onItemList() ? openBulkLabels() : Effect.NONE;
             case VIEW_DIFF -> popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : Effect.NONE;
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
@@ -998,10 +1014,32 @@ public final class AppModel {
     /** The repository's labels with GitHub's colour of each, for the picker that asked for them. */
     public void onLabels(long requestId, List<String> labels, Map<String, Integer> colors) {
         updateLabels(requestId, picker -> picker.withAvailable(labels, colors));
+        updateBulkLabels(requestId, picker -> picker.withAvailable(labels, colors));
     }
 
     public void onLabelsFailure(long requestId, String message) {
         updateLabels(requestId, picker -> picker.withFailure("Cannot read the labels: " + message));
+        updateBulkLabels(requestId, picker -> picker.withFailure("Cannot read the labels: " + message));
+    }
+
+    /** The answer goes to the bulk label picker that asked, on the dashboard or on a repository tab. */
+    private void updateBulkLabels(long requestId, UnaryOperator<BulkLabels> change) {
+        Dashboard dashboard = state.dashboard();
+        dashboard
+                .bulk()
+                .labels()
+                .filter(picker -> picker.requestId() == requestId)
+                .ifPresent(picker -> setDashboard(
+                        dashboard.withBulk(dashboard.bulk().withLabels(Optional.of(change.apply(picker))))));
+        if (state.open() == null) {
+            return;
+        }
+        RepoWork work = state.open().work();
+        work.bulk()
+                .labels()
+                .filter(picker -> picker.requestId() == requestId)
+                .ifPresent(picker -> setOpen(state.open()
+                        .withWork(work.withBulk(work.bulk().withLabels(Optional.of(change.apply(picker)))))));
     }
 
     private void updateLabels(long requestId, UnaryOperator<PullPopup.Labels> change) {
@@ -2031,6 +2069,92 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** Whether the screen is a list of pull requests or issues that bulk changes act on. */
+    private boolean onItemList() {
+        return state.screen() == Screen.DASHBOARD || repoPullList() || repoIssueList();
+    }
+
+    /** The marks and the change of the list on screen: the dashboard's, or the repository tab's. */
+    private Dashboard.Bulk listBulk() {
+        return state.screen() == Screen.DASHBOARD
+                ? state.dashboard().bulk()
+                : state.open().work().bulk();
+    }
+
+    private Effect setListBulk(Dashboard.Bulk bulk) {
+        if (state.screen() == Screen.DASHBOARD) {
+            setDashboard(state.dashboard().withBulk(bulk));
+        } else {
+            OpenRepo open = state.open();
+            setOpen(open.withWork(open.work().withBulk(bulk)));
+        }
+        return Effect.NONE;
+    }
+
+    /**
+     * l on the dashboard or a repository tab: the label picker for the marked items, or the one under the cursor when
+     * nothing is marked. The items must be of one repository, since each has its own labels.
+     */
+    private Effect openBulkLabels() {
+        boolean dashboard = state.screen() == Screen.DASHBOARD;
+        Dashboard.Bulk bulk = listBulk();
+        if (bulk.running().isPresent()) {
+            return setListBulk(bulk.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+        }
+        List<WorkItem> items = dashboard ? bulk.marked() : repoMarks();
+        if (items.isEmpty()) {
+            Optional<WorkItem> selected = dashboard
+                    ? state.dashboard().selected().map(Dashboard.Row::item)
+                    : state.open().work().pane().flatMap(Pane::selected);
+            if (selected.isEmpty()) {
+                return setListBulk(bulk.withNote(Optional.of(new Note(false, "Nothing selected"))));
+            }
+            items = List.of(selected.get());
+        }
+        RepoRef repo = items.getFirst().repo();
+        if (items.stream().anyMatch(item -> !item.repo().equals(repo))) {
+            return setListBulk(bulk.withNote(Optional.of(
+                    new Note(false, "Labels change in one repository at a time: mark items of one repository"))));
+        }
+        long id = nextId();
+        setListBulk(new Dashboard.Bulk(
+                        bulk.marked(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
+                .withLabels(Optional.of(BulkLabels.loading(id, repo, items))));
+        return new Effect.LoadLabels(id, repo);
+    }
+
+    /**
+     * The bulk label picker takes the keys while it is open. Enter proposes giving every item the ticked labels, which a
+     * second Enter confirms; Esc on that proposal comes back here.
+     */
+    private Effect bulkLabelsCommand(BulkLabels labels, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 1);
+        Dashboard.Bulk bulk = listBulk();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setListBulk(bulk.withLabels(Optional.of(labels.moved(-1))));
+            case MOVE_DOWN -> setListBulk(bulk.withLabels(Optional.of(labels.moved(1))));
+            case PAGE_UP -> setListBulk(bulk.withLabels(Optional.of(labels.moved(-page))));
+            case PAGE_DOWN -> setListBulk(bulk.withLabels(Optional.of(labels.moved(page))));
+            case HOME -> setListBulk(bulk.withLabels(Optional.of(labels.moved(-FAR))));
+            case END -> setListBulk(bulk.withLabels(Optional.of(labels.moved(FAR))));
+            case MARK -> setListBulk(bulk.withLabels(Optional.of(labels.toggled())));
+            case CLOSE_OVERLAY -> setListBulk(bulk.withLabels(Optional.empty()));
+            case OPEN -> {
+                if (labels.available().isEmpty()) {
+                    yield setListBulk(bulk.withLabels(Optional.empty()));
+                }
+                List<WorkItem> changed = labels.changed();
+                if (changed.isEmpty()) {
+                    yield setListBulk(bulk.withLabels(Optional.empty())
+                            .withNote(Optional.of(new Note(false, "The labels are unchanged"))));
+                }
+                yield setListBulk(bulk.proposingLabels(changed, labels.target()));
+            }
+            default -> Effect.NONE;
+        };
+    }
+
     private Effect proposeRepoBulk(PullOperation operation) {
         if (state.open().work().bulk().running().isPresent()) {
             return refuseRepoBulk("Wait for the running operation to finish");
@@ -2080,7 +2204,7 @@ public final class AppModel {
         Dashboard.Bulk.Proposal proposal = bulk.proposed().orElseThrow();
         long id = nextId();
         setOpen(open.withWork(work.withBulk(bulk.started(id, proposal))));
-        return new Effect.RunBulk(id, proposal.operation(), proposal.items());
+        return new Effect.RunBulk(id, proposal.operation(), proposal.items(), proposal.labels());
     }
 
     private Effect confirmBulk() {
@@ -2089,7 +2213,7 @@ public final class AppModel {
         Dashboard.Bulk.Proposal proposal = bulk.proposed().orElseThrow();
         long id = nextId();
         setDashboard(dashboard.withBulk(bulk.started(id, proposal)));
-        return new Effect.RunBulk(id, proposal.operation(), proposal.items());
+        return new Effect.RunBulk(id, proposal.operation(), proposal.items(), proposal.labels());
     }
 
     /**
@@ -2099,14 +2223,44 @@ public final class AppModel {
      * them back.
      */
     public Effect onBulkDone(BulkResult result) {
+        return onBulkDone(result, List.of());
+    }
+
+    /**
+     * {@code labels} is what a label change gave each item: the lists show it at once, since GitHub's search takes a
+     * while to see it.
+     */
+    public Effect onBulkDone(BulkResult result, List<String> labels) {
         // Matched by id, not by the screen: the user may have left the screen the change was started from
         if (runs(state.dashboard().bulk(), result)) {
-            return onDashboardBulkDone(result);
+            return onDashboardBulkDone(result, labels);
         }
         if (state.open() != null && runs(state.open().work().bulk(), result)) {
-            return onRepoBulkDone(result);
+            return onRepoBulkDone(result, labels);
         }
         return Effect.NONE;
+    }
+
+    /** Gives each item the label change succeeded on the labels it now has on GitHub. */
+    private static UnaryOperator<WorkItem> relabelled(BulkResult result, List<String> labels) {
+        return item -> {
+            if (!result.succeeded(item.repo(), item.number())) {
+                return item;
+            }
+            return new WorkItem(
+                    item.kind(),
+                    item.repo(),
+                    item.number(),
+                    item.title(),
+                    item.author(),
+                    item.state(),
+                    item.draft(),
+                    item.branch(),
+                    labels,
+                    item.updatedAt(),
+                    item.url(),
+                    item.labelColors());
+        };
     }
 
     private static boolean runs(Dashboard.Bulk bulk, BulkResult result) {
@@ -2115,11 +2269,19 @@ public final class AppModel {
                 .isPresent();
     }
 
-    private Effect onRepoBulkDone(BulkResult result) {
+    private Effect onRepoBulkDone(BulkResult result, List<String> labels) {
         OpenRepo open = state.open();
         RepoWork work = open.work();
         Dashboard.Bulk bulk = work.bulk();
         Note note = new Note(result.allOk(), result.summary());
+        if (result.operation() == PullOperation.RELABEL) {
+            UnaryOperator<WorkItem> change = relabelled(result, labels);
+            Dashboard.Bulk changed = bulk.relabelled(change);
+            setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
+                    .withIssues(Items.mapped(work.issues().items(), change), now())
+                    .withBulk(changed.finished(changed.marked(), note))));
+            return reloadRepo();
+        }
         if (isAssignment(result.operation())) {
             setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
             return Effect.NONE;
@@ -2137,10 +2299,16 @@ public final class AppModel {
         return reloadRepo();
     }
 
-    private Effect onDashboardBulkDone(BulkResult result) {
+    private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         Note note = new Note(result.allOk(), result.summary());
+        // As for an assignment, the search would put the old labels back for a while: the lists change here instead
+        if (result.operation() == PullOperation.RELABEL) {
+            Dashboard changed = dashboard.withRelabelled(relabelled(result, labels));
+            setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
+            return Effect.NONE;
+        }
         if (isAssignment(result.operation())) {
             Dashboard changed = dashboard;
             for (BulkResult.Outcome outcome : result.outcomes()) {

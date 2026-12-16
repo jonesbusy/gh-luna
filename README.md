@@ -177,6 +177,11 @@ when you confirm a change.
   Each merges with a merge commit where its repository allows one, otherwise squashed or rebased.
   On the issues tab, mark issues with `space`, then close them (as completed or not planned) or assign them. Each tab
   acts on its own marks.
+- **Bulk labels:** `l` on the dashboard or on the pull requests and issues tabs opens the label picker for the marked
+  items (or the one under the cursor), all of one repository. The labels every item has start ticked, and a label only
+  some have shows how many (`2/5`). Each item then ends with exactly the ticked labels: it gets the ticked ones it lacks
+  and loses the unticked ones it has. The proposal names each label added or removed and how many items it changes;
+  Enter sends it, as adds and removes per item, so a label added on GitHub since the list was read stays.
 - **Assign and unassign yourself:** `i` adds you to the assignees and `u` removes you, on a pull request or an issue,
   or on the dashboard and the pull requests and issues tabs for the marked items or the one under the cursor. Other
   assignees are never changed.
@@ -201,8 +206,8 @@ when you confirm a change.
 > yourself) as an assignee of a pull request or an issue, post a comment (or a reply that quotes one) in the
 > conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), run a
 > workflow that has a `workflow_dispatch` trigger, and ask
-> Copilot to review a pull request at the effort you choose (it uses your Copilot credits). The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
-> the dashboard or on a repository's pull requests and issues tabs. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
+> Copilot to review a pull request at the effort you choose (it uses your Copilot credits). The file viewer never writes. Approvals, merges, closes, assignments and label changes can also be done in bulk for the items you marked on
+> the dashboard or on a repository's pull requests and issues tabs, and so can label changes, on items of one repository. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
 > only from an admin or a ruleset bypass actor, and it stays on the pull request screen. It never edits a comment, comments on the
 > diff, reopens or re-runs anything.
 
@@ -374,7 +379,7 @@ made for a dark background.
 | `g` | Open pull request: open the Copilot popup, which says how often Copilot has reviewed it. `↑` `↓` choose the effort (default, lite, balanced, max or adaptive); `Enter` proposes the review, naming the effort and that it uses Copilot credits, and a second `Enter` asks Copilot; `Esc` on the proposal goes back to the popup |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
 | `e` | Pull request or issue: edit its title. In the popup that shows the description: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your edits). Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
-| `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |
+| `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it. Dashboard, or the repository pull requests or issues tab: the same picker for the marked items (of one repository), or the one under the cursor; each ends with exactly the ticked labels. `Esc` on the proposal goes back to the picker |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `/` | Filter the list on screen. Each word must match, and qualifiers narrow on one field (see [Filtering and sorting](#filtering-and-sorting)). Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. Actions tab: by title, workflow, branch, event, actor, run number or state. Releases tab: by tag, name, author or kind. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `S` | Sort the list on screen: a popup lists the orders, `↑` `↓` choose, `Enter` sorts, `Esc` closes (see [Filtering and sorting](#filtering-and-sorting)). Each dashboard tile and repository tab keeps its own order |

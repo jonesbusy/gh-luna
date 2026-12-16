@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /** What a list shows: nothing loaded yet, the items, or why GitHub could not give them. */
 public sealed interface Items permits Items.Loading, Items.Ready, Items.NeedsSignIn, Items.Failed {
@@ -25,4 +26,11 @@ public sealed interface Items permits Items.Loading, Items.Ready, Items.NeedsSig
     record NeedsSignIn() implements Items {}
 
     record Failed(String message) implements Items {}
+
+    /** The items with {@code change} applied to each; a list not loaded is left as it is. */
+    static Items mapped(Items items, UnaryOperator<WorkItem> change) {
+        return items instanceof Ready ready
+                ? new Ready(ready.items().stream().map(change).toList(), ready.notice())
+                : items;
+    }
 }

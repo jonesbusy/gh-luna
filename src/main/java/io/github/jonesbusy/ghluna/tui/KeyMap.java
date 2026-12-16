@@ -267,6 +267,7 @@ public final class KeyMap {
         hints.add(new Hint("enter", "open"));
         // After Enter: the bar drops the middle hints first, and x on the cursor's item is less common than opening it
         hints.add(new Hint("x", "close"));
+        hints.add(new Hint("l", "labels"));
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
@@ -431,12 +432,14 @@ public final class KeyMap {
                 hints.add(new Hint("space", "mark"));
                 hints.add(new Hint("a m x", "approve, merge or close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
+                hints.add(new Hint("l", "labels"));
             }
             if (section == Section.ISSUES) {
                 hints.add(new Hint("n", "new issue"));
                 hints.add(new Hint("space", "mark"));
                 hints.add(new Hint("x", "close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
+                hints.add(new Hint("l", "labels"));
             }
         }
         hints.add(new Hint("?", "help"));
