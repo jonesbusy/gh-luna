@@ -3641,9 +3641,10 @@ public final class AppModel {
             return Effect.NONE;
         }
         List<MergeChoice> choices = PullPlan.mergeChoices(detail.orElseThrow());
+        String headSha = detail.orElseThrow().pull().headSha();
         updatePull(pull -> pull.withProposed(Optional.empty())
                 .withNote(Optional.empty())
-                .withPopup(Optional.of(PullPopup.Merge.of(choices))));
+                .withPopup(Optional.of(PullPopup.Merge.of(choices, headSha))));
         return Effect.NONE;
     }
 
@@ -3656,16 +3657,22 @@ public final class AppModel {
             case HOME -> setPopup(Optional.of(merge.moved(-FAR)));
             case END -> setPopup(Optional.of(merge.moved(FAR)));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
-            case OPEN -> merge.chosen().map(this::startMerge).orElseGet(() -> setPopup(Optional.empty()));
+            case OPEN ->
+                merge.chosen()
+                        .map(choice -> startMerge(choice, merge.headSha()))
+                        .orElseGet(() -> setPopup(Optional.empty()));
             default -> Effect.NONE;
         };
     }
 
-    private Effect startMerge(MergeChoice choice) {
+    private Effect startMerge(MergeChoice choice, String shownSha) {
         OpenRepo open = state.open();
         PullScreen pull = open.work().pull().orElseThrow();
         Optional<String> refusal = PullPlan.refusal(
-                pull.detail(), choice.operation(), state.picker().login());
+                        pull.detail(), choice.operation(), state.picker().login())
+                .or(() -> pull.detail()
+                        .filter(detail -> !detail.pull().headSha().equals(shownSha))
+                        .map(detail -> "New commits arrived on #" + pull.number() + ": press m to look again"));
         if (refusal.isPresent()) {
             updatePull(current ->
                     current.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
@@ -3678,8 +3685,7 @@ public final class AppModel {
                 .withRunning(Optional.of(choice.operation()))
                 .withNote(Optional.empty()));
         // The head sha the user was shown: GitHub refuses the merge if a newer commit has arrived since
-        String headSha = pull.detail().orElseThrow().pull().headSha();
-        return new Effect.RunPull(id, choice.operation(), open.repo(), pull.number(), headSha, choice.change());
+        return new Effect.RunPull(id, choice.operation(), open.repo(), pull.number(), shownSha, choice.change());
     }
 
     /** Waits for Enter. A change GitHub would refuse is refused here, with the reason. */
