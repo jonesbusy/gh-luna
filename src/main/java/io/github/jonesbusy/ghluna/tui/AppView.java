@@ -613,7 +613,8 @@ public final class AppView {
         return switch (work.section()) {
             case OVERVIEW -> overview(open, login, width, bodyRows);
             case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now, work.closedPulls());
-            case ISSUES -> itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, false);
+            case ISSUES ->
+                itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, work.closedIssues());
             case ACTIONS -> runList(work.actions(), bodyRows, inner, now);
             case RELEASES -> releaseList(work.releases(), bodyRows, inner, now);
         };
@@ -2733,7 +2734,9 @@ public final class AppView {
                             .map(info -> !((RepoInfo.Details) info).upstreams().isEmpty())
                             .orElse(false),
                     open.path().isPresent() && !open.work().files().isEmpty(),
-                    open.work().closedPulls(),
+                    open.work().section() == Section.ISSUES
+                            ? open.work().closedIssues()
+                            : open.work().closedPulls(),
                     RepoPlan.reset(open).isPresent(),
                     RepoPlan.switchRefusal(open).isEmpty(),
                     RepoPlan.deleteCloneOffer(open)

@@ -10,7 +10,10 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** c on the pull requests tab lists closed and merged pull requests too, and c again lists open ones only. */
+/**
+ * c on the pull requests tab lists closed and merged pull requests too, and on the issues tab closed issues too; c again
+ * lists open ones only. Each tab keeps its own choice.
+ */
 class ClosedPullsTest {
 
     private static AppModel onThePullsTab() {
@@ -48,6 +51,30 @@ class ClosedPullsTest {
                                 .map(Effect.LoadWork.class::cast)
                                 .allMatch(Effect.LoadWork::closedPulls),
                 effect.toString());
+    }
+
+    @Test
+    void cOnTheIssuesTabListsClosedIssuesAndLeavesThePullRequestsAlone() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_ISSUES);
+        Effect.LoadWork load = assertInstanceOf(Effect.LoadWork.class, model.update(Command.CHANGE_SCOPE));
+        assertTrue(load.closedIssues());
+        assertFalse(load.closedPulls());
+        assertTrue(model.state().open().work().closedIssues());
+        assertFalse(model.state().open().work().closedPulls());
+
+        load = assertInstanceOf(Effect.LoadWork.class, model.update(Command.CHANGE_SCOPE));
+        assertFalse(load.closedIssues());
+    }
+
+    @Test
+    void theIssuesBarSaysWhatCDoes() {
+        List<String> labels = KeyMap.repositoryTabHints(
+                        Section.ISSUES, Optional.empty(), false, false, "dashboard", true, false, false, false)
+                .stream()
+                .map(KeyMap.Hint::label)
+                .toList();
+        assertTrue(labels.contains("show closed"), labels.toString());
     }
 
     @Test

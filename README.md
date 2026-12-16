@@ -51,8 +51,8 @@ when you confirm a change.
   `gh auth refresh -s delete_repo`.
 - **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, the first 30
   open issues, the latest GitHub Actions runs and the latest releases (see below). A pull request row shows its labels, author and branch in their own columns, an issue row its labels; the
-  Selected tile under the list names every label. `c` on the pull requests tab lists closed and merged ones too (off at
-  first), and `c` again goes back to open ones only. `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. For a cloned
+  Selected tile under the list names every label. `c` on the pull requests tab lists closed and merged ones too, and on the
+  issues tab closed issues too (off at first, each tab on its own); `c` again goes back to open ones only. `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. For a cloned
   repository, the overview also shows a file navigator: the working tree as git lists it (tracked and untracked files,
   without `.git` and what `.gitignore` excludes). Enter on a file shows it, read-only, with syntax colours for common
   languages; files over 1 MB, binary files and files that are not UTF-8 are not shown.
@@ -380,7 +380,7 @@ made for a dark background.
 | `S` | Sort the list on screen: a popup lists the orders, `↑` `↓` choose, `Enter` sorts, `Esc` closes (see [Filtering and sorting](#filtering-and-sorting)). Each dashboard tile and repository tab keeps its own order |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `H` | Pull request or issue: on the comment under the cursor, open the comment popup: hide it as spam, abuse, off-topic, outdated, duplicate or resolved, unhide it, or delete it, as far as GitHub lets you. `Enter` on a row proposes it and a second `Enter` makes the change. Elsewhere, `H` does what `h` does |
-| `c` | Pull request or issue: write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text). `Enter` again posts it. Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone into the scanned folder, over SSH or HTTPS as most of your clones are (with none, as `gh config get git_protocol` says). A folder of that name that is already a clone of the repository is used as it is; any other folder in the way is left alone. Pull requests tab: list closed and merged pull requests too, or open ones only again |
+| `c` | Pull request or issue: write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text). `Enter` again posts it. Repository list: change scope (`local` shows the clones on disk only, without asking GitHub). Overview of a repository not yet cloned: propose the clone into the scanned folder, over SSH or HTTPS as most of your clones are (with none, as `gh config get git_protocol` says). A folder of that name that is already a clone of the repository is used as it is; any other folder in the way is left alone. Pull requests tab: list closed and merged pull requests too, or open ones only again. Issues tab: list closed issues too, or open ones only again |
 | `u` | Overview: propose a branch update (pull, or switch to the default branch and pull). Pull request, issue, dashboard, and the repository pull requests and issues tabs: propose removing you from the assignees, as `i` does; other assignees stay. `Enter` sends it |
 | `s` | Overview of a fork: propose syncing the fork's default branch from upstream on GitHub |
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
