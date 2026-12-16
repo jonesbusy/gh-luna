@@ -224,4 +224,18 @@ class RepoBulkTest {
 
         assertEquals(List.of(43), marked(model));
     }
+
+    @Test
+    void xWithNothingMarkedClosesThePullRequestUnderTheCursor() {
+        AppModel model = pulls();
+        selectPull(model, 43);
+
+        model.update(Command.CLOSE);
+
+        Dashboard.Bulk.Proposal proposal =
+                model.state().open().work().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.CLOSE, proposal.operation());
+        assertEquals(
+                List.of(43), proposal.items().stream().map(WorkItem::number).toList());
+    }
 }

@@ -116,9 +116,10 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The reader on a diff comment: it is answered on GitHub, but H still hides or deletes it. */
+    /** The reader on a diff comment: it is answered on GitHub, but H still hides or deletes it, and c comments. */
     public static final List<Hint> DIFF_COMMENT_HINTS = List.of(
             new Hint("↑↓", "scroll"),
+            new Hint("c", "comment"),
             new Hint("H", "manage"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
@@ -370,12 +371,49 @@ public final class KeyMap {
             boolean reset,
             boolean branches,
             Optional<String> delete) {
+        return repositoryTabHints(
+                section,
+                update,
+                clone,
+                syncFork,
+                homeLabel,
+                hidingStale,
+                upstream,
+                files,
+                closed,
+                reset,
+                branches,
+                delete,
+                true,
+                false);
+    }
+
+    /**
+     * As above. {@code marked} is whether the list on screen has marks, which a and m act on; {@code escClears} is
+     * whether Esc first clears the marks or the last bulk note rather than going back.
+     */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream,
+            boolean files,
+            boolean closed,
+            boolean reset,
+            boolean branches,
+            Optional<String> delete,
+            boolean marked,
+            boolean escClears) {
         List<Hint> hints = new ArrayList<>();
         // On the overview, the operations it offers come before tab: the header already shows the tabs
         if (section != Section.OVERVIEW) {
             hints.add(new Hint("tab", section.next().label().toLowerCase()));
         }
-        hints.add(new Hint("esc", "back to " + homeLabel));
+        boolean list = section == Section.PULLS || section == Section.ISSUES;
+        hints.add(list && escClears ? new Hint("esc", "clear") : new Hint("esc", "back to " + homeLabel));
         if (section == Section.OVERVIEW) {
             update.ifPresent(
                     operation -> hints.add(new Hint("u", operation.label().toLowerCase())));
@@ -430,7 +468,7 @@ public final class KeyMap {
             hints.add(new Hint("c", closed ? "open only" : "show closed"));
             if (section == Section.PULLS) {
                 hints.add(new Hint("space", "mark"));
-                hints.add(new Hint("a m x", "approve, merge or close"));
+                hints.add(marked ? new Hint("a m x", "approve, merge or close") : new Hint("x", "close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));
             }
@@ -882,6 +920,12 @@ public final class KeyMap {
         }
         if (!dialog && event.isKey(KeyCode.PAGE_DOWN)) {
             return Command.PAGE_DOWN;
+        }
+        if (!dialog && event.isKey(KeyCode.HOME)) {
+            return Command.HOME;
+        }
+        if (!dialog && event.isKey(KeyCode.END)) {
+            return Command.END;
         }
         if (event.hasCtrl() || event.hasAlt()) {
             return Command.NONE;

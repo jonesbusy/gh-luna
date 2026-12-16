@@ -2666,7 +2666,13 @@ public final class AppView {
             if (reader.description()) {
                 return KeyMap.DESCRIPTION_HINTS;
             }
-            return reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
+            List<KeyMap.Hint> hints = reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
+            // H on a comment the user may not hide or delete is refused: the bar does not offer it
+            boolean manage = reader.comment().identified()
+                    && PullPopup.Moderate.of(reader.comment()).isPresent();
+            return manage
+                    ? hints
+                    : hints.stream().filter(hint -> !hint.key().equals("H")).toList();
         }
         if (state.repoPopup().isPresent()) {
             return switch (state.repoPopup().get()) {
@@ -2769,7 +2775,13 @@ public final class AppView {
                                                     open, state.picker().login())
                                             .isEmpty()
                                     ? Optional.of("delete fork")
-                                    : Optional.empty()));
+                                    : Optional.empty()),
+                    open.work().bulk().marked().stream()
+                            .anyMatch(item -> item.kind()
+                                    == (open.work().section() == Section.ISSUES
+                                            ? WorkItem.Kind.ISSUE
+                                            : WorkItem.Kind.PULL_REQUEST)),
+                    open.work().bulk().escapable());
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {

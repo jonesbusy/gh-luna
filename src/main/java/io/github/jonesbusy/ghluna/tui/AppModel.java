@@ -515,10 +515,7 @@ public final class AppModel {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeDashboardClose();
                 }
-                if (repoPullList()) {
-                    yield proposeRepoBulk(PullOperation.CLOSE);
-                }
-                if (repoIssueList()) {
+                if (repoPullList() || repoIssueList()) {
                     yield proposeRepoClose();
                 }
                 if (onOverview()) {
@@ -733,8 +730,8 @@ public final class AppModel {
         }
         if (target.get().inline()) {
             setReader(Optional.empty());
-            updateDetail(detail -> detail.withNote(
-                    Optional.of(new Note(false, "Reply to a diff comment on GitHub, in its thread: o opens it"))));
+            updateDetail(detail -> detail.withNote(Optional.of(
+                    new Note(false, "Reply to a diff comment on GitHub, in its thread: o opens the pull request"))));
             return Effect.NONE;
         }
         return openComposer(
@@ -1998,8 +1995,9 @@ public final class AppModel {
     }
 
     /**
-     * x on the issues tab: proposes closing the marked issues as completed, or the issue under the cursor when nothing
-     * is marked, for Enter to confirm. x again on the proposal closes them as not planned.
+     * x on the pull requests or issues tab, as on the dashboard: proposes closing the marked items, or the one under the
+     * cursor when nothing is marked, for Enter to confirm. x again on a proposal that names an issue closes it as not
+     * planned.
      */
     private Effect proposeRepoClose() {
         OpenRepo open = state.open();
@@ -2010,12 +2008,13 @@ public final class AppModel {
         if (!marked.isEmpty()) {
             return proposeRepoOn(PullOperation.CLOSE, marked);
         }
-        Optional<WorkItem> item = open.work().issues().selected();
+        Optional<WorkItem> item = open.work().pane().flatMap(Pane::selected);
         if (item.isEmpty()) {
             return refuseRepoBulk("Nothing selected");
         }
         if (item.get().state() != WorkItem.State.OPEN) {
-            return refuseRepoBulk("#" + item.get().number() + " is already closed");
+            return refuseRepoBulk("#" + item.get().number() + " is already "
+                    + (item.get().state() == WorkItem.State.MERGED ? "merged" : "closed"));
         }
         return proposeRepoOn(PullOperation.CLOSE, List.of(item.get()));
     }
