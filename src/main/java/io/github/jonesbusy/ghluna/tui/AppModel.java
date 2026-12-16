@@ -45,6 +45,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
@@ -563,6 +564,19 @@ public final class AppModel {
         };
     }
 
+    /** How far the arrows, the page keys, Home and End move a scrolled text; empty for any other key. */
+    private static OptionalInt scrollStep(Command command, int page) {
+        return switch (command) {
+            case MOVE_UP -> OptionalInt.of(-1);
+            case MOVE_DOWN -> OptionalInt.of(1);
+            case PAGE_UP -> OptionalInt.of(-page);
+            case PAGE_DOWN -> OptionalInt.of(page);
+            case HOME -> OptionalInt.of(-FAR);
+            case END -> OptionalInt.of(FAR);
+            default -> OptionalInt.empty();
+        };
+    }
+
     /** The comment popup takes the keys while it is open: it scrolls or closes, nothing else. */
     private Effect readerCommand(Command command) {
         AppState.Reader reader = state.reader().orElseThrow();
@@ -570,14 +584,12 @@ public final class AppModel {
         int last = CommentText.layout(reader.comment().body(), AppView.readerTextWidth(width))
                         .size()
                 - visible;
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return setReader(Optional.of(reader.scrolled(step.getAsInt(), last)));
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setReader(Optional.of(reader.scrolled(-1, last)));
-            case MOVE_DOWN -> setReader(Optional.of(reader.scrolled(1, last)));
-            case PAGE_UP -> setReader(Optional.of(reader.scrolled(-Math.max(1, visible - 1), last)));
-            case PAGE_DOWN -> setReader(Optional.of(reader.scrolled(Math.max(1, visible - 1), last)));
-            case HOME -> setReader(Optional.of(reader.scrolled(-FAR, last)));
-            case END -> setReader(Optional.of(reader.scrolled(FAR, last)));
             case CLOSE_OVERLAY, OPEN -> setReader(Optional.empty());
             // e on the description edits it: the reader closes, the editor opens on the same text
             case EDIT_TITLE -> reader.description() && popupAllowed() ? openBodyEditor() : Effect.NONE;
@@ -890,15 +902,12 @@ public final class AppModel {
         DiffText.Layout layout = DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width));
         int visible = AppView.diffRows(height, diff);
         int last = layout.rows().size() - visible;
-        int page = Math.max(1, visible - 1);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return setPopup(Optional.of(diff.scrolledTo(diff.scroll() + step.getAsInt(), last)));
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() - 1, last)));
-            case MOVE_DOWN -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() + 1, last)));
-            case PAGE_UP -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() - page, last)));
-            case PAGE_DOWN -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() + page, last)));
-            case HOME -> setPopup(Optional.of(diff.scrolledTo(0, last)));
-            case END -> setPopup(Optional.of(diff.scrolledTo(FAR, last)));
             case FOLD -> setPopup(Optional.of(diff.scrolledTo(layout.previousFile(diff.scroll()), last)));
             case UNFOLD -> setPopup(Optional.of(diff.scrolledTo(layout.nextFile(diff.scroll()), last)));
             case OPEN_BROWSER ->
@@ -2993,15 +3002,12 @@ public final class AppModel {
         LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
         int visible = AppView.readerRows(height);
         int last = layout.rows().size() - visible;
-        int page = Math.max(1, visible - 1);
         int scroll = log.scroll();
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return set.apply(Optional.of(log.scrolledTo(scroll + step.getAsInt(), last)));
+        }
         return switch (command) {
-            case MOVE_UP -> set.apply(Optional.of(log.scrolledTo(scroll - 1, last)));
-            case MOVE_DOWN -> set.apply(Optional.of(log.scrolledTo(scroll + 1, last)));
-            case PAGE_UP -> set.apply(Optional.of(log.scrolledTo(scroll - page, last)));
-            case PAGE_DOWN -> set.apply(Optional.of(log.scrolledTo(scroll + page, last)));
-            case HOME -> set.apply(Optional.of(log.scrolledTo(0, last)));
-            case END -> set.apply(Optional.of(log.scrolledTo(FAR, last)));
             case FOLD -> set.apply(Optional.of(log.scrolledTo(layout.previousGroup(scroll), last)));
             case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextGroup(scroll), last)));
             default -> Effect.NONE;
@@ -3141,16 +3147,14 @@ public final class AppModel {
                 - visible;
         IntFunction<Effect> step = delta -> setRepoPopup(
                 Optional.of(page.onFiles() ? page.moved(delta) : page.scrolledTo(page.scroll() + delta, last)));
+        OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
+        if (moved.isPresent()) {
+            return step.apply(moved.getAsInt());
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case NEXT_TAB, PREVIOUS_TAB ->
                 page.release().downloads().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(page.switched()));
-            case MOVE_UP -> step.apply(-1);
-            case MOVE_DOWN -> step.apply(1);
-            case PAGE_UP -> step.apply(-Math.max(1, visible - 1));
-            case PAGE_DOWN -> step.apply(Math.max(1, visible - 1));
-            case HOME -> step.apply(-FAR);
-            case END -> step.apply(FAR);
             case COPY_LINK ->
                 page.selected()
                         .<Effect>map(asset -> new Effect.Copy(asset.url(), "the link of " + asset.name()))
@@ -3442,15 +3446,12 @@ public final class AppModel {
     private Effect fileCommand(RepoPopup.File file, Command command) {
         int visible = AppView.readerRows(height);
         int last = file.lineCount() - visible;
-        int page = Math.max(1, visible - 1);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + step.getAsInt(), last)));
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() - 1, last)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + 1, last)));
-            case PAGE_UP -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() - page, last)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + page, last)));
-            case HOME -> setRepoPopup(Optional.of(file.scrolledTo(0, last)));
-            case END -> setRepoPopup(Optional.of(file.scrolledTo(FAR, last)));
             case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
             case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
             case CLOSE_OVERLAY, OPEN -> setRepoPopup(Optional.empty());
