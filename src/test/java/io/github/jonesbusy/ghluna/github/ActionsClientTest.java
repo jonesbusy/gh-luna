@@ -36,6 +36,7 @@ class ActionsClientTest {
     private final Map<String, Reply> replies = new HashMap<>();
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, Optional<String>> authorizations = Collections.synchronizedMap(new HashMap<>());
+    private volatile String lastBody = "";
 
     @BeforeEach
     void startServer() throws IOException {
@@ -43,6 +44,7 @@ class ActionsClientTest {
         server.createContext("/", exchange -> {
             String key = exchange.getRequestMethod() + " " + exchange.getRequestURI();
             requests.add(key);
+            lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             authorizations.put(
                     exchange.getRequestURI().getPath(),
                     Optional.ofNullable(exchange.getRequestHeaders().getFirst("Authorization")));
@@ -216,5 +218,46 @@ class ActionsClientTest {
         assertEquals(Optional.empty(), failing.jobId(), "only GitHub Actions has a job log to read");
         assertEquals("https://ci.example/500", failing.url());
         assertEquals(Optional.of(0L), checks.items().get(1).jobId());
+    }
+
+    @Test
+    void theFormOfAWorkflowIsReadFromItsFile() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/workflows/7", 200, """
+                {"id":7,"name":"Release","path":".github/workflows/release.yml","state":"active"}""");
+        String yaml = "on:\n  workflow_dispatch:\n    inputs:\n      version:\n        required: true\n";
+        String content = java.util.Base64.getMimeEncoder().encodeToString(yaml.getBytes(StandardCharsets.UTF_8));
+        reply(
+                "GET /repos/octocat/gh-luna/contents/.github/workflows/release.yml",
+                200,
+                "{\"encoding\":\"base64\",\"content\":\"" + content.replace("\r\n", "\\n") + "\"}");
+
+        WorkflowDispatch form = client().dispatchForm(REPO, 7).orElseThrow();
+
+        assertEquals("Release", form.workflow().name());
+        assertEquals("version", form.inputs().getFirst().name());
+    }
+
+    @Test
+    void aDispatchSendsTheBranchAndTheInputs() throws IOException {
+        reply("POST /repos/octocat/gh-luna/actions/workflows/7/dispatches", 204, "");
+        Map<String, String> inputs = new java.util.LinkedHashMap<>();
+        inputs.put("version", "1.2.3");
+        inputs.put("dry-run", "false");
+
+        client().dispatch(REPO, 7, "main", inputs);
+
+        assertEquals("{\"ref\":\"main\",\"inputs\":{\"version\":\"1.2.3\",\"dry-run\":\"false\"}}", lastBody);
+    }
+
+    @Test
+    void aRefusedDispatchSaysWhy() {
+        reply(
+                "POST /repos/octocat/gh-luna/actions/workflows/7/dispatches",
+                422,
+                "{\"message\":\"Required input 'version' not provided\"}");
+
+        IOException failure = assertThrows(IOException.class, () -> client().dispatch(REPO, 7, "main", Map.of()));
+
+        assertEquals("Required input 'version' not provided", failure.getMessage());
     }
 }

@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3
+╭ Workflow runs 2 of 3 ────────────────────────────────────────────────────────╮
+│ / workflow:ci▏                                                               │
+│ › ✗ CI             Fix the parser                          main          5m  │
+│   ✓ CI             Add the actions tab                     main          3h  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ CI #103  Fix the parser                                                      │
+│ ✗ failure · push · main · by alice · 5m ago · took 3m 15s                    │
+│ https://github.com/octocat/gh-luna/actions/runs/103                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  type  to filter  tab  complete  enter  open  esc  clear               ✓ 13:00

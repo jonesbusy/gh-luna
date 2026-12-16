@@ -12,7 +12,7 @@
 │ │    Docs                                docs.yml                          │ │
 │ │    Nightly                             nightly.yml  disabled inactivity  │ │
 │ │                                                                          │ │
-│ │ enter shows its runs · o browser · esc close                             │ │
+│ │ enter shows its runs · t runs it · o browser · esc close                 │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -21,4 +21,4 @@
 │ ✗ failure · push · main · by alice · 5m ago · took 3m 15s                    │
 │ https://github.com/octocat/gh-luna/actions/runs/103                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  choose  enter  show its runs  o  browser  esc  close  q  quit     ✓ 13:00
+  ↑↓  choose  enter  show its runs  t  run it  esc  close  q  quit      ✓ 13:00

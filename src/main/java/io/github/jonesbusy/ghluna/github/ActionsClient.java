@@ -1,24 +1,31 @@
 package io.github.jonesbusy.ghluna.github;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
- * GitHub Actions of one repository, read-only: its workflows, their recent runs, the jobs and steps of a run, and the
- * log of a job.
+ * GitHub Actions of one repository: its workflows, their recent runs, the jobs and steps of a run, and the log of a
+ * job. The one write runs a workflow that has a {@code workflow_dispatch} trigger, once the user confirmed it.
  */
 @Singleton
 public class ActionsClient {
@@ -146,6 +153,46 @@ public class ActionsClient {
                 .map(tail -> new JobLog(tail.lines(), tail.dropped()))
                 .orElseThrow(() -> new IOException(
                         "GitHub has no log for this job: it may still be running, or its log has expired"));
+    }
+
+    /**
+     * Blocking. What the workflow asks for when run by hand, read from its file on the default branch; empty when it has
+     * no {@code workflow_dispatch} trigger.
+     */
+    public Optional<WorkflowDispatch> dispatchForm(RepoRef repo, long workflowId) throws IOException {
+        String base = "/repos/" + repo.fullName();
+        JsonNode node = http.send("GET", base + "/actions/workflows/" + workflowId, Optional.empty());
+        Workflow workflow = new Workflow(
+                node.path("id").asLong(workflowId),
+                text(node, "name"),
+                text(node, "path"),
+                text(node, "state"),
+                text(node, "html_url"));
+        if (workflow.path().isBlank()) {
+            return Optional.empty();
+        }
+        String path = Arrays.stream(workflow.path().split("/"))
+                .map(part -> URLEncoder.encode(part, StandardCharsets.UTF_8).replace("+", "%20"))
+                .collect(Collectors.joining("/"));
+        JsonNode file = http.send("GET", base + "/contents/" + path, Optional.empty());
+        String content =
+                new String(Base64.getMimeDecoder().decode(file.path("content").asText("")), StandardCharsets.UTF_8);
+        return WorkflowDispatch.parse(workflow, content);
+    }
+
+    /**
+     * Blocking. Runs the workflow on {@code ref} with {@code inputs}, after the user confirmed it: GitHub starts the run
+     * a few seconds later. The only write of this client.
+     */
+    public void dispatch(RepoRef repo, long workflowId, String ref, Map<String, String> inputs) throws IOException {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        body.put("ref", ref);
+        ObjectNode values = body.putObject("inputs");
+        inputs.forEach(values::put);
+        http.send(
+                "POST",
+                "/repos/" + repo.fullName() + "/actions/workflows/" + workflowId + "/dispatches",
+                Optional.of(body));
     }
 
     private static Instant instant(JsonNode node, String field) {

@@ -125,8 +125,17 @@ when you confirm a change.
 - **Actions tab:** the fourth repository tab (`4`) lists the latest 30 workflow runs, newest first: outcome, workflow,
   title, branch and age, and the selected run in full underneath (event, actor, length, attempt). The runs are read the
   first time you open the tab, and again with `r`. `w` lists the repository's workflows (a disabled one says why) to
-  show the runs of one only; Esc shows every workflow again. Enter on a run lists its jobs, the cursor on the first
-  one that failed, with the steps of the job under the cursor.
+  show the runs of one only; Esc shows every workflow again. `/` filters the runs and `S` sorts them (see
+  [Filtering and sorting](#filtering-and-sorting)). Enter on a run lists its jobs, the cursor on the first one that
+  failed, with the steps of the job under the cursor.
+- **Run a workflow:** `t` on the actions tab runs a workflow by hand: the chosen one, or the workflow of the run under
+  the cursor (`t` in the `w` popup runs the one under its cursor). Only a workflow with a `workflow_dispatch` trigger
+  can be run; for another, the popup says so. Its file is read for the trigger's inputs, and a form asks for the
+  branch (the default branch to start with) and each input, filled with its default. Text inputs are typed; a choice
+  or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between the fields, `Ctrl+S` (or `Enter` on the
+  last field) proposes the run, naming the branch and the inputs, and `Enter` starts it. A required input left empty,
+  or a number input that is not a number, keeps the run from being proposed. The runs are read again a few seconds
+  later, once GitHub has started it.
 - **Job logs:** Enter on a job, in a run or among a pull request's checks, shows its log, opened at its first error.
   Timestamps and terminal colours are removed, a group (usually a step) starts with `▸`, an error with `✗` and a
   warning with `!`. `←` `→` jump between groups, and `o` opens the job on GitHub. GitHub serves a log once the job has
@@ -177,7 +186,8 @@ when you confirm a change.
 > pull request, turn auto-merge on or off for a pull request, mark a draft pull request ready for review or convert one back to a draft, close a pull request without merging it, create an issue (from a template or blank), close an issue as completed or as not planned, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue, post a comment (or a reply that quotes one) in the
-> conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), and ask
+> conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), run a
+> workflow that has a `workflow_dispatch` trigger, and ask
 > Copilot to review a pull request at the effort you choose (it uses your Copilot credits). The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
 > the dashboard or on a repository's pull requests and issues tabs. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
 > only from an admin or a ruleset bypass actor, and it stays on the pull request screen. It never edits a comment, comments on the
@@ -227,7 +237,9 @@ Without a terminal (pipes, CI), `gh-luna` prints a hint and exits with code 2.
 gh-luna reads a token from `GH_TOKEN`, then from `gh auth token` (the GitHub CLI login). Without a token, the
 repository list shows local clones only.
 
-With a fine-grained token, the actions tab and the job logs need the repository permission `Actions: Read-only`.
+With a fine-grained token, the actions tab and the job logs need the repository permission `Actions: Read-only`, and
+running a workflow needs `Actions: Read and write` (and `Contents: Read-only`, to read the workflow file). A classic
+token needs the `workflow` scope to run a workflow.
 
 > [!WARNING]
 > Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
@@ -272,6 +284,7 @@ completes the word as far as those qualifiers agree (`is:f` becomes `is:fork`). 
 | --- | --- |
 | Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:stale` |
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
+| Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
 
@@ -281,7 +294,8 @@ on the item it was on. Pull requests and issues sort by most recently updated (G
 number (newest first), title, author, and labels (unlabelled items last). On the dashboard, a last order groups the
 items by repository. In the default order, a repository's open pinned issues come first in its issues tab, as on
 GitHub, even when they were not updated recently. The repository list sorts each group by name (the default) or by most recent push; local clones
-stay on top.
+stay on top. The runs of the actions tab sort newest first (the default), oldest first, failing first, by workflow, by
+branch, or longest first.
 
 ### Pull request screen
 
@@ -341,13 +355,13 @@ made for a dark background.
 | `C` | Pull request: list every check of its head commit. `↑` `↓` choose; `Enter` shows the log of a GitHub Actions job, or opens another app's check in the browser; `o` opens the check on GitHub; `r` reads the checks again; `Esc` closes it. Nothing changes on GitHub |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: open the merge popup. `↑` `↓` choose a merge commit, squash or rebase, auto-merge with one of them, an admin merge, or turning auto-merge off; `Enter` sends the row under the cursor; `Esc` closes it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge), each with a merge commit where its repository allows one, otherwise squashed or rebased. `Enter` sends it |
-| `t` | Open pull request: propose marking the draft ready for review, or converting it to a draft. `Enter` sends it |
+| `t` | Open pull request: propose marking the draft ready for review, or converting it to a draft. `Enter` sends it. Actions tab, or the workflow popup: run a workflow by hand (see [Run a workflow](#features)): a form asks for the branch and the inputs, `Ctrl+S` proposes the run, `Enter` starts it |
 | `g` | Open pull request: open the Copilot popup, which says how often Copilot has reviewed it. `↑` `↓` choose the effort (default, lite, balanced, max or adaptive); `Enter` proposes the review, naming the effort and that it uses Copilot credits, and a second `Enter` asks Copilot; `Esc` on the proposal goes back to the popup |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
 | `e` | Pull request or issue: edit its title. In the popup that shows the description: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your edits). Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
 | `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
-| `/` | Filter the list on screen. Each word must match, and qualifiers narrow on one field (see [Filtering and sorting](#filtering-and-sorting)). Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
+| `/` | Filter the list on screen. Each word must match, and qualifiers narrow on one field (see [Filtering and sorting](#filtering-and-sorting)). Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. Actions tab: by title, workflow, branch, event, actor, run number or state. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `S` | Sort the list on screen: a popup lists the orders, `↑` `↓` choose, `Enter` sorts, `Esc` closes (see [Filtering and sorting](#filtering-and-sorting)). Each dashboard tile and repository tab keeps its own order |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `H` | Pull request or issue: on the comment under the cursor, open the comment popup: hide it as spam, abuse, off-topic, outdated, duplicate or resolved, unhide it, or delete it, as far as GitHub lets you. `Enter` on a row proposes it and a second `Enter` makes the change. Elsewhere, `H` does what `h` does |

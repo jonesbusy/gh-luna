@@ -234,6 +234,9 @@ public record AppState(
         if (repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
             return true;
         }
+        if (repoPopup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.writing()) {
+            return true;
+        }
         return detailPopup()
                 .filter(popup -> popup instanceof PullPopup.Title
                         || popup instanceof PullPopup.Body
@@ -252,10 +255,7 @@ public record AppState(
             case REPOSITORY ->
                 open != null
                         && !open.work().detailOpen()
-                        && open.work()
-                                .pane()
-                                .map(pane -> pane.filter().typing())
-                                .orElse(false);
+                        && open.work().filter().map(ListFilter::typing).orElse(false);
         };
     }
 

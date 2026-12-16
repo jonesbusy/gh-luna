@@ -36,6 +36,7 @@ import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -53,6 +54,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -201,6 +203,7 @@ public final class AppView {
                             run.log().isPresent()
                                     ? logDialog(run.log().get(), width, height)
                                     : runDialog(run, width, height, now);
+                        case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
                     });
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
@@ -454,6 +457,10 @@ public final class AppView {
 
     private Line filterLine(ListFilter filter) {
         return filterLine(filter.keyword(), filter.typing(), ListFilter.QUALIFIERS);
+    }
+
+    private Line runFilterLine(ListFilter filter) {
+        return filterLine(filter.keyword(), filter.typing(), ActionsTab.QUALIFIERS);
     }
 
     /**
@@ -754,7 +761,15 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         Optional<WorkflowRun> selected = Optional.empty();
         String scope = actions.workflow().map(Workflow::name).orElse("every workflow");
+        actions.notice()
+                .ifPresent(text -> lines.add(
+                        text.startsWith("Not started")
+                                ? failure(text)
+                                : line("✓ " + text, Style.EMPTY.fg(theme.success()))));
         actions.failure().ifPresent(message -> lines.add(failure("Cannot read the runs: " + message)));
+        if (actions.filter().active()) {
+            lines.add(runFilterLine(actions.filter()));
+        }
         if (actions.signIn()) {
             lines.add(line(
                     "! Sign in to see the workflow runs",
@@ -764,12 +779,14 @@ public final class AppView {
             if (actions.failure().isEmpty()) {
                 lines.add(pending("Asking GitHub for the runs of " + scope));
             }
-        } else if (actions.rows().isEmpty()) {
+        } else if (actions.allRows().isEmpty()) {
             lines.add(line(
                     actions.workflow().isPresent()
                             ? "No runs of " + scope + " yet. Esc shows every workflow."
                             : "No workflow runs in this repository.",
                     Style.EMPTY.bold()));
+        } else if (actions.rows().isEmpty()) {
+            lines.add(line("Nothing matches \"" + actions.filter().keyword() + "\".", theme.label()));
         } else {
             List<WorkflowRun> rows = actions.rows();
             int cursor = actions.clampedCursor();
@@ -782,8 +799,14 @@ public final class AppView {
             lines.addAll(window(shown, cursor, room));
             selected = Optional.of(rows.get(cursor));
         }
-        String note = actions.runs().map(AppView::runCount).orElse("…")
+        String count = actions.filter().keyword().isEmpty() || actions.runs().isEmpty()
+                ? actions.runs().map(AppView::runCount).orElse("…")
+                : actions.rows().size() + " of " + runCount(actions.allRows());
+        String note = count
                 + (actions.workflow().isPresent() ? " · " + scope : "")
+                + (actions.sort() == RunSort.NEWEST
+                        ? ""
+                        : " · " + actions.sort().label().toLowerCase(Locale.ROOT))
                 + (actions.loading() && actions.runs().isPresent() ? " ⋯" : "");
         Element list = tile("Workflow runs", note, true, lines(lines)).fill();
         return (selected.isPresent() ? column(list, runDetail(selected.get(), now)) : column(list)).fill();
@@ -893,12 +916,100 @@ public final class AppView {
         List<Element> elements = new ArrayList<>();
         shown.forEach(row -> elements.add(lineElement(row)));
         elements.add(lineElement(Line.empty()));
-        elements.add(lineElement(line(" enter shows its runs · o browser · esc close", theme.label())));
+        elements.add(lineElement(line(" enter shows its runs · t runs it · o browser · esc close", theme.label())));
         return dialog(" Workflows ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(Math.min(height - 2, elements.size() + 2));
+    }
+
+    /**
+     * The run-workflow form: each field's name, whether it is required and its description, then its value: text with
+     * the cursor in the focused field, or a choice between arrows.
+     */
+    private Element dispatchDialog(RepoPopup.Dispatch dispatch, int width, int height) {
+        int room = readerTextWidth(width) - 1;
+        List<Line> rows = new ArrayList<>();
+        int focusLine = 0;
+        if (dispatch.form().isEmpty()) {
+            rows.add(dispatch.failure()
+                    .map(this::failure)
+                    .orElseGet(() -> pending("Reading the trigger of " + dispatch.name())));
+        } else {
+            WorkflowDispatch form = dispatch.form().get();
+            rows.add(line(
+                    " " + form.workflow().file() + (form.inputs().isEmpty() ? " · no inputs" : ""), theme.label()));
+            for (int index = 0; index < dispatch.fields().size(); index++) {
+                RepoPopup.Dispatch.Field field = dispatch.fields().get(index);
+                boolean focused = index == dispatch.focus() && dispatch.writing();
+                rows.add(Line.empty());
+                if (index == dispatch.focus()) {
+                    focusLine = rows.size();
+                }
+                String about = field.description().isBlank() ? "" : "  " + field.description();
+                rows.add(Line.from(
+                        Span.raw(" "),
+                        Span.styled(
+                                field.name() + (field.required() ? " *" : ""),
+                                focused ? Style.EMPTY.fg(theme.accent()).bold() : Style.EMPTY.bold()),
+                        Span.styled(fit(about, Math.max(0, room - CharWidth.of(field.name()) - 4)), theme.label())));
+                rows.add(field.choice() ? choiceLine(field, focused) : textLine(field.text(), focused, room));
+            }
+        }
+        dispatch.note()
+                .ifPresent(note -> rows.add(Line.from(
+                        Span.raw(" "),
+                        Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()),
+                        Span.raw(note))));
+        int visible = Math.max(1, height - 2 - 2 - 2);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lines(window(rows, focusLine + 1, visible)));
+        elements.add(lineElement(Line.empty()));
+        elements.add(lineElement(line(
+                dispatch.form().isPresent()
+                        ? " tab next field · ←→ choose · ctrl+s done, then enter to run · esc cancel"
+                        : " esc close",
+                theme.label())));
+        return dialog(" Run " + dispatch.name() + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(Math.min(height - 2, rows.size() + 4));
+    }
+
+    /** One line of text, the cursor shown when the field has the focus. */
+    private Line textLine(PullPopup.Title text, boolean focused, int room) {
+        if (!focused) {
+            return Line.from(Span.raw("   "), Span.raw(fit(text.text(), room - 2)));
+        }
+        String before = text.text().substring(0, text.cursor());
+        String after = text.text().substring(text.cursor());
+        room -= 2;
+        while (CharWidth.of(before) > room - 1 && !before.isEmpty()) {
+            before = before.substring(before.offsetByCodePoints(0, 1));
+        }
+        String atCursor = after.isEmpty() ? " " : after.substring(0, after.offsetByCodePoints(0, 1));
+        String rest = after.isEmpty() ? "" : after.substring(atCursor.length());
+        int left = room - CharWidth.of(before) - CharWidth.of(atCursor);
+        rest = CharWidth.of(rest) > left ? fit(rest, Math.max(0, left)).stripTrailing() : rest;
+        return Line.from(
+                Span.raw("   "),
+                Span.styled(before, Style.EMPTY.bold()),
+                Span.styled(atCursor, theme.selected()),
+                Span.styled(rest, Style.EMPTY.bold()));
+    }
+
+    /** A choice between arrows, with how many options there are. */
+    private Line choiceLine(RepoPopup.Dispatch.Field field, boolean focused) {
+        Style arrows = focused ? Style.EMPTY.fg(theme.accent()).bold() : theme.label();
+        return Line.from(
+                Span.raw("   "),
+                Span.styled("‹ ", arrows),
+                Span.styled(field.value(), focused ? theme.selected() : Style.EMPTY.bold()),
+                Span.styled(" ›", arrows),
+                Span.styled(
+                        "  " + (field.option() + 1) + " of " + field.options().size(), theme.label()));
     }
 
     /** A run: its facts, then its jobs, the steps of the one under the cursor shown under it. */
@@ -2283,6 +2394,17 @@ public final class AppView {
                 case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
+                case RepoPopup.Dispatch dispatch -> {
+                    if (dispatch.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (dispatch.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield dispatch.writing()
+                            ? KeyMap.DISPATCH_HINTS
+                            : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
+                }
                 case RepoPopup.NewIssue issue -> {
                     if (issue.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -2801,6 +2923,15 @@ public final class AppView {
                                 + open.repo().fullName() + "?"));
                 if (!draft.extras().isEmpty()) {
                     question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
+                }
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.proposed()) {
+                question.add(questionLine("Run the workflow \u201c" + dispatch.name() + "\u201d on " + dispatch.ref()
+                        + " in " + open.repo().fullName() + "?"));
+                dispatch.inputs().entrySet().stream()
+                        .limit(6)
+                        .forEach(entry -> question.add(line(entry.getKey() + ": " + entry.getValue(), theme.label())));
+                if (dispatch.inputs().size() > 6) {
+                    question.add(line("… " + (dispatch.inputs().size() - 6) + " more inputs", theme.label()));
                 }
             } else if (open.proposed().isPresent()) {
                 RepoOperation proposed = open.proposed().get();

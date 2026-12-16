@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -17,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -369,5 +371,253 @@ class ActionsTest {
         String frame = Frames.toPlainText(
                 Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 30), 80, 30));
         assertTrue(frame.contains("C lists every check"), frame);
+    }
+
+    // Search and sort
+
+    private static void type(AppModel model, String text) {
+        text.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+    }
+
+    private static List<Long> shownIds(AppModel model) {
+        return model.state().open().work().actions().rows().stream()
+                .map(WorkflowRun::id)
+                .toList();
+    }
+
+    @Test
+    void slashFiltersTheRunsWithQualifiers() {
+        AppModel model = onActions();
+        model.update(Command.START_FILTER);
+        assertTrue(model.state().filtering());
+        type(model, "is:failing");
+        assertEquals(List.of(103L), shownIds(model));
+
+        model.update(Command.CLOSE_OVERLAY);
+        type(model, "");
+        assertEquals(3, shownIds(model).size(), "Esc clears the keyword");
+
+        model.update(Command.START_FILTER);
+        type(model, "workflow:ci -parser");
+        assertEquals(List.of(101L), shownIds(model));
+        model.update(Command.OPEN);
+        assertFalse(model.state().filtering(), "Enter ends typing and keeps the keyword");
+        assertEquals(List.of(101L), shownIds(model));
+    }
+
+    @Test
+    void tabCompletesARunQualifier() {
+        AppModel model = onActions();
+        model.update(Command.START_FILTER);
+        type(model, "wor");
+        model.update(Command.COMPLETE);
+        assertEquals("workflow:", model.state().open().work().actions().filter().keyword());
+    }
+
+    @Test
+    void escClearsTheKeywordBeforeTheWorkflow() {
+        AppModel model = onActions();
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(load.requestId(), List.of(new Workflow(7, "CI", "ci.yml", "active", "")));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.START_FILTER);
+        type(model, "parser");
+
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().open().work().actions().workflow().isPresent());
+        assertInstanceOf(Effect.LoadRuns.class, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().open().work().actions().workflow().isEmpty());
+    }
+
+    @Test
+    void sOrdersTheRunsAndTheCursorStaysOnItsRun() {
+        AppModel model = onActions();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.SORT);
+        AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
+        assertEquals(RunSort.NEWEST.label(), menu.options().getFirst());
+
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+
+        assertEquals(RunSort.OLDEST, model.state().open().work().actions().sort());
+        assertEquals(List.of(101L, 102L, 103L), shownIds(model));
+        assertEquals(
+                102L,
+                model.state().open().work().actions().selected().orElseThrow().id());
+    }
+
+    @Test
+    void failingFirstPutsTheRunsThatNeedAttentionOnTop() {
+        AppModel model = onActions();
+        model.update(Command.SORT);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(RunSort.OUTCOME, model.state().open().work().actions().sort());
+        assertEquals(List.of(103L, 102L, 101L), shownIds(model));
+    }
+
+    // Running a workflow
+
+    static WorkflowDispatch release() {
+        return new WorkflowDispatch(
+                new Workflow(7, "CI", ".github/workflows/ci.yml", "active", ""),
+                List.of(
+                        new WorkflowDispatch.Input(
+                                "version", "The version to release", WorkflowDispatch.Type.STRING, true, "", List.of()),
+                        new WorkflowDispatch.Input(
+                                "level",
+                                "",
+                                WorkflowDispatch.Type.CHOICE,
+                                false,
+                                "minor",
+                                List.of("patch", "minor", "major")),
+                        new WorkflowDispatch.Input(
+                                "dry-run",
+                                "",
+                                WorkflowDispatch.Type.BOOLEAN,
+                                false,
+                                "true",
+                                List.of("true", "false"))));
+    }
+
+    static AppModel onDispatchForm() {
+        AppModel model = onActions();
+        Effect.LoadDispatch load = assertInstanceOf(Effect.LoadDispatch.class, model.update(Command.DRAFT));
+        assertEquals(7, load.workflowId(), "the workflow of the run under the cursor");
+        model.onDispatchForm(load.requestId(), Optional.of(release()));
+        return model;
+    }
+
+    private static RepoPopup.Dispatch dispatch(AppModel model) {
+        return assertInstanceOf(RepoPopup.Dispatch.class, popup(model).orElseThrow());
+    }
+
+    @Test
+    void tOpensTheFormOnTheDefaultBranchWithTheDefaults() {
+        AppModel model = onDispatchForm();
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertTrue(model.state().editingText(), "the keys are text in the form");
+        assertEquals("main", dispatch.ref());
+        assertEquals(Map.of("version", "", "level", "minor", "dry-run", "true"), dispatch.inputs());
+    }
+
+    @Test
+    void aRequiredInputKeepsTheRunFromBeingProposed() {
+        AppModel model = onDispatchForm();
+        model.update(Command.SAVE);
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertFalse(dispatch.proposed());
+        assertEquals(1, dispatch.focus(), "the focus goes to the field to fix");
+        assertEquals(Optional.of("version is required"), dispatch.note());
+    }
+
+    @Test
+    void theFormIsFilledThenConfirmedThenSent() {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.2.3");
+        model.update(Command.NEXT_TAB);
+        model.update(Command.UNFOLD);
+        model.update(Command.NEXT_TAB);
+        type(model, " ");
+        model.update(Command.SAVE);
+        assertTrue(dispatch(model).proposed());
+        assertFalse(model.state().editingText(), "the confirmation takes Enter and Esc");
+
+        Effect.Dispatch sent = assertInstanceOf(Effect.Dispatch.class, model.update(Command.OPEN));
+
+        assertEquals("main", sent.ref());
+        assertEquals(7, sent.workflowId());
+        assertEquals(Map.of("version", "1.2.3", "level", "major", "dry-run", "false"), sent.inputs());
+
+        Effect.LoadRuns reload = assertInstanceOf(Effect.LoadRuns.class, model.onDispatched(sent.requestId()));
+        assertTrue(reload.delay().isPositive(), "GitHub starts the run a moment later");
+        assertTrue(popup(model).isEmpty());
+        assertTrue(model.state().open().work().actions().notice().orElseThrow().startsWith("Started CI on main"));
+    }
+
+    @Test
+    void escOnTheConfirmationGoesBackToTheForm() {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.0");
+        model.update(Command.SAVE);
+        model.update(Command.CLOSE_OVERLAY);
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertFalse(dispatch.proposed());
+        assertEquals("1.0", dispatch.inputs().get("version"));
+    }
+
+    @Test
+    void aRefusedRunBringsTheFormBackWithGitHubsReason() {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.0");
+        model.update(Command.SAVE);
+        Effect.Dispatch sent = assertInstanceOf(Effect.Dispatch.class, model.update(Command.OPEN));
+
+        model.onDispatchRefused(sent.requestId(), "Workflow does not have 'workflow_dispatch' trigger");
+
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertTrue(dispatch.writing());
+        assertEquals("1.0", dispatch.inputs().get("version"));
+        assertTrue(dispatch.note().orElseThrow().startsWith("Not started"));
+    }
+
+    @Test
+    void aWorkflowWithoutTheTriggerSaysSo() {
+        AppModel model = onActions();
+        Effect.LoadDispatch load = assertInstanceOf(Effect.LoadDispatch.class, model.update(Command.DRAFT));
+        model.onDispatchForm(load.requestId(), Optional.empty());
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertFalse(dispatch.writing());
+        assertTrue(dispatch.failure().orElseThrow().contains("no workflow_dispatch trigger"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).isEmpty());
+    }
+
+    @Test
+    void tInTheWorkflowPopupRunsTheWorkflowUnderTheCursor() {
+        AppModel model = onActions();
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(
+                load.requestId(),
+                List.of(
+                        new Workflow(7, "CI", "ci.yml", "active", ""),
+                        new Workflow(9, "Release", "release.yml", "active", "")));
+        model.update(Command.END);
+
+        Effect.LoadDispatch form = assertInstanceOf(Effect.LoadDispatch.class, model.update(Command.DRAFT));
+
+        assertEquals(9, form.workflowId());
+    }
+
+    @Test
+    void actionsFiltered80x24() throws IOException {
+        AppModel model = onActions();
+        model.update(Command.START_FILTER);
+        type(model, "workflow:ci");
+        ScreensGoldenTest.assertGolden("actions-filter-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void dispatchForm80x24() throws IOException {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.2.3");
+        model.update(Command.NEXT_TAB);
+        ScreensGoldenTest.assertGolden("actions-dispatch-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void dispatchConfirmation80x24() throws IOException {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.2.3");
+        model.update(Command.SAVE);
+        ScreensGoldenTest.assertGolden("actions-dispatch-confirm-80x24.txt", model, 80, 24);
     }
 }

@@ -100,10 +100,11 @@ public record RepoWork(
                 section, pulls, issues.withItems(items, readAt), pull, issue, files, bulk, closedPulls, popup, actions);
     }
 
-    /** The filter of the list on the current tab. The overview and the actions tab have none, so it is left as it is. */
+    /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
     public RepoWork withFilter(ListFilter value) {
         return switch (section) {
-            case OVERVIEW, ACTIONS -> this;
+            case OVERVIEW -> this;
+            case ACTIONS -> withActions(actions.withFilter(value));
             case PULLS ->
                 new RepoWork(
                         section,
@@ -187,6 +188,11 @@ public record RepoWork(
             case PULLS -> Optional.of(pulls);
             case ISSUES -> Optional.of(issues);
         };
+    }
+
+    /** The keyword of the list on the current tab, or empty on the overview. */
+    public Optional<ListFilter> filter() {
+        return section == Section.ACTIONS ? Optional.of(actions.filter()) : pane().map(Pane::filter);
     }
 
     public RepoWork moved(int delta) {

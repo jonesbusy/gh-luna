@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
@@ -33,6 +34,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -159,7 +161,30 @@ public final class AppModel {
          * The latest workflow runs, of every workflow or of {@code workflowId}, reported through {@link #onRuns}.
          * Read-only.
          */
-        record LoadRuns(long requestId, RepoRef repo, Optional<Long> workflowId) implements Effect {}
+        record LoadRuns(long requestId, RepoRef repo, Optional<Long> workflowId, Duration delay) implements Effect {
+
+            public LoadRuns(long requestId, RepoRef repo, Optional<Long> workflowId) {
+                this(requestId, repo, workflowId, Duration.ZERO);
+            }
+        }
+
+        /**
+         * What a workflow asks for when run by hand, read from its file, reported through {@link #onDispatchForm}.
+         * Read-only.
+         */
+        record LoadDispatch(long requestId, RepoRef repo, long workflowId) implements Effect {}
+
+        /**
+         * Runs a workflow by hand, after the user confirmed it. Reported through {@link #onDispatched} or {@link
+         * #onDispatchRefused}.
+         */
+        record Dispatch(long requestId, RepoRef repo, long workflowId, String ref, Map<String, String> inputs)
+                implements Effect {
+
+            public Dispatch {
+                inputs = Map.copyOf(inputs);
+            }
+        }
 
         /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
@@ -492,10 +517,12 @@ public final class AppModel {
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : Effect.NONE;
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
             case DRAFT ->
-                popupAllowed() && pullOpen()
-                        ? proposePull(PullPlan.draftToggle(
-                                state.open().work().pull().orElseThrow().detail()))
-                        : Effect.NONE;
+                onActions()
+                        ? openDispatch()
+                        : popupAllowed() && pullOpen()
+                                ? proposePull(PullPlan.draftToggle(
+                                        state.open().work().pull().orElseThrow().detail()))
+                                : Effect.NONE;
             case BRANCHES -> onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
@@ -549,6 +576,9 @@ public final class AppModel {
     }
 
     private Effect toggleStale() {
+        if (onActions()) {
+            return Effect.NONE;
+        }
         focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
         return Effect.NONE;
     }
@@ -702,6 +732,9 @@ public final class AppModel {
     private Effect paste(String text) {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
             return typeIntoDraft(issue, text);
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.writing()) {
+            return typeIntoDispatch(dispatch, text);
         }
         return switch (state.detailPopup().orElse(null)) {
             case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
@@ -1230,6 +1263,13 @@ public final class AppModel {
             }
             return Effect.NONE;
         }
+        if (onActions()) {
+            List<String> options =
+                    Arrays.stream(RunSort.values()).map(RunSort::label).toList();
+            int current = state.open().work().actions().sort().ordinal();
+            state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
+            return Effect.NONE;
+        }
         focusedFilter().ifPresent(filter -> {
             List<ListSort> choices = ListSort.choices(acrossRepos());
             List<String> options = choices.stream().map(ListSort::label).toList();
@@ -1269,6 +1309,10 @@ public final class AppModel {
             setPicker(state.picker().withSort(RepoSort.values()[index]));
             return;
         }
+        if (onActions()) {
+            setActions(state.open().work().actions().withSort(RunSort.values()[index]));
+            return;
+        }
         ListSort chosen = ListSort.choices(acrossRepos()).get(index);
         focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withSort(chosen)));
     }
@@ -1287,8 +1331,10 @@ public final class AppModel {
         }
         focusedFilter()
                 .filter(ListFilter::typing)
-                .ifPresent(filter -> setFocusedFilter(
-                        filter.withKeyword(FilterQuery.complete(filter.keyword(), ListFilter.QUALIFIERS), true)));
+                .ifPresent(filter -> setFocusedFilter(filter.withKeyword(
+                        FilterQuery.complete(
+                                filter.keyword(), onActions() ? ActionsTab.QUALIFIERS : ListFilter.QUALIFIERS),
+                        true)));
         return Effect.NONE;
     }
 
@@ -1336,7 +1382,7 @@ public final class AppModel {
             case REPOSITORY ->
                 state.open().work().detailOpen()
                         ? Optional.empty()
-                        : state.open().work().pane().map(pane -> pane.filter());
+                        : state.open().work().filter();
         };
     }
 
@@ -2344,6 +2390,7 @@ public final class AppModel {
                     case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
                     case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
                     case RepoPopup.Run run -> run.requestId() == requestId;
+                    case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -2361,6 +2408,7 @@ public final class AppModel {
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
+            case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
         };
     }
 
@@ -2381,7 +2429,7 @@ public final class AppModel {
     private Effect loadRuns() {
         long id = nextId();
         ActionsTab actions = state.open().work().actions();
-        setActions(actions.requesting(id));
+        setActions(actions.requesting(id).withNotice(Optional.empty()));
         return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id));
     }
 
@@ -2434,6 +2482,11 @@ public final class AppModel {
                         .chosen()
                         .map(Workflow::url)
                         .orElse("https://github.com/" + state.open().repo().fullName() + "/actions"));
+            case DRAFT ->
+                workflows
+                        .chosen()
+                        .map(workflow -> openDispatch(workflow.id(), workflow.name()))
+                        .orElse(Effect.NONE);
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
@@ -2471,6 +2524,190 @@ public final class AppModel {
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The key t on the actions tab: run the chosen workflow by hand, or the workflow of the run under the cursor. Its
+     * file is read first, for its inputs.
+     */
+    private Effect openDispatch() {
+        ActionsTab actions = state.open().work().actions();
+        if (actions.filter().typing()) {
+            return Effect.NONE;
+        }
+        return actions.workflow()
+                .map(workflow -> openDispatch(workflow.id(), workflow.name()))
+                .or(() -> actions.selected().map(run -> openDispatch(run.workflowId(), run.workflow())))
+                .orElse(Effect.NONE);
+    }
+
+    private Effect openDispatch(long workflowId, String name) {
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.Dispatch.loading(id, name, workflowId)));
+        return new Effect.LoadDispatch(id, state.open().repo(), workflowId);
+    }
+
+    /** The trigger of the workflow: the form opens on the default branch, or says why it cannot run by hand. */
+    public void onDispatchForm(long requestId, Optional<WorkflowDispatch> form) {
+        String ref = state.open() == null
+                ? ""
+                : state.open()
+                        .info()
+                        .filter(RepoInfo.Details.class::isInstance)
+                        .map(info -> ((RepoInfo.Details) info).defaultBranch())
+                        .orElse("");
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Dispatch.class,
+                dispatch -> form.map(value -> dispatch.withForm(value, ref))
+                        .orElseGet(() -> dispatch.withFailure(dispatch.name()
+                                + " has no workflow_dispatch trigger: GitHub runs it on its own events only")));
+    }
+
+    public void onDispatchFormFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Dispatch.class,
+                dispatch -> dispatch.withFailure("Cannot read the workflow: " + message));
+    }
+
+    /**
+     * The form: Tab, the arrows up and down, and Enter move between the fields; ← and → move in a text or change a
+     * choice; Ctrl+S, or Enter on the last field, proposes the run, and Enter in the confirmation starts it.
+     */
+    private Effect dispatchCommand(RepoPopup.Dispatch dispatch, Command command) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (dispatch.running().isPresent()) {
+            return Effect.NONE;
+        }
+        if (dispatch.proposed()) {
+            return switch (command) {
+                case OPEN -> startDispatch(dispatch);
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(dispatch.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        if (command == Command.CLOSE_OVERLAY) {
+            return setRepoPopup(Optional.empty());
+        }
+        Optional<RepoPopup.Dispatch.Field> focused = dispatch.focused();
+        if (!dispatch.writing() || focused.isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoPopup.Dispatch.Field field = focused.get();
+        int last = dispatch.fields().size() - 1;
+        return switch (command) {
+            case SAVE -> proposeDispatch(dispatch);
+            case OPEN ->
+                dispatch.focus() == last
+                        ? proposeDispatch(dispatch)
+                        : setRepoPopup(Optional.of(dispatch.focusedOn(dispatch.focus() + 1)));
+            case NEXT_TAB, MOVE_DOWN ->
+                setRepoPopup(Optional.of(dispatch.focusedOn(Math.min(last, dispatch.focus() + 1))));
+            case PREVIOUS_TAB, MOVE_UP ->
+                setRepoPopup(Optional.of(dispatch.focusedOn(Math.max(0, dispatch.focus() - 1))));
+            case FOLD ->
+                setRepoPopup(Optional.of(dispatch.withFocused(
+                        field.choice()
+                                ? field.cycled(-1)
+                                : field.withText(field.text().left()))));
+            case UNFOLD ->
+                setRepoPopup(Optional.of(dispatch.withFocused(
+                        field.choice()
+                                ? field.cycled(1)
+                                : field.withText(field.text().right()))));
+            case HOME ->
+                field.choice()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(
+                                dispatch.withFocused(field.withText(field.text().home()))));
+            case END ->
+                field.choice()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(
+                                dispatch.withFocused(field.withText(field.text().end()))));
+            case BACKSPACE ->
+                field.choice()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(
+                                dispatch.withFocused(field.withText(field.text().backspace()))));
+            case DELETE ->
+                field.choice()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(
+                                dispatch.withFocused(field.withText(field.text().delete()))));
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Text typed into the form: a choice changes with space, a text field takes the text on one line. */
+    private Effect typeIntoDispatch(RepoPopup.Dispatch dispatch, String text) {
+        return dispatch.focused()
+                .map(field -> field.choice()
+                        ? (text.equals(" ")
+                                ? setRepoPopup(Optional.of(dispatch.withFocused(field.cycled(1))))
+                                : Effect.NONE)
+                        : setRepoPopup(Optional.of(dispatch.withFocused(
+                                field.withText(field.text().typed(text.replaceAll("\\R+", " ")))))))
+                .orElse(Effect.NONE);
+    }
+
+    /** Ctrl+S: the run waits for Enter in the confirmation, unless a field needs fixing first. */
+    private Effect proposeDispatch(RepoPopup.Dispatch dispatch) {
+        return dispatch.problem()
+                .map(problem -> setRepoPopup(
+                        Optional.of(dispatch.focusedOn(problem.field()).withNote(Optional.of(problem.message())))))
+                .orElseGet(() -> setRepoPopup(Optional.of(dispatch.withProposed(true))));
+    }
+
+    /** Enter in the confirmation: the only place a workflow is run. */
+    private Effect startDispatch(RepoPopup.Dispatch dispatch) {
+        long id = nextId();
+        setRepoPopup(Optional.of(dispatch.started(id)));
+        return new Effect.Dispatch(id, state.open().repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs());
+    }
+
+    /** GitHub accepted the run: the popup closes, and the runs are read again once GitHub has had time to start it. */
+    public Effect onDispatched(long requestId) {
+        Optional<RepoPopup.Dispatch> dispatch = runningDispatch(requestId);
+        if (dispatch.isEmpty()) {
+            return Effect.NONE;
+        }
+        setRepoPopup(Optional.empty());
+        setActions(state.open()
+                .work()
+                .actions()
+                .withNotice(Optional.of("Started " + dispatch.get().name() + " on "
+                        + dispatch.get().ref() + ". Its run shows in a few seconds.")));
+        long id = nextId();
+        ActionsTab actions = state.open().work().actions();
+        setActions(actions.requesting(id));
+        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+    }
+
+    /** GitHub creates the run of a dispatch a moment after it answers. */
+    static final Duration DISPATCH_DELAY = Duration.ofSeconds(4);
+
+    /** GitHub refused the run: the form comes back as it was, with GitHub's reason. */
+    public void onDispatchRefused(long requestId, String message) {
+        runningDispatch(requestId)
+                .ifPresent(dispatch ->
+                        setRepoPopup(Optional.of(dispatch.withNote(Optional.of("Not started: " + message)))));
+    }
+
+    private Optional<RepoPopup.Dispatch> runningDispatch(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Dispatch.class::isInstance)
+                .map(RepoPopup.Dispatch.class::cast)
+                .filter(dispatch ->
+                        dispatch.running().filter(id -> id == requestId).isPresent());
     }
 
     /** The key C on a pull request: every check of its head commit. */
@@ -3542,15 +3779,15 @@ public final class AppModel {
             setOpen(state.open().withProposed(Optional.empty()));
             return Effect.NONE;
         }
-        // The chosen workflow goes before the screen does, as a filter does
-        if (onActions() && state.open().work().actions().workflow().isPresent()) {
-            return narrowRuns(Optional.empty());
-        }
         // The filter of the focused list goes before the screen does, as the picker's filter does below
         Optional<ListFilter> filter = focusedFilter().filter(ListFilter::active);
         if (filter.isPresent()) {
             setFocusedFilter(filter.get().withKeyword("", false));
             return Effect.NONE;
+        }
+        // The chosen workflow goes next, as a filter does
+        if (onActions() && state.open().work().actions().workflow().isPresent()) {
+            return narrowRuns(Optional.empty());
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {

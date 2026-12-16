@@ -28,10 +28,12 @@
   popup is `proposed`. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
-- The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`: it has no filter, sort or marks, and
-  `RepoWork.onItemList()` is false on it. Its popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a
-  run), which holds the log of a job once Enter opens it. Both are read-only (`RepoPopup.readOnly()`). A log is laid out
-  by `LogText`, as `DiffText` lays out a diff, and opens at its first error.
+- The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`, and `RepoWork.onItemList()` is false on
+  it: it has no marks. It keeps its own filter (`RepoWork.filter()` reaches it, with `ActionsTab.QUALIFIERS`) and its
+  own order (`RunSort`). Its read-only popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a run),
+  which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). A log is laid out by `LogText`, as
+  `DiffText` lays out a diff, and opens at its first error. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
+  follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
 - On a header too narrow for the tabs and the repository's name, the tabs take their short labels
   (`Section.shortLabel()`): "Pulls" instead of "Pull requests".
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked

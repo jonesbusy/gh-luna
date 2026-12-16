@@ -128,9 +128,17 @@ public final class KeyMap {
     public static final List<Hint> WORKFLOW_HINTS = List.of(
             new Hint("↑↓", "choose"),
             new Hint("enter", "show its runs"),
+            new Hint("t", "run it"),
             new Hint("o", "browser"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
+
+    /** The run-workflow form: the keys are text in a field, and ← → change a choice. */
+    public static final List<Hint> DISPATCH_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("tab ↑↓", "field"),
+            new Hint("←→", "move or choose"),
+            new Hint("esc", "cancel"));
 
     /** A run over the actions tab, or the checks of a pull request: Enter reads a job's log. */
     public static final List<Hint> JOB_HINTS = List.of(
@@ -378,9 +386,12 @@ public final class KeyMap {
         if (section == Section.ACTIONS) {
             hints.add(new Hint("enter", "jobs"));
             hints.add(new Hint("w", "workflow"));
+            hints.add(new Hint("t", "run workflow"));
         }
         hints.add(new Hint("r", "refresh"));
         if (section == Section.ACTIONS) {
+            hints.add(new Hint("/", "filter"));
+            hints.add(new Hint("S", "sort"));
             hints.add(new Hint("↑↓", "move"));
             hints.add(new Hint("o", "browser"));
         }
@@ -628,7 +639,7 @@ public final class KeyMap {
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("n x", "Fork or delete a fork; issues tab: new issue"),
             new Hint("space", "Mark an item for a bulk change"),
-            new Hint("a m x t", "Approve, merge, close, draft or ready"),
+            new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("v e l g C", "Diff, title, labels, Copilot, every check"),
             new Hint("?", "Show or hide this help"),
