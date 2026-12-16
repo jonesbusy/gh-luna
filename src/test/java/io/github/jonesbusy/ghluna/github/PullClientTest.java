@@ -416,6 +416,37 @@ class PullClientTest {
     }
 
     @Test
+    void markReadyNamesThePullRequestById() throws IOException {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply("POST", "/graphql", 200, "{\"data\":{}}");
+        client(Optional.of(TOKEN)).markReady(REPO, 42);
+        assertTrue(lastBody.contains("markPullRequestReadyForReview"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"PR_abc\""), lastBody);
+    }
+
+    @Test
+    void convertToDraftNamesThePullRequestById() throws IOException {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply("POST", "/graphql", 200, "{\"data\":{}}");
+        client(Optional.of(TOKEN)).convertToDraft(REPO, 42);
+        assertTrue(lastBody.contains("convertPullRequestToDraft"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"PR_abc\""), lastBody);
+    }
+
+    @Test
+    void aRefusedDraftChangeCarriesGitHubsReason() {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"errors\":[{\"message\":\"Draft pull requests are not supported in this repository.\"}]}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).convertToDraft(REPO, 42));
+        assertEquals("Draft pull requests are not supported in this repository.", failure.getMessage());
+    }
+
+    @Test
     void aRefusedMergeCarriesGitHubsReason() {
         reply("PUT", PULL + "/merge", 405, "{\"message\":\"Pull Request is not mergeable\"}");
         IOException failure = assertThrows(

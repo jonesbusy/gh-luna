@@ -101,6 +101,8 @@ when you confirm a change.
   effort and the earlier reviews, and a second Enter sends the request. GitHub refuses an effort your plan or the
   repository does not allow, and a new request while Copilot is still on the last one. Copilot takes a few minutes:
   `r` shows its review once it is there.
+- **Draft or ready:** `t` on an open pull request proposes marking a draft ready for review, or converting a pull
+  request back to a draft. Enter in the confirmation popup makes the change.
 - **Merge popup:** `m` on a pull request opens a popup with the merges it accepts now, one row per method the
   repository allows: create a merge commit, squash and merge, rebase and merge. Where a required review or check is
   still missing and the repository allows auto-merge, the popup offers auto-merge with each method, so GitHub merges
@@ -137,7 +139,7 @@ when you confirm a change.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, switch a clone to another
   branch, reset a clone to its upstream, delete the clone of a repository GitHub no longer has, sync a fork, fork a
   repository, delete one of your own forks, approve a pull request, merge one with the method you choose (as an
-  admin or a bypass actor when branch protection blocks it), turn auto-merge on or off, close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
+  admin or a bypass actor when branch protection blocks it), turn auto-merge on or off, mark a draft ready for review or convert one to a draft, close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
   description, change its labels, add or remove yourself as an assignee of a pull request or an issue, post a comment
   in its conversation, hide, unhide or delete a comment, or ask Copilot to review a pull request. Each runs after you
   confirm it.
@@ -150,7 +152,7 @@ when you confirm a change.
 > repository GitHub no longer has (only once you type its name), sync a fork, fork a repository into your
 > account or one of your organisations, delete one of your own forks (never a repository that is not a fork, and only
 > once you type its name), approve a pull request, merge a
-> pull request, turn auto-merge on or off for a pull request, close a pull request without merging it, close an issue as completed or as not planned, rename or edit the description of
+> pull request, turn auto-merge on or off for a pull request, mark a draft pull request ready for review or convert one back to a draft, close a pull request without merging it, close an issue as completed or as not planned, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue, post a comment (or a reply that quotes one) in the
 > conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), and ask
@@ -314,6 +316,7 @@ made for a dark background.
 | `w` | Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: open the merge popup. `↑` `↓` choose a merge commit, squash or rebase, auto-merge with one of them, an admin merge, or turning auto-merge off; `Enter` sends the row under the cursor; `Esc` closes it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge), each with a merge commit where its repository allows one, otherwise squashed or rebased. `Enter` sends it |
+| `t` | Open pull request: propose marking the draft ready for review, or converting it to a draft. `Enter` sends it |
 | `g` | Open pull request: open the Copilot popup, which says how often Copilot has reviewed it. `↑` `↓` choose the effort (default, lite, balanced, max or adaptive); `Enter` proposes the review, naming the effort and that it uses Copilot credits, and a second `Enter` asks Copilot; `Esc` on the proposal goes back to the popup |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
 | `e` | Pull request or issue: edit its title. In the popup that shows the description: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your edits). Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |

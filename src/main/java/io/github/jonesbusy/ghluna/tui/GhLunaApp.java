@@ -825,6 +825,14 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.disableAutoMerge(run.repo(), run.number());
                 yield "Turned off auto-merge for #" + run.number();
             }
+            case MARK_READY -> {
+                pulls.markReady(run.repo(), run.number());
+                yield "Marked #" + run.number() + " ready for review";
+            }
+            case CONVERT_TO_DRAFT -> {
+                pulls.convertToDraft(run.repo(), run.number());
+                yield "Converted #" + run.number() + " to a draft";
+            }
             case CLOSE -> {
                 pulls.close(run.repo(), run.number());
                 yield "Closed #" + run.number();
@@ -937,6 +945,8 @@ public final class GhLunaApp extends ToolkitApp {
                     ADMIN_MERGE,
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
+                    MARK_READY,
+                    CONVERT_TO_DRAFT,
                     CLOSE,
                     CLOSE_NOT_PLANNED,
                     COPILOT_REVIEW -> throw new IllegalStateException("Not a shared change");
@@ -1053,6 +1063,8 @@ public final class GhLunaApp extends ToolkitApp {
                 case CLOSE_NOT_PLANNED,
                         AUTO_MERGE,
                         DISABLE_AUTO_MERGE,
+                        MARK_READY,
+                        CONVERT_TO_DRAFT,
                         ASSIGN,
                         UNASSIGN,
                         RENAME,

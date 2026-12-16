@@ -448,6 +448,11 @@ public final class AppModel {
             case EDIT_LABELS -> popupAllowed() ? openLabels() : Effect.NONE;
             case VIEW_DIFF -> popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
+            case DRAFT ->
+                popupAllowed() && pullOpen()
+                        ? proposePull(PullPlan.draftToggle(
+                                state.open().work().pull().orElseThrow().detail()))
+                        : Effect.NONE;
             case BRANCHES -> onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
@@ -2692,6 +2697,9 @@ public final class AppModel {
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
+            // The lists mark a draft with its own symbol
+            case MARK_READY, CONVERT_TO_DRAFT ->
+                new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
@@ -2724,6 +2732,8 @@ public final class AppModel {
             case APPROVE,
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
+                    MARK_READY,
+                    CONVERT_TO_DRAFT,
                     ASSIGN,
                     UNASSIGN,
                     RENAME,

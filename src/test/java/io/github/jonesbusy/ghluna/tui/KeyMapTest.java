@@ -78,6 +78,27 @@ class KeyMapTest {
     }
 
     @Test
+    void tTogglesTheDraftAndIsTypedInAnEditor() {
+        assertEquals(Command.DRAFT, KeyMap.actionFor(KeyEvent.ofChar('t'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.DRAFT, KeyMap.actionFor(KeyEvent.ofChar('T'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('t'), KeyMap.actionFor(KeyEvent.ofChar('t'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void theDraftHintNamesWhatTWouldDo() {
+        assertTrue(labels(Optional.of(PullOperation.MARK_READY)).contains("ready"));
+        assertTrue(labels(Optional.of(PullOperation.CONVERT_TO_DRAFT)).contains("draft"));
+        List<String> none = labels(Optional.empty());
+        assertFalse(none.contains("ready") || none.contains("draft"));
+    }
+
+    private static List<String> labels(Optional<PullOperation> draft) {
+        return KeyMap.pullHints(KeyMap.Offers.NONE, false, false, true, false, false, false, draft).stream()
+                .map(KeyMap.Hint::label)
+                .toList();
+    }
+
+    @Test
     void capitalHManagesACommentAndIsTypedInAnEditor() {
         assertEquals(Command.MODERATE, KeyMap.actionFor(KeyEvent.ofChar('H'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('H'), KeyMap.actionFor(KeyEvent.ofChar('H'), KeyMap.Mode.EDIT));

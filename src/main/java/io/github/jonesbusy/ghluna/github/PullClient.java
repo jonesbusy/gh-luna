@@ -581,6 +581,31 @@ public class PullClient {
                 }""", Map.of("id", id));
     }
 
+    /**
+     * Blocking. Marks a draft ready for review: GitHub asks its reviewers and lets it merge. REST has no call for it, so
+     * this is GraphQL's {@code markPullRequestReadyForReview}.
+     */
+    public void markReady(RepoRef repo, int number) throws IOException {
+        String id = nodeId(repo, number);
+        graphql("""
+                mutation($id: ID!) {
+                  markPullRequestReadyForReview(input: {pullRequestId: $id}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", id));
+    }
+
+    /** Blocking. Turns the pull request back into a draft, which cannot merge: GraphQL's {@code convertPullRequestToDraft}. */
+    public void convertToDraft(RepoRef repo, int number) throws IOException {
+        String id = nodeId(repo, number);
+        graphql("""
+                mutation($id: ID!) {
+                  convertPullRequestToDraft(input: {pullRequestId: $id}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", id));
+    }
+
     private static void requireHead(int number, String headSha) {
         // Without the sha, GitHub would merge whatever the head is now
         if (headSha == null || headSha.isBlank()) {
@@ -588,7 +613,7 @@ public class PullClient {
         }
     }
 
-    /** The GraphQL id of the pull request, which the auto-merge mutations take instead of its number. */
+    /** The GraphQL id of the pull request, which the auto-merge and draft mutations take instead of its number. */
     private String nodeId(RepoRef repo, int number) throws IOException {
         String id = text(send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null), "node_id");
         if (id.isEmpty()) {

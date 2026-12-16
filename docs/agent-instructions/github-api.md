@@ -14,7 +14,9 @@
   another repository), and on a
   pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`
   chosen in the merge popup), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
-  `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), close (`PATCH
+  `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), ready for review and back to draft
+  (GraphQL `markPullRequestReadyForReview` and `convertPullRequestToDraft`, in `PullClient.markReady` and
+  `convertToDraft`), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
   .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`
   that replaces them all) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,

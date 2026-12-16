@@ -47,6 +47,8 @@ public sealed interface Action {
         MODERATE,
         /** g: the Copilot popup on a pull request, to ask Copilot for a review. */
         COPILOT,
+        /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */
+        DRAFT,
         VIEW_DIFF,
         BRANCHES,
         SHOW_PICKER,

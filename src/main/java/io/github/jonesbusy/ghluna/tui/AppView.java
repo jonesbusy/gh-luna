@@ -974,7 +974,10 @@ public final class AppView {
                 idle
                         && pull.reviews().isPresent()
                         && PullPlan.refusal(detail, PullOperation.COPILOT_REVIEW)
-                                .isEmpty());
+                                .isEmpty(),
+                Optional.of(PullPlan.draftToggle(detail))
+                        .filter(operation ->
+                                idle && PullPlan.refusal(detail, operation).isEmpty()));
     }
 
     // Issue
@@ -1444,7 +1447,8 @@ public final class AppView {
             case MERGE, ADMIN_MERGE ->
                 "Merge " + pulls + "? Each is checked first, and merges with a merge commit where its repository allows"
                         + " one, otherwise squashed or rebased.";
-            case AUTO_MERGE, DISABLE_AUTO_MERGE -> proposal.operation().label() + " on " + pulls + "?";
+            case AUTO_MERGE, DISABLE_AUTO_MERGE, MARK_READY, CONVERT_TO_DRAFT ->
+                proposal.operation().label() + " on " + pulls + "?";
             case CLOSE, CLOSE_NOT_PLANNED -> closeQuestion(proposal.items(), pulls, proposal.operation());
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";

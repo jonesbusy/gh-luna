@@ -410,6 +410,21 @@ public final class KeyMap {
             boolean reply,
             boolean manage,
             boolean copilot) {
+        return pullHints(offers, fromDashboard, read, edit, reply, manage, copilot, Optional.empty());
+    }
+
+    /**
+     * {@code draft} is what t would propose on the open pull request: mark the draft ready, or convert it to a draft.
+     */
+    public static List<Hint> pullHints(
+            Offers offers,
+            boolean fromDashboard,
+            boolean read,
+            boolean edit,
+            boolean reply,
+            boolean manage,
+            boolean copilot,
+            Optional<PullOperation> draft) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -420,6 +435,8 @@ public final class KeyMap {
         if (offers.close()) {
             hints.add(new Hint("x", "close"));
         }
+        draft.ifPresent(
+                operation -> hints.add(new Hint("t", operation == PullOperation.MARK_READY ? "ready" : "draft")));
         if (offers.assign()) {
             hints.add(new Hint("i", "assign me"));
         }
@@ -563,7 +580,7 @@ public final class KeyMap {
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("n x", "Repository list: fork it, or delete your fork"),
             new Hint("space", "Mark an item for a bulk change"),
-            new Hint("a m x", "Approve, merge (pick a method) or close"),
+            new Hint("a m x t", "Approve, merge, close, draft or ready"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("v e l g", "Diff, edit title, edit labels, Copilot review"),
             new Hint("?", "Show or hide this help"),
@@ -731,6 +748,9 @@ public final class KeyMap {
         }
         if (event.isChar('g') || event.isChar('G')) {
             return Command.COPILOT;
+        }
+        if (event.isChar('t') || event.isChar('T')) {
+            return Command.DRAFT;
         }
         if (event.isChar('e') || event.isChar('E')) {
             return Command.EDIT_TITLE;

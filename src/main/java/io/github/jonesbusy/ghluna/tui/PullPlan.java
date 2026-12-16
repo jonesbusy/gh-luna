@@ -98,6 +98,13 @@ public final class PullPlan {
         return detail.flatMap(value -> mergeChoices(value).stream().findFirst()).map(MergeChoice::operation);
     }
 
+    /** What t proposes: a draft is marked ready for review, any other pull request becomes a draft. */
+    public static PullOperation draftToggle(Optional<PullDetail> detail) {
+        return detail.filter(value -> value.pull().draft()).isPresent()
+                ? PullOperation.MARK_READY
+                : PullOperation.CONVERT_TO_DRAFT;
+    }
+
     /** Empty when the operation may be proposed now, otherwise the reason in words. */
     public static Optional<String> refusal(Optional<PullDetail> detail, PullOperation operation) {
         return refusal(detail, operation, Optional.empty());
@@ -138,6 +145,12 @@ public final class PullPlan {
         }
         if (operation == PullOperation.APPROVE || operation == PullOperation.CLOSE) {
             return Optional.empty();
+        }
+        if (operation == PullOperation.MARK_READY) {
+            return pull.draft() ? Optional.empty() : Optional.of(name + " is not a draft");
+        }
+        if (operation == PullOperation.CONVERT_TO_DRAFT) {
+            return pull.draft() ? Optional.of(name + " is already a draft") : Optional.empty();
         }
         if (operation == PullOperation.DISABLE_AUTO_MERGE) {
             return pull.autoMerge().isPresent() ? Optional.empty() : Optional.of("Auto-merge is not on for " + name);
@@ -214,6 +227,9 @@ public final class PullPlan {
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";
             case AUTO_MERGE -> "Merge #" + pull.number() + " once the required reviews and checks pass?";
             case DISABLE_AUTO_MERGE -> "Turn off auto-merge for #" + pull.number() + "?";
+            case MARK_READY -> "Mark #" + pull.number() + " ready for review?";
+            case CONVERT_TO_DRAFT ->
+                "Convert #" + pull.number() + " to a draft? It cannot merge until it is marked ready again.";
             case CLOSE, CLOSE_NOT_PLANNED -> "Close #" + pull.number() + " without merging it?";
             case ASSIGN -> "Assign #" + pull.number() + " to you?";
             case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";

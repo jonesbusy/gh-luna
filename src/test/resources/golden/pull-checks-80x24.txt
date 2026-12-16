@@ -21,4 +21,4 @@
 │   erin           Nit: rename this                                       1d   │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back  a  approve  m  merge  x  close  ?  help  q  quit           ✓ 13:00
+  esc  back  a  approve  m  merge  x  close  t  draft  ?  help  q  quit ✓ 13:00
