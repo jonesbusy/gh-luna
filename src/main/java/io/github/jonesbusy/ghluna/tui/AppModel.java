@@ -908,7 +908,7 @@ public final class AppModel {
 
     private Effect diffCommand(PullPopup.Diff diff, Command command) {
         DiffText.Layout layout = DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width));
-        int visible = AppView.readerRows(height);
+        int visible = AppView.diffRows(height, diff);
         int last = layout.rows().size() - visible;
         int page = Math.max(1, visible - 1);
         return switch (command) {

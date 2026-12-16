@@ -1009,6 +1009,12 @@ public final class AppView {
     }
 
     /** Rows of notes in the release popup: what its facts, its files and its key line leave. */
+    /** Rows the diff popup shows: a failed refresh takes one of them for its reason, under the diff. */
+    static int diffRows(int height, PullPopup.Diff diff) {
+        boolean failureLine = diff.failure().isPresent() && diff.files().isPresent();
+        return Math.max(1, readerRows(height) - (failureLine ? 1 : 0));
+    }
+
     static int releaseNotesRows(int height, Release release) {
         return Math.max(
                 1,
@@ -3882,7 +3888,7 @@ public final class AppView {
     /** The changed files: an index, then each patch, scrolled by the arrows; ← and → jump between files. */
     private Element diffDialog(PullPopup.Diff diff, PullScreen pull, int width, int height) {
         List<Element> elements = new ArrayList<>();
-        int visible = readerRows(height);
+        int visible = diffRows(height, diff);
         String position = "";
         if (diff.files().isPresent()) {
             List<FileDiff> files = diff.files().get();

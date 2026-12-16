@@ -27,9 +27,7 @@ public record Pane(Items items, int cursor, ListFilter filter) {
 
     /** How many items are left out only because they are stale. */
     public int staleHidden() {
-        return (int) allRows().stream()
-                .filter(item -> filter.hideStale() && filter.stale(item))
-                .count();
+        return filter.staleHidden(allRows());
     }
 
     public int clampedCursor() {

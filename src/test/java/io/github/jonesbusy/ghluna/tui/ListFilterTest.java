@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,6 +48,16 @@ class ListFilterTest {
         assertFalse(filter.keeps(old));
         assertTrue(filter.keeps(RECENT));
         assertTrue(filter.toggledStale().keeps(old));
+    }
+
+    @Test
+    void theStaleCountLeavesOutWhatTheKeywordHidesAnyway() {
+        List<WorkItem> old = List.of(updated("2026-10-01T09:00:00Z"), updated("2026-09-01T09:00:00Z"));
+        ListFilter filter = ListFilter.initial().readAt(READ);
+
+        assertEquals(2, filter.staleHidden(old));
+        assertEquals(0, filter.withKeyword("release", false).staleHidden(old));
+        assertEquals(0, filter.toggledStale().staleHidden(old), "nothing is hidden when stale items show");
     }
 
     @Test

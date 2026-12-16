@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * A popup over a repository tab: the branch picker or the file viewer over the overview, the new issue popup over the
@@ -711,13 +712,11 @@ public sealed interface RepoPopup {
 
         record Problem(int field, String message) {}
 
+        /** A number as a workflow input takes it: Java's own forms, such as NaN, 1d or hex, are not numbers there. */
         private static boolean number(String text) {
-            try {
-                Double.parseDouble(text);
-                return true;
-            } catch (NumberFormatException notANumber) {
-                return false;
-            }
+            return NUMBER.matcher(text).matches();
         }
+
+        private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
     }
 }

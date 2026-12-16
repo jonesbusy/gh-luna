@@ -14,7 +14,11 @@ public record TextEdit(List<String> lines, int row, int column) {
     public TextEdit {
         lines = lines.isEmpty() ? List.of("") : List.copyOf(lines);
         row = Math.min(Math.max(row, 0), lines.size() - 1);
-        column = Math.min(Math.max(column, 0), lines.get(row).length());
+        String line = lines.get(row);
+        column = Math.min(Math.max(column, 0), line.length());
+        if (column > 0 && column < line.length() && Character.isLowSurrogate(line.charAt(column))) {
+            column--;
+        }
     }
 
     /** The text, with the cursor at its start. Windows line endings become plain line breaks. */

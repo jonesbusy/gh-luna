@@ -264,10 +264,7 @@ public record Dashboard(
 
     /** How many items the tile leaves out only because they are stale. */
     public int staleHidden(Group group) {
-        ListFilter filter = filter(group);
-        return (int) unfiltered(group).stream()
-                .filter(item -> filter.hideStale() && filter.stale(item))
-                .count();
+        return filter(group).staleHidden(unfiltered(group));
     }
 
     /** Whether the focused tile takes typed text: the keys go to its keyword. */

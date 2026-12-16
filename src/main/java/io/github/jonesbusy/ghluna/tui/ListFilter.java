@@ -84,9 +84,21 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
         return sort.sorted(items.stream().filter(item -> keeps(item, query)).toList());
     }
 
-    /** Whether the item was updated in the month before the list was read, or earlier. */
+    /** Whether the item was not updated in the month before the list was read. */
     public boolean stale(WorkItem item) {
         return item.updatedAt().isBefore(cutoff());
+    }
+
+    /** How many of the items only the stale rule hides: stale ones the keyword would otherwise keep. */
+    public int staleHidden(List<WorkItem> items) {
+        if (!hideStale) {
+            return 0;
+        }
+        FilterQuery query = FilterQuery.parse(keyword);
+        ListFilter withStale = toggledStale();
+        return (int) items.stream()
+                .filter(item -> stale(item) && withStale.keeps(item, query))
+                .count();
     }
 
     /** Whether the item is listed under this filter: not hidden as stale, and matching the keyword. */
