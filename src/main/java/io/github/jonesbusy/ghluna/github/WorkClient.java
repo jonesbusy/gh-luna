@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.github;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -97,15 +99,121 @@ public class WorkClient {
                 reporter);
     }
 
-    /** Blocking. Pull requests are left out: GitHub's issue listing includes them. */
+    /**
+     * Blocking. Pull requests are left out: GitHub's issue listing includes them. The open pinned issues come first, as
+     * on GitHub, even when they are not among the most recently updated. The REST listing does not say which issues
+     * are pinned, so one GraphQL request asks after the list is read. When it fails, the saved pinned issues are used.
+     */
     public void issues(RepoRef repo, Consumer<Listed> reporter) throws IOException {
+        Token token = http.token();
+        String pinnedKey = "/graphql#pinnedIssues/" + repo.fullName();
+        List<WorkItem> saved = cache.read(token, pinnedKey)
+                .map(entry -> pinnedOf(entry.body(), repo))
+                .orElse(List.of());
+        AtomicReference<Listed> last = new AtomicReference<>();
         list(
                 "/repos/" + repo.fullName() + "/issues?state=open&sort=updated&direction=desc&per_page=" + LIMIT,
                 Optional.of(repo),
                 Listing.ISSUES,
                 Duration.ZERO,
                 true,
-                reporter);
+                listed -> {
+                    last.set(listed);
+                    reporter.accept(pinnedFirst(listed, saved));
+                });
+        List<WorkItem> fresh;
+        try {
+            fresh = fetchPinned(token, repo, pinnedKey);
+        } catch (IOException failure) {
+            // The list is already shown; the pinned issues are an addition, so the saved ones stay
+            return;
+        }
+        if (!fresh.equals(saved) && last.get() != null) {
+            reporter.accept(pinnedFirst(last.get(), fresh));
+        }
+    }
+
+    /** The open pinned issues of a repository, in GitHub's order. Saved under {@code key} for the next open. */
+    private List<WorkItem> fetchPinned(Token token, RepoRef repo, String key) throws IOException {
+        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        ObjectNode request = GitHubHttp.JSON.createObjectNode();
+        request.put("query", PINNED_QUERY);
+        request.set("variables", variables);
+        GitHubHttp.Response response =
+                http.exchange(token, "POST", "/graphql", Optional.of(request), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            throw GitHubHttp.listFailure(response, "/graphql");
+        }
+        JsonNode body = response.json();
+        if (body.path("errors").isArray() && !body.path("errors").isEmpty()) {
+            throw new IOException(body.path("errors").get(0).path("message").asText("GitHub refused the query"));
+        }
+        cache.write(token, key, new ListCache.Entry(Optional.empty(), Instant.now(), body));
+        return pinnedOf(body, repo);
+    }
+
+    private static final String PINNED_QUERY = """
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                pinnedIssues(first: 3) {
+                  nodes {
+                    issue {
+                      number title state updatedAt url
+                      author { login }
+                      labels(first: 20) { nodes { name color } }
+                    }
+                  }
+                }
+              }
+            }""";
+
+    /** The open issues of a pinned-issues answer. A broken one is left out. */
+    private static List<WorkItem> pinnedOf(JsonNode body, RepoRef repo) {
+        List<WorkItem> items = new ArrayList<>();
+        for (JsonNode pin :
+                body.path("data").path("repository").path("pinnedIssues").path("nodes")) {
+            JsonNode issue = pin.path("issue");
+            if (!"OPEN".equals(issue.path("state").asText())
+                    || !issue.path("number").canConvertToInt()) {
+                continue;
+            }
+            JsonNode labelNodes = issue.path("labels").path("nodes");
+            List<String> labels = new ArrayList<>();
+            for (JsonNode label : labelNodes) {
+                String name = label.path("name").asText("");
+                if (!name.isEmpty()) {
+                    labels.add(name);
+                }
+            }
+            String login = issue.path("author").path("login").asText("");
+            items.add(new WorkItem(
+                    WorkItem.Kind.ISSUE,
+                    repo,
+                    issue.path("number").asInt(),
+                    issue.path("title").asText(""),
+                    login.isEmpty() ? "ghost" : login,
+                    WorkItem.State.OPEN,
+                    false,
+                    Optional.empty(),
+                    labels,
+                    PullClient.instant(issue, "updatedAt"),
+                    issue.path("url").asText(""),
+                    PullClient.colors(labelNodes)));
+        }
+        return items;
+    }
+
+    /** The pinned issues first, then the rest of the list without them. */
+    private static Listed pinnedFirst(Listed listed, List<WorkItem> pinned) {
+        if (pinned.isEmpty()) {
+            return listed;
+        }
+        List<Integer> numbers = pinned.stream().map(WorkItem::number).toList();
+        List<WorkItem> items = new ArrayList<>(pinned);
+        listed.items().stream().filter(item -> !numbers.contains(item.number())).forEach(items::add);
+        return new Listed(items, listed.savedAt(), listed.failure());
     }
 
     /**
