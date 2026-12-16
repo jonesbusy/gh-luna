@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A terminal UI for GitHub pull requests and issues. See your own work across every repository, then open a
-repository's overview, pull requests and issues without leaving the terminal. It reads freely and changes GitHub only
+repository's overview, pull requests, issues and GitHub Actions runs without leaving the terminal. It reads freely and changes GitHub only
 when you confirm a change.
 
 ```text
@@ -49,8 +49,8 @@ when you confirm a change.
   the fork's overview; a repository that is not
   a fork, or that someone else owns, is never deleted. Deleting needs the `delete_repo` scope:
   `gh auth refresh -s delete_repo`.
-- **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, and the first 30
-  open issues. A pull request row shows its labels, author and branch in their own columns, an issue row its labels; the
+- **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, the first 30
+  open issues, and the latest GitHub Actions runs (see below). A pull request row shows its labels, author and branch in their own columns, an issue row its labels; the
   Selected tile under the list names every label. `c` on the pull requests tab lists closed and merged ones too (off at
   first), and `c` again goes back to open ones only. `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. For a cloned
   repository, the overview also shows a file navigator: the working tree as git lists it (tracked and untracked files,
@@ -77,7 +77,8 @@ when you confirm a change.
 - **Saved lists:** pull requests, issues and dashboard searches are kept on disk. A list shows at once when you open
   it, and a saved copy stays on screen, with a notice, when GitHub cannot be reached.
 - **Pull request screen:** open a pull request to see its link, its merge status, who approved or asked for
-  changes, the checks of its head commit (check runs and commit statuses, failing ones first), its description, and
+  changes, the checks of its head commit (check runs and commit statuses, failing ones first; the tile shows the
+  first five, `C` lists them all), its description, and
   the first 30 conversation and diff comments of each kind. The description has its own tile above the comments, with
   its first lines (on a terminal too short for both tiles, it is the first row of the comments). The cursor starts on
   it and moves down into the comments. Enter on it, or on a comment, shows it in full in a popup, wrapped to the terminal, with basic Markdown laid out
@@ -117,6 +118,29 @@ when you confirm a change.
   comments, newest first. Enter on a row shows it in full, as on a pull request. `e` and `l` edit the title and the
   labels, and `i` and `u` assign or unassign you, each confirmed with a second Enter. `c` and `R` comment and reply, as on
   a pull request.
+- **Every check, and the log of a job:** `C` on a pull request lists every check of its head commit (up to a thousand
+  check runs and a thousand commit statuses), failing ones first, with what each reported and how long it ran. Enter on
+  a GitHub Actions check shows the log of its job; Enter on a check of another app (Jenkins, CircleCI, …) opens it in
+  the browser.
+- **Actions tab:** the fourth repository tab (`4`) lists the latest 30 workflow runs, newest first: outcome, workflow,
+  title, branch and age, and the selected run in full underneath (event, actor, length, attempt). The runs are read the
+  first time you open the tab, and again with `r`. `w` lists the repository's workflows (a disabled one says why) to
+  show the runs of one only; Esc shows every workflow again. `/` filters the runs and `S` sorts them (see
+  [Filtering and sorting](#filtering-and-sorting)). Enter on a run lists its jobs, the cursor on the first one that
+  failed, with the steps of the job under the cursor.
+- **Run a workflow:** `t` on the actions tab runs a workflow by hand: the chosen one, or the workflow of the run under
+  the cursor (`t` in the `w` popup runs the one under its cursor). Only a workflow with a `workflow_dispatch` trigger
+  can be run; for another, the popup says so. Its file is read for the trigger's inputs, and a form asks for the
+  branch (the default branch to start with) and each input, filled with its default. Text inputs are typed; a choice
+  or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between the fields, `Ctrl+S` (or `Enter` on the
+  last field) proposes the run, naming the branch and the inputs, and `Enter` starts it. A required input left empty,
+  or a number input that is not a number, keeps the run from being proposed. The runs are read again a few seconds
+  later, once GitHub has started it.
+- **Job logs:** Enter on a job, in a run or among a pull request's checks, shows its log, opened at its first error.
+  Timestamps and terminal colours are removed, a group (usually a step) starts with `▸`, an error with `✗` and a
+  warning with `!`. `←` `→` jump between groups, and `o` opens the job on GitHub. GitHub serves a log once the job has
+  finished, and keeps it for a limited time; a very long log keeps its last 50,000 lines. gh-luna only reads: it never
+  re-runs or cancels a workflow.
 - **Diff:** `v` on a pull request shows the files it changes: an index of the files with their added and removed line
   counts, then the patch of each file, with every line marked `+` or `-`. `←` `→` jump between files, and `o` opens the
   files tab on GitHub. It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
@@ -162,7 +186,8 @@ when you confirm a change.
 > pull request, turn auto-merge on or off for a pull request, mark a draft pull request ready for review or convert one back to a draft, close a pull request without merging it, create an issue (from a template or blank), close an issue as completed or as not planned, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue, post a comment (or a reply that quotes one) in the
-> conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), and ask
+> conversation of a pull request or an issue, hide, unhide or delete one comment (only those GitHub lets you), run a
+> workflow that has a `workflow_dispatch` trigger, and ask
 > Copilot to review a pull request at the effort you choose (it uses your Copilot credits). The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
 > the dashboard or on a repository's pull requests and issues tabs. A bulk merge never goes past branch protection; admin merge is the same merge, which GitHub accepts
 > only from an admin or a ruleset bypass actor, and it stays on the pull request screen. It never edits a comment, comments on the
@@ -212,6 +237,10 @@ Without a terminal (pipes, CI), `gh-luna` prints a hint and exits with code 2.
 gh-luna reads a token from `GH_TOKEN`, then from `gh auth token` (the GitHub CLI login). Without a token, the
 repository list shows local clones only.
 
+With a fine-grained token, the actions tab and the job logs need the repository permission `Actions: Read-only`, and
+running a workflow needs `Actions: Read and write` (and `Contents: Read-only`, to read the workflow file). A classic
+token needs the `workflow` scope to run a workflow.
+
 > [!WARNING]
 > Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
 > which includes write access to every private repository you can reach. gh-luna never prints the token.
@@ -255,6 +284,7 @@ completes the word as far as those qualifiers agree (`is:f` becomes `is:fork`). 
 | --- | --- |
 | Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:stale` |
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
+| Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
 
@@ -264,7 +294,8 @@ on the item it was on. Pull requests and issues sort by most recently updated (G
 number (newest first), title, author, and labels (unlabelled items last). On the dashboard, a last order groups the
 items by repository. In the default order, a repository's open pinned issues come first in its issues tab, as on
 GitHub, even when they were not updated recently. The repository list sorts each group by name (the default) or by most recent push; local clones
-stay on top.
+stay on top. The runs of the actions tab sort newest first (the default), oldest first, failing first, by workflow, by
+branch, or longest first.
 
 ### Pull request screen
 
@@ -312,24 +343,25 @@ made for a dark background.
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
 | `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description |
-| `1` `2` `3` | Repository overview, pull requests, issues |
+| `1` `2` `3` `4` | Repository overview, pull requests, issues, actions |
 | `d` | Dashboard |
 | `p` | Repository list |
-| `Enter` | Open the item or repository, or confirm a proposal. On a pull request or an issue without a proposal, show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `R` replies to it, `c` comments, `H` hides or deletes it; `Esc` or `Enter` closes it). On the overview of a clone, open or close the folder under the cursor, or show the file under it (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll; `←` `→` shift long lines; `Esc` closes). It never starts an operation by itself |
+| `Enter` | Open the item or repository, or confirm a proposal. On a pull request or an issue without a proposal, show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `R` replies to it, `c` comments, `H` hides or deletes it; `Esc` or `Enter` closes it). On the overview of a clone, open or close the folder under the cursor, or show the file under it (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll; `←` `→` shift long lines; `Esc` closes). On the actions tab, list the jobs of the run under the cursor; on a job, show its log. It never starts an operation by itself |
 | `space` | Dashboard: mark or unmark the pull request or issue under the cursor, for a bulk change. Repository pull requests or issues tab: the same for the item under the cursor. Each tab acts on its own marks |
 | `i` | Pull request or issue: propose assigning it to you. Dashboard, or the repository pull requests or issues tab: the same for the marked items, or the one under the cursor. `Enter` sends it |
 | `a` | Pull request: propose an approval. Dashboard or repository pull requests tab: propose approving the marked pull requests. `Enter` sends it |
 | `x` | Pull request: propose closing it without merging. Issue: propose closing it as completed. Issues tab: the same for the marked issues, or the one under the cursor. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. On a proposed close that names an issue, `x` again switches between completed and not planned (pull requests still close without merging). Repository pull requests tab: propose closing the marked pull requests. Repository list or overview of one of your own forks: delete the fork on GitHub, once you type its full name; the overview then shows it gone. Overview of a clone whose repository GitHub no longer has: delete the clone from the disk, once you type the repository's full name. `Enter` sends it |
-| `w` | Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
+| `w` | Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it. Actions tab: choose the workflow whose runs are listed (`↑` `↓` choose, `Enter` shows its runs, `o` opens it on GitHub, `Esc` closes); `Esc` on the tab shows every workflow again |
+| `C` | Pull request: list every check of its head commit. `↑` `↓` choose; `Enter` shows the log of a GitHub Actions job, or opens another app's check in the browser; `o` opens the check on GitHub; `r` reads the checks again; `Esc` closes it. Nothing changes on GitHub |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
 | `m` | Pull request: open the merge popup. `↑` `↓` choose a merge commit, squash or rebase, auto-merge with one of them, an admin merge, or turning auto-merge off; `Enter` sends the row under the cursor; `Esc` closes it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge), each with a merge commit where its repository allows one, otherwise squashed or rebased. `Enter` sends it |
-| `t` | Open pull request: propose marking the draft ready for review, or converting it to a draft. `Enter` sends it |
+| `t` | Open pull request: propose marking the draft ready for review, or converting it to a draft. `Enter` sends it. Actions tab, or the workflow popup: run a workflow by hand (see [Run a workflow](#features)): a form asks for the branch and the inputs, `Ctrl+S` proposes the run, `Enter` starts it |
 | `g` | Open pull request: open the Copilot popup, which says how often Copilot has reviewed it. `↑` `↓` choose the effort (default, lite, balanced, max or adaptive); `Enter` proposes the review, naming the effort and that it uses Copilot credits, and a second `Enter` asks Copilot; `Esc` on the proposal goes back to the popup |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
 | `e` | Pull request or issue: edit its title. In the popup that shows the description: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your edits). Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
 | `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
-| `/` | Filter the list on screen. Each word must match, and qualifiers narrow on one field (see [Filtering and sorting](#filtering-and-sorting)). Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
+| `/` | Filter the list on screen. Each word must match, and qualifiers narrow on one field (see [Filtering and sorting](#filtering-and-sorting)). Repository list: by name. Dashboard tile, or the pull requests and issues tabs: by title, number, repository, author, label or branch. Actions tab: by title, workflow, branch, event, actor, run number or state. `Enter` opens and ends typing, as does moving to another dashboard tile; `Esc` clears |
 | `S` | Sort the list on screen: a popup lists the orders, `↑` `↓` choose, `Enter` sorts, `Esc` closes (see [Filtering and sorting](#filtering-and-sorting)). Each dashboard tile and repository tab keeps its own order |
 | `h` | Dashboard tile, or the pull requests and issues tabs: show or hide stale items (see [Stale items](#stale-items)) |
 | `H` | Pull request or issue: on the comment under the cursor, open the comment popup: hide it as spam, abuse, off-topic, outdated, duplicate or resolved, unhide it, or delete it, as far as GitHub lets you. `Enter` on a row proposes it and a second `Enter` makes the change. Elsewhere, `H` does what `h` does |
@@ -339,7 +371,7 @@ made for a dark background.
 | `f` | Repository list or overview of a fork: open the upstream repository. When the parent and the source of the fork network differ, a popup lets you pick one. Read-only |
 | `n` | Issues tab: write a new issue. A popup lists the repository's issue templates, then the blank issue and the contact links; `↑` `↓` choose, `Enter` starts from a template (or opens a contact link in the browser), `Esc` cancels. The editor holds the title and the description: `Tab` moves between them, `Enter` on the title goes to the description, `Ctrl+S` proposes the issue, `Esc` asks once before dropping your text and goes back to the templates. `Enter` creates it, and it opens. Repository list, on another owner's repository: fork it. A popup lists your account first, then your organisations; `↑` `↓` choose, `Enter` forks, `Esc` cancels. Refused when the destination already has a repository of that name or a fork of it. The list is read again after |
 | `F` | Repository list or overview: open your fork of the repository. gh-luna looks up your fork under your login, then the first 300 forks GitHub lists, and keeps yours and the ones cloned under the folder. One opens at once, with its local clone when there is one; several go to a popup, yours first. Read-only |
-| `o` | Open the selected pull request or issue on GitHub in your browser (on a pull request or an issue, that one). Nothing changes on GitHub |
+| `o` | Open the selected pull request, issue or workflow run on GitHub in your browser (on a pull request or an issue, that one; in a run, the job under the cursor; in a log, its job). Nothing changes on GitHub |
 | `R` | Pull request or issue: reply to the description or the comment under the cursor, quoting it and mentioning its author, in the same editor as `c`. A comment on the diff is answered on GitHub. Elsewhere, `R` refreshes as `r` does |
 | `r` | Refresh the current screen. On a pull request or an issue, only that one is read again. The right of the status bar shows `⋯ refreshing` until every part has answered, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer. While a refresh runs, `r` does nothing |
 | `?` | Show or hide help |

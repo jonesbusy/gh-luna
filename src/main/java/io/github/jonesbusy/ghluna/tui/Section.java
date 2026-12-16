@@ -2,18 +2,26 @@ package io.github.jonesbusy.ghluna.tui;
 
 /** The tabs of a repository screen, in the order Tab moves through them. */
 public enum Section {
-    OVERVIEW("Overview"),
-    PULLS("Pull requests"),
-    ISSUES("Issues");
+    OVERVIEW("Overview", "Overview"),
+    PULLS("Pull requests", "Pulls"),
+    ISSUES("Issues", "Issues"),
+    ACTIONS("Actions", "Actions");
 
     private final String label;
+    private final String shortLabel;
 
-    Section(String label) {
+    Section(String label, String shortLabel) {
         this.label = label;
+        this.shortLabel = shortLabel;
     }
 
     public String label() {
         return label;
+    }
+
+    /** The label on a header too narrow for the full ones and the repository's name. */
+    public String shortLabel() {
+        return shortLabel;
     }
 
     public Section next() {

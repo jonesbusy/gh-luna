@@ -16,7 +16,7 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the merge popup, the comment popup or the Copilot popup. One at a time.
+ * label picker, the diff, the merge popup, the comment popup, the Copilot popup or the checks popup. One at a time.
  */
 public sealed interface PullPopup {
 
@@ -435,6 +435,27 @@ public sealed interface PullPopup {
         /** The review the row under the cursor asks for. */
         Optional<PullChange> change() {
             return Optional.of(new PullChange.CopilotReview(chosen(), earlier));
+        }
+    }
+
+    /**
+     * Every check of the head commit, in the order the checks tile lists them, and over them the log of a GitHub Actions
+     * job once Enter opened it. Read-only: the checks are the pull request's, read with it.
+     *
+     * @param log the log of the check under the cursor, until Esc closes it
+     */
+    record Checks(int cursor, Optional<LogView> log) implements PullPopup {
+
+        static Checks of() {
+            return new Checks(0, Optional.empty());
+        }
+
+        Checks moved(int delta, int size) {
+            return new Checks(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)), log);
+        }
+
+        Checks withLog(Optional<LogView> value) {
+            return new Checks(cursor, value);
         }
     }
 }

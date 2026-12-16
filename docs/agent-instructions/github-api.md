@@ -47,6 +47,17 @@
   `PullClient.pull` only for an open, blocked pull request.
 - The merge popup reads the repository's merge settings with `GET /repos/{repo}` (`PullClient.mergeSettings`), next to
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.
+- GitHub Actions is read only, in `ActionsClient`: the workflows (`GET /repos/{repo}/actions/workflows`), the latest
+  runs (`.../actions/runs`, or `.../actions/workflows/{id}/runs` for one workflow), the jobs of a run with their steps
+  (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`). Its one write runs a
+  workflow by hand (`POST .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch
+  form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. There is no
+  re-run and no cancel: adding one is a write, so update the scope in `README.md` first.
+- A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
+  link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps
+  the last lines of a long log. Use it for any other download GitHub hands out through a redirect.
+- The checks of a pull request are paged (`PullClient.checks`, up to `CHECKS_PAGES` pages of check runs and of commit
+  statuses). A check run from GitHub Actions carries its job id (the check run's own id), which `C` uses to read its log.
 - Before you change auth, read [auth and feature gaps](../research/auth-and-feature-gaps.md). It records the decision
   to keep `GH_TOKEN` and `gh auth token`, and to postpone a GitHub App login. A GitHub App only reaches repositories
   where it is installed, which is why it was postponed.
@@ -63,7 +74,9 @@
 
 - Load the signed-in user's own repositories by default. Other owners load only when the user asks.
 - Repositories arrive 100 per request. Show local clones at once, then add the GitHub list as pages arrive.
-- Lists on a repository screen show the first 30 open items. Do not add paging to a new list without asking for it.
+- Lists on a repository screen show the first 30 open items, and the actions tab the latest 30 runs. Do not add paging
+  to a new list without asking for it. The actions tab reads its runs the first time it is shown, not with the
+  repository.
 - Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `WorkClient`
   reports the saved copy first, then GitHub's answer. Pull request and issue lists send `If-None-Match`, because a 304

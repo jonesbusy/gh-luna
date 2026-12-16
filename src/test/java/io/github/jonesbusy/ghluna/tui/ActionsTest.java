@@ -1,0 +1,623 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.JobLog;
+import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
+import io.github.jonesbusy.ghluna.github.WorkflowRun;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The actions tab, a run and its jobs, the log of a job, and every check of a pull request. */
+class ActionsTest {
+
+    private static final Instant NOW = TestClock.NOW;
+
+    static WorkflowRun run(
+            long id, String workflow, String title, Check.Outcome outcome, String state, int minutesAgo) {
+        Instant started = NOW.minus(Duration.ofMinutes(minutesAgo));
+        return new WorkflowRun(
+                id,
+                workflow.equals("CI") ? 7 : 8,
+                workflow,
+                title,
+                (int) id,
+                1,
+                "main",
+                "push",
+                "alice",
+                outcome,
+                state,
+                started,
+                outcome == Check.Outcome.PENDING ? started : started.plusSeconds(195),
+                "https://github.com/octocat/gh-luna/actions/runs/" + id);
+    }
+
+    static List<WorkflowRun> runs() {
+        return List.of(
+                run(103, "CI", "Fix the parser", Check.Outcome.FAILING, "failure", 5),
+                run(102, "Docs", "Publish the docs", Check.Outcome.PENDING, "in progress", 12),
+                run(101, "CI", "Add the actions tab", Check.Outcome.PASSING, "success", 180));
+    }
+
+    static List<RunJob> jobs() {
+        Instant start = NOW.minus(Duration.ofMinutes(5));
+        return List.of(
+                new RunJob(
+                        1,
+                        "lint",
+                        Check.Outcome.PASSING,
+                        "success",
+                        start,
+                        start.plusSeconds(40),
+                        "https://github.com/octocat/gh-luna/actions/runs/103/job/1",
+                        List.of(new RunJob.Step(1, "Set up job", Check.Outcome.PASSING, "success", Optional.empty()))),
+                new RunJob(
+                        2,
+                        "test",
+                        Check.Outcome.FAILING,
+                        "failure",
+                        start,
+                        start.plusSeconds(150),
+                        "https://github.com/octocat/gh-luna/actions/runs/103/job/2",
+                        List.of(
+                                new RunJob.Step(
+                                        1,
+                                        "Set up job",
+                                        Check.Outcome.PASSING,
+                                        "success",
+                                        Optional.of(Duration.ofSeconds(2))),
+                                new RunJob.Step(
+                                        2,
+                                        "Run ./mvnw verify",
+                                        Check.Outcome.FAILING,
+                                        "failure",
+                                        Optional.of(Duration.ofSeconds(140))),
+                                new RunJob.Step(
+                                        3, "Upload reports", Check.Outcome.NEUTRAL, "skipped", Optional.empty()))));
+    }
+
+    static JobLog log() {
+        List<String> lines = new ArrayList<>(List.of(
+                "﻿2026-12-12T12:55:00.1234567Z ##[group]Run actions/checkout@v4",
+                "2026-12-12T12:55:00.2Z with:",
+                "2026-12-12T12:55:00.3Z ##[endgroup]",
+                "2026-12-12T12:55:01.0Z ##[group]Run ./mvnw verify",
+                "2026-12-12T12:55:01.1Z [command]/usr/bin/bash -e script.sh"));
+        for (int index = 1; index <= 30; index++) {
+            lines.add("2026-12-12T12:55:02.0Z [INFO] \u001B[1mBuilding module " + index + "\u001B[m");
+        }
+        lines.add("2026-12-12T12:57:00.0Z [ERROR] Tests run: 12, Failures: 1");
+        lines.add("2026-12-12T12:57:00.1Z ##[error]Process completed with exit code 1.");
+        return new JobLog(lines, 0);
+    }
+
+    /** A clone open on the actions tab, its runs read. */
+    static AppModel onActions() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect effect = model.update(Command.TAB_ACTIONS);
+        Effect.LoadRuns load = assertInstanceOf(Effect.LoadRuns.class, effect);
+        model.onRuns(load.requestId(), runs());
+        return model;
+    }
+
+    static AppModel onRun() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        model.onJobs(load.requestId(), jobs());
+        return model;
+    }
+
+    static AppModel onLog() {
+        AppModel model = onRun();
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
+        model.onJobLog(load.requestId(), log());
+        return model;
+    }
+
+    private static Optional<RepoPopup> popup(AppModel model) {
+        return model.state().open().work().popup();
+    }
+
+    @Test
+    void theRunsAreReadTheFirstTimeTheTabIsShownOnly() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect first = model.update(Command.TAB_ACTIONS);
+        Effect.LoadRuns load = assertInstanceOf(Effect.LoadRuns.class, first);
+        assertEquals(Optional.empty(), load.workflowId());
+        assertTrue(model.state().open().work().actions().loading());
+
+        model.onRuns(load.requestId(), runs());
+        model.update(Command.TAB_OVERVIEW);
+
+        assertEquals(Effect.NONE, model.update(Command.TAB_ACTIONS), "the runs read before stay");
+        assertEquals(3, model.state().open().work().actions().rows().size());
+    }
+
+    @Test
+    void anAnswerToAnOlderReadIsDropped() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadRuns stale = assertInstanceOf(Effect.LoadRuns.class, model.update(Command.TAB_ACTIONS));
+        Effect.LoadWorkflows workflows = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(workflows.requestId(), List.of(new Workflow(7, "CI", "ci.yml", "active", "")));
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadRuns narrowed = assertInstanceOf(Effect.LoadRuns.class, model.update(Command.OPEN));
+
+        model.onRuns(stale.requestId(), runs());
+
+        assertTrue(model.state().open().work().actions().runs().isEmpty(), "the runs of every workflow came late");
+        model.onRuns(narrowed.requestId(), List.of(runs().getFirst()));
+        assertEquals(1, model.state().open().work().actions().rows().size());
+    }
+
+    @Test
+    void wChoosesAWorkflowAndEscGoesBackToEveryWorkflow() {
+        AppModel model = onActions();
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        Workflow ci = new Workflow(7, "CI", ".github/workflows/ci.yml", "active", "");
+        model.onWorkflows(load.requestId(), List.of(ci));
+        model.update(Command.MOVE_DOWN);
+
+        Effect.LoadRuns narrowed = assertInstanceOf(Effect.LoadRuns.class, model.update(Command.OPEN));
+
+        assertEquals(Optional.of(7L), narrowed.workflowId());
+        assertTrue(popup(model).isEmpty());
+        ActionsTab actions = model.state().open().work().actions();
+        assertEquals(Optional.of(ci), actions.workflow());
+        assertTrue(actions.runs().isEmpty(), "the runs of every workflow are not the runs of CI");
+
+        model.onRuns(narrowed.requestId(), List.of(runs().getFirst()));
+        Effect.LoadRuns every = assertInstanceOf(Effect.LoadRuns.class, model.update(Command.CLOSE_OVERLAY));
+
+        assertEquals(Optional.empty(), every.workflowId());
+        assertEquals(AppState.Screen.REPOSITORY, model.state().screen(), "Esc clears the workflow before going home");
+    }
+
+    @Test
+    void enterOnARunReadsItsJobsWithTheCursorOnTheFirstFailure() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        assertEquals(103, load.runId());
+
+        model.onJobs(load.requestId(), jobs());
+
+        RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        assertEquals("test", run.selected().orElseThrow().name());
+    }
+
+    @Test
+    void enterOnAJobReadsItsLogFromTheFirstError() {
+        AppModel model = onRun();
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
+        assertEquals(2, load.jobId());
+
+        model.onJobLog(load.requestId(), log());
+
+        RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        LogView view = run.log().orElseThrow();
+        LogText.Layout layout = view.layout(AppView.readerTextWidth(80));
+        assertTrue(view.scroll() > 0, "a long log opens near its error");
+        assertTrue(layout.errors().getFirst() >= view.scroll());
+        assertTrue(layout.errors().getFirst() < view.scroll() + AppView.readerRows(24));
+    }
+
+    @Test
+    void theArrowsJumpBetweenStepsAndEscGoesBackToTheRun() {
+        AppModel model = onLog();
+        model.update(Command.HOME, 10, 80, 24);
+        model.update(Command.UNFOLD, 10, 80, 24);
+        RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        assertEquals(2, run.log().orElseThrow().scroll(), "the second group starts on the third row");
+
+        model.update(Command.CLOSE_OVERLAY);
+        run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        assertTrue(run.log().isEmpty());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).isEmpty());
+        assertEquals(Section.ACTIONS, model.state().open().work().section());
+    }
+
+    @Test
+    void anOldLogAnswerIsDropped() {
+        AppModel model = onRun();
+        Effect.LoadJobLog first = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
+        model.update(Command.CLOSE_OVERLAY);
+        Effect.LoadJobLog second = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
+
+        model.onJobLog(first.requestId(), log());
+
+        RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        assertTrue(run.log().orElseThrow().lines().isEmpty());
+        assertTrue(second.requestId() > first.requestId());
+    }
+
+    @Test
+    void wOnTheOverviewStillResets() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.RESET);
+        assertTrue(popup(model).isEmpty());
+    }
+
+    private static AppModel pullWithChecks() {
+        return PullFixtures.openPull(PullFixtures.withChecks(
+                PullFixtures.detail(PullFixtures.clean()),
+                List.of(
+                        new Check(
+                                "build",
+                                Check.Outcome.FAILING,
+                                "failure",
+                                "https://github.com/octocat/gh-luna/actions/runs/1/job/55",
+                                Optional.of(55L),
+                                Optional.of(Duration.ofSeconds(83))),
+                        new Check(
+                                "ci/jenkins",
+                                Check.Outcome.FAILING,
+                                "error: Build broke",
+                                "https://jenkins.example/job/1",
+                                Optional.empty(),
+                                Optional.empty()),
+                        new Check(
+                                "unit",
+                                Check.Outcome.PASSING,
+                                "success",
+                                "",
+                                Optional.of(56L),
+                                Optional.of(Duration.ofSeconds(12)))),
+                Optional.empty()));
+    }
+
+    @Test
+    void cListsEveryCheckAndEnterReadsTheLogOfAnActionsJob() {
+        AppModel model = pullWithChecks();
+        assertEquals(Effect.NONE, model.update(Command.CHECKS));
+        assertInstanceOf(PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
+
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
+        assertEquals(55, load.jobId());
+        model.onJobLog(load.requestId(), log());
+
+        PullPopup.Checks checks = assertInstanceOf(
+                PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
+        assertTrue(checks.log().orElseThrow().lines().isPresent());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().detailPopup().isEmpty());
+    }
+
+    @Test
+    void enterOnACheckOfAnotherAppOpensItWhereItLives() {
+        AppModel model = pullWithChecks();
+        model.update(Command.CHECKS);
+        model.update(Command.MOVE_DOWN);
+
+        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN));
+
+        assertEquals("https://jenkins.example/job/1", open.url());
+    }
+
+    @Test
+    void theLogLosesItsTimestampsColoursAndCommands() {
+        List<LogText.Line> lines = LogText.parse(log().lines());
+
+        assertEquals(new LogText.Line("▸ Run actions/checkout@v4", LogText.Kind.GROUP), lines.getFirst());
+        assertEquals(new LogText.Line("with:", LogText.Kind.TEXT), lines.get(1));
+        assertEquals(new LogText.Line("▸ Run ./mvnw verify", LogText.Kind.GROUP), lines.get(2));
+        assertEquals(new LogText.Line("$ /usr/bin/bash -e script.sh", LogText.Kind.COMMAND), lines.get(3));
+        assertEquals(new LogText.Line("[INFO] Building module 1", LogText.Kind.TEXT), lines.get(4));
+        assertEquals(new LogText.Line("✗ Process completed with exit code 1.", LogText.Kind.ERROR), lines.getLast());
+        assertFalse(lines.stream().anyMatch(line -> line.text().contains("endgroup")));
+    }
+
+    // Frames
+
+    @Test
+    void actions80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("actions-80x24.txt", onActions(), 80, 24);
+    }
+
+    @Test
+    void actionsRun80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("actions-run-80x24.txt", onRun(), 80, 24);
+    }
+
+    @Test
+    void actionsLog80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("actions-log-80x24.txt", onLog(), 80, 24);
+    }
+
+    @Test
+    void actionsWorkflows80x24() throws IOException {
+        AppModel model = onActions();
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(
+                load.requestId(),
+                List.of(
+                        new Workflow(7, "CI", ".github/workflows/ci.yml", "active", ""),
+                        new Workflow(8, "Docs", ".github/workflows/docs.yml", "active", ""),
+                        new Workflow(9, "Nightly", ".github/workflows/nightly.yml", "disabled_inactivity", "")));
+        ScreensGoldenTest.assertGolden("actions-workflows-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void pullChecksPopup80x24() throws IOException {
+        AppModel model = pullWithChecks();
+        model.update(Command.CHECKS);
+        ScreensGoldenTest.assertGolden("pull-checks-popup-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void theChecksTileSaysHowToSeeTheRest() {
+        List<Check> many = new ArrayList<>();
+        for (int index = 0; index < 8; index++) {
+            many.add(PullFixtures.check("check " + index, Check.Outcome.PASSING));
+        }
+        AppModel model = PullFixtures.openPull(
+                PullFixtures.withChecks(PullFixtures.detail(PullFixtures.clean()), many, Optional.empty()));
+        String frame = Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 30), 80, 30));
+        assertTrue(frame.contains("C lists every check"), frame);
+    }
+
+    // Search and sort
+
+    private static void type(AppModel model, String text) {
+        text.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+    }
+
+    private static List<Long> shownIds(AppModel model) {
+        return model.state().open().work().actions().rows().stream()
+                .map(WorkflowRun::id)
+                .toList();
+    }
+
+    @Test
+    void slashFiltersTheRunsWithQualifiers() {
+        AppModel model = onActions();
+        model.update(Command.START_FILTER);
+        assertTrue(model.state().filtering());
+        type(model, "is:failing");
+        assertEquals(List.of(103L), shownIds(model));
+
+        model.update(Command.CLOSE_OVERLAY);
+        type(model, "");
+        assertEquals(3, shownIds(model).size(), "Esc clears the keyword");
+
+        model.update(Command.START_FILTER);
+        type(model, "workflow:ci -parser");
+        assertEquals(List.of(101L), shownIds(model));
+        model.update(Command.OPEN);
+        assertFalse(model.state().filtering(), "Enter ends typing and keeps the keyword");
+        assertEquals(List.of(101L), shownIds(model));
+    }
+
+    @Test
+    void tabCompletesARunQualifier() {
+        AppModel model = onActions();
+        model.update(Command.START_FILTER);
+        type(model, "wor");
+        model.update(Command.COMPLETE);
+        assertEquals("workflow:", model.state().open().work().actions().filter().keyword());
+    }
+
+    @Test
+    void escClearsTheKeywordBeforeTheWorkflow() {
+        AppModel model = onActions();
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(load.requestId(), List.of(new Workflow(7, "CI", "ci.yml", "active", "")));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.START_FILTER);
+        type(model, "parser");
+
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().open().work().actions().workflow().isPresent());
+        assertInstanceOf(Effect.LoadRuns.class, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().open().work().actions().workflow().isEmpty());
+    }
+
+    @Test
+    void sOrdersTheRunsAndTheCursorStaysOnItsRun() {
+        AppModel model = onActions();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.SORT);
+        AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
+        assertEquals(RunSort.NEWEST.label(), menu.options().getFirst());
+
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+
+        assertEquals(RunSort.OLDEST, model.state().open().work().actions().sort());
+        assertEquals(List.of(101L, 102L, 103L), shownIds(model));
+        assertEquals(
+                102L,
+                model.state().open().work().actions().selected().orElseThrow().id());
+    }
+
+    @Test
+    void failingFirstPutsTheRunsThatNeedAttentionOnTop() {
+        AppModel model = onActions();
+        model.update(Command.SORT);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(RunSort.OUTCOME, model.state().open().work().actions().sort());
+        assertEquals(List.of(103L, 102L, 101L), shownIds(model));
+    }
+
+    // Running a workflow
+
+    static WorkflowDispatch release() {
+        return new WorkflowDispatch(
+                new Workflow(7, "CI", ".github/workflows/ci.yml", "active", ""),
+                List.of(
+                        new WorkflowDispatch.Input(
+                                "version", "The version to release", WorkflowDispatch.Type.STRING, true, "", List.of()),
+                        new WorkflowDispatch.Input(
+                                "level",
+                                "",
+                                WorkflowDispatch.Type.CHOICE,
+                                false,
+                                "minor",
+                                List.of("patch", "minor", "major")),
+                        new WorkflowDispatch.Input(
+                                "dry-run",
+                                "",
+                                WorkflowDispatch.Type.BOOLEAN,
+                                false,
+                                "true",
+                                List.of("true", "false"))));
+    }
+
+    static AppModel onDispatchForm() {
+        AppModel model = onActions();
+        Effect.LoadDispatch load = assertInstanceOf(Effect.LoadDispatch.class, model.update(Command.DRAFT));
+        assertEquals(7, load.workflowId(), "the workflow of the run under the cursor");
+        model.onDispatchForm(load.requestId(), Optional.of(release()));
+        return model;
+    }
+
+    private static RepoPopup.Dispatch dispatch(AppModel model) {
+        return assertInstanceOf(RepoPopup.Dispatch.class, popup(model).orElseThrow());
+    }
+
+    @Test
+    void tOpensTheFormOnTheDefaultBranchWithTheDefaults() {
+        AppModel model = onDispatchForm();
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertTrue(model.state().editingText(), "the keys are text in the form");
+        assertEquals("main", dispatch.ref());
+        assertEquals(Map.of("version", "", "level", "minor", "dry-run", "true"), dispatch.inputs());
+    }
+
+    @Test
+    void aRequiredInputKeepsTheRunFromBeingProposed() {
+        AppModel model = onDispatchForm();
+        model.update(Command.SAVE);
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertFalse(dispatch.proposed());
+        assertEquals(1, dispatch.focus(), "the focus goes to the field to fix");
+        assertEquals(Optional.of("version is required"), dispatch.note());
+    }
+
+    @Test
+    void theFormIsFilledThenConfirmedThenSent() {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.2.3");
+        model.update(Command.NEXT_TAB);
+        model.update(Command.UNFOLD);
+        model.update(Command.NEXT_TAB);
+        type(model, " ");
+        model.update(Command.SAVE);
+        assertTrue(dispatch(model).proposed());
+        assertFalse(model.state().editingText(), "the confirmation takes Enter and Esc");
+
+        Effect.Dispatch sent = assertInstanceOf(Effect.Dispatch.class, model.update(Command.OPEN));
+
+        assertEquals("main", sent.ref());
+        assertEquals(7, sent.workflowId());
+        assertEquals(Map.of("version", "1.2.3", "level", "major", "dry-run", "false"), sent.inputs());
+
+        Effect.LoadRuns reload = assertInstanceOf(Effect.LoadRuns.class, model.onDispatched(sent.requestId()));
+        assertTrue(reload.delay().isPositive(), "GitHub starts the run a moment later");
+        assertTrue(popup(model).isEmpty());
+        assertTrue(model.state().open().work().actions().notice().orElseThrow().startsWith("Started CI on main"));
+    }
+
+    @Test
+    void escOnTheConfirmationGoesBackToTheForm() {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.0");
+        model.update(Command.SAVE);
+        model.update(Command.CLOSE_OVERLAY);
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertFalse(dispatch.proposed());
+        assertEquals("1.0", dispatch.inputs().get("version"));
+    }
+
+    @Test
+    void aRefusedRunBringsTheFormBackWithGitHubsReason() {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.0");
+        model.update(Command.SAVE);
+        Effect.Dispatch sent = assertInstanceOf(Effect.Dispatch.class, model.update(Command.OPEN));
+
+        model.onDispatchRefused(sent.requestId(), "Workflow does not have 'workflow_dispatch' trigger");
+
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertTrue(dispatch.writing());
+        assertEquals("1.0", dispatch.inputs().get("version"));
+        assertTrue(dispatch.note().orElseThrow().startsWith("Not started"));
+    }
+
+    @Test
+    void aWorkflowWithoutTheTriggerSaysSo() {
+        AppModel model = onActions();
+        Effect.LoadDispatch load = assertInstanceOf(Effect.LoadDispatch.class, model.update(Command.DRAFT));
+        model.onDispatchForm(load.requestId(), Optional.empty());
+        RepoPopup.Dispatch dispatch = dispatch(model);
+        assertFalse(dispatch.writing());
+        assertTrue(dispatch.failure().orElseThrow().contains("no workflow_dispatch trigger"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).isEmpty());
+    }
+
+    @Test
+    void tInTheWorkflowPopupRunsTheWorkflowUnderTheCursor() {
+        AppModel model = onActions();
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(
+                load.requestId(),
+                List.of(
+                        new Workflow(7, "CI", "ci.yml", "active", ""),
+                        new Workflow(9, "Release", "release.yml", "active", "")));
+        model.update(Command.END);
+
+        Effect.LoadDispatch form = assertInstanceOf(Effect.LoadDispatch.class, model.update(Command.DRAFT));
+
+        assertEquals(9, form.workflowId());
+    }
+
+    @Test
+    void actionsFiltered80x24() throws IOException {
+        AppModel model = onActions();
+        model.update(Command.START_FILTER);
+        type(model, "workflow:ci");
+        ScreensGoldenTest.assertGolden("actions-filter-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void dispatchForm80x24() throws IOException {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.2.3");
+        model.update(Command.NEXT_TAB);
+        ScreensGoldenTest.assertGolden("actions-dispatch-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void dispatchConfirmation80x24() throws IOException {
+        AppModel model = onDispatchForm();
+        model.update(Command.NEXT_TAB);
+        type(model, "1.2.3");
+        model.update(Command.SAVE);
+        ScreensGoldenTest.assertGolden("actions-dispatch-confirm-80x24.txt", model, 80, 24);
+    }
+}

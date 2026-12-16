@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1    v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions  v1.2.3
 ╭ ╭ App.java ────────────────────────────────────────────────────────────────╮─╮
 │ │ src/App.java · 8 lines · java · read-only                                │ │
 │ │ 1 package demo;                                                          │ │

@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3
+╭ Workflow runs 3 ─────────────────────────────────────────────────────────────╮
+│ › ✗ CI             Fix the parser                          main          5m  │
+│ ╭ Run CI ──────────────────────────────────────────────────────────────────╮ │
+│ │ ci.yml                                                                   │ │
+│ │                                                                          │ │
+│ │ Branch or tag *  where the workflow file and the code are taken from     │ │
+│ │   main                                                                   │ │
+│ │                                                                          │ │
+│ │ version *  The version to release                                        │ │
+│ │   1.2.3                                                                  │ │
+│ │                                                                          │ │
+│ │ level                                                                    │ │
+│ │   ‹ minor ›  2 of 3                                                      │ │
+│ │                                                                          │ │
+│ │ dry-run                                                                  │ │
+│ │   ‹ true ›  1 of 2                                                       │ │
+╰─│                                                                          │─╯
+╭ │ tab next field · ←→ choose · ctrl+s done, then enter to run · esc cancel │─╮
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ ✗ failure · push · main · by alice · 5m ago · took 3m 15s                    │
+│ https://github.com/octocat/gh-luna/actions/runs/103                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  done  tab ↑↓  field  ←→  move or choose  esc  cancel          ✓ 13:00

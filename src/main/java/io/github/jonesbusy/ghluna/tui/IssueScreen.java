@@ -129,6 +129,7 @@ public record IssueScreen(
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
             case PullPopup.Copilot ignored -> Optional.<PullChange>empty();
+            case PullPopup.Checks ignored -> Optional.<PullChange>empty();
         });
     }
 

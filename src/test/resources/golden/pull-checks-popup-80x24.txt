@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions  v1.2.3
+╭ ╭ Checks of #42 ───────────────────────────────────────────────────────────╮─╮
+│ │ ✗ 2 failing   ✓ 1 passing                                                │ │
+│ │› ✗ build                                failure                  1m 23s  │ │
+│ │  ✗ ci/jenkins                           error: Build broke               │ │
+│ │  ✓ unit                                 success                     12s  │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ enter log · o browser · r refresh · esc close                            │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  move  enter  log  o  browser  r  refresh  esc  close  q  quit     ✓ 13:00

@@ -4,12 +4,19 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.jonesbusy.ghluna.auth.Token;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -41,7 +48,11 @@ final class GitHubHttp {
     }
 
     /** An answer, whatever its status. */
-    record Response(int status, Optional<String> etag, String body) {
+    record Response(int status, Optional<String> etag, String body, Optional<String> location) {
+
+        Response(int status, Optional<String> etag, String body) {
+            this(status, etag, body, Optional.empty());
+        }
 
         boolean ok() {
             return status >= 200 && status < 300;
@@ -110,7 +121,11 @@ final class GitHubHttp {
             rejected.run();
             throw new ViewerClient.RejectedTokenException("GitHub rejected the token from " + token.source());
         }
-        return new Response(response.statusCode(), response.headers().firstValue("ETag"), response.body());
+        return new Response(
+                response.statusCode(),
+                response.headers().firstValue("ETag"),
+                response.body(),
+                response.headers().firstValue("Location"));
     }
 
     /** Blocking. The JSON of a successful answer; otherwise an error with GitHub's reason. */
@@ -120,6 +135,76 @@ final class GitHubHttp {
             return response.json();
         }
         throw failure(response, path);
+    }
+
+    /**
+     * The last lines of a text GitHub serves, and how many came before them.
+     *
+     * @param dropped the lines left out at the start, to keep the text in memory
+     */
+    record Tail(List<String> lines, int dropped) {
+
+        Tail {
+            lines = List.copyOf(lines);
+        }
+    }
+
+    /**
+     * Blocking. A text GitHub hands out through a redirect, as it does for a job's log: the token goes to GitHub only,
+     * never to the host the redirect names. Only the last {@code maxLines} lines are kept. Empty when GitHub has
+     * nothing at {@code path} (404 or 410).
+     */
+    Optional<Tail> download(String path, int maxLines) throws IOException {
+        Response answer = exchange(token(), "GET", path, Optional.empty(), Map.of(), TIMEOUT);
+        if (answer.status() == 404 || answer.status() == 410) {
+            return Optional.empty();
+        }
+        if (answer.status() != 301 && answer.status() != 302 && answer.status() != 307) {
+            throw answer.ok()
+                    ? new IOException("GitHub sent no link to " + path.split("\\?")[0])
+                    : failure(answer, path);
+        }
+        URI target = answer.location()
+                .map(URI::create)
+                .filter(this::trusted)
+                .orElseThrow(() -> new IOException("GitHub sent no secure link to " + path.split("\\?")[0]));
+        HttpRequest request =
+                HttpRequest.newBuilder(target).timeout(TIMEOUT).GET().build();
+        HttpResponse<InputStream> response;
+        try {
+            response = client().send(request, HttpResponse.BodyHandlers.ofInputStream());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("The download from GitHub was interrupted", e);
+        }
+        try (BufferedReader reader =
+                new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                // The storage host's own error page says nothing useful, and its address holds a signature
+                throw new IOException("GitHub's storage answered HTTP " + response.statusCode() + " for " + path);
+            }
+            Deque<String> lines = new ArrayDeque<>();
+            int dropped = 0;
+            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                lines.addLast(line);
+                if (lines.size() > maxLines) {
+                    lines.removeFirst();
+                    dropped++;
+                }
+            }
+            return Optional.of(new Tail(List.copyOf(lines), dropped));
+        }
+    }
+
+    /** A link to follow: over HTTPS, or back to the endpoint itself (a local endpoint in tests). */
+    private boolean trusted(URI target) {
+        URI origin = URI.create(endpoint);
+        boolean same = target.getScheme() != null
+                && target.getScheme().equalsIgnoreCase(origin.getScheme())
+                && target.getHost() != null
+                && target.getHost().equalsIgnoreCase(origin.getHost())
+                && target.getPort() == origin.getPort();
+        return "https".equalsIgnoreCase(target.getScheme()) || same;
     }
 
     /**

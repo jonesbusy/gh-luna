@@ -1,18 +1,137 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
+import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * A popup over a repository tab: the branch picker or the file viewer over the overview, or the new issue popup over the
- * issues tab. One at a time.
+ * A popup over a repository tab: the branch picker or the file viewer over the overview, the new issue popup over the
+ * issues tab, or the workflow picker, a run and the run-workflow form over the actions tab. One at a time.
  */
 public sealed interface RepoPopup {
+
+    /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
+    default boolean readOnly() {
+        return this instanceof File || this instanceof Workflows || this instanceof Run;
+    }
+
+    /**
+     * The workflows of the repository, to narrow the actions tab to one. Row 0 is every workflow.
+     *
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param workflows empty while GitHub is asked
+     */
+    record Workflows(long requestId, Optional<List<Workflow>> workflows, Optional<String> failure, int cursor)
+            implements RepoPopup {
+
+        public Workflows {
+            workflows = workflows.map(List::copyOf);
+        }
+
+        static Workflows loading(long requestId) {
+            return new Workflows(requestId, Optional.empty(), Optional.empty(), 0);
+        }
+
+        /** The workflows, the cursor on {@code current}, or on every workflow. */
+        Workflows withWorkflows(List<Workflow> value, Optional<Workflow> current) {
+            int index = current.map(
+                            chosen -> value.stream().map(Workflow::id).toList().indexOf(chosen.id()) + 1)
+                    .orElse(0);
+            return new Workflows(requestId, Optional.of(value), Optional.empty(), Math.max(0, index));
+        }
+
+        Workflows withFailure(String message) {
+            return new Workflows(requestId, workflows, Optional.of(message), cursor);
+        }
+
+        Workflows moved(int delta) {
+            int last = workflows.map(List::size).orElse(0);
+            return new Workflows(requestId, workflows, failure, Math.min(Math.max(cursor + delta, 0), last));
+        }
+
+        /** The row under the cursor: empty for every workflow. */
+        Optional<Workflow> chosen() {
+            return cursor == 0 || workflows.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(workflows.get().get(cursor - 1));
+        }
+    }
+
+    /**
+     * One workflow run: its jobs, the steps of the job under the cursor, and over them the log of a job once Enter
+     * opened it.
+     *
+     * @param requestId id of the read of the jobs: an answer with another id is dropped
+     * @param jobs empty while GitHub is asked
+     * @param log the log of a job, over the run until Esc closes it
+     */
+    record Run(
+            long requestId,
+            WorkflowRun run,
+            Optional<List<RunJob>> jobs,
+            Optional<String> failure,
+            int cursor,
+            Optional<LogView> log)
+            implements RepoPopup {
+
+        public Run {
+            jobs = jobs.map(List::copyOf);
+        }
+
+        static Run loading(long requestId, WorkflowRun run) {
+            return new Run(requestId, run, Optional.empty(), Optional.empty(), 0, Optional.empty());
+        }
+
+        /** The jobs, the cursor on the first one that failed: the one to read first. */
+        Run withJobs(List<RunJob> value) {
+            int failing = 0;
+            for (int index = 0; index < value.size(); index++) {
+                if (value.get(index).outcome() == Check.Outcome.FAILING) {
+                    failing = index;
+                    break;
+                }
+            }
+            return new Run(requestId, run, Optional.of(value), Optional.empty(), failing, log);
+        }
+
+        /** Jobs read again keep the cursor where it was. */
+        Run withJobsKept(List<RunJob> value) {
+            return new Run(requestId, run, Optional.of(value), Optional.empty(), cursor, log);
+        }
+
+        Run withFailure(String message) {
+            return new Run(requestId, run, jobs, Optional.of(message), cursor, log);
+        }
+
+        Run requesting(long id) {
+            return new Run(id, run, jobs, Optional.empty(), cursor, log);
+        }
+
+        Run moved(int delta) {
+            int last = Math.max(0, jobs.map(List::size).orElse(0) - 1);
+            return new Run(requestId, run, jobs, failure, Math.min(Math.max(cursor + delta, 0), last), log);
+        }
+
+        Run withLog(Optional<LogView> value) {
+            return new Run(requestId, run, jobs, failure, cursor, value);
+        }
+
+        Optional<RunJob> selected() {
+            List<RunJob> list = jobs.orElse(List.of());
+            return list.isEmpty() ? Optional.empty() : Optional.of(list.get(Math.min(cursor, list.size() - 1)));
+        }
+    }
 
     /**
      * The branches of the clone to switch to, filtered by what the user types.
@@ -338,6 +457,222 @@ public sealed interface RepoPopup {
                 }
                 template.type().ifPresent(type -> extras.add("type " + type));
                 return List.copyOf(extras);
+            }
+        }
+    }
+
+    /**
+     * Runs a workflow by hand: the branch to run it on, then each input of its {@code workflow_dispatch} trigger. Ctrl+S
+     * proposes the run, and Enter in the confirmation starts it.
+     *
+     * @param requestId id of the read of the workflow's file: an answer with another id is dropped
+     * @param name the workflow's name, shown while its file is read
+     * @param form the trigger's inputs, empty while GitHub is asked
+     * @param failure why the workflow cannot be run by hand, or could not be read
+     * @param fields the branch, then one field per input
+     * @param focus the field the keys go to
+     * @param proposed whether the run waits for Enter in the confirmation
+     * @param running the id of the call while GitHub is asked to start it
+     * @param note why Ctrl+S refused, or why GitHub did
+     */
+    record Dispatch(
+            long requestId,
+            String name,
+            long workflowId,
+            Optional<WorkflowDispatch> form,
+            Optional<String> failure,
+            List<Field> fields,
+            int focus,
+            boolean proposed,
+            Optional<Long> running,
+            Optional<String> note)
+            implements RepoPopup {
+
+        public Dispatch {
+            fields = List.copyOf(fields);
+            focus = Math.min(Math.max(focus, 0), Math.max(0, fields.size() - 1));
+        }
+
+        /**
+         * One field: text edited in place, or a choice among {@code options} (a boolean is a choice of true and false).
+         *
+         * @param text the value of a text field
+         * @param option the chosen option of a choice field
+         */
+        public record Field(
+                String name,
+                String description,
+                WorkflowDispatch.Type type,
+                boolean required,
+                PullPopup.Title text,
+                List<String> options,
+                int option) {
+
+            public Field {
+                options = List.copyOf(options);
+            }
+
+            public boolean choice() {
+                return !options.isEmpty();
+            }
+
+            public String value() {
+                return choice()
+                        ? options.get(Math.min(Math.max(option, 0), options.size() - 1))
+                        : text.text().strip();
+            }
+
+            Field withText(PullPopup.Title value) {
+                return new Field(name, description, type, required, value, options, option);
+            }
+
+            Field cycled(int delta) {
+                if (!choice()) {
+                    return this;
+                }
+                int size = options.size();
+                return new Field(
+                        name, description, type, required, text, options, ((option + delta) % size + size) % size);
+            }
+        }
+
+        static Dispatch loading(long requestId, String name, long workflowId) {
+            return new Dispatch(
+                    requestId,
+                    name,
+                    workflowId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(),
+                    0,
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        /** The form: the branch first, filled with {@code ref}, then each input with its default. */
+        Dispatch withForm(WorkflowDispatch value, String ref) {
+            List<Field> list = new ArrayList<>();
+            list.add(new Field(
+                    "Branch or tag",
+                    "where the workflow file and the code are taken from",
+                    WorkflowDispatch.Type.STRING,
+                    true,
+                    PullPopup.Title.of(ref),
+                    List.of(),
+                    0));
+            for (WorkflowDispatch.Input input : value.inputs()) {
+                int option = Math.max(0, input.options().indexOf(input.value()));
+                list.add(new Field(
+                        input.name(),
+                        input.description(),
+                        input.type(),
+                        input.required(),
+                        PullPopup.Title.of(input.choice() ? "" : input.value()),
+                        input.options(),
+                        option));
+            }
+            return new Dispatch(
+                    requestId,
+                    value.workflow().name().isBlank() ? name : value.workflow().name(),
+                    workflowId,
+                    Optional.of(value),
+                    Optional.empty(),
+                    list,
+                    0,
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        Dispatch withFailure(String message) {
+            return new Dispatch(
+                    requestId, name, workflowId, form, Optional.of(message), fields, focus, false, running, note);
+        }
+
+        /** Whether the form takes the keys as text: not while it loads, waits for Enter, or runs. */
+        public boolean writing() {
+            return form.isPresent() && !proposed && running.isEmpty();
+        }
+
+        public Optional<Field> focused() {
+            return fields.isEmpty() ? Optional.empty() : Optional.of(fields.get(focus));
+        }
+
+        Dispatch focusedOn(int value) {
+            return new Dispatch(requestId, name, workflowId, form, failure, fields, value, proposed, running, note);
+        }
+
+        /** The field under the focus changed; the reason an earlier Ctrl+S or GitHub gave goes, since a value changed. */
+        Dispatch withFocused(Field value) {
+            List<Field> list = new ArrayList<>(fields);
+            list.set(focus, value);
+            return new Dispatch(
+                    requestId, name, workflowId, form, failure, list, focus, proposed, running, Optional.empty());
+        }
+
+        Dispatch withProposed(boolean value) {
+            return new Dispatch(
+                    requestId, name, workflowId, form, failure, fields, focus, value, running, Optional.empty());
+        }
+
+        Dispatch started(long id) {
+            return new Dispatch(
+                    requestId,
+                    name,
+                    workflowId,
+                    form,
+                    failure,
+                    fields,
+                    focus,
+                    false,
+                    Optional.of(id),
+                    Optional.empty());
+        }
+
+        Dispatch withNote(Optional<String> value) {
+            return new Dispatch(
+                    requestId, name, workflowId, form, failure, fields, focus, false, Optional.empty(), value);
+        }
+
+        public String ref() {
+            return fields.isEmpty() ? "" : fields.getFirst().value();
+        }
+
+        /** The inputs to send, by name, in the order of the file. */
+        public Map<String, String> inputs() {
+            Map<String, String> values = new LinkedHashMap<>();
+            fields.stream().skip(1).forEach(field -> values.put(field.name(), field.value()));
+            return values;
+        }
+
+        /** Why the form cannot be sent as it is, with the field to fix; empty when it can. */
+        Optional<Problem> problem() {
+            for (int index = 0; index < fields.size(); index++) {
+                Field field = fields.get(index);
+                if (index == 0 && field.value().isEmpty()) {
+                    return Optional.of(new Problem(index, "A run needs a branch or a tag"));
+                }
+                if (field.required() && !field.choice() && field.value().isEmpty()) {
+                    return Optional.of(new Problem(index, field.name() + " is required"));
+                }
+                if (field.type() == WorkflowDispatch.Type.NUMBER
+                        && !field.value().isEmpty()
+                        && !number(field.value())) {
+                    return Optional.of(new Problem(index, field.name() + " must be a number"));
+                }
+            }
+            return Optional.empty();
+        }
+
+        record Problem(int field, String message) {}
+
+        private static boolean number(String text) {
+            try {
+                Double.parseDouble(text);
+                return true;
+            } catch (NumberFormatException notANumber) {
+                return false;
             }
         }
     }

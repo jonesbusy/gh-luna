@@ -14,12 +14,14 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -30,9 +32,13 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
+import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
@@ -79,6 +85,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final Git git;
     private final WorkClient work;
     private final PullClient pulls;
+    private final ActionsClient actions;
     private final AppView view;
 
     public GhLunaApp(
@@ -89,6 +96,7 @@ public final class GhLunaApp extends ToolkitApp {
             Git git,
             WorkClient work,
             PullClient pulls,
+            ActionsClient actions,
             AppView view) {
         this.model = model;
         this.finder = finder;
@@ -97,6 +105,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.git = git;
         this.work = work;
         this.pulls = pulls;
+        this.actions = actions;
         this.view = view;
     }
 
@@ -302,6 +311,18 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
             case AppModel.Effect.LoadDiff load ->
                 Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
+            case AppModel.Effect.LoadRuns load ->
+                Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
+            case AppModel.Effect.LoadWorkflows load ->
+                Thread.ofVirtual().name("gh-luna-workflows").start(() -> loadWorkflows(load));
+            case AppModel.Effect.LoadJobs load ->
+                Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
+            case AppModel.Effect.LoadJobLog load ->
+                Thread.ofVirtual().name("gh-luna-log").start(() -> loadJobLog(load));
+            case AppModel.Effect.LoadDispatch load ->
+                Thread.ofVirtual().name("gh-luna-dispatch-form").start(() -> loadDispatch(load));
+            case AppModel.Effect.Dispatch dispatch ->
+                Thread.ofVirtual().name("gh-luna-dispatch").start(() -> dispatch(dispatch));
             case AppModel.Effect.FindUpstream find ->
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
             case AppModel.Effect.FindForks find ->
@@ -777,6 +798,73 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             runner().runOnRenderThread(() -> model.onDiffFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadRuns(AppModel.Effect.LoadRuns load) {
+        try {
+            if (!load.delay().isZero()) {
+                Thread.sleep(load.delay());
+            }
+            List<WorkflowRun> runs = actions.runs(load.repo(), load.workflowId());
+            runner().runOnRenderThread(() -> model.onRuns(load.requestId(), runs));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (SignInRequired needed) {
+            runner().runOnRenderThread(() -> model.onRunsSignIn(load.requestId()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onRunsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadWorkflows(AppModel.Effect.LoadWorkflows load) {
+        try {
+            List<Workflow> workflows = actions.workflows(load.repo());
+            runner().runOnRenderThread(() -> model.onWorkflows(load.requestId(), workflows));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onWorkflowsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadJobs(AppModel.Effect.LoadJobs load) {
+        try {
+            List<RunJob> jobs = actions.jobs(load.repo(), load.runId());
+            runner().runOnRenderThread(() -> model.onJobs(load.requestId(), jobs));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onJobsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadDispatch(AppModel.Effect.LoadDispatch load) {
+        try {
+            Optional<WorkflowDispatch> form = actions.dispatchForm(load.repo(), load.workflowId());
+            runner().runOnRenderThread(() -> model.onDispatchForm(load.requestId(), form));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onDispatchFormFailure(load.requestId(), message));
+        }
+    }
+
+    private void dispatch(AppModel.Effect.Dispatch dispatch) {
+        try {
+            actions.dispatch(dispatch.repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs());
+            runner().runOnRenderThread(() -> run(model.onDispatched(dispatch.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onDispatchRefused(dispatch.requestId(), message));
+        }
+    }
+
+    private void loadJobLog(AppModel.Effect.LoadJobLog load) {
+        try {
+            JobLog log = actions.log(load.repo(), load.jobId());
+            runner().runOnRenderThread(() -> model.onJobLog(load.requestId(), log));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onJobLogFailure(load.requestId(), message));
         }
     }
 

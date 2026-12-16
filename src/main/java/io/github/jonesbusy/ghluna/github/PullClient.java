@@ -42,8 +42,11 @@ public class PullClient {
     /** Reviews and comments per request: the first page GitHub returns for each list. */
     public static final int LIMIT = 30;
 
-    /** Check runs and commit statuses per request: one page, so a busy commit shows its first hundred. */
+    /** Check runs and commit statuses per request: the most GitHub returns at once. */
     public static final int CHECKS_LIMIT = 100;
+
+    /** Pages of check runs and of commit statuses read at most: a commit with more lists its first thousand of each. */
+    public static final int CHECKS_PAGES = 10;
 
     /** Changed files and repository labels per request: one page, the most GitHub returns at once. */
     public static final int PAGE_LIMIT = 100;
@@ -193,9 +196,9 @@ public class PullClient {
     }
 
     /**
-     * Blocking. Check runs and commit statuses of the head commit, sorted by outcome. The two are read side by side and
-     * each on its own: a token without one of the permissions still gets the other, and the failure is reported in
-     * {@link PullDetail.Checks#failure()} rather than thrown.
+     * Blocking. Every check run and commit status of the head commit, sorted by outcome, page after page up to {@link
+     * #CHECKS_PAGES}. The two are read side by side and each on its own: a token without one of the permissions still
+     * gets the other, and the failure is reported in {@link PullDetail.Checks#failure()} rather than thrown.
      */
     public Checks checks(RepoRef repo, String headSha) {
         if (headSha == null || headSha.isBlank()) {
@@ -205,15 +208,15 @@ public class PullClient {
         List<Check> items = new ArrayList<>();
         List<String> failures = new ArrayList<>();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<JsonNode> runs = pool.submit(() -> send("GET", base + "/check-runs?per_page=" + CHECKS_LIMIT, null));
-            Future<JsonNode> statuses = pool.submit(() -> send("GET", base + "/status?per_page=" + CHECKS_LIMIT, null));
+            Future<List<JsonNode>> runs = pool.submit(() -> pages(base + "/check-runs", "check_runs"));
+            Future<List<JsonNode>> statuses = pool.submit(() -> pages(base + "/status", "statuses"));
             try {
-                join(runs).path("check_runs").forEach(node -> items.add(checkRun(node)));
+                join(runs).forEach(node -> items.add(checkRun(node)));
             } catch (IOException failure) {
                 failures.add(reasonOf(failure));
             }
             try {
-                join(statuses).path("statuses").forEach(node -> items.add(commitStatus(node)));
+                join(statuses).forEach(node -> items.add(commitStatus(node)));
             } catch (IOException failure) {
                 failures.add(reasonOf(failure));
             }
@@ -222,34 +225,66 @@ public class PullClient {
         return new Checks(items, failures.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", failures)));
     }
 
+    /** The entries of {@code field}, page after page, until GitHub's {@code total_count} is reached or a page is short. */
+    private List<JsonNode> pages(String path, String field) throws IOException {
+        List<JsonNode> all = new ArrayList<>();
+        for (int page = 1; page <= CHECKS_PAGES; page++) {
+            JsonNode answer = send("GET", path + "?per_page=" + CHECKS_LIMIT + "&page=" + page, null);
+            JsonNode entries = answer.path(field);
+            entries.forEach(all::add);
+            int total = answer.path("total_count").asInt(all.size());
+            if (entries.size() < CHECKS_LIMIT || all.size() >= total) {
+                break;
+            }
+        }
+        return all;
+    }
+
     private static String reasonOf(IOException failure) {
         String message = failure.getMessage();
         return message == null || message.isBlank() ? "GitHub could not list the checks" : message;
     }
 
-    /** A check run is still pending until it completes; its conclusion then says whether it passed. */
-    private static Check checkRun(JsonNode node) {
-        String name = text(node, "name");
-        if (!"completed".equals(text(node, "status"))) {
-            return new Check(name, Check.Outcome.PENDING);
-        }
-        Check.Outcome outcome = switch (text(node, "conclusion")) {
-            case "success" -> Check.Outcome.PASSING;
-            case "failure", "timed_out", "cancelled", "action_required", "startup_failure" -> Check.Outcome.FAILING;
-            case "neutral", "skipped", "stale" -> Check.Outcome.NEUTRAL;
-            default -> Check.Outcome.PENDING;
-        };
-        return new Check(name, outcome);
+    /**
+     * A check run is still pending until it completes; its conclusion then says whether it passed. GitHub Actions gives
+     * its check runs the id of the job they report, so that job's log can be read.
+     */
+    static Check checkRun(JsonNode node) {
+        String status = text(node, "status");
+        String conclusion = text(node, "conclusion");
+        Optional<Long> job =
+                "github-actions".equals(node.path("app").path("slug").asText(""))
+                                && node.path("id").canConvertToLong()
+                        ? Optional.of(node.path("id").asLong())
+                        : Optional.empty();
+        String url = text(node, "html_url").isEmpty() ? text(node, "details_url") : text(node, "html_url");
+        return new Check(
+                text(node, "name"),
+                Check.Outcome.of(status, conclusion),
+                Check.stateWord(status, conclusion),
+                url,
+                job,
+                "completed".equals(status)
+                        ? Check.between(instant(node, "started_at"), instant(node, "completed_at"))
+                        : Optional.empty());
     }
 
-    private static Check commitStatus(JsonNode node) {
-        Check.Outcome outcome = switch (text(node, "state")) {
+    static Check commitStatus(JsonNode node) {
+        String state = text(node, "state");
+        Check.Outcome outcome = switch (state) {
             case "success" -> Check.Outcome.PASSING;
             case "failure", "error" -> Check.Outcome.FAILING;
             case "pending" -> Check.Outcome.PENDING;
             default -> Check.Outcome.NEUTRAL;
         };
-        return new Check(text(node, "context"), outcome);
+        String description = text(node, "description");
+        return new Check(
+                text(node, "context"),
+                outcome,
+                description.isBlank() ? state : state + ": " + description,
+                text(node, "target_url"),
+                Optional.empty(),
+                Optional.empty());
     }
 
     /** Blocking. Approves the pull request as the token's user; GitHub refuses an approval of one's own. */
