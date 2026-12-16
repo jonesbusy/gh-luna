@@ -19,7 +19,7 @@
   </licenses>
 
   <properties>
-    <revision>0.0.4-SNAPSHOT</revision>
+    <revision>0.0.5-SNAPSHOT</revision>
 
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
