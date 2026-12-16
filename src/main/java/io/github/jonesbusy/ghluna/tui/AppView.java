@@ -1697,7 +1697,7 @@ public final class AppView {
         KeyMap.Offers offers = !idle
                 ? KeyMap.Offers.NONE
                 : new KeyMap.Offers(
-                        PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty(),
+                        PullPlan.refusal(detail, PullOperation.APPROVE, login).isEmpty(),
                         PullPlan.mergeOffer(detail),
                         PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),

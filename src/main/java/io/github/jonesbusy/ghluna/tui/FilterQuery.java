@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.regex.Pattern;
 
 /**
  * A filter keyword split into terms, in the manner of GitHub's search box: words are matched one by one, {@code
@@ -18,6 +19,9 @@ import java.util.function.BiPredicate;
  * @param terms the terms, lowercased
  */
 public record FilterQuery(List<Term> terms) {
+
+    /** A qualifier's name: a quoted phrase with a colon in it ({@code "feat: x"}) is text, not a key. */
+    private static final Pattern KEY = Pattern.compile("[a-z][a-z-]*");
 
     /**
      * One term of the keyword.
@@ -44,11 +48,11 @@ public record FilterQuery(List<Term> terms) {
             boolean negated = word.startsWith("-") && word.length() > 1;
             String body = negated ? word.substring(1) : word;
             int colon = body.indexOf(':');
-            if (colon > 0 && colon == body.length() - 1) {
+            boolean keyed = colon > 0 && KEY.matcher(body.substring(0, colon)).matches();
+            if (keyed && colon == body.length() - 1) {
                 continue;
             }
-            Optional<String> key =
-                    colon > 0 && colon < body.length() - 1 ? Optional.of(body.substring(0, colon)) : Optional.empty();
+            Optional<String> key = keyed ? Optional.of(body.substring(0, colon)) : Optional.empty();
             String value = key.isPresent() ? unquote(body.substring(colon + 1)) : unquote(body);
             if (!value.isEmpty()) {
                 terms.add(new Term(key, value, negated));
@@ -66,6 +70,9 @@ public record FilterQuery(List<Term> terms) {
      *     {@code is:draft} for a fixed one
      */
     public static List<String> suggestions(String keyword, List<String> vocabulary) {
+        if (insideQuote(keyword)) {
+            return List.of();
+        }
         String word = keyword.substring(keyword.lastIndexOf(' ') + 1).toLowerCase(Locale.ROOT);
         if (word.startsWith("-")) {
             word = word.substring(1);
@@ -156,6 +163,10 @@ public record FilterQuery(List<Term> terms) {
             words.add(word.toString());
         }
         return words;
+    }
+
+    private static boolean insideQuote(String keyword) {
+        return keyword.chars().filter(next -> next == '"').count() % 2 == 1;
     }
 
     private static String unquote(String value) {

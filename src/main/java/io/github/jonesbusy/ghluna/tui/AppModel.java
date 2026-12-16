@@ -57,6 +57,8 @@ import java.util.stream.Collectors;
  */
 public final class AppModel {
 
+    private static final String WAIT = "Wait for the running operation to finish";
+
     /** Rows moved by Page Up and Page Down when the caller does not say how many fit on screen. */
     public static final int DEFAULT_PAGE_ROWS = 10;
 
@@ -627,8 +629,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(state.open())) {
-            updateDetail(current ->
-                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         List<Comment> rows = detail.get().conversation();
@@ -679,8 +680,7 @@ public final class AppModel {
     private Effect openCopilot() {
         PullScreen pull = state.open().work().pull().orElseThrow();
         if (isBusy(state.open())) {
-            updatePull(current ->
-                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.COPILOT_REVIEW);
@@ -989,8 +989,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(state.open())) {
-            updateDetail(current ->
-                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         updateDetail(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
@@ -1299,9 +1298,20 @@ public final class AppModel {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
                 }
             }
-            case REPOSITORY -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+            case REPOSITORY -> {
+                // Enter ends the typing and would also confirm what waits behind it
+                if (!proposalWaits()) {
+                    focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+                }
+            }
         }
         return Effect.NONE;
+    }
+
+    /** Whether the open repository asks for a confirmation, of a change on the overview or of a bulk change. */
+    private boolean proposalWaits() {
+        OpenRepo open = state.open();
+        return open.proposed().isPresent() || open.work().bulk().proposed().isPresent();
     }
 
     /** The key S: a popup offers the orders of the list in view, with the cursor on the current one. */
@@ -1707,12 +1717,16 @@ public final class AppModel {
         }
         return switch (state.screen()) {
             case REPOSITORY -> {
-                if (state.open().proposed().isPresent()) {
+                if (proposalWaits()) {
                     yield Effect.NONE;
                 }
                 if (state.open().work().detailOpen()) {
                     DetailScreen detail = state.open().work().detail().orElseThrow();
                     if (detail.proposed().isPresent() || detail.shownPopup().isPresent()) {
+                        yield Effect.NONE;
+                    }
+                    if (detail.running().isPresent()) {
+                        updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
                         yield Effect.NONE;
                     }
                     OpenRepo open = state.open();
@@ -1732,7 +1746,7 @@ public final class AppModel {
      * their lists the first time they are shown.
      */
     private Effect selectTab(Section section) {
-        if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen()) {
+        if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen() && !proposalWaits()) {
             setOpen(state.open().withWork(state.open().work().withSection(section)));
             if (section == Section.ACTIONS && !state.open().work().actions().asked()) {
                 return loadRuns();
@@ -1976,7 +1990,7 @@ public final class AppModel {
     private Effect proposeRepoClose() {
         OpenRepo open = state.open();
         if (open.work().bulk().running().isPresent()) {
-            return refuseRepoBulk("Wait for the running operation to finish");
+            return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
         if (!marked.isEmpty()) {
@@ -2000,7 +2014,7 @@ public final class AppModel {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.running().isPresent()) {
-            return refuseBulk("Wait for the running operation to finish");
+            return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
             return proposeOn(PullOperation.CLOSE, bulk.marked());
@@ -2022,7 +2036,7 @@ public final class AppModel {
     private Effect proposeBulk(PullOperation operation) {
         Dashboard.Bulk bulk = state.dashboard().bulk();
         if (bulk.running().isPresent()) {
-            return refuseBulk("Wait for the running operation to finish");
+            return refuseBulk(WAIT);
         }
         if (bulk.marked().isEmpty()) {
             return refuseBulk("Mark pull requests with space first");
@@ -2041,7 +2055,7 @@ public final class AppModel {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.running().isPresent()) {
-            return refuseBulk("Wait for the running operation to finish");
+            return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
             return proposeOn(operation, bulk.marked());
@@ -2104,7 +2118,7 @@ public final class AppModel {
         boolean dashboard = state.screen() == Screen.DASHBOARD;
         Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
-            return setListBulk(bulk.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return setListBulk(bulk.withNote(Optional.of(new Note(false, WAIT))));
         }
         List<WorkItem> items = dashboard ? bulk.marked() : repoMarks();
         if (items.isEmpty()) {
@@ -2162,7 +2176,7 @@ public final class AppModel {
 
     private Effect proposeRepoBulk(PullOperation operation) {
         if (state.open().work().bulk().running().isPresent()) {
-            return refuseRepoBulk("Wait for the running operation to finish");
+            return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
         if (marked.isEmpty()) {
@@ -2175,7 +2189,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         Dashboard.Bulk bulk = open.work().bulk();
         if (bulk.running().isPresent()) {
-            return refuseRepoBulk("Wait for the running operation to finish");
+            return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
         if (!marked.isEmpty()) {
@@ -2483,7 +2497,7 @@ public final class AppModel {
     private Effect propose(RepoOperation operation) {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         // Another proposal drops a picked branch waiting behind the confirm line, so Esc does not bring it back
@@ -2544,7 +2558,7 @@ public final class AppModel {
     private Effect openBranches() {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = RepoPlan.switchRefusal(open);
@@ -3191,7 +3205,7 @@ public final class AppModel {
     private Effect openNewIssue() {
         OpenRepo open = state.open();
         if (isBusy(open)) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -3579,6 +3593,11 @@ public final class AppModel {
             updateDetail(current -> current.withProposed(Optional.empty()));
             return;
         }
+        // The running change is only known to this screen: leaving it would drop its result or apply it elsewhere
+        if (detail.running().isPresent()) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return;
+        }
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
         if (detail.fromDashboard()) {
@@ -3596,7 +3615,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(open)) {
-            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<PullDetail> detail = open.work().pull().get().detail();
@@ -3655,7 +3674,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(open)) {
-            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = PullPlan.refusal(
@@ -3902,8 +3921,7 @@ public final class AppModel {
     private Effect proposeIssue(PullOperation operation) {
         OpenRepo open = state.open();
         if (isBusy(open)) {
-            updateIssue(
-                    issue -> issue.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updateIssue(issue -> issue.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         IssueScreen issue = open.work().issue().orElseThrow();
@@ -4203,7 +4221,7 @@ public final class AppModel {
     private Effect proposeDeleteClone() {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = RepoPlan.deleteCloneRefusal(open);

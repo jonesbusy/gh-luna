@@ -194,7 +194,7 @@ public record RepoPlan(
         return cloneRefusal(open).isEmpty()
                 && open.git()
                         .filter(git -> !git.detached() && git.upstream().isPresent())
-                        .filter(git -> git.changed() == 0 && git.ahead() == 0)
+                        .filter(git -> git.changed() == 0 && git.ahead() == 0 && git.behind() == 0)
                         .isPresent();
     }
 
@@ -210,8 +210,13 @@ public record RepoPlan(
                     (git.detached() ? "A detached HEAD" : git.branch()) + " has no upstream branch to reset to");
         }
         if (git.changed() == 0 && git.ahead() == 0) {
+            // Behind only, nothing would be dropped: that is an update, not a reset
             return Optional.of(
-                    git.branch() + " already matches " + git.upstream().get() + ": nothing to reset");
+                    git.behind() > 0
+                            ? git.branch() + " is " + plural(git.behind(), "commit") + " behind "
+                                    + git.upstream().get() + ": press u to update it"
+                            : git.branch() + " already matches "
+                                    + git.upstream().get() + ": nothing to reset");
         }
         return Optional.empty();
     }
@@ -248,7 +253,7 @@ public record RepoPlan(
         return new RepoPlan(
                 Optional.of(new Offer(
                         RepoOperation.SWITCH_AND_UPDATE,
-                        "Switch from " + from + " to " + defaultBranch + " and update it" + behindWords(git))),
+                        "Switch from " + from + " to " + defaultBranch + " and update it")),
                 sync,
                 Optional.empty());
     }
@@ -285,10 +290,6 @@ public record RepoPlan(
                 sync,
                 Optional.of(branch + " is up to date with " + upstream),
                 true);
-    }
-
-    private static String behindWords(GitStatus git) {
-        return git.behind() > 0 ? " with " + plural(git.behind(), "new commit") : "";
     }
 
     /** "2 changed files, 1 untracked file": only the counts that are not zero. */
