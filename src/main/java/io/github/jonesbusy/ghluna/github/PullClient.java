@@ -31,9 +31,9 @@ import java.util.function.Supplier;
 
 /**
  * One pull request with its reviews, comments and changed files, or one issue with its comments, and the writes their
- * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, and assign or unassign the
- * signed-in user. Each runs only after the user confirms it on the screen. Each list shows the first page GitHub
- * returns.
+ * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
+ * signed-in user, comment, and hide, unhide or delete a comment. Each runs only after the user confirms it on the
+ * screen. Each list shows the first page GitHub returns.
  */
 @Singleton
 public class PullClient {
@@ -92,7 +92,7 @@ public class PullClient {
             join(conversation).forEach(node -> comments.add(comment(node, false)));
             join(inline).forEach(node -> comments.add(comment(node, true)));
             comments.sort(Comparator.comparing(Comment::createdAt).reversed());
-            return comments;
+            return moderated(comments);
         }
     }
 
@@ -140,7 +140,7 @@ public class PullClient {
         List<Comment> comments = new ArrayList<>();
         nodes.forEach(node -> comments.add(comment(node, false)));
         comments.sort(Comparator.comparing(Comment::createdAt).reversed());
-        return comments;
+        return moderated(comments);
     }
 
     /**
@@ -319,7 +319,7 @@ public class PullClient {
 
     /**
      * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
-     * the issue. Nothing else changes, and no comment is ever edited or deleted.
+     * the issue. Nothing else changes, and no comment is ever edited.
      */
     public void comment(RepoRef repo, int number, String text) throws IOException {
         if (text == null || text.isBlank()) {
@@ -328,6 +328,90 @@ public class PullClient {
         ObjectNode body = JSON.createObjectNode();
         body.put("body", text);
         send("POST", "/repos/" + repo.fullName() + "/issues/" + number + "/comments", body);
+    }
+
+    /**
+     * The comments with whether each is hidden and what the user may do with it, which only GraphQL tells, in one
+     * request. When GitHub cannot answer, the comments still show, as not hidden.
+     */
+    private List<Comment> moderated(List<Comment> comments) {
+        List<String> ids = comments.stream()
+                .map(Comment::nodeId)
+                .filter(id -> !id.isBlank())
+                .toList();
+        if (ids.isEmpty()) {
+            return comments;
+        }
+        ObjectNode variables = JSON.createObjectNode();
+        ids.forEach(variables.putArray("ids")::add);
+        Map<String, Comment.Moderation> found = new LinkedHashMap<>();
+        try {
+            JsonNode nodes = graphql("""
+                            query($ids: [ID!]!) {
+                              nodes(ids: $ids) {
+                                id
+                                ... on Minimizable { isMinimized minimizedReason viewerCanMinimize }
+                                ... on Deletable { viewerCanDelete }
+                              }
+                            }""", variables).path("data").path("nodes");
+            nodes.forEach(node -> {
+                String id = text(node, "id");
+                if (!id.isEmpty()) {
+                    found.put(
+                            id,
+                            new Comment.Moderation(
+                                    node.path("isMinimized").asBoolean(false),
+                                    HideReason.of(text(node, "minimizedReason")),
+                                    node.path("viewerCanMinimize").asBoolean(false),
+                                    node.path("viewerCanDelete").asBoolean(false)));
+                }
+            });
+        } catch (IOException | RuntimeException unanswered) {
+            return comments;
+        }
+        return comments.stream()
+                .map(comment -> found.containsKey(comment.nodeId())
+                        ? comment.withModeration(found.get(comment.nodeId()))
+                        : comment)
+                .toList();
+    }
+
+    /** Blocking. Hides a comment for {@code reason}: GitHub folds it for everyone, and it can be shown again. */
+    public void hideComment(String nodeId, HideReason reason) throws IOException {
+        graphql("""
+                mutation($id: ID!, $reason: ReportedContentClassifiers!) {
+                  minimizeComment(input: {subjectId: $id, classifier: $reason}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", requireNodeId(nodeId), "reason", reason.graphql()));
+    }
+
+    /** Blocking. Shows a hidden comment again. */
+    public void unhideComment(String nodeId) throws IOException {
+        graphql("""
+                mutation($id: ID!) {
+                  unminimizeComment(input: {subjectId: $id}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", requireNodeId(nodeId)));
+    }
+
+    /**
+     * Blocking. Deletes one comment for good: from the conversation, or from the diff when {@code inline}. GitHub
+     * refuses it unless the comment is the user's or the user can write to the repository.
+     */
+    public void deleteComment(RepoRef repo, long id, boolean inline) throws IOException {
+        if (id <= 0) {
+            throw new IllegalArgumentException("The comment has no id");
+        }
+        send("DELETE", "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id, null);
+    }
+
+    private static String requireNodeId(String nodeId) {
+        if (nodeId == null || nodeId.isBlank()) {
+            throw new IllegalArgumentException("The comment has no id");
+        }
+        return nodeId;
     }
 
     /** Blocking. Gives the pull request a new title; nothing else about it changes. */
@@ -458,16 +542,22 @@ public class PullClient {
 
     /** One GraphQL call. GitHub answers a refused mutation with 200 and an error list: its first message is the reason. */
     private void graphql(String query, Map<String, String> variables) throws IOException {
+        ObjectNode values = JSON.createObjectNode();
+        variables.forEach(values::put);
+        graphql(query, values);
+    }
+
+    private JsonNode graphql(String query, ObjectNode variables) throws IOException {
         ObjectNode body = JSON.createObjectNode();
         body.put("query", query);
-        ObjectNode values = body.putObject("variables");
-        variables.forEach(values::put);
+        body.set("variables", variables);
         JsonNode reply = send("POST", "/graphql", body);
         JsonNode errors = reply.path("errors");
         if (errors.isArray() && !errors.isEmpty()) {
             String message = errors.get(0).path("message").asText("");
             throw new IOException(message.isEmpty() ? "GitHub refused the change" : message);
         }
+        return reply;
     }
 
     private JsonNode send(String method, String path, ObjectNode body) throws IOException {
@@ -557,7 +647,14 @@ public class PullClient {
     }
 
     private static Comment comment(JsonNode node, boolean inline) {
-        return new Comment(author(node), instant(node, "created_at"), text(node, "body"), inline);
+        return new Comment(
+                author(node),
+                instant(node, "created_at"),
+                text(node, "body"),
+                inline,
+                node.path("id").asLong(0),
+                text(node, "node_id"),
+                Comment.Moderation.UNKNOWN);
     }
 
     /** A deleted account reads as GitHub shows it: ghost. */

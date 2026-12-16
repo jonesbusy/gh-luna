@@ -436,10 +436,9 @@ public final class AppModel {
             case UPSTREAM -> upstream();
             case FORKS -> forks();
             case START_FILTER -> startFilter();
-            case TOGGLE_STALE -> {
-                focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
-                yield Effect.NONE;
-            }
+            case TOGGLE_STALE -> toggleStale();
+            case MODERATE ->
+                detailOpen() ? (popupAllowed() ? openModerate(Optional.empty()) : Effect.NONE) : toggleStale();
             case SORT -> sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
@@ -493,6 +492,68 @@ public final class AppModel {
             case EDIT_TITLE -> reader.description() && popupAllowed() ? openBodyEditor() : Effect.NONE;
             case CHANGE_SCOPE -> popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
             case REPLY -> popupAllowed() ? openReply(Optional.of(reader.comment())) : Effect.NONE;
+            case MODERATE ->
+                !reader.description() && popupAllowed() ? openModerate(Optional.of(reader.comment())) : Effect.NONE;
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect toggleStale() {
+        focusedFilter().ifPresent(filter -> setFocusedFilter(filter.toggledStale()));
+        return Effect.NONE;
+    }
+
+    /**
+     * The key H: the comment popup for {@code comment}, or for the row under the cursor, with what GitHub lets the user
+     * do with it. The description is not a comment: it is edited with e.
+     */
+    private Effect openModerate(Optional<Comment> comment) {
+        Optional<DetailScreen> detail = state.open().work().detail();
+        if (detail.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (isBusy(state.open())) {
+            updateDetail(current ->
+                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        List<Comment> rows = detail.get().conversation();
+        int row = detail.get().clampedCursor();
+        if (comment.isEmpty() && (rows.isEmpty() || detail.get().isDescription(row))) {
+            updateDetail(current -> current.withNote(
+                    Optional.of(new Note(false, "Choose a comment first: the description is edited with e"))));
+            return Effect.NONE;
+        }
+        Comment target = comment.orElseGet(() -> rows.get(row));
+        Optional<String> refusal = !target.identified()
+                ? Optional.of("GitHub gave no id for this comment: refresh with r")
+                : Optional.empty();
+        Optional<PullPopup.Moderate> popup = refusal.isPresent() ? Optional.empty() : PullPopup.Moderate.of(target);
+        setReader(Optional.empty());
+        if (popup.isEmpty()) {
+            String reason = refusal.orElse("You cannot hide or delete " + target.author() + "'s comment");
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, reason))));
+            return Effect.NONE;
+        }
+        updateDetail(current -> current.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(popup.get())));
+        return Effect.NONE;
+    }
+
+    /** Enter on a row proposes it: the popup waits behind the confirmation, and Esc there comes back to it. */
+    private Effect moderateCommand(PullPopup.Moderate moderate, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(moderate.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(moderate.moved(1)));
+            case HOME -> setPopup(Optional.of(moderate.moved(-FAR)));
+            case END -> setPopup(Optional.of(moderate.moved(FAR)));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN ->
+                moderate.chosen()
+                        .map(choice -> proposeDetail(choice.operation()))
+                        .orElseGet(() -> setPopup(Optional.empty()));
             default -> Effect.NONE;
         };
     }
@@ -561,6 +622,7 @@ public final class AppModel {
             case PullPopup.Labels labels -> labelsCommand(labels, command);
             case PullPopup.Diff diff -> diffCommand(diff, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
+            case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
         };
     }
 
@@ -2576,7 +2638,8 @@ public final class AppModel {
         }
         return switch (result.operation()) {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
-            case COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
+            case COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
+                loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
@@ -2607,8 +2670,18 @@ public final class AppModel {
     private static boolean leavesTheLists(PullOperation operation) {
         return switch (operation) {
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
-            case APPROVE, AUTO_MERGE, DISABLE_AUTO_MERGE, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY, COMMENT ->
-                false;
+            case APPROVE,
+                    AUTO_MERGE,
+                    DISABLE_AUTO_MERGE,
+                    ASSIGN,
+                    UNASSIGN,
+                    RENAME,
+                    RELABEL,
+                    EDIT_BODY,
+                    COMMENT,
+                    HIDE_COMMENT,
+                    UNHIDE_COMMENT,
+                    DELETE_COMMENT -> false;
         };
     }
 
@@ -2759,7 +2832,9 @@ public final class AppModel {
                     .withoutItems(item ->
                             item.number() == result.number() && item.repo().equals(repo)));
         }
-        if (result.ok() && result.operation() == PullOperation.COMMENT) {
+        if (result.ok()
+                && (result.operation() == PullOperation.COMMENT
+                        || result.operation().moderates())) {
             return loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS));
         }
         if (result.ok() && !isAssignment(result.operation())) {

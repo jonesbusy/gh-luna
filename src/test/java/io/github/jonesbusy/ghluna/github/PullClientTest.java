@@ -547,4 +547,82 @@ class PullClientTest {
                 IllegalArgumentException.class, () -> client(Optional.of(TOKEN)).comment(REPO, 42, " \n"));
         assertEquals(List.of(), requests);
     }
+
+    @Test
+    void commentsCarryTheirIdsAndWhetherGitHubHidesThem() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7/comments", 200, """
+                [{"id":11,"node_id":"IC_a","user":{"login":"dave"},"created_at":"2026-12-04T09:00:00Z","body":"Spam"},
+                 {"id":12,"node_id":"IC_b","user":{"login":"erin"},"created_at":"2026-12-05T09:00:00Z","body":"Hi"}]""");
+        reply("POST", "/graphql", 200, """
+                {"data":{"nodes":[
+                  {"id":"IC_a","isMinimized":true,"minimizedReason":"off-topic","viewerCanMinimize":true,
+                   "viewerCanDelete":true},
+                  {"id":"IC_b","isMinimized":false,"minimizedReason":null,"viewerCanMinimize":false,
+                   "viewerCanDelete":false}]}}""");
+
+        List<Comment> comments = client(Optional.of(TOKEN)).issueComments(REPO, 7);
+
+        Comment erin = comments.get(0);
+        Comment dave = comments.get(1);
+        assertEquals(11, dave.id());
+        assertEquals("IC_a", dave.nodeId());
+        assertTrue(dave.moderation().hidden());
+        assertEquals(Optional.of(HideReason.OFF_TOPIC), dave.moderation().reason());
+        assertEquals("hidden as off-topic", dave.moderation().hiddenWords());
+        assertFalse(erin.moderation().hidden());
+        assertFalse(erin.moderation().canHide());
+        assertFalse(erin.moderation().canDelete());
+        assertTrue(lastBody.contains("\"ids\":[\"IC_b\",\"IC_a\"]"), lastBody);
+    }
+
+    @Test
+    void commentsStillShowWhenGitHubCannotSayWhichAreHidden() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7/comments", 200, """
+                [{"id":11,"node_id":"IC_a","user":{"login":"dave"},"created_at":"2026-12-04T09:00:00Z","body":"Hi"}]""");
+        reply("POST", "/graphql", 502, "{\"message\":\"Bad gateway\"}");
+
+        List<Comment> comments = client(Optional.of(TOKEN)).issueComments(REPO, 7);
+
+        assertEquals(1, comments.size());
+        assertEquals(Comment.Moderation.UNKNOWN, comments.getFirst().moderation());
+    }
+
+    @Test
+    void hideCommentMinimizesItWithTheReason() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"minimizeComment\":{\"clientMutationId\":null}}}");
+        client(Optional.of(TOKEN)).hideComment("IC_a", HideReason.OUTDATED);
+        assertTrue(lastBody.contains("minimizeComment"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"IC_a\""), lastBody);
+        assertTrue(lastBody.contains("\"reason\":\"OUTDATED\""), lastBody);
+    }
+
+    @Test
+    void unhideCommentUnminimizesIt() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"unminimizeComment\":{\"clientMutationId\":null}}}");
+        client(Optional.of(TOKEN)).unhideComment("IC_a");
+        assertTrue(lastBody.contains("unminimizeComment"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"IC_a\""), lastBody);
+    }
+
+    @Test
+    void deleteCommentDeletesFromTheConversationOrTheDiff() throws IOException {
+        reply("DELETE", "/repos/octocat/gh-luna/issues/comments/11", 204, "");
+        reply("DELETE", "/repos/octocat/gh-luna/pulls/comments/12", 204, "");
+        PullClient client = client(Optional.of(TOKEN));
+        client.deleteComment(REPO, 11, false);
+        client.deleteComment(REPO, 12, true);
+        assertEquals(
+                List.of(
+                        "DELETE /repos/octocat/gh-luna/issues/comments/11",
+                        "DELETE /repos/octocat/gh-luna/pulls/comments/12"),
+                requests);
+    }
+
+    @Test
+    void aCommentWithoutAnIdIsNeverSent() {
+        PullClient client = client(Optional.of(TOKEN));
+        assertThrows(IllegalArgumentException.class, () -> client.deleteComment(REPO, 0, false));
+        assertThrows(IllegalArgumentException.class, () -> client.hideComment(" ", HideReason.SPAM));
+        assertEquals(List.of(), requests);
+    }
 }

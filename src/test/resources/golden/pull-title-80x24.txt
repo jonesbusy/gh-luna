@@ -11,10 +11,10 @@
 ╰─│ New title for #42                                                        │─╯
 ╭ │ fix: Add the thing                                                       │─╮
 │ │                                                                          │ │
-│ │ enter done, then enter again to rename · esc cancel                      │ │
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
-│                                                                              │
+╰─│ enter done, then enter again to rename · esc cancel                      │─╯
+╭ ╰──────────────────────────────────────────────────────────────────────────╯─╮
+│   dave           Looks good to me                                       4h   │
+│   erin           Nit: rename this                                       1d   │
 │                                                                              │
 │                                                                              │
 │                                                                              │

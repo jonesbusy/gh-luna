@@ -16,6 +16,7 @@ import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
@@ -871,6 +872,26 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.comment(repo, number, comment.body());
                 yield comment.replyTo().isPresent() ? "Replied on #" + number : "Commented on #" + number;
             }
+            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> {
+                if (!(change.orElse(null) instanceof PullChange.Moderation target)) {
+                    throw new IllegalStateException("No comment chosen on #" + number);
+                }
+                yield switch (operation) {
+                    case HIDE_COMMENT -> {
+                        HideReason reason = target.reason().orElseThrow();
+                        pulls.hideComment(target.nodeId(), reason);
+                        yield "Hid " + target.author() + "'s comment on #" + number + " as " + reason.words();
+                    }
+                    case UNHIDE_COMMENT -> {
+                        pulls.unhideComment(target.nodeId());
+                        yield "Unhid " + target.author() + "'s comment on #" + number;
+                    }
+                    default -> {
+                        pulls.deleteComment(repo, target.id(), target.inline());
+                        yield "Deleted " + target.author() + "'s comment on #" + number;
+                    }
+                };
+            }
             case RENAME, RELABEL, EDIT_BODY -> {
                 PullChange edit =
                         change.orElseThrow(() -> new IllegalStateException("Nothing to change on #" + number));
@@ -896,6 +917,8 @@ public final class GhLunaApp extends ToolkitApp {
                         yield "Changed the labels of #" + number;
                     }
                     case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
+                    case PullChange.Moderation ignored ->
+                        throw new IllegalStateException("A hidden or deleted comment is not an edit");
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                 };
             }
@@ -1019,7 +1042,10 @@ public final class GhLunaApp extends ToolkitApp {
                         RENAME,
                         RELABEL,
                         EDIT_BODY,
-                        COMMENT -> throw new IllegalStateException("Not a bulk change");
+                        COMMENT,
+                        HIDE_COMMENT,
+                        UNHIDE_COMMENT,
+                        DELETE_COMMENT -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

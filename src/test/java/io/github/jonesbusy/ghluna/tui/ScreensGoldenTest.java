@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -359,6 +361,42 @@ class ScreensGoldenTest {
                         PullFixtures.comment("dave", "Same here on Linux", "2026-12-12T09:00:00Z"),
                         PullFixtures.comment("erin", "Fixed on main?", "2026-12-11T09:00:00Z")));
         assertGolden("issue-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void longDescriptionAndHiddenComment80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.described("Fixes the login loop.\n\nThe token was read twice.\n\n- one\n- two\n- three"),
+                List.of(
+                        CommentModerateTest.dave(
+                                new Comment.Moderation(true, Optional.of(HideReason.OUTDATED), true, true)),
+                        PullFixtures.comment("erin", "Nit: rename this", "2026-12-11T09:00:00Z")),
+                List.of()));
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-hidden-comment-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void commentPopup80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(CommentModerateTest.dave(new Comment.Moderation(false, Optional.empty(), true, true))),
+                List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MODERATE);
+        model.update(Command.END);
+        assertGolden("pull-comment-actions-80x24.txt", model, 80, 24);
+        model.update(Command.OPEN);
+        assertGolden("pull-comment-delete-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void pullRequestOnASmallTerminal60x16() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.described("Fixes the login loop.\n\nThe token was read twice."),
+                List.of(PullFixtures.comment("dave", "Looks good to me", "2026-12-12T09:00:00Z")),
+                List.of()));
+        assertGolden("pull-60x16.txt", model, 60, 16);
     }
 
     @Test

@@ -43,6 +43,8 @@ public sealed interface Action {
         EDIT_LABELS,
         /** R: reply to the comment under the cursor on a pull request or an issue; refresh elsewhere. */
         REPLY,
+        /** H: hide, unhide or delete the comment under the cursor on a pull request or an issue; h elsewhere. */
+        MODERATE,
         VIEW_DIFF,
         BRANCHES,
         SHOW_PICKER,

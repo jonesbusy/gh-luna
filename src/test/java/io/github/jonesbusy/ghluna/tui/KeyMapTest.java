@@ -71,6 +71,24 @@ class KeyMapTest {
     }
 
     @Test
+    void capitalHManagesACommentAndIsTypedInAnEditor() {
+        assertEquals(Command.MODERATE, KeyMap.actionFor(KeyEvent.ofChar('H'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('H'), KeyMap.actionFor(KeyEvent.ofChar('H'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void theManageHintShowsOnlyOnAComment() {
+        List<String> onComment = KeyMap.pullHints(KeyMap.Offers.NONE, false, true, true, true, true).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        List<String> onDescription = KeyMap.pullHints(KeyMap.Offers.NONE, false, true, true, true, false).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(onComment.contains("H"), onComment.toString());
+        assertFalse(onDescription.contains("H"), onDescription.toString());
+    }
+
+    @Test
     void theHintOffersWhatHWouldDoNow() {
         List<String> hiding = KeyMap.dashboardHints(false, false, false, true).stream()
                 .map(KeyMap.Hint::label)

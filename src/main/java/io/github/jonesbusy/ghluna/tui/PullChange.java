@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +22,15 @@ public sealed interface PullChange {
      * @param replyTo the author of the comment it quotes, when it is a reply
      */
     record Comment(String body, Optional<String> replyTo) implements PullChange {}
+
+    /**
+     * The comment the comment popup hides, unhides or deletes, by its ids.
+     *
+     * @param reason why it is hidden: set for a hide only
+     */
+    record Moderation(
+            PullOperation operation, long id, String nodeId, boolean inline, String author, Optional<HideReason> reason)
+            implements PullChange {}
 
     /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
     record Merge(MergeMethod method) implements PullChange {}

@@ -9,12 +9,12 @@
 ╭ Checks│ Merge     ✓ Ready to merge                                   │───────╮
 │ No che│  Create a merge commit                                       │       │
 ╰───────│› Squash and merge                                            │───────╯
-╭ Commen│  Rebase and merge                                            │───────╮
-│ › Desc│                                                              │       │
-│   dave│ ? Merge #42 into main squashed into one commit?              │  4h   │
-│   erin│  ↑↓  choose    enter  confirm    esc  cancel                 │  1d   │
-│       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+╭ Descri│  Rebase and merge                                            │───────╮
+│ › (no │                                                              │       │
+╰───────│ ? Merge #42 into main squashed into one commit?              │───────╯
+╭ Commen│  ↑↓  choose    enter  confirm    esc  cancel                 │───────╮
+│   dave╰──────────────────────────────────────────────────────────────╯  4h   │
+│   erin           Nit: rename this                                       1d   │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -10,11 +10,11 @@
 ╭ Checks│ Labels of #42 · 1 ticked                                     │───────╮
 │ No che│  [ ] bug                                              -      │       │
 ╰───────│› [x] docs                                             +      │───────╯
-╭ Commen│  [ ] good first issue                                        │───────╮
-│ › Desc│  [ ] ui                                                      │       │
-│ No com│ space tick · enter done · esc cancel                         │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+╭ Descri│  [ ] good first issue                                        │───────╮
+│ › (no │  [ ] ui                                                      │       │
+╰───────│ space tick · enter done · esc cancel                         │───────╯
+╭ Commen╰──────────────────────────────────────────────────────────────╯───────╮
+│ No comments yet.                                                             │
 │                                                                              │
 │                                                                              │
 │                                                                              │
