@@ -19,7 +19,7 @@
   `convertToDraft`), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
   .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`
-  that replaces them all) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
+  that replaces them all; a bulk label change makes the same calls on each item, from the labels the list showed) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
   rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed or as not planned
   (`PATCH .../issues/{n}`, `state` and `state_reason`) and the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),

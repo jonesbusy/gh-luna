@@ -192,6 +192,9 @@ public final class AppView {
             DetailScreen detail = state.open().work().detail().orElseThrow();
             return stack(screen, detailPopup(state.detailPopup().get(), detail, width, height));
         }
+        if (state.bulkLabels().isPresent()) {
+            return stack(screen, bulkLabelDialog(state.bulkLabels().get(), width, height));
+        }
         if (state.repoPopup().isPresent()) {
             return stack(
                     screen,
@@ -2159,6 +2162,7 @@ public final class AppView {
             String text = switch (running.operation()) {
                 case ASSIGN -> "Assigning you to " + counted;
                 case UNASSIGN -> "Unassigning you from " + counted;
+                case RELABEL -> "Changing the labels of " + counted;
                 case CLOSE_NOT_PLANNED -> "Closing " + counted + " as not planned";
                 default -> running.operation().progressive() + " " + counted;
             };
@@ -2188,7 +2192,8 @@ public final class AppView {
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";
-            case RELABEL -> "Change the labels of " + pulls + "?";
+            case RELABEL ->
+                "Change the labels of " + pulls + ": " + BulkLabels.summary(proposal.items(), proposal.labels()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
             case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, COPILOT_REVIEW ->
@@ -2688,6 +2693,9 @@ public final class AppView {
                 case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
                 case PullPopup.Checks checks -> checks.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
             };
+        }
+        if (state.bulkLabels().isPresent()) {
+            return KeyMap.LABEL_HINTS;
         }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
@@ -3777,6 +3785,60 @@ public final class AppView {
                                         theme.labelColor(Optional.ofNullable(
                                                 labels.colors().get(name)))),
                                 Span.styled(changed ? (ticked ? " +" : " -") : "", Style.EMPTY.fg(theme.warning()))),
+                        index == cursor,
+                        inner));
+            }
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+        }
+        rows.add(lineElement(line(" space tick · enter done · esc cancel", theme.label())));
+        return dialog(" Edit labels ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /**
+     * The label picker for the marked items: every label, the ticked ones marked, and beside a label some of the items
+     * have, how many have it. Each item ends with the ticked labels.
+     */
+    private Element bulkLabelDialog(BulkLabels labels, int width, int height) {
+        List<Element> rows = new ArrayList<>();
+        int inner = Math.min(readerTextWidth(width), 60);
+        int total = labels.items().size();
+        String named = total == 1
+                ? "#" + labels.items().getFirst().number()
+                : plural(String.valueOf(total), Dashboard.Bulk.noun(labels.items()));
+        rows.add(
+                lineElement(line(" Labels of " + named + " · " + labels.chosen().size() + " ticked", theme.label())));
+        int visible = readerRows(height);
+        if (labels.failure().isPresent()) {
+            rows.add(lineElement(failure(labels.failure().get())));
+        } else if (labels.available().isEmpty()) {
+            rows.add(lineElement(pending("Asking GitHub for the labels")));
+        } else if (labels.available().get().isEmpty()) {
+            rows.add(lineElement(line(" This repository has no labels.", theme.label())));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            List<String> names = labels.available().get();
+            int cursor = Math.min(labels.cursor(), names.size() - 1);
+            for (int index = 0; index < names.size(); index++) {
+                String name = names.get(index);
+                boolean ticked = labels.chosen().contains(name);
+                int count = labels.count(name);
+                // + when some item gains it, - when some item loses it
+                String change = ticked ? (count < total ? " +" : "") : (count > 0 ? " -" : "");
+                String some = total > 1 && count > 0 && count < total ? " " + count + "/" + total : "";
+                lines.add(selectable(
+                        List.of(
+                                marker(index == cursor),
+                                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                                Span.styled(
+                                        fit(name, Math.max(4, inner - 16)),
+                                        theme.labelColor(Optional.ofNullable(
+                                                labels.colors().get(name)))),
+                                Span.styled(some, theme.label()),
+                                Span.styled(change, Style.EMPTY.fg(theme.warning()))),
                         index == cursor,
                         inner));
             }

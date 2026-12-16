@@ -208,6 +208,18 @@ public record AppState(
         return open.work().detail().flatMap(DetailScreen::shownPopup);
     }
 
+    /** The bulk label picker over the dashboard or a repository's pull requests or issues tab, while it takes the keys. */
+    public Optional<BulkLabels> bulkLabels() {
+        return switch (screen) {
+            case DASHBOARD -> dashboard.bulk().shownLabels();
+            case REPOSITORY ->
+                open == null || !open.work().onItemList() || open.work().detailOpen()
+                        ? Optional.empty()
+                        : open.work().bulk().shownLabels();
+            case PICKER -> Optional.empty();
+        };
+    }
+
     /**
      * The popup over a repository tab that the keys go to, if any: one that only reads (the file viewer, the workflow
      * picker, a run), or the branch picker until a branch is picked and its switch waits for Enter.

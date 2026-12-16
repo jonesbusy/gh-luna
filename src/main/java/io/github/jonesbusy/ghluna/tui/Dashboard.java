@@ -9,6 +9,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * The start page outside a clone: the signed-in user's pull requests, the pull requests waiting for their review, and
@@ -59,13 +60,25 @@ public record Dashboard(
      * key was refused.
      */
     public record Bulk(
-            List<WorkItem> marked, Optional<Proposal> proposed, Optional<Running> running, Optional<Note> note) {
+            List<WorkItem> marked,
+            Optional<Proposal> proposed,
+            Optional<Running> running,
+            Optional<Note> note,
+            Optional<BulkLabels> labels) {
 
-        /** A change waiting for Enter, and the items it names: the marked ones, or the one under the cursor. */
-        public record Proposal(PullOperation operation, List<WorkItem> items) {
+        /**
+         * A change waiting for Enter, and the items it names: the marked ones, or the one under the cursor. For a label
+         * change, {@code labels} is what each item ends with.
+         */
+        public record Proposal(PullOperation operation, List<WorkItem> items, List<String> labels) {
 
             public Proposal {
                 items = List.copyOf(items);
+                labels = List.copyOf(labels);
+            }
+
+            public Proposal(PullOperation operation, List<WorkItem> items) {
+                this(operation, items, List.of());
             }
         }
 
@@ -84,6 +97,11 @@ public record Dashboard(
             marked = List.copyOf(marked);
         }
 
+        public Bulk(
+                List<WorkItem> marked, Optional<Proposal> proposed, Optional<Running> running, Optional<Note> note) {
+            this(marked, proposed, running, note, Optional.empty());
+        }
+
         public static Bulk none() {
             return new Bulk(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
         }
@@ -92,31 +110,54 @@ public record Dashboard(
             return marked.stream().anyMatch(other -> sameItem(other, item));
         }
 
+        /** The label picker while it takes the keys: a label change it proposed hides it until Esc goes back to it. */
+        public Optional<BulkLabels> shownLabels() {
+            return proposed.isPresent() ? Optional.empty() : labels;
+        }
+
         /** Keeps the marks and proposed items that pass; a proposal with nothing left to act on goes too. */
         public Bulk retaining(Predicate<WorkItem> keep) {
             List<WorkItem> next = marked.stream().filter(keep).toList();
             Optional<Proposal> left = proposed.map(proposal -> new Proposal(
                             proposal.operation(),
-                            proposal.items().stream().filter(keep).toList()))
+                            proposal.items().stream().filter(keep).toList(),
+                            proposal.labels()))
                     .filter(proposal -> !proposal.items().isEmpty());
-            return new Bulk(next, left, running, note);
+            return new Bulk(
+                    next, left, running, note, left.isPresent() || proposed.isEmpty() ? labels : Optional.empty());
         }
 
-        /** Adds or removes an item. Changing the marks drops a proposal, since it named the old marks. */
+        /** Adds or removes an item. Changing the marks drops a proposal and the label picker, since they named the old marks. */
         public Bulk toggled(WorkItem item) {
             List<WorkItem> next = new ArrayList<>(marked);
             if (!next.removeIf(other -> sameItem(other, item))) {
                 next.add(item);
             }
-            return new Bulk(next, Optional.empty(), running, Optional.empty());
+            return new Bulk(next, Optional.empty(), running, Optional.empty(), Optional.empty());
         }
 
         public Bulk proposing(PullOperation operation, List<WorkItem> items) {
-            return new Bulk(marked, Optional.of(new Proposal(operation, items)), running, Optional.empty());
+            return new Bulk(
+                    marked, Optional.of(new Proposal(operation, items)), running, Optional.empty(), Optional.empty());
+        }
+
+        /** A label change chosen in the picker, which waits behind the confirmation so Esc goes back to it. */
+        public Bulk proposingLabels(List<WorkItem> items, List<String> target) {
+            return new Bulk(
+                    marked,
+                    Optional.of(new Proposal(PullOperation.RELABEL, items, target)),
+                    running,
+                    Optional.empty(),
+                    labels);
+        }
+
+        /** Opens, updates or (with empty) closes the label picker. */
+        public Bulk withLabels(Optional<BulkLabels> value) {
+            return new Bulk(marked, proposed, running, value.isPresent() ? Optional.empty() : note, value);
         }
 
         public Bulk withNote(Optional<Note> value) {
-            return new Bulk(marked, proposed, running, value);
+            return new Bulk(marked, proposed, running, value, labels);
         }
 
         public Bulk started(long requestId, Proposal proposal) {
@@ -125,6 +166,7 @@ public record Dashboard(
                     Optional.empty(),
                     Optional.of(new Running(
                             requestId, proposal.operation(), proposal.items().size(), noun(proposal.items()))),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -133,10 +175,13 @@ public record Dashboard(
             return new Bulk(left, Optional.empty(), Optional.empty(), Optional.of(summary));
         }
 
-        /** Esc: cancels a proposal first, then drops the marks, then the note. A running change is not cancelled. */
+        /**
+         * Esc: cancels a proposal first (back to the label picker when it came from there), then drops the marks, then
+         * the note. A running change is not cancelled.
+         */
         public Bulk escaped() {
             if (proposed.isPresent()) {
-                return new Bulk(marked, Optional.empty(), running, note);
+                return new Bulk(marked, Optional.empty(), running, note, labels);
             }
             if (!marked.isEmpty()) {
                 return new Bulk(List.of(), Optional.empty(), running, Optional.empty());
@@ -146,6 +191,11 @@ public record Dashboard(
 
         public boolean escapable() {
             return proposed.isPresent() || !marked.isEmpty() || note.isPresent();
+        }
+
+        /** The marked items with the labels a run gave them, so the marks show what GitHub now has. */
+        public Bulk relabelled(UnaryOperator<WorkItem> change) {
+            return new Bulk(marked.stream().map(change).toList(), proposed, running, note, labels);
         }
 
         /** Two items are the same pull request or issue when their repository and number match. */
@@ -337,6 +387,24 @@ public record Dashboard(
                 cursors,
                 chosen,
                 bulk.retaining(item -> !gone.test(item)),
+                filters,
+                progress);
+    }
+
+    /**
+     * After a label change: each item shows its new labels now, in the lists and in the marks, not when GitHub's search
+     * catches up.
+     */
+    public Dashboard withRelabelled(UnaryOperator<WorkItem> change) {
+        return new Dashboard(
+                requestId,
+                Items.mapped(mine, change),
+                Items.mapped(reviews, change),
+                Items.mapped(assigned, change),
+                focus,
+                cursors,
+                chosen,
+                bulk.relabelled(change),
                 filters,
                 progress);
     }
