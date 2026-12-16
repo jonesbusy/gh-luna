@@ -47,11 +47,12 @@ public final class IssuePlan {
                         .map(ignored ->
                                 assign ? "You are already assigned to " + name : "You are not assigned to " + name);
             }
-            case APPROVE, MERGE, ADMIN_MERGE -> Optional.of(operation.label() + " is for pull requests");
+            case APPROVE, MERGE, ADMIN_MERGE, AUTO_MERGE, DISABLE_AUTO_MERGE ->
+                Optional.of(operation.label() + " is for pull requests");
         };
     }
 
-    /** The question the confirm line asks, naming the exact change. */
+    /** The question the confirmation asks, naming the exact change. */
     public static String question(Issue issue, PullOperation operation, Optional<PullChange> change) {
         if (change.isPresent()) {
             return PullPlan.question(issue.number(), change.get());

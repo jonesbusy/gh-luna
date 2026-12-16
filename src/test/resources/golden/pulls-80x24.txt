@@ -21,4 +21,4 @@
 │ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
 │ https://github.com/octocat/gh-luna/pull/42                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  issues  esc  back to dashboard  r  refresh  ?  help  q  quit     ✓ 13:00
+  tab  issues  esc  back  r  refresh  /  filter  ?  help  q  quit       ✓ 13:00

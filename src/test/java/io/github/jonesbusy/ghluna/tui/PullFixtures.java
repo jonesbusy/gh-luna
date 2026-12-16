@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Review;
@@ -35,6 +36,30 @@ final class PullFixtures {
                 mergeState,
                 adminAccess,
                 "https://github.com/octocat/gh-luna/pull/42");
+    }
+
+    /** The same pull request with auto-merge on, merging with {@code method} once its requirements pass. */
+    static PullRequest autoMerging(PullRequest pull, MergeMethod method) {
+        return new PullRequest(
+                pull.repo(),
+                pull.number(),
+                pull.title(),
+                pull.author(),
+                pull.state(),
+                pull.draft(),
+                pull.base(),
+                pull.head(),
+                pull.headSha(),
+                pull.mergeable(),
+                pull.mergeState(),
+                pull.adminAccess(),
+                pull.url(),
+                pull.assignees(),
+                pull.labels(),
+                pull.body(),
+                pull.labelColors(),
+                Optional.of(method),
+                pull.settings());
     }
 
     /** An open pull request that GitHub can merge: clean, not a draft. */

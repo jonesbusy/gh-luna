@@ -4,10 +4,12 @@
 
 - Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues).
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
-  status, reviews, checks, the description and the comments, and the proposals `a` and `m`. Over it, one popup at a
-  time (`PullPopup`): the diff (`v`), the title editor (`e`), the label picker (`l`) and the comment composer
-  (`PullPopup.Compose`: `c` for a new comment, `R` for a reply that quotes the row under the cursor). An edit becomes a proposal on
-  Enter, and its editor waits behind the confirm line, so Esc goes back to it. Enter on an issue, on the dashboard or in
+  status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
+  (`v`), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
+  comment, `R` for a reply that quotes the row under the cursor) and the merge popup (`m`, `PullPopup.Merge`). The
+  merge popup lists `PullPlan.mergeChoices` (method × merge, auto-merge, admin merge, or auto-merge off) and is its own
+  confirmation: Enter starts the row under the cursor. An edit becomes a proposal on Enter, and its editor waits behind
+  the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
   `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the
   description reader, `e` opens the description editor (`PullPopup.Body` over `TextEdit`). On the overview of a clone,
@@ -17,8 +19,8 @@
   contextual and can send you home.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
   pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The
-  repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal sits on the status line
-  until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
+  repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal waits in the
+  confirmation popup until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
   between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). Keep the same confirm-first rule
   for any new change.
 - `/` filters the list on screen, `h` shows or hides stale items and `S` opens the sort popup (`AppState.SortMenu`), with one `ListFilter`
@@ -28,8 +30,11 @@
   it changed.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
   by side. Check both sizes when you change a layout.
-- The status bar lists the keys that work on the current screen. On a narrow terminal, drop the least useful hints
-  first. Never drop `? help` or `q quit`.
+- Every proposal (pull request, issue, overview, bulk) is asked in one confirmation popup (`AppView.confirmDialog`).
+  There is no "next step" tile: the screens do not list their keys in the body.
+- The status bar lists the keys that work on the current screen, most relevant first. On a narrow terminal, "back to
+  …" shortens to "back", then the least useful hints go first. Never drop `? help` or `q quit`. What runs and what the
+  last change reported take one line above the status bar, only while there is something to say.
 
 ## Keys
 

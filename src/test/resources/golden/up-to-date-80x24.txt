@@ -9,10 +9,6 @@
 │ Default   main                                                               │
 │ Open      1 pull request · 1 issue                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Next step ───────────────────────────────────────────────────────────────────╮
-│  b      Switch to another branch and update it                               │
-│ · main is up to date with origin/main                                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
@@ -20,5 +16,9 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  pull requests  esc  back to dashboard  ?  help  q  quit          ✓ 13:00
+ · main is up to date with origin/main
+  esc  back  b  branch  tab  pull requests  ?  help  q  quit            ✓ 13:00

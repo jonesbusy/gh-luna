@@ -9,16 +9,16 @@
 │ Default   main                                                               │
 │ Open  ╭ Switch branch ───────────────────────────────────────────────╮       │
 ╰───────│ branch  feat▏                                                │───────╯
-╭ Next s│  feature/login                                               │───────╮
-│  b    │› feature/logout                                              │       │
-│ main i│ enter switch · esc clear, then close                         │       │
-╰───────╰──────────────────────────────────────────────────────────────╯───────╯
-╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
-│ ▶ src/                                                                       │
-│ README.md                                                                    │
+╭ Files │  feature/login                                               │───────╮
+│ ▶ src/│› feature/logout                                              │       │
+│ README│ enter switch · esc clear, then close                         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
   type  to filter  ↑↓  choose  enter  switch  esc  clear or close       ✓ 13:00

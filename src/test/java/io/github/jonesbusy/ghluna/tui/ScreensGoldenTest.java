@@ -250,9 +250,18 @@ class ScreensGoldenTest {
     }
 
     @Test
-    void pullRequestWithAMergeProposedAwaitingEnter() throws IOException {
+    void mergePopupWithTheRepositorysMethods() throws IOException {
         AppModel model = PullFixtures.openPull(readyPull());
         model.update(Command.MERGE);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-merge-80x24.txt", model, 80, 24);
+        assertGolden("pull-merge-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void approvalAwaitingEnterInAConfirmationPopup() throws IOException {
+        AppModel model = PullFixtures.openPull(readyPull());
+        model.update(Command.APPROVE);
         assertGolden("pull-proposal-80x24.txt", model, 80, 24);
     }
 

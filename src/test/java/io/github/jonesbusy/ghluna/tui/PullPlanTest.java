@@ -4,9 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.MergeMethod;
+import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.PullPlan.Tone;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -105,26 +110,87 @@ class PullPlanTest {
             Optional<PullDetail> detail = Optional.of(
                     PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, state, false)));
             assertTrue(PullPlan.refusal(detail, PullOperation.MERGE).isEmpty(), state);
-            assertEquals(PullOperation.MERGE, PullPlan.mergeOperation(detail.get()), state);
+            assertEquals(Optional.of(PullOperation.MERGE), PullPlan.mergeOffer(detail), state);
         }
+    }
+
+    @Test
+    void theMergePopupOffersEveryMethodTheRepositoryAllows() {
+        PullRequest pull = PullFixtures.clean()
+                .withSettings(new MergeSettings(EnumSet.of(MergeMethod.SQUASH, MergeMethod.REBASE), false));
+        assertEquals(
+                List.of(
+                        MergeChoice.of(PullOperation.MERGE, MergeMethod.SQUASH),
+                        MergeChoice.of(PullOperation.MERGE, MergeMethod.REBASE)),
+                PullPlan.mergeChoices(PullFixtures.detail(pull)));
+        // Settings GitHub did not show offer the three methods, and GitHub refuses the ones it does not allow
+        assertEquals(
+                3,
+                PullPlan.mergeChoices(PullFixtures.detail(PullFixtures.clean())).size());
+    }
+
+    @Test
+    void autoMergeIsOfferedWhereARequirementIsMissingAndTheRepositoryAllowsIt() {
+        MergeSettings allows = new MergeSettings(EnumSet.of(MergeMethod.SQUASH), true);
+        PullDetail blocked =
+                PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, "blocked", true)
+                        .withSettings(allows));
+        assertEquals(
+                List.of(
+                        MergeChoice.of(PullOperation.AUTO_MERGE, MergeMethod.SQUASH),
+                        MergeChoice.of(PullOperation.ADMIN_MERGE, MergeMethod.SQUASH)),
+                PullPlan.mergeChoices(blocked),
+                "auto-merge before the bypass");
+        assertEquals(
+                "Merge #42 into main squashed into one commit once the required reviews and checks pass?",
+                PullPlan.question(blocked, MergeChoice.of(PullOperation.AUTO_MERGE, MergeMethod.SQUASH)));
+
+        PullDetail clean = PullFixtures.detail(PullFixtures.clean().withSettings(allows));
+        assertTrue(PullPlan.refusal(Optional.of(clean), PullOperation.AUTO_MERGE)
+                .orElseThrow()
+                .contains("can merge now"));
+
+        PullDetail notAllowed =
+                PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, "blocked", false));
+        assertEquals(
+                Optional.of("The repository does not allow auto-merge"),
+                PullPlan.refusal(Optional.of(notAllowed), PullOperation.AUTO_MERGE));
+        assertTrue(PullPlan.mergeChoices(notAllowed).isEmpty());
+        assertTrue(PullPlan.mergeRefusal(Optional.of(notAllowed)).orElseThrow().contains("Blocked"));
+    }
+
+    @Test
+    void autoMergeOnCanBeTurnedOffAndShowsInTheStatus() {
+        PullRequest pull = PullFixtures.autoMerging(
+                PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, "blocked", false)
+                        .withSettings(new MergeSettings(EnumSet.of(MergeMethod.MERGE), true)),
+                MergeMethod.REBASE);
+        PullDetail detail = PullFixtures.detail(pull);
+        assertEquals(List.of(MergeChoice.disableAutoMerge()), PullPlan.mergeChoices(detail));
+        assertEquals(Optional.of(PullOperation.DISABLE_AUTO_MERGE), PullPlan.mergeOffer(Optional.of(detail)));
+        assertEquals(
+                "Auto-merge on: rebase and merge once the requirements pass",
+                PullPlan.status(detail).text());
     }
 
     @Test
     void theMergeKeyBecomesAnAdminMergeOnlyWhereBranchProtectionBlocksIt() {
         Optional<PullDetail> blockedAdmin = Optional.of(
                 PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, "blocked", true)));
-        assertEquals(PullOperation.ADMIN_MERGE, PullPlan.mergeOperation(blockedAdmin.get()));
+        assertEquals(Optional.of(PullOperation.ADMIN_MERGE), PullPlan.mergeOffer(blockedAdmin));
         assertTrue(PullPlan.refusal(blockedAdmin, PullOperation.ADMIN_MERGE).isEmpty());
 
         // An admin of a pull request that is clean merges normally: no bypass is needed
         Optional<PullDetail> cleanAdmin = Optional.of(
                 PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, "clean", true)));
-        assertEquals(PullOperation.MERGE, PullPlan.mergeOperation(cleanAdmin.get()));
+        assertEquals(Optional.of(PullOperation.MERGE), PullPlan.mergeOffer(cleanAdmin));
+        assertTrue(PullPlan.mergeChoices(cleanAdmin.get()).stream()
+                .noneMatch(choice -> choice.operation() == PullOperation.ADMIN_MERGE));
 
         // A non-admin never gets an admin merge, even when it is blocked
         Optional<PullDetail> blockedUser = Optional.of(
                 PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, false, MERGEABLE, "blocked", false)));
-        assertEquals(PullOperation.MERGE, PullPlan.mergeOperation(blockedUser.get()));
+        assertEquals(Optional.empty(), PullPlan.mergeOffer(blockedUser));
         assertEquals(
                 "Only an admin can merge past branch protection",
                 PullPlan.refusal(blockedUser, PullOperation.ADMIN_MERGE).orElseThrow());

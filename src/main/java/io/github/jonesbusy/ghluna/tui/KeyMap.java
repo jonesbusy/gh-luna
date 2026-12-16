@@ -140,6 +140,9 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    public static final List<Hint> MERGE_HINTS = List.of(
+            new Hint("↑↓", "choose"), new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
     public static final List<Hint> SORT_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
 
@@ -288,7 +291,10 @@ public final class KeyMap {
             boolean branches,
             Optional<String> delete) {
         List<Hint> hints = new ArrayList<>();
-        hints.add(new Hint("tab", section.next().label().toLowerCase()));
+        // On the overview, the operations it offers come before tab: the header already shows the tabs
+        if (section != Section.OVERVIEW) {
+            hints.add(new Hint("tab", section.next().label().toLowerCase()));
+        }
         hints.add(new Hint("esc", "back to " + homeLabel));
         if (section == Section.OVERVIEW) {
             update.ifPresent(
@@ -309,6 +315,7 @@ public final class KeyMap {
             if (upstream) {
                 hints.add(new Hint("f", "upstream"));
             }
+            hints.add(new Hint("tab", section.next().label().toLowerCase()));
         }
         hints.add(new Hint("r", "refresh"));
         if (section == Section.OVERVIEW && files) {
@@ -343,7 +350,7 @@ public final class KeyMap {
     /**
      * The changes a pull request or an issue screen would accept now: only these keys go in its status bar.
      *
-     * @param merge the merge the screen offers, an admin merge where only branch protection blocks it
+     * @param merge the first row of the merge popup, which names the m key; empty when m has nothing to offer
      */
     public record Offers(
             boolean approve, Optional<PullOperation> merge, boolean close, boolean assign, boolean unassign) {
@@ -371,9 +378,7 @@ public final class KeyMap {
         if (offers.approve()) {
             hints.add(new Hint("a", "approve"));
         }
-        offers.merge()
-                .ifPresent(operation ->
-                        hints.add(new Hint("m", operation == PullOperation.ADMIN_MERGE ? "admin merge" : "merge")));
+        offers.merge().ifPresent(operation -> hints.add(new Hint("m", mergeHint(operation))));
         if (offers.close()) {
             hints.add(new Hint("x", "close"));
         }
@@ -403,6 +408,16 @@ public final class KeyMap {
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
+    }
+
+    /** The m key names the first row of the merge popup: what it would most likely do. */
+    private static String mergeHint(PullOperation operation) {
+        return switch (operation) {
+            case ADMIN_MERGE -> "admin merge";
+            case AUTO_MERGE -> "auto-merge";
+            case DISABLE_AUTO_MERGE -> "auto-merge off";
+            default -> "merge";
+        };
     }
 
     /**
@@ -495,7 +510,7 @@ public final class KeyMap {
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("n x", "Repository list: fork it, or delete your fork"),
             new Hint("space", "Mark an item for a bulk change"),
-            new Hint("a m x", "Approve, merge or close; x again: not planned"),
+            new Hint("a m x", "Approve, merge (pick a method) or close"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("v e l", "Diff (pull request), edit title, edit labels"),
             new Hint("?", "Show or hide this help"),

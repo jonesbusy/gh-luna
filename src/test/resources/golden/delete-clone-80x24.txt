@@ -9,16 +9,16 @@
 │ Default │GitHub has no copy any more: this is the last one of      │         │
 │ Open    │  · every branch, commit and stash in it                  │         │
 ╰─────────│  · 2 changed files not committed                         │─────────╯
-╭ Next ste│  · 1 untracked file                                      │─────────╮
-│  w      │  · ignored files, such as build output or local settings │d commit │
-│  x      │It cannot be undone.                                      │t        │
-│ GitHub n│Type octocat/gh-luna to confirm:                          │m        │
-╰─────────│> octocat/gh▏                                             │─────────╯
-╭ Files 2 ╰──────────────────────────────────────────────────────────╯─────────╮
-│ ▶ src/                                                                       │
-│ README.md                                                                    │
+╭ Files 2 │  · 1 untracked file                                      │─────────╮
+│ ▶ src/  │  · ignored files, such as build output or local settings │         │
+│ README.m│It cannot be undone.                                      │         │
+│         │Type octocat/gh-luna to confirm:                          │         │
+│         │> octocat/gh▏                                             │         │
+│         ╰──────────────────────────────────────────────────────────╯         │
+│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+ GitHub no longer has octocat/gh-luna: there is nothing to update from
   enter  delete  esc  cancel                                            ✓ 13:00

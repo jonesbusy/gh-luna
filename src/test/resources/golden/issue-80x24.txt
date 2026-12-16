@@ -7,10 +7,6 @@
 │ Assignees carol                                                              │
 │ https://github.com/octocat/gh-luna/issues/7                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Next step ───────────────────────────────────────────────────────────────────╮
-│  i  Assign you    u  Unassign you    x  Close                                │
-│  e  Edit title    l  Edit labels                                             │
-╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Comments 2 ──────────────────────────────────────────────────────────────────╮
 │ › Description    It crashes every time.                                      │
 │   dave           Same here on Linux                                     4h   │
@@ -20,5 +16,9 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to issues  x  close  i  assign me  ?  help  q  quit         ✓ 13:00
+  esc  back  x  close  i  assign me  u  unassign me  ?  help  q  quit   ✓ 13:00

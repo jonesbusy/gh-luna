@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -41,6 +42,12 @@ public final class PullPlan {
         if (conflicts(pull)) {
             return new Status("✗", "Conflicts with the base branch", Tone.ERROR);
         }
+        if (pull.autoMerge().isPresent()) {
+            return new Status(
+                    "⋯",
+                    "Auto-merge on: " + lower(pull.autoMerge().get().label()) + " once the requirements pass",
+                    Tone.MERGED);
+        }
         return switch (pull.mergeState()) {
             case "clean", "has_hooks" -> new Status("✓", "Ready to merge", Tone.SUCCESS);
             case "unstable" -> new Status("!", "Mergeable, but some checks are failing", Tone.WARNING);
@@ -56,12 +63,38 @@ public final class PullPlan {
                 : new Status("✗", "Blocked by branch protection", Tone.ERROR);
     }
 
-    /** The write the merge key proposes: an admin merge only where branch protection is what blocks it. */
-    public static PullOperation mergeOperation(PullDetail detail) {
-        PullRequest pull = detail.pull();
-        return "blocked".equals(pull.mergeState()) && pull.adminAccess()
-                ? PullOperation.ADMIN_MERGE
-                : PullOperation.MERGE;
+    /**
+     * The rows of the merge popup: auto-merge off first when it is on, then each merge the pull request accepts now,
+     * with every method the repository allows. Auto-merge comes before an admin merge, so the safer row is nearer the
+     * cursor. Empty when {@code m} has nothing to offer: {@link #mergeRefusal} says why.
+     */
+    public static List<MergeChoice> mergeChoices(PullDetail detail) {
+        Optional<PullDetail> known = Optional.of(detail);
+        List<MergeChoice> choices = new ArrayList<>();
+        if (refusal(known, PullOperation.DISABLE_AUTO_MERGE).isEmpty()) {
+            choices.add(MergeChoice.disableAutoMerge());
+        }
+        List<MergeMethod> methods = detail.pull().settings().methods();
+        for (PullOperation operation :
+                List.of(PullOperation.MERGE, PullOperation.AUTO_MERGE, PullOperation.ADMIN_MERGE)) {
+            if (refusal(known, operation).isEmpty()) {
+                methods.forEach(method -> choices.add(MergeChoice.of(operation, method)));
+            }
+        }
+        return choices;
+    }
+
+    /** Empty when the merge popup has something to offer, otherwise why the pull request cannot merge now. */
+    public static Optional<String> mergeRefusal(Optional<PullDetail> detail) {
+        if (detail.isPresent() && !mergeChoices(detail.get()).isEmpty()) {
+            return Optional.empty();
+        }
+        return refusal(detail, PullOperation.MERGE);
+    }
+
+    /** The first row of the merge popup, which names the key in the status bar. */
+    public static Optional<PullOperation> mergeOffer(Optional<PullDetail> detail) {
+        return detail.flatMap(value -> mergeChoices(value).stream().findFirst()).map(MergeChoice::operation);
     }
 
     /** Empty when the operation may be proposed now, otherwise the reason in words. */
@@ -101,8 +134,14 @@ public final class PullPlan {
         if (operation == PullOperation.APPROVE || operation == PullOperation.CLOSE) {
             return Optional.empty();
         }
+        if (operation == PullOperation.DISABLE_AUTO_MERGE) {
+            return pull.autoMerge().isPresent() ? Optional.empty() : Optional.of("Auto-merge is not on for " + name);
+        }
         if (pull.draft()) {
             return Optional.of("A draft cannot be merged: mark it ready for review first");
+        }
+        if (operation == PullOperation.AUTO_MERGE) {
+            return autoMergeRefusal(pull, name);
         }
         if (pull.mergeable().isEmpty() && !conflicts(pull)) {
             return Optional.of("GitHub is still checking whether " + name + " can merge: press r");
@@ -116,13 +155,51 @@ public final class PullPlan {
         if (operation == PullOperation.ADMIN_MERGE && !pull.adminAccess()) {
             return Optional.of("Only an admin can merge past branch protection");
         }
+        if (operation == PullOperation.ADMIN_MERGE && !"blocked".equals(pull.mergeState())) {
+            return Optional.of("Branch protection does not block " + name + ": merge it without admin rights");
+        }
         if (operation == PullOperation.MERGE && "blocked".equals(pull.mergeState())) {
             return Optional.of("Blocked by branch protection: a required review or check is missing");
         }
         return Optional.empty();
     }
 
-    /** The question the confirm line asks, naming the exact change. */
+    /** Auto-merge waits on a requirement: offered only where one is missing and the repository allows it. */
+    private static Optional<String> autoMergeRefusal(PullRequest pull, String name) {
+        if (pull.autoMerge().isPresent()) {
+            return Optional.of("Auto-merge is already on for " + name);
+        }
+        if (!pull.settings().autoMerge()) {
+            return Optional.of("The repository does not allow auto-merge");
+        }
+        if (conflicts(pull)) {
+            return Optional.of(name + " conflicts with its base branch: resolve the conflicts first");
+        }
+        if (pull.mergeable().isEmpty()) {
+            return Optional.of("GitHub is still checking whether " + name + " can merge: press r");
+        }
+        if (!"blocked".equals(pull.mergeState()) && !"behind".equals(pull.mergeState())) {
+            return Optional.of(name + " can merge now: auto-merge waits for a missing review or check");
+        }
+        return Optional.empty();
+    }
+
+    /** The question for a row of the merge popup, naming the method. */
+    public static String question(PullDetail detail, MergeChoice choice) {
+        PullRequest pull = detail.pull();
+        String into = "#" + pull.number() + " into " + pull.base();
+        return switch (choice.operation()) {
+            case MERGE -> "Merge " + into + " " + choice.method().orElseThrow().words() + "?";
+            case ADMIN_MERGE ->
+                "Admin merge " + into + " " + choice.method().orElseThrow().words() + ", bypassing branch protection?";
+            case AUTO_MERGE ->
+                "Merge " + into + " " + choice.method().orElseThrow().words()
+                        + " once the required reviews and checks pass?";
+            default -> "Turn off auto-merge for #" + pull.number() + "?";
+        };
+    }
+
+    /** The question the confirmation asks, naming the exact change. */
     public static String question(PullDetail detail, PullOperation operation) {
         PullRequest pull = detail.pull();
         return switch (operation) {
@@ -130,6 +207,8 @@ public final class PullPlan {
             case MERGE -> "Merge #" + pull.number() + " into " + pull.base() + " with a merge commit?";
             case ADMIN_MERGE ->
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";
+            case AUTO_MERGE -> "Merge #" + pull.number() + " once the required reviews and checks pass?";
+            case DISABLE_AUTO_MERGE -> "Turn off auto-merge for #" + pull.number() + "?";
             case CLOSE, CLOSE_NOT_PLANNED -> "Close #" + pull.number() + " without merging it?";
             case ASSIGN -> "Assign #" + pull.number() + " to you?";
             case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";
@@ -167,12 +246,18 @@ public final class PullPlan {
                 }
                 yield "On #" + number + ", " + String.join(" and ", parts) + "?";
             }
+            case PullChange.Merge merge ->
+                "Merge #" + number + " " + merge.method().words() + "?";
         };
     }
 
     private static String lines(String text) {
         long count = text.lines().count();
         return count == 1 ? "1 line" : count + " lines";
+    }
+
+    private static String lower(String text) {
+        return Character.toLowerCase(text.charAt(0)) + text.substring(1);
     }
 
     private static boolean conflicts(PullRequest pull) {

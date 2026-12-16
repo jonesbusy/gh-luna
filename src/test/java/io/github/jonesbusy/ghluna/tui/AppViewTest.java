@@ -163,7 +163,7 @@ class AppViewTest {
         remoteOnly.update(Action.Command.OPEN);
         String remoteFrame = frame(remoteOnly, 80, 24);
         assertTrue(remoteFrame.contains("not cloned yet"), remoteFrame);
-        assertTrue(remoteFrame.contains("Clone octocat/dotfiles into /work/dotfiles"), remoteFrame);
+        assertTrue(remoteFrame.contains(" c  clone "), remoteFrame);
     }
 
     @Test
@@ -224,7 +224,8 @@ class AppViewTest {
         for (int width : new int[] {80, 60}) {
             String[] lines = frame(model, width, 24).split("\n");
             String statusBar = lines[lines.length - 1];
-            assertTrue(statusBar.contains("esc  back to repos"), statusBar);
+            // A narrow bar says only "back": the header names the repository list it goes back to
+            assertTrue(statusBar.contains("esc  back"), statusBar);
             assertTrue(statusBar.contains("?  help"), statusBar);
             assertTrue(statusBar.contains("q  quit"), statusBar);
         }

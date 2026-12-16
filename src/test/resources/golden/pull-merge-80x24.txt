@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0    v1.2.3
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Reviews   ✓ approved by carol                                                │
+╰───────╭ Merge #42 into main ─────────────────────────────────────────╮───────╯
+╭ Checks│ Merge     ✓ Ready to merge                                   │───────╮
+│ No che│  Create a merge commit                                       │       │
+╰───────│› Squash and merge                                            │───────╯
+╭ Commen│  Rebase and merge                                            │───────╮
+│ › Desc│                                                              │       │
+│   dave│ ? Merge #42 into main squashed into one commit?              │  4h   │
+│   erin│  ↑↓  choose    enter  confirm    esc  cancel                 │  1d   │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  confirm  esc  cancel  q  quit                      ✓ 13:00
