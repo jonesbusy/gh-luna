@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Size;
+import dev.tamboui.terminal.Backend;
 import dev.tamboui.toolkit.app.ToolkitApp;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.event.EventResult;
@@ -27,6 +28,8 @@ import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Release;
+import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
@@ -86,6 +89,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final WorkClient work;
     private final PullClient pulls;
     private final ActionsClient actions;
+    private final ReleasesClient releases;
     private final AppView view;
 
     public GhLunaApp(
@@ -97,6 +101,7 @@ public final class GhLunaApp extends ToolkitApp {
             WorkClient work,
             PullClient pulls,
             ActionsClient actions,
+            ReleasesClient releases,
             AppView view) {
         this.model = model;
         this.finder = finder;
@@ -106,6 +111,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.work = work;
         this.pulls = pulls;
         this.actions = actions;
+        this.releases = releases;
         this.view = view;
     }
 
@@ -317,6 +323,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-workflows").start(() -> loadWorkflows(load));
             case AppModel.Effect.LoadJobs load ->
                 Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
+            case AppModel.Effect.LoadReleases load ->
+                Thread.ofVirtual().name("gh-luna-releases").start(() -> loadReleases(load));
+            case AppModel.Effect.Copy copy ->
+                Thread.ofVirtual().name("gh-luna-copy").start(() -> copy(copy));
             case AppModel.Effect.LoadJobLog load ->
                 Thread.ofVirtual().name("gh-luna-log").start(() -> loadJobLog(load));
             case AppModel.Effect.LoadDispatch load ->
@@ -816,6 +826,52 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             runner().runOnRenderThread(() -> model.onRunsFailure(load.requestId(), message));
         }
+    }
+
+    private void loadReleases(AppModel.Effect.LoadReleases load) {
+        try {
+            List<Release> found = releases.releases(load.repo());
+            runner().runOnRenderThread(() -> model.onReleases(load.requestId(), found));
+        } catch (SignInRequired needed) {
+            runner().runOnRenderThread(() -> model.onReleasesSignIn(load.requestId()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onReleasesFailure(load.requestId(), message));
+        }
+    }
+
+    /** How long a clipboard command may take: it only reads one line. */
+    private static final Duration CLIPBOARD_TIMEOUT = Duration.ofSeconds(3);
+
+    /**
+     * Tries the system's clipboard commands off the render thread. Without one that works, the text goes to the
+     * terminal as OSC 52, on the render thread so it never lands in the middle of a frame. Whether the terminal copied
+     * it cannot be known, so that note is plain information rather than a success.
+     */
+    private void copy(AppModel.Effect.Copy copy) {
+        Map<String, String> env = System.getenv();
+        for (List<String> command : Clipboard.commands(System.getProperty("os.name", ""), env)) {
+            try {
+                if (Processes.feed(command, copy.text(), CLIPBOARD_TIMEOUT) == 0) {
+                    runner().runOnRenderThread(
+                                    () -> model.onCopied(new AppState.OpenRepo.Note(true, "Copied " + copy.what())));
+                    return;
+                }
+            } catch (IOException unavailable) {
+                // Not installed, or no display to reach: the next command, or the terminal, may still copy it
+            }
+        }
+        runner().runOnRenderThread(() -> {
+            try {
+                Backend backend = runner().tuiRunner().terminal().backend();
+                backend.writeRaw(Clipboard.osc52(copy.text(), env));
+                backend.flush();
+                model.onCopied(AppState.OpenRepo.Note.info("Sent " + copy.what() + " to the terminal's clipboard"));
+            } catch (IOException | RuntimeException failure) {
+                model.onCopied(
+                        new AppState.OpenRepo.Note(false, "Could not copy " + copy.what() + ": " + messageOf(failure)));
+            }
+        });
     }
 
     private void loadWorkflows(AppModel.Effect.LoadWorkflows load) {

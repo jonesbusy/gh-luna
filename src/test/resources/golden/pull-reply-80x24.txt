@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions  v1.2.3
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
 ╭ ╭ Reply ───────────────────────────────────────────────────────────────────╮─╮
 │ │ Reply to dave on #42 · line 5 of 5 · Markdown                            │ │
 │ │ > Why a loop here?                                                       │ │

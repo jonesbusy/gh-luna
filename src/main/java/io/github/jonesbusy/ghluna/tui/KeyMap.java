@@ -149,6 +149,20 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /**
+     * A release over the releases tab: the arrows scroll the notes or choose a file, as Tab switches them, and y copies
+     * the chosen file's link either way.
+     */
+    public static List<Hint> releaseHints(boolean onFiles) {
+        return List.of(
+                new Hint("↑↓", onFiles ? "file" : "scroll"),
+                new Hint("y", "copy link"),
+                new Hint("tab", onFiles ? "notes" : "files"),
+                new Hint("o", "browser"),
+                new Hint("esc", "close"),
+                new Hint("q", "quit"));
+    }
+
     /** The log of a job: ← and → jump between its steps. */
     public static final List<Hint> LOG_HINTS = List.of(
             new Hint("↑↓", "scroll"),
@@ -382,14 +396,19 @@ public final class KeyMap {
             }
             hints.add(new Hint("tab", section.next().label().toLowerCase()));
         }
-        // The actions tab's own keys go before refresh: the bar is cut from its end
+        // The actions and releases tabs' own keys go before refresh: the bar is cut from its end
         if (section == Section.ACTIONS) {
             hints.add(new Hint("enter", "jobs"));
             hints.add(new Hint("w", "workflow"));
             hints.add(new Hint("t", "run workflow"));
         }
+        if (section == Section.RELEASES) {
+            hints.add(new Hint("enter", "notes"));
+            // Short, so it still fits a bar of 80 columns next to tab and esc
+            hints.add(new Hint("y", "copy"));
+        }
         hints.add(new Hint("r", "refresh"));
-        if (section == Section.ACTIONS) {
+        if (section == Section.ACTIONS || section == Section.RELEASES) {
             hints.add(new Hint("/", "filter"));
             hints.add(new Hint("S", "sort"));
             hints.add(new Hint("↑↓", "move"));
@@ -627,9 +646,9 @@ public final class KeyMap {
             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d p", "Dashboard, or the repository list"),
-            new Hint("1 2 3 4", "Repository: overview, pulls, issues, actions"),
+            new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-            new Hint("o", "Open the selected item on GitHub"),
+            new Hint("o y", "Open on GitHub; releases: copy a link"),
             new Hint("u s b w", "Update, sync, branch, reset; actions: workflow"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S", "Filter (esc clears), or choose an order"),
@@ -758,6 +777,9 @@ public final class KeyMap {
         if (event.isChar('4')) {
             return Command.TAB_ACTIONS;
         }
+        if (event.isChar('5')) {
+            return Command.TAB_RELEASES;
+        }
         if (event.isChar('/')) {
             return Command.START_FILTER;
         }
@@ -833,6 +855,9 @@ public final class KeyMap {
         }
         if (event.isChar('b') || event.isChar('B')) {
             return Command.BRANCHES;
+        }
+        if (event.isChar('y') || event.isChar('Y')) {
+            return Command.COPY_LINK;
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;

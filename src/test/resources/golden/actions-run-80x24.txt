@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
 ╭ ╭ CI #103 ─────────────────────────────────────────────────────────────────╮─╮
 │ │ ✗ Fix the parser                                                         │ │
 │ │ failure · push · main · 5m ago · took 3m 15s                             │ │

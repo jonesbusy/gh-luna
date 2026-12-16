@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pulls 2   Issues 1   Actions  v1.2.3
+ ◆ octocat/gh-luna    Overview   Pulls 2   Issues 1   Actions   Releases
 ╭ Local clone ─────────────────────────────────────────────────────────────────╮
 │ Path      /work/gh-luna                                                      │
 │ Branch    main, 2 behind origin/main                                         │

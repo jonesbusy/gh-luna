@@ -30,6 +30,8 @@ import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Release;
+import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RunJob;
@@ -204,6 +206,7 @@ public final class AppView {
                                     ? logDialog(run.log().get(), width, height)
                                     : runDialog(run, width, height, now);
                         case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
+                        case RepoPopup.ReleasePage page -> releaseDialog(page, width, height, now);
                     });
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
@@ -223,11 +226,18 @@ public final class AppView {
         String brand = " ◆ gh-luna   ";
         if (state.screen() == Screen.REPOSITORY) {
             RepoWork work = state.open().work();
-            tabs = repositoryTabs(work, false);
-            // The repository's name keeps some room: the tabs take their short labels first
-            int nameRoom = width - CharWidth.of(brand) - Line.from(tabs).width() - 3;
-            if (nameRoom < Math.min(NAME_ROOM, CharWidth.of(state.open().repo().fullName()))) {
-                tabs = repositoryTabs(work, true);
+            tabs = repositoryTabs(work, false, true);
+            // The repository's name keeps some room: the tabs take their short labels first, then the brand gives up
+            // its name, and last only the tab on screen keeps its count
+            int wanted = Math.min(NAME_ROOM, CharWidth.of(state.open().repo().fullName()));
+            if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
+                tabs = repositoryTabs(work, true, true);
+            }
+            if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
+                brand = " ◆ ";
+            }
+            if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
+                tabs = repositoryTabs(work, true, false);
             }
         } else {
             tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
@@ -268,11 +278,14 @@ public final class AppView {
     /** Room the repository's name keeps in the header before the tabs take their short labels. */
     private static final int NAME_ROOM = 24;
 
-    private List<Span> repositoryTabs(RepoWork work, boolean compact) {
+    /** {@code counts} is whether every tab shows its count; otherwise only the tab on screen does. */
+    private List<Span> repositoryTabs(RepoWork work, boolean compact, boolean counts) {
         List<Span> tabs = new ArrayList<>();
         for (Section section : Section.values()) {
             String label = compact ? section.shortLabel() : section.label();
-            tabs.add(tab(label + tabCount(work, section), section == work.section(), tabAction(section)));
+            boolean active = section == work.section();
+            String count = counts || active ? tabCount(work, section) : "";
+            tabs.add(tab(label + count, active, tabAction(section)));
             tabs.add(Span.styled(" ", theme.band()));
         }
         return tabs;
@@ -289,6 +302,7 @@ public final class AppView {
             case PULLS -> Action.Command.TAB_PULLS;
             case ISSUES -> Action.Command.TAB_ISSUES;
             case ACTIONS -> Action.Command.TAB_ACTIONS;
+            case RELEASES -> Action.Command.TAB_RELEASES;
         };
     }
 
@@ -301,12 +315,23 @@ public final class AppView {
         if (section == Section.ACTIONS) {
             return work.actions().runs().map(runs -> " " + runCount(runs)).orElse("");
         }
+        if (section == Section.RELEASES) {
+            return work.releases()
+                    .releases()
+                    .map(releases -> " " + releaseCount(releases))
+                    .orElse("");
+        }
         Pane pane = switch (section) {
-            case OVERVIEW, ACTIONS -> null;
+            case OVERVIEW, ACTIONS, RELEASES -> null;
             case PULLS -> work.pulls();
             case ISSUES -> work.issues();
         };
         return pane == null ? "" : " " + count(pane.items());
+    }
+
+    /** The number of releases as the tab shows it: 30+ when GitHub was asked for no more. */
+    private static String releaseCount(List<Release> releases) {
+        return releases.size() + (releases.size() == ReleasesClient.LIMIT ? "+" : "");
     }
 
     /** The number of runs as the tab shows it: 30+ when GitHub was asked for no more. */
@@ -590,6 +615,7 @@ public final class AppView {
             case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now, work.closedPulls());
             case ISSUES -> itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, false);
             case ACTIONS -> runList(work.actions(), bodyRows, inner, now);
+            case RELEASES -> releaseList(work.releases(), bodyRows, inner, now);
         };
     }
 
@@ -854,6 +880,238 @@ public final class AppView {
                                 theme.label())),
                 link(run.url()));
         return fitted("Selected", "", false, lines);
+    }
+
+    // Releases
+
+    /** The latest releases, the selected one in full in a tile underneath. */
+    private Column releaseList(ReleasesTab releases, int bodyRows, int inner, Instant now) {
+        List<Line> lines = new ArrayList<>();
+        Optional<Release> selected = Optional.empty();
+        releases.notice().ifPresent(note -> lines.add(noteLine(note)));
+        releases.failure().ifPresent(message -> lines.add(failure("Cannot read the releases: " + message)));
+        if (releases.filter().active()) {
+            lines.add(filterLine(releases.filter().keyword(), releases.filter().typing(), ReleasesTab.QUALIFIERS));
+        }
+        if (releases.signIn()) {
+            lines.add(line(
+                    "! Sign in to see the releases",
+                    Style.EMPTY.fg(theme.warning()).bold()));
+            lines.add(line("  Run gh auth login, or set GH_TOKEN, then press r.", theme.label()));
+        } else if (releases.releases().isEmpty()) {
+            if (releases.failure().isEmpty()) {
+                lines.add(pending("Asking GitHub for the releases"));
+            }
+        } else if (releases.allRows().isEmpty()) {
+            lines.add(line("No releases in this repository.", Style.EMPTY.bold()));
+        } else if (releases.rows().isEmpty()) {
+            lines.add(line("Nothing matches \"" + releases.filter().keyword() + "\".", theme.label()));
+        } else {
+            List<Release> rows = releases.rows();
+            int cursor = releases.clampedCursor();
+            List<Line> shown = new ArrayList<>();
+            for (int index = 0; index < rows.size(); index++) {
+                shown.add(MouseMap.picking(
+                        releaseRow(rows.get(index), index == cursor, inner, now), Optional.empty(), index));
+            }
+            int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS - lines.size());
+            lines.addAll(window(shown, cursor, room));
+            selected = Optional.of(rows.get(cursor));
+        }
+        String count =
+                releases.filter().keyword().isEmpty() || releases.releases().isEmpty()
+                        ? releases.releases().map(AppView::releaseCount).orElse("…")
+                        : releases.rows().size() + " of " + releaseCount(releases.allRows());
+        String note = count
+                + (releases.sort() == ReleaseSort.NEWEST
+                        ? ""
+                        : " · " + releases.sort().label().toLowerCase(Locale.ROOT))
+                + (releases.loading() && releases.releases().isPresent() ? " ⋯" : "");
+        Element list = tile("Releases", note, true, lines(lines)).fill();
+        return (selected.isPresent() ? column(list, releaseDetail(selected.get(), now)) : column(list)).fill();
+    }
+
+    /** A release: its kind, tag, name and age. */
+    private Line releaseRow(Release release, boolean selected, int inner, Instant now) {
+        int tagWidth = Math.min(20, Math.max(10, inner / 5));
+        int kindWidth = 12;
+        int titleWidth = Math.max(8, inner - 2 - 2 - tagWidth - kindWidth - AGE_WIDTH - 1);
+        List<Span> spans = List.of(
+                marker(selected),
+                Span.styled(releaseSymbol(release) + " ", releaseStyle(release)),
+                Span.styled(pad(fit(release.tag(), tagWidth - 1), tagWidth), referenceStyle()),
+                // The tag is already in its column: a release without a name leaves its title empty
+                Span.raw(pad(fit(release.name(), titleWidth - 1), titleWidth)),
+                Span.styled(pad(release.kind(), kindWidth), releaseStyle(release)),
+                Span.styled(padLeft(age(release.publishedAt(), now), AGE_WIDTH), theme.label()));
+        return selectable(spans, selected, inner);
+    }
+
+    /** The selected release in full: the row cuts its title, and leaves out its author and files. */
+    private Element releaseDetail(Release release, Instant now) {
+        List<Line> lines = List.of(
+                Line.from(
+                        Span.styled(release.title(), Style.EMPTY.bold()),
+                        Span.styled(
+                                release.title().equals(release.tag()) ? "" : "  " + release.tag(), referenceStyle())),
+                releaseFacts(release, now),
+                link(release.url()));
+        return fitted("Selected", "", false, lines);
+    }
+
+    /** Its kind, when it was published and by whom, and its files. */
+    private Line releaseFacts(Release release, Instant now) {
+        String ago = age(release.publishedAt(), now);
+        List<String> facts = new ArrayList<>();
+        facts.add((release.draft() ? "created " : "published ") + (ago.equals("now") ? "just now" : ago + " ago"));
+        if (!release.author().isBlank()) {
+            facts.add("by " + release.author());
+        }
+        facts.add(plural(String.valueOf(release.assets().size()), "file"));
+        if (!release.assets().isEmpty()) {
+            facts.add(plural(thousands(release.downloadCount()), "download"));
+        }
+        List<Span> spans = new ArrayList<>();
+        if (!release.kind().isEmpty()) {
+            spans.add(Span.styled(
+                    releaseSymbol(release) + " " + release.kind(),
+                    releaseStyle(release).bold()));
+            spans.add(Span.styled(" · ", theme.label()));
+        }
+        spans.add(Span.styled(String.join(" · ", facts), theme.label()));
+        return Line.from(spans);
+    }
+
+    /** Every status carries a symbol: the latest release passes, a pre-release warns, a draft is not out yet. */
+    private static String releaseSymbol(Release release) {
+        if (release.draft()) {
+            return "–";
+        }
+        if (release.prerelease()) {
+            return "!";
+        }
+        return release.latest() ? "✓" : "·";
+    }
+
+    private Style releaseStyle(Release release) {
+        if (release.draft()) {
+            return theme.label();
+        }
+        if (release.prerelease()) {
+            return Style.EMPTY.fg(theme.warning());
+        }
+        return release.latest() ? Style.EMPTY.fg(theme.success()) : theme.label();
+    }
+
+    /** Rows of notes in the release popup: what its facts, its files and its key line leave. */
+    static int releaseNotesRows(int height, Release release) {
+        return Math.max(
+                1,
+                height - 2 - 2 - 4 - releaseFileRows(height, release.downloads().size()));
+    }
+
+    /** Rows the files take in the release popup: all of them, or a third of the popup and the cursor's in view. */
+    private static int releaseFileRows(int height, int files) {
+        return files == 0 ? 0 : Math.min(files, Math.max(2, (height - 8) / 3));
+    }
+
+    /**
+     * A release: its facts, its notes, which the arrows scroll, then its files, which the arrows choose once Tab moved
+     * them there, and the link of the chosen file, which y copies.
+     */
+    private Element releaseDialog(RepoPopup.ReleasePage page, int width, int height, Instant now) {
+        Release release = page.release();
+        int inner = readerWidth(width) - 4;
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(padded(releaseFacts(release, now))));
+        List<CommentText.Row> rows = CommentText.layout(release.notes(), readerTextWidth(width));
+        int visible = releaseNotesRows(height, release);
+        int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
+        int end = Math.min(rows.size(), start + visible);
+        List<Line> notes = new ArrayList<>();
+        if (rows.isEmpty()) {
+            notes.add(line(" No release notes.", theme.label()));
+        }
+        for (CommentText.Row row : rows.subList(start, end)) {
+            notes.add(Line.from(Span.raw(" "), Span.styled(row.text(), rowStyle(row.kind()))));
+        }
+        elements.add(lines(notes, visible));
+        List<Release.Asset> files = release.downloads();
+        String position = rows.size() > visible ? "notes %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        elements.add(lineElement(Line.from(
+                Span.raw(" "),
+                Span.styled(
+                        files.isEmpty() ? "No files" : "Files",
+                        page.onFiles() ? Style.EMPTY.fg(theme.accent()).bold() : Style.EMPTY.bold()),
+                Span.styled(
+                        (files.isEmpty() ? "" : " " + release.assets().size() + " + source code")
+                                + (position.isEmpty() ? "" : " · " + position),
+                        theme.label()))));
+        List<Line> fileLines = new ArrayList<>();
+        int cursor = Math.min(page.cursor(), Math.max(0, files.size() - 1));
+        int sizeWidth = 10;
+        int countWidth = 9;
+        int nameWidth = Math.max(8, inner - 2 - sizeWidth - countWidth - 1);
+        for (int index = 0; index < files.size(); index++) {
+            Release.Asset file = files.get(index);
+            boolean chosen = index == cursor;
+            fileLines.add(selectable(
+                    List.of(
+                            Span.styled(
+                                    chosen ? "› " : "  ",
+                                    Style.EMPTY.fg(theme.accent()).bold()),
+                            Span.styled(
+                                    pad(fit(file.name(), nameWidth - 1), nameWidth),
+                                    file.source() ? theme.label() : Style.EMPTY),
+                            Span.styled(padLeft(file.source() ? "" : size(file.size()), sizeWidth), theme.label()),
+                            Span.styled(
+                                    padLeft(file.source() ? "" : "↓ " + thousands(file.downloads()), countWidth),
+                                    theme.label())),
+                    chosen && page.onFiles(),
+                    inner));
+        }
+        if (!fileLines.isEmpty()) {
+            int fileRows = releaseFileRows(height, files.size());
+            elements.add(lines(window(fileLines, cursor, fileRows), fileRows));
+        }
+        elements.add(lineElement(
+                page.selected().map(file -> padded(link(file.url()))).orElse(Line.empty())));
+        elements.add(lineElement(page.note()
+                .map(note -> padded(noteLine(note)))
+                .orElseGet(() -> line(
+                        files.isEmpty()
+                                ? " ↑↓ scroll · o browser · esc close"
+                                : page.onFiles()
+                                        ? " ↑↓ file · y copy link · tab notes · o browser · esc close"
+                                        : " ↑↓ scroll · y copy link · tab files · o browser · esc close",
+                        theme.label()))));
+        String title = release.title().equals(release.tag()) ? release.tag() : release.tag() + " · " + release.title();
+        return dialog(" " + fit(title, Math.max(8, inner - 4)).strip() + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /** A file's size as people read it: 900 B, 12 KB, 3.4 MB. */
+    static String size(long bytes) {
+        if (bytes < 1024) {
+            return bytes + " B";
+        }
+        String[] units = {"KB", "MB", "GB", "TB"};
+        double value = bytes;
+        int unit = -1;
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit++;
+        }
+        return (value < 10 ? String.format(Locale.ROOT, "%.1f", value) : String.valueOf(Math.round(value))) + " "
+                + units[unit];
+    }
+
+    /** A count with its thousands apart: 1,204. */
+    static String thousands(long count) {
+        return String.format(Locale.ROOT, "%,d", count);
     }
 
     /** A length as people read it: 45s, 3m 12s, 1h 5m. */
@@ -2394,6 +2652,7 @@ public final class AppView {
                 case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
+                case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
                 case RepoPopup.Dispatch dispatch -> {
                     if (dispatch.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -3693,6 +3952,11 @@ public final class AppView {
 
     private static Element lines(List<Line> lines) {
         return richText(Text.from(lines.toArray(Line[]::new))).ellipsis().fill();
+    }
+
+    /** Lines in a block of exactly {@code rows} rows, where two blocks share a popup. */
+    private static Element lines(List<Line> lines, int rows) {
+        return richText(Text.from(lines.toArray(Line[]::new))).ellipsis().length(rows);
     }
 
     /** Cut to the display width with an ellipsis, then padded: titles may hold wide characters or emoji. */

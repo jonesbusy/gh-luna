@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -17,13 +18,56 @@ import java.util.Optional;
 
 /**
  * A popup over a repository tab: the branch picker or the file viewer over the overview, the new issue popup over the
- * issues tab, or the workflow picker, a run and the run-workflow form over the actions tab. One at a time.
+ * issues tab, the workflow picker, a run and the run-workflow form over the actions tab, or a release over the releases
+ * tab. One at a time.
  */
 public sealed interface RepoPopup {
 
     /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
     default boolean readOnly() {
-        return this instanceof File || this instanceof Workflows || this instanceof Run;
+        return this instanceof File || this instanceof Workflows || this instanceof Run || this instanceof ReleasePage;
+    }
+
+    /**
+     * One release: its notes, then its files and source archives. Tab moves the arrows between the notes, which they
+     * scroll, and the files, which they choose; y copies the link of the chosen file wherever the arrows are.
+     *
+     * @param onFiles whether the arrows choose a file rather than scroll the notes
+     * @param scroll the first row of the notes shown
+     * @param cursor the file chosen, among {@link Release#downloads()}
+     * @param note what the last y reported
+     */
+    record ReleasePage(Release release, boolean onFiles, int scroll, int cursor, Optional<AppState.OpenRepo.Note> note)
+            implements RepoPopup {
+
+        /** The notes first, unless there are none to read: then the files, which are what is left to look at. */
+        static ReleasePage of(Release release) {
+            return new ReleasePage(release, release.notes().isBlank(), 0, 0, Optional.empty());
+        }
+
+        ReleasePage switched() {
+            return new ReleasePage(release, !onFiles, scroll, cursor, note);
+        }
+
+        ReleasePage scrolledTo(int row, int last) {
+            return new ReleasePage(release, onFiles, Math.min(Math.max(row, 0), Math.max(0, last)), cursor, note);
+        }
+
+        /** A move clears the note: it was about the file the cursor left. */
+        ReleasePage moved(int delta) {
+            int last = Math.max(0, release.downloads().size() - 1);
+            return new ReleasePage(
+                    release, onFiles, scroll, Math.min(Math.max(cursor + delta, 0), last), Optional.empty());
+        }
+
+        ReleasePage withNote(Optional<AppState.OpenRepo.Note> value) {
+            return new ReleasePage(release, onFiles, scroll, cursor, value);
+        }
+
+        Optional<Release.Asset> selected() {
+            List<Release.Asset> files = release.downloads();
+            return files.isEmpty() ? Optional.empty() : Optional.of(files.get(Math.min(cursor, files.size() - 1)));
+        }
     }
 
     /**
