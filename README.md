@@ -59,6 +59,15 @@ See [all features](docs/features.md) for the details.
 
 ## Install
 
+**GitHub CLI extension** (Linux, macOS on Apple silicon, Windows)
+
+```sh
+gh extension install jonesbusy/gh-luna
+gh luna
+```
+
+Update with `gh extension upgrade luna`. It uses your `gh auth login` token.
+
 **Homebrew** (macOS and Linux)
 
 ```sh

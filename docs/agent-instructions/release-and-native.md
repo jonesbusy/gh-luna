@@ -28,7 +28,9 @@
    the `HOMEBREW_TAP_TOKEN` secret, which the job checks before it publishes anything.
 
 Each archive holds `bin/gh-luna` (or `bin/gh-luna.exe`), `README.md` and `LICENSE`. Keep that layout, because
-`jreleaser.yml` and the Nix flake depend on it.
+`jreleaser.yml` and the Nix flake depend on it. Each native build also attaches the bare executable as
+`gh-luna-<os>-<arch>` (`linux-amd64`, `linux-arm64`, `darwin-arm64`, `windows-amd64.exe`): `gh extension install`
+looks for exactly those names, so do not rename them.
 
 ## Nix flake
 
