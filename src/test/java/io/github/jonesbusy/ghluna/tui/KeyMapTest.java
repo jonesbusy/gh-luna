@@ -225,6 +225,46 @@ class KeyMapTest {
     }
 
     @Test
+    void thePullRequestsTabOffersApproveAndMergeOnlyOnMarks() {
+        List<KeyMap.Hint> bare = KeyMap.repositoryTabHints(
+                Section.PULLS,
+                Optional.empty(),
+                false,
+                false,
+                "dashboard",
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                Optional.empty(),
+                false,
+                false);
+        List<String> keys = bare.stream().map(KeyMap.Hint::key).toList();
+        assertTrue(keys.contains("x") && !keys.contains("a m x"), keys.toString());
+        assertEquals(new KeyMap.Hint("esc", "back to dashboard"), bare.get(1));
+
+        List<KeyMap.Hint> marked = KeyMap.repositoryTabHints(
+                Section.PULLS,
+                Optional.empty(),
+                false,
+                false,
+                "dashboard",
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                Optional.empty(),
+                true,
+                true);
+        assertTrue(marked.stream().map(KeyMap.Hint::key).toList().contains("a m x"));
+        assertEquals(new KeyMap.Hint("esc", "clear"), marked.get(1));
+    }
+
+    @Test
     void pullHintsOnlyOfferWhatWouldBeAccepted() {
         List<String> none = KeyMap.pullHints(KeyMap.Offers.NONE, false, false, false).stream()
                 .map(KeyMap.Hint::key)

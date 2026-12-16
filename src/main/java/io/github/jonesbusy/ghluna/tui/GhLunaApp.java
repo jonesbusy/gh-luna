@@ -4,6 +4,7 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Size;
 import dev.tamboui.terminal.Backend;
 import dev.tamboui.toolkit.app.ToolkitApp;
+import dev.tamboui.toolkit.app.ToolkitRunner;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.event.EventResult;
 import dev.tamboui.tui.TuiConfig;
@@ -135,6 +136,14 @@ public final class GhLunaApp extends ToolkitApp {
                 .build();
     }
 
+    /** Hands a result to the render thread. A call still running when the app quits finds no runner: it is dropped. */
+    private void post(Runnable action) {
+        ToolkitRunner ui = runner();
+        if (ui != null) {
+            ui.runOnRenderThread(action);
+        }
+    }
+
     @Override
     protected void onStart() {
         setWindowTitle("gh-luna");
@@ -168,7 +177,7 @@ public final class GhLunaApp extends ToolkitApp {
             AppState state = model.state();
             Action action = MouseMap.actionFor(mouse, onScreen(state, size), overlay(state));
             if (action != Action.Command.NONE) {
-                run(model.update(action, AppView.pageRows(size.height())));
+                run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
                 return EventResult.HANDLED;
             }
         }
@@ -181,13 +190,7 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static boolean overlay(AppState state) {
-        return state.helpVisible()
-                || state.repoAction().isPresent()
-                || state.upstream().isPresent()
-                || state.sortMenu().isPresent()
-                || state.reader().isPresent()
-                || state.detailPopup().isPresent()
-                || state.bulkLabels().isPresent()
+        return state.overlaid()
                 || (state.screen() == AppState.Screen.PICKER
                         && state.picker().context().open());
     }
@@ -210,7 +213,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         boolean done = ok;
         String text = message;
-        runner().runOnRenderThread(() -> run(model.onRepoActionDone(fork.requestId(), done, text)));
+        post(() -> run(model.onRepoActionDone(fork.requestId(), done, text)));
     }
 
     /** Deletes the user's own fork: the one place a repository is deleted, after its name was typed. */
@@ -227,7 +230,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         boolean done = ok;
         String text = message;
-        runner().runOnRenderThread(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
+        post(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
     }
 
     /**
@@ -247,7 +250,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         boolean done = ok;
         String text = message;
-        runner().runOnRenderThread(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
+        post(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
     }
 
     private String removeClone(AppModel.Effect.DeleteClone delete) throws IOException {
@@ -368,21 +371,21 @@ public final class GhLunaApp extends ToolkitApp {
             locals = List.of();
         }
         List<CloneFinder.LocalClone> found = locals;
-        runner().runOnRenderThread(() -> model.onLocals(load.requestId(), found));
+        post(() -> model.onLocals(load.requestId(), found));
 
         // The organisation list is small, so it comes before the scope's repositories. A local scope asks GitHub for
         // nothing.
         if (!(load.scope() instanceof RepoScope.Local)) {
             RepoListing owners = safely(lister::owners);
-            runner().runOnRenderThread(() -> model.onOwners(load.requestId(), owners));
+            post(() -> model.onOwners(load.requestId(), owners));
         }
 
-        RepoListing listing = safely(() -> lister.list(
-                load.scope(), partial -> runner().runOnRenderThread(() -> model.onRemote(load.requestId(), partial))));
-        runner().runOnRenderThread(() -> model.onRemote(load.requestId(), listing));
+        RepoListing listing = safely(() ->
+                lister.list(load.scope(), partial -> post(() -> model.onRemote(load.requestId(), partial))));
+        post(() -> model.onRemote(load.requestId(), listing));
         if (listing instanceof RepoListing.Listed listed) {
             Set<RepoRef> gone = findGone(locals, listed, load.scope());
-            runner().runOnRenderThread(() -> model.onGone(load.requestId(), gone));
+            post(() -> model.onGone(load.requestId(), gone));
         }
     }
 
@@ -432,13 +435,13 @@ public final class GhLunaApp extends ToolkitApp {
         long id = load.requestId();
         try {
             showing(
-                    report -> work.pullRequests(load.repo(), load.closedPulls(), report),
-                    items -> runner().runOnRenderThread(() -> model.onPulls(id, items)));
+                    report -> work.pullRequests(load.repo(), load.closedPulls(), !load.fresh(), report),
+                    items -> post(() -> model.onPulls(id, items)));
             showing(
-                    report -> work.issues(load.repo(), load.closedIssues(), report),
-                    items -> runner().runOnRenderThread(() -> model.onIssues(id, items)));
+                    report -> work.issues(load.repo(), load.closedIssues(), !load.fresh(), report),
+                    items -> post(() -> model.onIssues(id, items)));
         } finally {
-            runner().runOnRenderThread(() -> model.onWorkDone(id));
+            post(() -> model.onWorkDone(id));
         }
     }
 
@@ -451,10 +454,10 @@ public final class GhLunaApp extends ToolkitApp {
         try {
             showing(
                     report -> work.search(query, load.refresh(), report),
-                    items -> runner().runOnRenderThread(() -> model.onDashboard(load.requestId(), group, items)));
+                    items -> post(() -> model.onDashboard(load.requestId(), group, items)));
         } finally {
             // After the last answer, a saved copy or GitHub's: the status bar stops saying it is refreshing
-            runner().runOnRenderThread(() -> model.onDashboardDone(load.requestId(), group));
+            post(() -> model.onDashboardDone(load.requestId(), group));
         }
     }
 
@@ -487,7 +490,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void findUpstream(AppModel.Effect.FindUpstream find) {
         RepoInfo info = safelyInfo(() -> infos.details(find.fork()));
-        runner().runOnRenderThread(() -> run(model.onUpstream(find.requestId(), info)));
+        post(() -> run(model.onUpstream(find.requestId(), info)));
     }
 
     private void findForks(AppModel.Effect.FindForks find) {
@@ -498,14 +501,14 @@ public final class GhLunaApp extends ToolkitApp {
             found = RepoForks.failed(messageOf(failure));
         }
         RepoForks result = found;
-        runner().runOnRenderThread(() -> run(model.onForks(find.requestId(), result)));
+        post(() -> run(model.onForks(find.requestId(), result)));
     }
 
     private void loadRepo(AppModel.Effect.LoadRepo load) {
         try {
             readRepo(load);
         } finally {
-            runner().runOnRenderThread(() -> model.onRepoDone(load.requestId()));
+            post(() -> model.onRepoDone(load.requestId()));
         }
     }
 
@@ -514,12 +517,12 @@ public final class GhLunaApp extends ToolkitApp {
             // A clone the scan missed (made outside gh-luna, or by an earlier run) is used rather than offered again
             Optional<Path> found = existingClone(load.root().resolve(load.repo().name()), load.repo());
             if (found.isPresent()) {
-                runner().runOnRenderThread(() -> run(model.onFoundClone(load.requestId(), found.get())));
+                post(() -> run(model.onFoundClone(load.requestId(), found.get())));
                 return;
             }
         }
         RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
-        runner().runOnRenderThread(() -> model.onRepoInfo(load.requestId(), info));
+        post(() -> model.onRepoInfo(load.requestId(), info));
         load.path().ifPresent(path -> {
             // Fetch first so ahead and behind count against GitHub now
             // A failed fetch is shown, and the local state is still read
@@ -527,21 +530,21 @@ public final class GhLunaApp extends ToolkitApp {
                 git.fetch(path);
             } catch (IOException | RuntimeException failure) {
                 String message = "Could not fetch from GitHub: " + messageOf(failure);
-                runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
+                post(() -> model.onRepoFailure(load.requestId(), message));
             }
             try {
                 GitStatus status = git.status(path);
-                runner().runOnRenderThread(() -> model.onGitStatus(load.requestId(), status));
+                post(() -> model.onGitStatus(load.requestId(), status));
             } catch (IOException | RuntimeException failure) {
                 String message = "Could not read the clone: " + messageOf(failure);
-                runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
+                post(() -> model.onRepoFailure(load.requestId(), message));
             }
             try {
                 List<String> files = git.files(path);
-                runner().runOnRenderThread(() -> model.onFiles(load.requestId(), files));
+                post(() -> model.onFiles(load.requestId(), files));
             } catch (IOException | RuntimeException failure) {
                 String message = "Could not list the files: " + messageOf(failure);
-                runner().runOnRenderThread(() -> model.onRepoFailure(load.requestId(), message));
+                post(() -> model.onRepoFailure(load.requestId(), message));
             }
         });
     }
@@ -662,7 +665,7 @@ public final class GhLunaApp extends ToolkitApp {
                     Optional.empty());
         }
         OperationResult done = result;
-        runner().runOnRenderThread(() -> run(model.onOperationDone(done)));
+        post(() -> run(model.onOperationDone(done)));
     }
 
     /**
@@ -696,7 +699,7 @@ public final class GhLunaApp extends ToolkitApp {
                     head = pullWithSettings(load.repo(), number);
                 } catch (IOException | RuntimeException failure) {
                     String message = messageOf(failure);
-                    runner().runOnRenderThread(() -> {
+                    post(() -> {
                         model.onPullFailure(id, number, message);
                         if (parts.contains(PullScreen.Part.CHECKS)) {
                             model.onPullFailure(id, number, PullScreen.Part.CHECKS, message);
@@ -704,7 +707,7 @@ public final class GhLunaApp extends ToolkitApp {
                     });
                     return;
                 }
-                runner().runOnRenderThread(() -> model.onPullHead(id, head));
+                post(() -> model.onPullHead(id, head));
                 if (parts.contains(PullScreen.Part.CHECKS)) {
                     loadChecks(load, head.headSha());
                 }
@@ -749,66 +752,66 @@ public final class GhLunaApp extends ToolkitApp {
                 throw new IllegalStateException(run.operation().label() + " is for pull requests");
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
         });
-        runner().runOnRenderThread(() -> run(model.onIssueActionDone(done)));
+        post(() -> run(model.onIssueActionDone(done)));
     }
 
     private void loadIssueTemplates(AppModel.Effect.LoadIssueTemplates load) {
         try {
             IssueTemplates templates = pulls.issueTemplates(load.repo());
-            runner().runOnRenderThread(() -> model.onIssueTemplates(load.requestId(), templates));
+            post(() -> model.onIssueTemplates(load.requestId(), templates));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onIssueTemplatesFailure(load.requestId(), message));
+            post(() -> model.onIssueTemplatesFailure(load.requestId(), message));
         }
     }
 
     private void createIssue(AppModel.Effect.CreateIssue create) {
         try {
             IssueDraft.Created created = pulls.createIssue(create.repo(), create.draft());
-            runner().runOnRenderThread(() -> run(model.onIssueCreated(create.requestId(), created)));
+            post(() -> run(model.onIssueCreated(create.requestId(), created)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onIssueRefused(create.requestId(), message));
+            post(() -> model.onIssueRefused(create.requestId(), message));
         }
     }
 
     private void loadBranches(AppModel.Effect.LoadBranches load) {
         try {
             List<String> branches = git.branches(load.checkout());
-            runner().runOnRenderThread(() -> model.onBranches(load.requestId(), branches));
+            post(() -> model.onBranches(load.requestId(), branches));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onBranchesFailure(load.requestId(), message));
+            post(() -> model.onBranchesFailure(load.requestId(), message));
         }
     }
 
     private void readFile(AppModel.Effect.ReadFile read) {
         try {
             String text = CloneFiles.read(read.checkout(), read.path());
-            runner().runOnRenderThread(() -> model.onFile(read.requestId(), text));
+            post(() -> model.onFile(read.requestId(), text));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onFileFailure(read.requestId(), message));
+            post(() -> model.onFileFailure(read.requestId(), message));
         }
     }
 
     private void loadLabels(AppModel.Effect.LoadLabels load) {
         try {
             PullClient.RepoLabels labels = pulls.labels(load.repo());
-            runner().runOnRenderThread(() -> model.onLabels(load.requestId(), labels.names(), labels.colors()));
+            post(() -> model.onLabels(load.requestId(), labels.names(), labels.colors()));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onLabelsFailure(load.requestId(), message));
+            post(() -> model.onLabelsFailure(load.requestId(), message));
         }
     }
 
     private void loadDiff(AppModel.Effect.LoadDiff load) {
         try {
             List<FileDiff> files = pulls.files(load.repo(), load.number());
-            runner().runOnRenderThread(() -> model.onDiff(load.requestId(), files));
+            post(() -> model.onDiff(load.requestId(), files));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onDiffFailure(load.requestId(), message));
+            post(() -> model.onDiffFailure(load.requestId(), message));
         }
     }
 
@@ -818,26 +821,26 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.sleep(load.delay());
             }
             List<WorkflowRun> runs = actions.runs(load.repo(), load.workflowId());
-            runner().runOnRenderThread(() -> model.onRuns(load.requestId(), runs));
+            post(() -> model.onRuns(load.requestId(), runs));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (SignInRequired needed) {
-            runner().runOnRenderThread(() -> model.onRunsSignIn(load.requestId()));
+            post(() -> model.onRunsSignIn(load.requestId()));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onRunsFailure(load.requestId(), message));
+            post(() -> model.onRunsFailure(load.requestId(), message));
         }
     }
 
     private void loadReleases(AppModel.Effect.LoadReleases load) {
         try {
             List<Release> found = releases.releases(load.repo());
-            runner().runOnRenderThread(() -> model.onReleases(load.requestId(), found));
+            post(() -> model.onReleases(load.requestId(), found));
         } catch (SignInRequired needed) {
-            runner().runOnRenderThread(() -> model.onReleasesSignIn(load.requestId()));
+            post(() -> model.onReleasesSignIn(load.requestId()));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onReleasesFailure(load.requestId(), message));
+            post(() -> model.onReleasesFailure(load.requestId(), message));
         }
     }
 
@@ -854,15 +857,14 @@ public final class GhLunaApp extends ToolkitApp {
         for (List<String> command : Clipboard.commands(System.getProperty("os.name", ""), env)) {
             try {
                 if (Processes.feed(command, copy.text(), CLIPBOARD_TIMEOUT) == 0) {
-                    runner().runOnRenderThread(
-                                    () -> model.onCopied(new AppState.OpenRepo.Note(true, "Copied " + copy.what())));
+                    post(() -> model.onCopied(new AppState.OpenRepo.Note(true, "Copied " + copy.what())));
                     return;
                 }
             } catch (IOException unavailable) {
                 // Not installed, or no display to reach: the next command, or the terminal, may still copy it
             }
         }
-        runner().runOnRenderThread(() -> {
+        post(() -> {
             try {
                 Backend backend = runner().tuiRunner().terminal().backend();
                 backend.writeRaw(Clipboard.osc52(copy.text(), env));
@@ -878,61 +880,60 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadWorkflows(AppModel.Effect.LoadWorkflows load) {
         try {
             List<Workflow> workflows = actions.workflows(load.repo());
-            runner().runOnRenderThread(() -> model.onWorkflows(load.requestId(), workflows));
+            post(() -> model.onWorkflows(load.requestId(), workflows));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onWorkflowsFailure(load.requestId(), message));
+            post(() -> model.onWorkflowsFailure(load.requestId(), message));
         }
     }
 
     private void loadJobs(AppModel.Effect.LoadJobs load) {
         try {
             List<RunJob> jobs = actions.jobs(load.repo(), load.runId());
-            runner().runOnRenderThread(() -> model.onJobs(load.requestId(), jobs));
+            post(() -> model.onJobs(load.requestId(), jobs));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onJobsFailure(load.requestId(), message));
+            post(() -> model.onJobsFailure(load.requestId(), message));
         }
     }
 
     private void loadDispatch(AppModel.Effect.LoadDispatch load) {
         try {
             Optional<WorkflowDispatch> form = actions.dispatchForm(load.repo(), load.workflowId());
-            runner().runOnRenderThread(() -> model.onDispatchForm(load.requestId(), form));
+            post(() -> model.onDispatchForm(load.requestId(), form));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onDispatchFormFailure(load.requestId(), message));
+            post(() -> model.onDispatchFormFailure(load.requestId(), message));
         }
     }
 
     private void dispatch(AppModel.Effect.Dispatch dispatch) {
         try {
             actions.dispatch(dispatch.repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs());
-            runner().runOnRenderThread(() -> run(model.onDispatched(dispatch.requestId())));
+            post(() -> run(model.onDispatched(dispatch.requestId())));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onDispatchRefused(dispatch.requestId(), message));
+            post(() -> model.onDispatchRefused(dispatch.requestId(), message));
         }
     }
 
     private void loadJobLog(AppModel.Effect.LoadJobLog load) {
         try {
             JobLog log = actions.log(load.repo(), load.jobId());
-            runner().runOnRenderThread(() -> model.onJobLog(load.requestId(), log));
+            post(() -> model.onJobLog(load.requestId(), log));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() -> model.onJobLogFailure(load.requestId(), message));
+            post(() -> model.onJobLogFailure(load.requestId(), message));
         }
     }
 
     private void loadChecks(AppModel.Effect.LoadPull load, String headSha) {
         try {
             PullDetail.Checks checks = pulls.checks(load.repo(), headSha);
-            runner().runOnRenderThread(() -> model.onPullChecks(load.requestId(), load.number(), checks));
+            post(() -> model.onPullChecks(load.requestId(), load.number(), checks));
         } catch (RuntimeException failure) {
             String message = messageOf(failure);
-            runner().runOnRenderThread(() ->
-                    model.onPullFailure(load.requestId(), load.number(), PullScreen.Part.CHECKS, message));
+            post(() -> model.onPullFailure(load.requestId(), load.number(), PullScreen.Part.CHECKS, message));
         }
     }
 
@@ -951,7 +952,7 @@ public final class GhLunaApp extends ToolkitApp {
             } catch (IOException | RuntimeException failure) {
                 apply = failed.apply(messageOf(failure));
             }
-            runner().runOnRenderThread(apply);
+            post(apply);
         });
     }
 
@@ -1019,7 +1020,7 @@ public final class GhLunaApp extends ToolkitApp {
             }
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
         });
-        runner().runOnRenderThread(() -> run(model.onPullActionDone(done)));
+        post(() -> run(model.onPullActionDone(done)));
     }
 
     /** A change that reads its message from GitHub's call, or the reason it failed. */
@@ -1140,7 +1141,7 @@ public final class GhLunaApp extends ToolkitApp {
             Browser.open(url);
         } catch (IOException | RuntimeException failure) {
             String message = "Could not start a browser. Open this link yourself: " + url;
-            runner().runOnRenderThread(() -> model.onBrowserFailure(message));
+            post(() -> model.onBrowserFailure(message));
         }
     }
 
@@ -1161,7 +1162,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         BulkResult done =
                 new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
-        runner().runOnRenderThread(() -> run(model.onBulkDone(done, run.labels())));
+        post(() -> run(model.onBulkDone(done, run.labels())));
     }
 
     private BulkResult.Outcome throttled(Semaphore slots, AppModel.Effect.RunBulk run, WorkItem item) {

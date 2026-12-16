@@ -32,6 +32,18 @@ class FilterQueryTest {
     }
 
     @Test
+    void aQuotedPhraseWithAColonIsPlainText() {
+        assertEquals(
+                List.of(new Term(Optional.empty(), "feat: list", false), new Term(Optional.empty(), "fix: x", true)),
+                FilterQuery.parse("\"feat: list\" -\"fix: x\"").terms());
+    }
+
+    @Test
+    void noCompletionInsideAnOpenQuote() {
+        assertEquals("\"fix re", FilterQuery.complete("\"fix re", ListFilter.QUALIFIERS));
+    }
+
+    @Test
     void aBareMinusOrALeadingColonIsPlainText() {
         assertEquals(
                 List.of(new Term(Optional.empty(), "-", false), new Term(Optional.empty(), ":bug", false)),

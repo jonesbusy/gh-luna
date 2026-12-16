@@ -29,6 +29,8 @@ public class AccountLookup {
             return new LookupResult.SignedIn(
                     client.viewer(token.get()), token.get().source());
         } catch (ViewerClient.RejectedTokenException e) {
+            // The next lookup asks for a fresh token, as a REST call does after a 401
+            tokens.forget();
             return new LookupResult.Rejected(token.get().source());
         } catch (IOException | RuntimeException e) {
             return new LookupResult.Failed(describe(e, token.get()));

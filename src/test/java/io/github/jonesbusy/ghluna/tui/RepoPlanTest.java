@@ -100,8 +100,9 @@ class RepoPlanTest {
         RepoPlan plan = RepoPlan.of(open);
         assertEquals(
                 RepoOperation.SWITCH_AND_UPDATE, plan.update().orElseThrow().operation());
+        // The 1 commit belongs to feat/x, not to main: the offer gives no count it does not know
         assertEquals(
-                "Switch from feat/x to main and update it with 1 new commit",
+                "Switch from feat/x to main and update it",
                 plan.update().orElseThrow().text());
     }
 

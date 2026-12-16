@@ -50,6 +50,17 @@ class CloneOperationsTest {
     }
 
     @Test
+    void aBranchThatIsOnlyBehindIsUpdatedNotReset() {
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 0, 4, 0, 0));
+        model.update(Command.RESET);
+        assertTrue(open(model).proposed().isEmpty());
+        assertEquals(
+                "main is 4 commits behind origin/main: press u to update it",
+                open(model).note().orElseThrow().text());
+        assertTrue(!RepoPlan.alreadyReset(open(model)));
+    }
+
+    @Test
     void aResetNeedsAnUpstream() {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("solo", Optional.empty(), 0, 0, 1, 0));
         model.update(Command.RESET);

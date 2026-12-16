@@ -217,11 +217,6 @@ public sealed interface PullPopup {
             return new Labels(requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty(), Map.of());
         }
 
-        /** The repository's labels, with the pull request's own added when the first page left them out. */
-        Labels withAvailable(List<String> repository) {
-            return withAvailable(repository, colors);
-        }
-
         /** The repository's labels with GitHub's colour of each. */
         Labels withAvailable(List<String> repository, Map<String, Integer> value) {
             Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
@@ -383,19 +378,20 @@ public sealed interface PullPopup {
      * The merge popup: the merges the pull request accepts now, with the methods its repository allows. It is the
      * confirmation: Enter on a row starts that merge, Esc closes it.
      */
-    record Merge(List<MergeChoice> choices, int cursor) implements PullPopup {
+    record Merge(List<MergeChoice> choices, int cursor, String headSha) implements PullPopup {
 
         public Merge {
             choices = List.copyOf(choices);
             cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
         }
 
-        static Merge of(List<MergeChoice> choices) {
-            return new Merge(choices, 0);
+        /** {@code headSha} is the commit the popup was offered for: only that one is merged. */
+        static Merge of(List<MergeChoice> choices, String headSha) {
+            return new Merge(choices, 0, headSha);
         }
 
         Merge moved(int delta) {
-            return new Merge(choices, cursor + delta);
+            return new Merge(choices, cursor + delta, headSha);
         }
 
         Optional<MergeChoice> chosen() {

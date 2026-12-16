@@ -4,7 +4,9 @@
 
 - Calls go through the Quarkiverse GitHub client (`org.kohsuke.github`), built in one place: `GitHubConnection.open`.
   Where that client reads too much (lists, pull requests, issues, writes), REST calls go through `GitHubHttp`: one
-  HTTP client, one place for the headers, a 401 as `RejectedTokenException`, and GitHub's own `message` in the error.
+  HTTP client, one place for the headers, a 401 as `RejectedTokenException`, GitHub's own `message` in the error,
+  and a redirect back to the API (a renamed repository) followed once. Reviews and an issue's comments, which GitHub
+  lists oldest first, are read from their last pages (`GitHubHttp.newest`).
   Do not build another HTTP client.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork

@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.github;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -20,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The REST calls the GitHub client library does not make well: one place builds the request, maps a 401 to {@link
@@ -48,11 +51,7 @@ final class GitHubHttp {
     }
 
     /** An answer, whatever its status. */
-    record Response(int status, Optional<String> etag, String body, Optional<String> location) {
-
-        Response(int status, Optional<String> etag, String body) {
-            this(status, etag, body, Optional.empty());
-        }
+    record Response(int status, Optional<String> etag, String body, Optional<String> location, Optional<String> link) {
 
         boolean ok() {
             return status >= 200 && status < 300;
@@ -87,7 +86,10 @@ final class GitHubHttp {
         return tokens.get().orElseThrow(SignInRequired::new);
     }
 
-    /** Blocking. Any answer but a 401 is returned for the caller to read. */
+    /**
+     * Blocking. Any answer but a 401 is returned for the caller to read. A renamed or moved repository answers with a
+     * permanent or method-keeping redirect to the API itself: that one is followed once, with the same request.
+     */
     Response exchange(
             Token token,
             String method,
@@ -96,7 +98,27 @@ final class GitHubHttp {
             Map<String, String> headers,
             Duration timeout)
             throws IOException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(endpoint + path))
+        Response response = exchangeAt(URI.create(endpoint + path), token, method, body, headers, timeout);
+        if (response.status() == 301 || response.status() == 307 || response.status() == 308) {
+            Optional<URI> moved = response.location()
+                    .map(location -> URI.create(endpoint).resolve(location))
+                    .filter(this::sameOrigin);
+            if (moved.isPresent()) {
+                return exchangeAt(moved.get(), token, method, body, headers, timeout);
+            }
+        }
+        return response;
+    }
+
+    private Response exchangeAt(
+            URI target,
+            Token token,
+            String method,
+            Optional<JsonNode> body,
+            Map<String, String> headers,
+            Duration timeout)
+            throws IOException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(target)
                 .timeout(timeout)
                 .header("Accept", "application/vnd.github+json")
                 .header("Authorization", "Bearer " + token.value())
@@ -125,7 +147,8 @@ final class GitHubHttp {
                 response.statusCode(),
                 response.headers().firstValue("ETag"),
                 response.body(),
-                response.headers().firstValue("Location"));
+                response.headers().firstValue("Location"),
+                response.headers().firstValue("Link"));
     }
 
     /** Blocking. The JSON of a successful answer; otherwise an error with GitHub's reason. */
@@ -136,6 +159,45 @@ final class GitHubHttp {
         }
         throw failure(response, path);
     }
+
+    /**
+     * Blocking. The newest entries of a list GitHub gives oldest first (reviews, an issue's comments), which has no
+     * order to ask for: its last page and the one before it, or the only page when there is one.
+     */
+    JsonNode newest(String path, int perPage) throws IOException {
+        String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
+        Response answer = exchange(token(), "GET", first, Optional.empty(), Map.of(), TIMEOUT);
+        if (!answer.ok()) {
+            throw failure(answer, first);
+        }
+        int last = answer.link().map(GitHubHttp::lastPage).orElse(1);
+        if (last <= 1) {
+            return answer.json();
+        }
+        ArrayNode all = JSON.createArrayNode();
+        if (last == 2) {
+            answer.json().forEach(all::add);
+        } else {
+            send("GET", first + "&page=" + (last - 1), Optional.empty()).forEach(all::add);
+        }
+        send("GET", first + "&page=" + last, Optional.empty()).forEach(all::add);
+        return all;
+    }
+
+    /** The page {@code rel="last"} of a {@code Link} header names, or 1 when there is none. */
+    static int lastPage(String link) {
+        for (String part : link.split(",")) {
+            if (part.contains("rel=\"last\"")) {
+                Matcher page = LAST_PAGE.matcher(part);
+                if (page.find()) {
+                    return Integer.parseInt(page.group(1));
+                }
+            }
+        }
+        return 1;
+    }
+
+    private static final Pattern LAST_PAGE = Pattern.compile("[?&]page=(\\d+)");
 
     /**
      * The last lines of a text GitHub serves, and how many came before them.
@@ -198,13 +260,17 @@ final class GitHubHttp {
 
     /** A link to follow: over HTTPS, or back to the endpoint itself (a local endpoint in tests). */
     private boolean trusted(URI target) {
+        return "https".equalsIgnoreCase(target.getScheme()) || sameOrigin(target);
+    }
+
+    /** Whether the link points back to the endpoint: the only host the token is sent to. */
+    private boolean sameOrigin(URI target) {
         URI origin = URI.create(endpoint);
-        boolean same = target.getScheme() != null
+        return target.getScheme() != null
                 && target.getScheme().equalsIgnoreCase(origin.getScheme())
                 && target.getHost() != null
                 && target.getHost().equalsIgnoreCase(origin.getHost())
                 && target.getPort() == origin.getPort();
-        return "https".equalsIgnoreCase(target.getScheme()) || same;
     }
 
     /**

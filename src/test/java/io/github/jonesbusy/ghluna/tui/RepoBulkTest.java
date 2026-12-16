@@ -206,4 +206,36 @@ class RepoBulkTest {
         assertTrue(model.state().open().work().bulk().proposed().isPresent());
         assertTrue(model.state().open().work().bulk().running().isEmpty());
     }
+
+    @Test
+    void aMarkedPullRequestGitHubNoLongerListsIsUnmarked() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        selectPull(model, 43);
+        model.update(Command.MARK);
+
+        model.update(Command.REFRESH);
+        long id = model.state().open().requestId();
+        model.onPulls(id, new Items.Ready(List.of(PullFixtures.item(43))));
+        assertEquals(List.of(42, 43), marked(model), "the issues are still on their way");
+        model.onIssues(id, new Items.Ready(List.of()));
+        model.onWorkDone(id);
+
+        assertEquals(List.of(43), marked(model));
+    }
+
+    @Test
+    void xWithNothingMarkedClosesThePullRequestUnderTheCursor() {
+        AppModel model = pulls();
+        selectPull(model, 43);
+
+        model.update(Command.CLOSE);
+
+        Dashboard.Bulk.Proposal proposal =
+                model.state().open().work().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.CLOSE, proposal.operation());
+        assertEquals(
+                List.of(43), proposal.items().stream().map(WorkItem::number).toList());
+    }
 }

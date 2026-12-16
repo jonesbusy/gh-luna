@@ -155,6 +155,38 @@ class PullModelTest {
     }
 
     @Test
+    void aCommitThatArrivesWhileTheMergePopupIsOpenIsNotMergedUnseen() {
+        AppModel model = onThePullsTab();
+        long id = find(model.update(Command.OPEN), Effect.LoadPull.class).requestId();
+        model.onPullDetail(id, detail(PullFixtures.clean()));
+        // r, then m before GitHub answers: the popup is offered for the commit on screen
+        long again = find(model.update(Command.REFRESH), Effect.LoadPull.class).requestId();
+        model.update(Command.MERGE);
+        PullRequest shown = PullFixtures.clean();
+        model.onPullHead(
+                again,
+                new PullRequest(
+                        shown.repo(),
+                        shown.number(),
+                        shown.title(),
+                        shown.author(),
+                        shown.state(),
+                        shown.draft(),
+                        shown.base(),
+                        shown.head(),
+                        "def456",
+                        shown.mergeable(),
+                        shown.mergeState(),
+                        shown.adminAccess(),
+                        shown.url()));
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertTrue(pull.running().isEmpty());
+        assertTrue(pull.note().orElseThrow().text().contains("New commits arrived"));
+    }
+
+    @Test
     void theMergePopupSendsTheChosenMethodAndEscWritesNothing() {
         AppModel model = openWith(PullFixtures.clean());
         model.update(Command.MERGE);

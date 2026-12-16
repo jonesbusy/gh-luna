@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 │ │ ↑↓ scroll · R reply · H manage · esc close                               │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  scroll  R  reply  c  comment  H  manage  esc  close  q  quit      ✓ 13:00
+  ↑↓  scroll  R  reply  c  comment  pgup/dn  page  esc  close  q  quit  ✓ 13:00

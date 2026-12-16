@@ -1,5 +1,9 @@
 package io.github.jonesbusy.ghluna.github;
 
+import static io.github.jonesbusy.ghluna.github.Json.instant;
+import static io.github.jonesbusy.ghluna.github.Json.names;
+import static io.github.jonesbusy.ghluna.github.Json.text;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -12,8 +16,6 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -34,12 +36,12 @@ import java.util.function.Supplier;
  * One pull request with its reviews, comments and changed files, or one issue with its comments, and the writes their
  * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
  * signed-in user, comment, hide, unhide or delete a comment, and create an issue from one of the repository's issue
- * templates. Each runs only after the user confirms it on the screen. Each list shows the first page GitHub returns.
+ * templates. Each runs only after the user confirms it on the screen. Reviews and comments are the latest GitHub has.
  */
 @Singleton
 public class PullClient {
 
-    /** Reviews and comments per request: the first page GitHub returns for each list. */
+    /** Reviews and comments per page: the latest one or two pages of each list are read. */
     public static final int LIMIT = 30;
 
     /** Check runs and commit statuses per request: the most GitHub returns at once. */
@@ -75,10 +77,9 @@ public class PullClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
     }
 
-    /** Blocking. The reviews of a pull request, oldest first, as GitHub lists them. */
+    /** Blocking. The latest reviews of a pull request, oldest first, as GitHub lists them. */
     public List<Review> reviews(RepoRef repo, int number) throws IOException {
-        JsonNode reviews =
-                send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews?per_page=" + LIMIT, null);
+        JsonNode reviews = http.newest("/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", LIMIT);
         List<Review> list = new ArrayList<>();
         reviews.forEach(node -> list.add(review(node)));
         return list;
@@ -89,9 +90,11 @@ public class PullClient {
         String base = "/repos/" + repo.fullName();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<JsonNode> conversation =
-                    pool.submit(() -> send("GET", base + "/issues/" + number + "/comments?per_page=" + LIMIT, null));
-            Future<JsonNode> inline =
-                    pool.submit(() -> send("GET", base + "/pulls/" + number + "/comments?per_page=" + LIMIT, null));
+                    pool.submit(() -> http.newest(base + "/issues/" + number + "/comments", LIMIT));
+            Future<JsonNode> inline = pool.submit(() -> send(
+                    "GET",
+                    base + "/pulls/" + number + "/comments?sort=created&direction=desc&per_page=" + LIMIT,
+                    null));
             List<Comment> comments = new ArrayList<>();
             join(conversation).forEach(node -> comments.add(comment(node, false)));
             join(inline).forEach(node -> comments.add(comment(node, true)));
@@ -137,10 +140,9 @@ public class PullClient {
                 colors(node.path("labels")));
     }
 
-    /** Blocking. The comments of an issue, newest first: the first page GitHub returns. */
+    /** Blocking. The latest comments of an issue, newest first. */
     public List<Comment> issueComments(RepoRef repo, int number) throws IOException {
-        JsonNode nodes =
-                send("GET", "/repos/" + repo.fullName() + "/issues/" + number + "/comments?per_page=" + LIMIT, null);
+        JsonNode nodes = http.newest("/repos/" + repo.fullName() + "/issues/" + number + "/comments", LIMIT);
         List<Comment> comments = new ArrayList<>();
         nodes.forEach(node -> comments.add(comment(node, false)));
         comments.sort(Comparator.comparing(Comment::createdAt).reversed());
@@ -409,10 +411,6 @@ public class PullClient {
         patch(repo, ISSUES, number, "body", description);
     }
 
-    /**
-     * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
-     * the issue. Nothing else changes, and no comment is ever edited.
-     */
     /** Where GitHub keeps the issue templates of a repository. */
     static final String TEMPLATE_FOLDER = ".github/ISSUE_TEMPLATE";
 
@@ -429,7 +427,15 @@ public class PullClient {
             return own.get();
         }
         if (!repo.name().equalsIgnoreCase(".github")) {
-            Optional<IssueTemplates> shared = templatesOf(new RepoRef(repo.owner(), ".github"));
+            Optional<IssueTemplates> shared;
+            try {
+                shared = templatesOf(new RepoRef(repo.owner(), ".github"));
+            } catch (ViewerClient.RejectedTokenException rejected) {
+                throw rejected;
+            } catch (IOException unreadable) {
+                // The owner's shared templates are a fallback: when they cannot be read, a blank issue still can
+                shared = Optional.empty();
+            }
             if (shared.isPresent()) {
                 return shared.get();
             }
@@ -546,6 +552,10 @@ public class PullClient {
         return body;
     }
 
+    /**
+     * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
+     * the issue. Nothing else changes, and no comment is ever edited.
+     */
     public void comment(RepoRef repo, int number, String text) throws IOException {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("A comment cannot be blank");
@@ -864,19 +874,6 @@ public class PullClient {
         });
         return colors;
     }
-
-    /** The name of each label, in GitHub's order. */
-    private static List<String> names(JsonNode labels) {
-        List<String> names = new ArrayList<>();
-        labels.forEach(label -> {
-            String name = text(label, "name");
-            if (!name.isEmpty()) {
-                names.add(name);
-            }
-        });
-        return names;
-    }
-
     /** The login of each user in a list of users, such as the assignees of an issue. */
     private static List<String> logins(JsonNode users) {
         List<String> logins = new ArrayList<>();
@@ -912,21 +909,5 @@ public class PullClient {
     static String author(JsonNode node) {
         String login = node.path("user").path("login").asText("");
         return login.isEmpty() ? "ghost" : login;
-    }
-
-    /** A pending review has no submission time yet: it reads as the epoch, so it sorts first and shows as old. */
-    static Instant instant(JsonNode node, String field) {
-        if (!node.hasNonNull(field)) {
-            return Instant.EPOCH;
-        }
-        try {
-            return Instant.parse(node.get(field).asText());
-        } catch (DateTimeParseException unreadable) {
-            return Instant.EPOCH;
-        }
-    }
-
-    private static String text(JsonNode node, String field) {
-        return node.path(field).isTextual() ? node.get(field).asText() : "";
     }
 }

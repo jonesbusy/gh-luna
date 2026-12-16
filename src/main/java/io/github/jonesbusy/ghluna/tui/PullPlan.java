@@ -112,7 +112,8 @@ public final class PullPlan {
 
     /**
      * Same as {@link #refusal(Optional, PullOperation)}. With the signed-in {@code login} known, assign is refused when
-     * the user is already assigned, and unassign when they are not; without it, both are offered.
+     * the user is already assigned, unassign when they are not, and approve on their own pull request; without it, all
+     * three are offered.
      */
     public static Optional<String> refusal(
             Optional<PullDetail> detail, PullOperation operation, Optional<String> login) {
@@ -128,9 +129,14 @@ public final class PullPlan {
             return Optional.of("Copilot reviews open pull requests only: " + name + " is "
                     + (pull.state() == WorkItem.State.MERGED ? "merged" : "closed"));
         }
-        // GitHub lets a closed or merged pull request be renamed, relabelled and commented on
+        // GitHub lets a closed or merged pull request be renamed, relabelled, commented on and assigned
         if (operation.edit()) {
             return Optional.empty();
+        }
+        if (operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN) {
+            boolean assign = operation == PullOperation.ASSIGN;
+            return login.filter(user -> pull.assigned(user) == assign)
+                    .map(ignored -> assign ? "You are already assigned to " + name : "You are not assigned to " + name);
         }
         if (pull.state() != WorkItem.State.OPEN) {
             return Optional.of(
@@ -138,10 +144,9 @@ public final class PullPlan {
                             ? name + " is already merged"
                             : name + " is closed: reopen it on GitHub first");
         }
-        if (operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN) {
-            boolean assign = operation == PullOperation.ASSIGN;
-            return login.filter(user -> pull.assigned(user) == assign)
-                    .map(ignored -> assign ? "You are already assigned to " + name : "You are not assigned to " + name);
+        if (operation == PullOperation.APPROVE
+                && login.filter(pull.author()::equalsIgnoreCase).isPresent()) {
+            return Optional.of("GitHub does not let you approve your own pull request");
         }
         if (operation == PullOperation.APPROVE || operation == PullOperation.CLOSE) {
             return Optional.empty();
@@ -256,8 +261,7 @@ public final class PullPlan {
             case PullChange.Body body ->
                 body.body().isBlank()
                         ? "Remove the description of #" + number + "?"
-                        : "Replace the description of #" + number + " ("
-                                + body.body().lines().count() + " lines)?";
+                        : "Replace the description of #" + number + " (" + lines(body.body()) + ")?";
             case PullChange.Comment comment ->
                 comment.replyTo().map(author -> "Post your reply to " + author).orElse("Post your comment") + " on #"
                         + number + " (" + lines(comment.body()) + ")?";
@@ -291,7 +295,7 @@ public final class PullPlan {
         return ask + " with " + review.effort().words() + "?" + before + " It uses Copilot credits.";
     }
 
-    /** Copilot's reviews of the pull request, oldest first, as far as the first page of reviews goes. */
+    /** Copilot's reviews of the pull request, oldest first, among the latest reviews read. */
     public static List<Review> copilotReviews(PullDetail detail) {
         return detail.reviews().stream().filter(Review::copilot).toList();
     }

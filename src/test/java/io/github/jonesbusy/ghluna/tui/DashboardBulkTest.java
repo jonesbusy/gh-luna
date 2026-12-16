@@ -335,4 +335,14 @@ class DashboardBulkTest {
         assertFalse(model.state().filtering());
         assertEquals("4", model.state().dashboard().filter(Dashboard.Group.MINE).keyword());
     }
+
+    @Test
+    void underTheHelpNoKeyProposesOrConfirms() {
+        AppModel model = dashboard();
+        model.update(Command.TOGGLE_HELP);
+        assertEquals(Effect.NONE, model.update(Command.CLOSE));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(model.state().dashboard().bulk().proposed().isEmpty());
+        assertTrue(model.state().helpVisible());
+    }
 }

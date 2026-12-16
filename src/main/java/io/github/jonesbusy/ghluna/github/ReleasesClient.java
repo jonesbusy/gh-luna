@@ -1,5 +1,8 @@
 package io.github.jonesbusy.ghluna.github;
 
+import static io.github.jonesbusy.ghluna.github.Json.instant;
+import static io.github.jonesbusy.ghluna.github.Json.text;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
@@ -10,7 +13,6 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -56,13 +58,20 @@ public class ReleasesClient {
      * is asked for rather than guessed. Without one, or when GitHub will not say, no release is marked.
      */
     private OptionalLong latest(RepoRef repo) throws IOException {
-        GitHubHttp.Response response = http.exchange(
-                http.token(),
-                "GET",
-                "/repos/" + repo.fullName() + "/releases/latest",
-                Optional.empty(),
-                Map.of(),
-                GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response;
+        try {
+            response = http.exchange(
+                    http.token(),
+                    "GET",
+                    "/repos/" + repo.fullName() + "/releases/latest",
+                    Optional.empty(),
+                    Map.of(),
+                    GitHubHttp.TIMEOUT);
+        } catch (ViewerClient.RejectedTokenException rejected) {
+            throw rejected;
+        } catch (IOException silent) {
+            return OptionalLong.empty();
+        }
         if (!response.ok()) {
             return OptionalLong.empty();
         }
@@ -108,20 +117,5 @@ public class ReleasesClient {
         return List.of(
                 new Release.Asset("Source code (zip)", 0, 0, base + ".zip", true),
                 new Release.Asset("Source code (tar.gz)", 0, 0, base + ".tar.gz", true));
-    }
-
-    private static Instant instant(JsonNode node, String field) {
-        if (!node.hasNonNull(field)) {
-            return Instant.EPOCH;
-        }
-        try {
-            return Instant.parse(node.get(field).asText());
-        } catch (DateTimeParseException unreadable) {
-            return Instant.EPOCH;
-        }
-    }
-
-    private static String text(JsonNode node, String field) {
-        return node.path(field).isTextual() ? node.get(field).asText() : "";
     }
 }

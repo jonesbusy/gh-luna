@@ -45,17 +45,21 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * State transitions of the screen. Pure: no I/O, no threads. Side effects are returned as {@link Effect}s for the app
  * loop to run, and results come back through the {@code on...} methods.
  */
 public final class AppModel {
+
+    private static final String WAIT = "Wait for the running operation to finish";
 
     /** Rows moved by Page Up and Page Down when the caller does not say how many fit on screen. */
     public static final int DEFAULT_PAGE_ROWS = 10;
@@ -90,14 +94,10 @@ public final class AppModel {
         /**
          * The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. With
          * {@code closedPulls}, the pull requests include closed and merged ones, and with {@code closedIssues}, the issues
-         * include closed ones.
+         * include closed ones. With {@code fresh}, after a change, the copy saved before it is not shown again.
          */
-        record LoadWork(long requestId, RepoRef repo, boolean closedPulls, boolean closedIssues) implements Effect {
-
-            public LoadWork(long requestId, RepoRef repo) {
-                this(requestId, repo, false, false);
-            }
-        }
+        record LoadWork(long requestId, RepoRef repo, boolean closedPulls, boolean closedIssues, boolean fresh)
+                implements Effect {}
 
         /**
          * The three dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
@@ -129,12 +129,7 @@ public final class AppModel {
                 int number,
                 String headSha,
                 Optional<PullChange> change)
-                implements Effect {
-
-            public RunPull(long requestId, PullOperation operation, RepoRef repo, int number, String headSha) {
-                this(requestId, operation, repo, number, headSha, Optional.empty());
-            }
-        }
+                implements Effect {}
 
         /**
          * Parts of one issue, each read on its own and reported as it arrives: {@link #onIssueHead}, {@link
@@ -218,10 +213,6 @@ public final class AppModel {
                 items = List.copyOf(items);
                 labels = List.copyOf(labels);
             }
-
-            public RunBulk(long requestId, PullOperation operation, List<WorkItem> items) {
-                this(requestId, operation, items, List.of());
-            }
         }
 
         /** Asks GitHub where a fork comes from, reported through {@link #onUpstream}. Read-only. */
@@ -272,18 +263,7 @@ public final class AppModel {
                 Path root,
                 String defaultBranch,
                 Optional<String> branch)
-                implements Effect {
-
-            public Run(
-                    long requestId,
-                    RepoOperation operation,
-                    RepoRef repo,
-                    Optional<Path> path,
-                    Path root,
-                    String defaultBranch) {
-                this(requestId, operation, repo, path, root, defaultBranch, Optional.empty());
-            }
-        }
+                implements Effect {}
 
         record Batch(List<Effect> effects) implements Effect {}
     }
@@ -367,14 +347,7 @@ public final class AppModel {
      * does nothing while a dialog, the help or a proposal is on screen.
      */
     private Effect pick(Action.Pick pick) {
-        if (state.helpVisible()
-                || state.upstream().isPresent()
-                || state.sortMenu().isPresent()
-                || state.reader().isPresent()
-                || state.repoAction().isPresent()
-                || state.detailPopup().isPresent()
-                || state.repoPopup().isPresent()
-                || state.bulkLabels().isPresent()) {
+        if (state.overlaid()) {
             return Effect.NONE;
         }
         return switch (state.screen()) {
@@ -430,6 +403,17 @@ public final class AppModel {
     }
 
     private Effect command(Command command, int pageRows) {
+        // The help hides every dialog: a key must not propose or confirm what the user cannot see
+        if (state.helpVisible()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case TOGGLE_HELP, CLOSE_OVERLAY -> {
+                    state = state.withHelp(false);
+                    yield Effect.NONE;
+                }
+                default -> Effect.NONE;
+            };
+        }
         if (state.repoAction().isPresent()) {
             return repoActionCommand(state.repoAction().get(), command);
         }
@@ -512,10 +496,7 @@ public final class AppModel {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeDashboardClose();
                 }
-                if (repoPullList()) {
-                    yield proposeRepoBulk(PullOperation.CLOSE);
-                }
-                if (repoIssueList()) {
+                if (repoPullList() || repoIssueList()) {
                     yield proposeRepoClose();
                 }
                 if (onOverview()) {
@@ -583,6 +564,19 @@ public final class AppModel {
         };
     }
 
+    /** How far the arrows, the page keys, Home and End move a scrolled text; empty for any other key. */
+    private static OptionalInt scrollStep(Command command, int page) {
+        return switch (command) {
+            case MOVE_UP -> OptionalInt.of(-1);
+            case MOVE_DOWN -> OptionalInt.of(1);
+            case PAGE_UP -> OptionalInt.of(-page);
+            case PAGE_DOWN -> OptionalInt.of(page);
+            case HOME -> OptionalInt.of(-FAR);
+            case END -> OptionalInt.of(FAR);
+            default -> OptionalInt.empty();
+        };
+    }
+
     /** The comment popup takes the keys while it is open: it scrolls or closes, nothing else. */
     private Effect readerCommand(Command command) {
         AppState.Reader reader = state.reader().orElseThrow();
@@ -590,14 +584,12 @@ public final class AppModel {
         int last = CommentText.layout(reader.comment().body(), AppView.readerTextWidth(width))
                         .size()
                 - visible;
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return setReader(Optional.of(reader.scrolled(step.getAsInt(), last)));
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setReader(Optional.of(reader.scrolled(-1, last)));
-            case MOVE_DOWN -> setReader(Optional.of(reader.scrolled(1, last)));
-            case PAGE_UP -> setReader(Optional.of(reader.scrolled(-Math.max(1, visible - 1), last)));
-            case PAGE_DOWN -> setReader(Optional.of(reader.scrolled(Math.max(1, visible - 1), last)));
-            case HOME -> setReader(Optional.of(reader.scrolled(-FAR, last)));
-            case END -> setReader(Optional.of(reader.scrolled(FAR, last)));
             case CLOSE_OVERLAY, OPEN -> setReader(Optional.empty());
             // e on the description edits it: the reader closes, the editor opens on the same text
             case EDIT_TITLE -> reader.description() && popupAllowed() ? openBodyEditor() : Effect.NONE;
@@ -627,8 +619,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(state.open())) {
-            updateDetail(current ->
-                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         List<Comment> rows = detail.get().conversation();
@@ -679,8 +670,7 @@ public final class AppModel {
     private Effect openCopilot() {
         PullScreen pull = state.open().work().pull().orElseThrow();
         if (isBusy(state.open())) {
-            updatePull(current ->
-                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.COPILOT_REVIEW);
@@ -732,8 +722,8 @@ public final class AppModel {
         }
         if (target.get().inline()) {
             setReader(Optional.empty());
-            updateDetail(detail -> detail.withNote(
-                    Optional.of(new Note(false, "Reply to a diff comment on GitHub, in its thread: o opens it"))));
+            updateDetail(detail -> detail.withNote(Optional.of(
+                    new Note(false, "Reply to a diff comment on GitHub, in its thread: o opens the pull request"))));
             return Effect.NONE;
         }
         return openComposer(
@@ -910,17 +900,14 @@ public final class AppModel {
 
     private Effect diffCommand(PullPopup.Diff diff, Command command) {
         DiffText.Layout layout = DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width));
-        int visible = AppView.readerRows(height);
+        int visible = AppView.diffRows(height, diff);
         int last = layout.rows().size() - visible;
-        int page = Math.max(1, visible - 1);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return setPopup(Optional.of(diff.scrolledTo(diff.scroll() + step.getAsInt(), last)));
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() - 1, last)));
-            case MOVE_DOWN -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() + 1, last)));
-            case PAGE_UP -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() - page, last)));
-            case PAGE_DOWN -> setPopup(Optional.of(diff.scrolledTo(diff.scroll() + page, last)));
-            case HOME -> setPopup(Optional.of(diff.scrolledTo(0, last)));
-            case END -> setPopup(Optional.of(diff.scrolledTo(FAR, last)));
             case FOLD -> setPopup(Optional.of(diff.scrolledTo(layout.previousFile(diff.scroll()), last)));
             case UNFOLD -> setPopup(Optional.of(diff.scrolledTo(layout.nextFile(diff.scroll()), last)));
             case OPEN_BROWSER ->
@@ -989,8 +976,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(state.open())) {
-            updateDetail(current ->
-                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         updateDetail(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
@@ -1299,9 +1285,20 @@ public final class AppModel {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
                 }
             }
-            case REPOSITORY -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+            case REPOSITORY -> {
+                // Enter ends the typing and would also confirm what waits behind it
+                if (!proposalWaits()) {
+                    focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+                }
+            }
         }
         return Effect.NONE;
+    }
+
+    /** Whether the open repository asks for a confirmation, of a change on the overview or of a bulk change. */
+    private boolean proposalWaits() {
+        OpenRepo open = state.open();
+        return open.proposed().isPresent() || open.work().bulk().proposed().isPresent();
     }
 
     /** The key S: a popup offers the orders of the list in view, with the cursor on the current one. */
@@ -1531,8 +1528,21 @@ public final class AppModel {
     /** Both lists of the repository have given their last answer. */
     public void onWorkDone(long requestId) {
         if (isCurrentLists(requestId)) {
-            setOpen(state.open().withProgress(state.open().progress().done(OpenRepo.Part.LISTS, now())));
+            OpenRepo open = state.open().withProgress(state.open().progress().done(OpenRepo.Part.LISTS, now()));
+            RepoWork work = open.work();
+            // A marked item GitHub no longer lists (merged or closed elsewhere) must not be acted on unseen
+            if (work.pulls().items() instanceof Items.Ready
+                    && work.issues().items() instanceof Items.Ready
+                    && work.bulk().running().isEmpty()) {
+                open = open.withWork(work.withBulk(work.bulk().retaining(item -> listed(work, item))));
+            }
+            setOpen(open);
         }
+    }
+
+    private static boolean listed(RepoWork work, WorkItem item) {
+        return Stream.concat(work.pulls().allRows().stream(), work.issues().allRows().stream())
+                .anyMatch(row -> Dashboard.Bulk.sameItem(row, item));
     }
 
     public void onPulls(long requestId, Items items) {
@@ -1707,12 +1717,16 @@ public final class AppModel {
         }
         return switch (state.screen()) {
             case REPOSITORY -> {
-                if (state.open().proposed().isPresent()) {
+                if (proposalWaits()) {
                     yield Effect.NONE;
                 }
                 if (state.open().work().detailOpen()) {
                     DetailScreen detail = state.open().work().detail().orElseThrow();
                     if (detail.proposed().isPresent() || detail.shownPopup().isPresent()) {
+                        yield Effect.NONE;
+                    }
+                    if (detail.running().isPresent()) {
+                        updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
                         yield Effect.NONE;
                     }
                     OpenRepo open = state.open();
@@ -1732,7 +1746,7 @@ public final class AppModel {
      * their lists the first time they are shown.
      */
     private Effect selectTab(Section section) {
-        if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen()) {
+        if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen() && !proposalWaits()) {
             setOpen(state.open().withWork(state.open().work().withSection(section)));
             if (section == Section.ACTIONS && !state.open().work().actions().asked()) {
                 return loadRuns();
@@ -1970,24 +1984,26 @@ public final class AppModel {
     }
 
     /**
-     * x on the issues tab: proposes closing the marked issues as completed, or the issue under the cursor when nothing
-     * is marked, for Enter to confirm. x again on the proposal closes them as not planned.
+     * x on the pull requests or issues tab, as on the dashboard: proposes closing the marked items, or the one under the
+     * cursor when nothing is marked, for Enter to confirm. x again on a proposal that names an issue closes it as not
+     * planned.
      */
     private Effect proposeRepoClose() {
         OpenRepo open = state.open();
         if (open.work().bulk().running().isPresent()) {
-            return refuseRepoBulk("Wait for the running operation to finish");
+            return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
         if (!marked.isEmpty()) {
             return proposeRepoOn(PullOperation.CLOSE, marked);
         }
-        Optional<WorkItem> item = open.work().issues().selected();
+        Optional<WorkItem> item = open.work().pane().flatMap(Pane::selected);
         if (item.isEmpty()) {
             return refuseRepoBulk("Nothing selected");
         }
         if (item.get().state() != WorkItem.State.OPEN) {
-            return refuseRepoBulk("#" + item.get().number() + " is already closed");
+            return refuseRepoBulk("#" + item.get().number() + " is already "
+                    + (item.get().state() == WorkItem.State.MERGED ? "merged" : "closed"));
         }
         return proposeRepoOn(PullOperation.CLOSE, List.of(item.get()));
     }
@@ -2000,7 +2016,7 @@ public final class AppModel {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.running().isPresent()) {
-            return refuseBulk("Wait for the running operation to finish");
+            return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
             return proposeOn(PullOperation.CLOSE, bulk.marked());
@@ -2022,7 +2038,7 @@ public final class AppModel {
     private Effect proposeBulk(PullOperation operation) {
         Dashboard.Bulk bulk = state.dashboard().bulk();
         if (bulk.running().isPresent()) {
-            return refuseBulk("Wait for the running operation to finish");
+            return refuseBulk(WAIT);
         }
         if (bulk.marked().isEmpty()) {
             return refuseBulk("Mark pull requests with space first");
@@ -2041,7 +2057,7 @@ public final class AppModel {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.running().isPresent()) {
-            return refuseBulk("Wait for the running operation to finish");
+            return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
             return proposeOn(operation, bulk.marked());
@@ -2104,7 +2120,7 @@ public final class AppModel {
         boolean dashboard = state.screen() == Screen.DASHBOARD;
         Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
-            return setListBulk(bulk.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return setListBulk(bulk.withNote(Optional.of(new Note(false, WAIT))));
         }
         List<WorkItem> items = dashboard ? bulk.marked() : repoMarks();
         if (items.isEmpty()) {
@@ -2162,7 +2178,7 @@ public final class AppModel {
 
     private Effect proposeRepoBulk(PullOperation operation) {
         if (state.open().work().bulk().running().isPresent()) {
-            return refuseRepoBulk("Wait for the running operation to finish");
+            return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
         if (marked.isEmpty()) {
@@ -2175,7 +2191,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         Dashboard.Bulk bulk = open.work().bulk();
         if (bulk.running().isPresent()) {
-            return refuseRepoBulk("Wait for the running operation to finish");
+            return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
         if (!marked.isEmpty()) {
@@ -2285,7 +2301,7 @@ public final class AppModel {
             setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
                     .withIssues(Items.mapped(work.issues().items(), change), now())
                     .withBulk(changed.finished(changed.marked(), note))));
-            return reloadRepo();
+            return loadWork();
         }
         if (isAssignment(result.operation())) {
             setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
@@ -2301,7 +2317,7 @@ public final class AppModel {
         } else {
             setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
         }
-        return reloadRepo();
+        return loadWork();
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
@@ -2396,7 +2412,7 @@ public final class AppModel {
         List<Effect> effects = new ArrayList<>(List.of(
                 new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
                 new Effect.LoadWork(
-                        id, open.repo(), open.work().closedPulls(), open.work().closedIssues())));
+                        id, open.repo(), open.work().closedPulls(), open.work().closedIssues(), false)));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
         }
@@ -2432,7 +2448,8 @@ public final class AppModel {
                 id,
                 state.open().repo(),
                 state.open().work().closedPulls(),
-                state.open().work().closedIssues());
+                state.open().work().closedIssues(),
+                true);
     }
 
     /** Whether the arrows go to the file tree: the overview of a clone, with nothing proposed or open over it. */
@@ -2483,7 +2500,7 @@ public final class AppModel {
     private Effect propose(RepoOperation operation) {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         // Another proposal drops a picked branch waiting behind the confirm line, so Esc does not bring it back
@@ -2544,7 +2561,7 @@ public final class AppModel {
     private Effect openBranches() {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = RepoPlan.switchRefusal(open);
@@ -2985,15 +3002,12 @@ public final class AppModel {
         LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
         int visible = AppView.readerRows(height);
         int last = layout.rows().size() - visible;
-        int page = Math.max(1, visible - 1);
         int scroll = log.scroll();
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return set.apply(Optional.of(log.scrolledTo(scroll + step.getAsInt(), last)));
+        }
         return switch (command) {
-            case MOVE_UP -> set.apply(Optional.of(log.scrolledTo(scroll - 1, last)));
-            case MOVE_DOWN -> set.apply(Optional.of(log.scrolledTo(scroll + 1, last)));
-            case PAGE_UP -> set.apply(Optional.of(log.scrolledTo(scroll - page, last)));
-            case PAGE_DOWN -> set.apply(Optional.of(log.scrolledTo(scroll + page, last)));
-            case HOME -> set.apply(Optional.of(log.scrolledTo(0, last)));
-            case END -> set.apply(Optional.of(log.scrolledTo(FAR, last)));
             case FOLD -> set.apply(Optional.of(log.scrolledTo(layout.previousGroup(scroll), last)));
             case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextGroup(scroll), last)));
             default -> Effect.NONE;
@@ -3133,16 +3147,14 @@ public final class AppModel {
                 - visible;
         IntFunction<Effect> step = delta -> setRepoPopup(
                 Optional.of(page.onFiles() ? page.moved(delta) : page.scrolledTo(page.scroll() + delta, last)));
+        OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
+        if (moved.isPresent()) {
+            return step.apply(moved.getAsInt());
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case NEXT_TAB, PREVIOUS_TAB ->
                 page.release().downloads().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(page.switched()));
-            case MOVE_UP -> step.apply(-1);
-            case MOVE_DOWN -> step.apply(1);
-            case PAGE_UP -> step.apply(-Math.max(1, visible - 1));
-            case PAGE_DOWN -> step.apply(Math.max(1, visible - 1));
-            case HOME -> step.apply(-FAR);
-            case END -> step.apply(FAR);
             case COPY_LINK ->
                 page.selected()
                         .<Effect>map(asset -> new Effect.Copy(asset.url(), "the link of " + asset.name()))
@@ -3191,7 +3203,7 @@ public final class AppModel {
     private Effect openNewIssue() {
         OpenRepo open = state.open();
         if (isBusy(open)) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -3434,15 +3446,12 @@ public final class AppModel {
     private Effect fileCommand(RepoPopup.File file, Command command) {
         int visible = AppView.readerRows(height);
         int last = file.lineCount() - visible;
-        int page = Math.max(1, visible - 1);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + step.getAsInt(), last)));
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() - 1, last)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + 1, last)));
-            case PAGE_UP -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() - page, last)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + page, last)));
-            case HOME -> setRepoPopup(Optional.of(file.scrolledTo(0, last)));
-            case END -> setRepoPopup(Optional.of(file.scrolledTo(FAR, last)));
             case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
             case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
             case CLOSE_OVERLAY, OPEN -> setRepoPopup(Optional.empty());
@@ -3579,6 +3588,11 @@ public final class AppModel {
             updateDetail(current -> current.withProposed(Optional.empty()));
             return;
         }
+        // The running change is only known to this screen: leaving it would drop its result or apply it elsewhere
+        if (detail.running().isPresent()) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return;
+        }
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
         if (detail.fromDashboard()) {
@@ -3596,7 +3610,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(open)) {
-            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<PullDetail> detail = open.work().pull().get().detail();
@@ -3607,9 +3621,10 @@ public final class AppModel {
             return Effect.NONE;
         }
         List<MergeChoice> choices = PullPlan.mergeChoices(detail.orElseThrow());
+        String headSha = detail.orElseThrow().pull().headSha();
         updatePull(pull -> pull.withProposed(Optional.empty())
                 .withNote(Optional.empty())
-                .withPopup(Optional.of(PullPopup.Merge.of(choices))));
+                .withPopup(Optional.of(PullPopup.Merge.of(choices, headSha))));
         return Effect.NONE;
     }
 
@@ -3622,16 +3637,22 @@ public final class AppModel {
             case HOME -> setPopup(Optional.of(merge.moved(-FAR)));
             case END -> setPopup(Optional.of(merge.moved(FAR)));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
-            case OPEN -> merge.chosen().map(this::startMerge).orElseGet(() -> setPopup(Optional.empty()));
+            case OPEN ->
+                merge.chosen()
+                        .map(choice -> startMerge(choice, merge.headSha()))
+                        .orElseGet(() -> setPopup(Optional.empty()));
             default -> Effect.NONE;
         };
     }
 
-    private Effect startMerge(MergeChoice choice) {
+    private Effect startMerge(MergeChoice choice, String shownSha) {
         OpenRepo open = state.open();
         PullScreen pull = open.work().pull().orElseThrow();
         Optional<String> refusal = PullPlan.refusal(
-                pull.detail(), choice.operation(), state.picker().login());
+                        pull.detail(), choice.operation(), state.picker().login())
+                .or(() -> pull.detail()
+                        .filter(detail -> !detail.pull().headSha().equals(shownSha))
+                        .map(detail -> "New commits arrived on #" + pull.number() + ": press m to look again"));
         if (refusal.isPresent()) {
             updatePull(current ->
                     current.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
@@ -3644,8 +3665,7 @@ public final class AppModel {
                 .withRunning(Optional.of(choice.operation()))
                 .withNote(Optional.empty()));
         // The head sha the user was shown: GitHub refuses the merge if a newer commit has arrived since
-        String headSha = pull.detail().orElseThrow().pull().headSha();
-        return new Effect.RunPull(id, choice.operation(), open.repo(), pull.number(), headSha, choice.change());
+        return new Effect.RunPull(id, choice.operation(), open.repo(), pull.number(), shownSha, choice.change());
     }
 
     /** Waits for Enter. A change GitHub would refuse is refused here, with the reason. */
@@ -3655,7 +3675,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (isBusy(open)) {
-            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = PullPlan.refusal(
@@ -3902,8 +3922,7 @@ public final class AppModel {
     private Effect proposeIssue(PullOperation operation) {
         OpenRepo open = state.open();
         if (isBusy(open)) {
-            updateIssue(
-                    issue -> issue.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            updateIssue(issue -> issue.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         IssueScreen issue = open.work().issue().orElseThrow();
@@ -4203,7 +4222,7 @@ public final class AppModel {
     private Effect proposeDeleteClone() {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = RepoPlan.deleteCloneRefusal(open);

@@ -27,44 +27,18 @@ public record AppState(
         Optional<SortMenu> sortMenu) {
 
     public AppState(
-            Screen screen,
-            Screen home,
-            OpenRepo open,
-            PickerState picker,
-            Dashboard dashboard,
-            boolean helpVisible,
-            Optional<Upstream> upstream,
-            Optional<Reader> reader,
-            Optional<RepoAction> repoAction) {
-        this(screen, home, open, picker, dashboard, helpVisible, upstream, reader, repoAction, Optional.empty());
-    }
-
-    public AppState(
-            Screen screen,
-            Screen home,
-            OpenRepo open,
-            PickerState picker,
-            Dashboard dashboard,
-            boolean helpVisible,
-            Optional<Upstream> upstream,
-            Optional<Reader> reader) {
-        this(screen, home, open, picker, dashboard, helpVisible, upstream, reader, Optional.empty());
-    }
-
-    public AppState(
-            Screen screen,
-            Screen home,
-            OpenRepo open,
-            PickerState picker,
-            Dashboard dashboard,
-            boolean helpVisible,
-            Optional<Upstream> upstream) {
-        this(screen, home, open, picker, dashboard, helpVisible, upstream, Optional.empty());
-    }
-
-    public AppState(
             Screen screen, Screen home, OpenRepo open, PickerState picker, Dashboard dashboard, boolean helpVisible) {
-        this(screen, home, open, picker, dashboard, helpVisible, Optional.empty());
+        this(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                helpVisible,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
     }
 
     /**
@@ -119,10 +93,6 @@ public record AppState(
      * @param description whether the text is the pull request's description rather than a comment
      */
     public record Reader(Comment comment, int scroll, boolean description) {
-
-        public Reader(Comment comment, int scroll) {
-            this(comment, scroll, false);
-        }
 
         Reader scrolled(int delta, int last) {
             return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)), description);
@@ -236,6 +206,18 @@ public record AppState(
     /** Whether the branch picker is open: the keys then type its filter. */
     public boolean pickingBranch() {
         return repoPopup().filter(RepoPopup.Branches.class::isInstance).isPresent();
+    }
+
+    /** Whether the help or a dialog covers the screen: a click on what lies under it does nothing. */
+    public boolean overlaid() {
+        return helpVisible()
+                || repoAction().isPresent()
+                || upstream().isPresent()
+                || sortMenu().isPresent()
+                || reader().isPresent()
+                || detailPopup().isPresent()
+                || repoPopup().isPresent()
+                || bulkLabels().isPresent();
     }
 
     /**
