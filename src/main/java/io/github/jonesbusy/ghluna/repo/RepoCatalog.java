@@ -36,12 +36,7 @@ public final class RepoCatalog {
      * @param group the heading the row sits under
      */
     public record Entry(
-            RepoRef repo, Source source, Optional<Path> path, boolean current, String group, RepoFlags flags) {
-
-        public Entry(RepoRef repo, Source source, Optional<Path> path, boolean current, String group) {
-            this(repo, source, path, current, group, RepoFlags.NONE);
-        }
-    }
+            RepoRef repo, Source source, Optional<Path> path, boolean current, String group, RepoFlags flags) {}
 
     private RepoCatalog() {}
 

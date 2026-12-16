@@ -1,5 +1,8 @@
 package io.github.jonesbusy.ghluna.github;
 
+import static io.github.jonesbusy.ghluna.github.Json.instant;
+import static io.github.jonesbusy.ghluna.github.Json.text;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
@@ -11,7 +14,6 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -193,20 +195,5 @@ public class ActionsClient {
                 "POST",
                 "/repos/" + repo.fullName() + "/actions/workflows/" + workflowId + "/dispatches",
                 Optional.of(body));
-    }
-
-    private static Instant instant(JsonNode node, String field) {
-        if (!node.hasNonNull(field)) {
-            return Instant.EPOCH;
-        }
-        try {
-            return Instant.parse(node.get(field).asText());
-        } catch (DateTimeParseException unreadable) {
-            return Instant.EPOCH;
-        }
-    }
-
-    private static String text(JsonNode node, String field) {
-        return node.path(field).isTextual() ? node.get(field).asText() : "";
     }
 }

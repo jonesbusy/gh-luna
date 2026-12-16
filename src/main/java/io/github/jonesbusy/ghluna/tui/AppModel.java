@@ -128,12 +128,7 @@ public final class AppModel {
                 int number,
                 String headSha,
                 Optional<PullChange> change)
-                implements Effect {
-
-            public RunPull(long requestId, PullOperation operation, RepoRef repo, int number, String headSha) {
-                this(requestId, operation, repo, number, headSha, Optional.empty());
-            }
-        }
+                implements Effect {}
 
         /**
          * Parts of one issue, each read on its own and reported as it arrives: {@link #onIssueHead}, {@link
@@ -217,10 +212,6 @@ public final class AppModel {
                 items = List.copyOf(items);
                 labels = List.copyOf(labels);
             }
-
-            public RunBulk(long requestId, PullOperation operation, List<WorkItem> items) {
-                this(requestId, operation, items, List.of());
-            }
         }
 
         /** Asks GitHub where a fork comes from, reported through {@link #onUpstream}. Read-only. */
@@ -271,18 +262,7 @@ public final class AppModel {
                 Path root,
                 String defaultBranch,
                 Optional<String> branch)
-                implements Effect {
-
-            public Run(
-                    long requestId,
-                    RepoOperation operation,
-                    RepoRef repo,
-                    Optional<Path> path,
-                    Path root,
-                    String defaultBranch) {
-                this(requestId, operation, repo, path, root, defaultBranch, Optional.empty());
-            }
-        }
+                implements Effect {}
 
         record Batch(List<Effect> effects) implements Effect {}
     }

@@ -1,5 +1,9 @@
 package io.github.jonesbusy.ghluna.github;
 
+import static io.github.jonesbusy.ghluna.github.Json.instant;
+import static io.github.jonesbusy.ghluna.github.Json.names;
+import static io.github.jonesbusy.ghluna.github.Json.text;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -12,8 +16,6 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -409,10 +411,6 @@ public class PullClient {
         patch(repo, ISSUES, number, "body", description);
     }
 
-    /**
-     * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
-     * the issue. Nothing else changes, and no comment is ever edited.
-     */
     /** Where GitHub keeps the issue templates of a repository. */
     static final String TEMPLATE_FOLDER = ".github/ISSUE_TEMPLATE";
 
@@ -554,6 +552,10 @@ public class PullClient {
         return body;
     }
 
+    /**
+     * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
+     * the issue. Nothing else changes, and no comment is ever edited.
+     */
     public void comment(RepoRef repo, int number, String text) throws IOException {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("A comment cannot be blank");
@@ -872,19 +874,6 @@ public class PullClient {
         });
         return colors;
     }
-
-    /** The name of each label, in GitHub's order. */
-    private static List<String> names(JsonNode labels) {
-        List<String> names = new ArrayList<>();
-        labels.forEach(label -> {
-            String name = text(label, "name");
-            if (!name.isEmpty()) {
-                names.add(name);
-            }
-        });
-        return names;
-    }
-
     /** The login of each user in a list of users, such as the assignees of an issue. */
     private static List<String> logins(JsonNode users) {
         List<String> logins = new ArrayList<>();
@@ -920,21 +909,5 @@ public class PullClient {
     static String author(JsonNode node) {
         String login = node.path("user").path("login").asText("");
         return login.isEmpty() ? "ghost" : login;
-    }
-
-    /** A pending review has no submission time yet: it reads as the epoch, so it sorts first and shows as old. */
-    static Instant instant(JsonNode node, String field) {
-        if (!node.hasNonNull(field)) {
-            return Instant.EPOCH;
-        }
-        try {
-            return Instant.parse(node.get(field).asText());
-        } catch (DateTimeParseException unreadable) {
-            return Instant.EPOCH;
-        }
-    }
-
-    private static String text(JsonNode node, String field) {
-        return node.path(field).isTextual() ? node.get(field).asText() : "";
     }
 }

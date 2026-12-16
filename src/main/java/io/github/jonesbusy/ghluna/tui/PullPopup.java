@@ -217,11 +217,6 @@ public sealed interface PullPopup {
             return new Labels(requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty(), Map.of());
         }
 
-        /** The repository's labels, with the pull request's own added when the first page left them out. */
-        Labels withAvailable(List<String> repository) {
-            return withAvailable(repository, colors);
-        }
-
         /** The repository's labels with GitHub's colour of each. */
         Labels withAvailable(List<String> repository, Map<String, Integer> value) {
             Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));

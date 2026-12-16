@@ -104,9 +104,6 @@ public final class AppView {
     /** Rows of the checks tile before the list is cut short: the first ones are the ones that need attention. */
     private static final int MAX_CHECK_ROWS = 5;
 
-    /** Rows the comments tile keeps before the next step offers the diff and the editors on a line of its own. */
-    private static final int COMMENT_ROWS = 3;
-
     private static final int NUMBER_WIDTH = 7;
     private static final int AGE_WIDTH = 4;
     private static final int LABEL_WIDTH = 10;
@@ -1890,11 +1887,6 @@ public final class AppView {
                 Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()), Span.styled(question, Style.EMPTY.bold()));
     }
 
-    /** The keys under a question: Enter confirms, Esc cancels. */
-    private Line confirmChips() {
-        return confirmChips(List.of());
-    }
-
     /** Enter and Esc, with {@code middle} between them: another key the proposal accepts. */
     private Line confirmChips(List<Span> middle) {
         List<Span> spans = new ArrayList<>(
@@ -2584,12 +2576,6 @@ public final class AppView {
             plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
         }
         return lines;
-    }
-
-    private Line offerLine(String key, String text) {
-        String chip = " " + key + " ";
-        return Line.from(
-                Span.styled(chip, theme.keyChip()), Span.raw(" ".repeat(Math.max(1, 8 - chip.length())) + text));
     }
 
     /** Names the operation's outcome in plain words, and the exact change it will make. */

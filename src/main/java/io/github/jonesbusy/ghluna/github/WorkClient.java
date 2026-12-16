@@ -186,13 +186,7 @@ public class WorkClient {
                 continue;
             }
             JsonNode labelNodes = issue.path("labels").path("nodes");
-            List<String> labels = new ArrayList<>();
-            for (JsonNode label : labelNodes) {
-                String name = label.path("name").asText("");
-                if (!name.isEmpty()) {
-                    labels.add(name);
-                }
-            }
+            List<String> labels = Json.names(labelNodes);
             String login = issue.path("author").path("login").asText("");
             items.add(new WorkItem(
                     WorkItem.Kind.ISSUE,
@@ -204,7 +198,7 @@ public class WorkClient {
                     false,
                     Optional.empty(),
                     labels,
-                    PullClient.instant(issue, "updatedAt"),
+                    Json.instant(issue, "updatedAt"),
                     issue.path("url").asText(""),
                     PullClient.colors(labelNodes)));
         }
@@ -351,13 +345,7 @@ public class WorkClient {
         WorkItem.State state = merged != null
                 ? WorkItem.State.MERGED
                 : "closed".equals(text(node, "state")) ? WorkItem.State.CLOSED : WorkItem.State.OPEN;
-        List<String> labels = new ArrayList<>();
-        for (JsonNode label : node.path("labels")) {
-            String name = label.path("name").asText("");
-            if (!name.isEmpty()) {
-                labels.add(name);
-            }
-        }
+        List<String> labels = Json.names(node.path("labels"));
         return new WorkItem(
                 pullRequest ? WorkItem.Kind.PULL_REQUEST : WorkItem.Kind.ISSUE,
                 repo,
@@ -370,7 +358,7 @@ public class WorkClient {
                         ? Optional.of(node.path("head").path("ref").asText())
                         : Optional.empty(),
                 labels,
-                PullClient.instant(node, "updated_at"),
+                Json.instant(node, "updated_at"),
                 node.path("html_url").asText(""),
                 PullClient.colors(node.path("labels")));
     }

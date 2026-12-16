@@ -30,48 +30,6 @@ public record RepoWork(
         ActionsTab actions,
         ReleasesTab releases) {
 
-    public RepoWork(
-            Section section, Pane pulls, Pane issues, Optional<PullScreen> pull, FileTree files, Dashboard.Bulk bulk) {
-        this(
-                section,
-                pulls,
-                issues,
-                pull,
-                Optional.empty(),
-                files,
-                bulk,
-                false,
-                false,
-                Optional.empty(),
-                ActionsTab.initial(),
-                ReleasesTab.initial());
-    }
-
-    public RepoWork(
-            Section section,
-            Pane pulls,
-            Pane issues,
-            Optional<PullScreen> pull,
-            Optional<IssueScreen> issue,
-            FileTree files,
-            Dashboard.Bulk bulk,
-            boolean closedPulls,
-            Optional<RepoPopup> popup) {
-        this(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                false,
-                popup,
-                ActionsTab.initial(),
-                ReleasesTab.initial());
-    }
-
     public static RepoWork initial() {
         return new RepoWork(
                 Section.OVERVIEW,
