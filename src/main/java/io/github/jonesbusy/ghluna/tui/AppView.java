@@ -262,10 +262,13 @@ public final class AppView {
         if (state.screen() == Screen.REPOSITORY) {
             int room = width - CharWidth.of(brand) - tabsWidth - 3 - (showVersion ? right.length() : 0);
             String name = state.open().repo().fullName();
-            spans.add(Span.styled(
-                    CharWidth.of(name) > room ? fit(name, Math.max(8, room)).strip() : name,
-                    theme.band().bold()));
-            spans.add(Span.styled("   ", theme.band()));
+            // The tabs are never cut: with too little room left, the name goes
+            if (CharWidth.of(name) <= room || room >= 4) {
+                spans.add(Span.styled(
+                        CharWidth.of(name) > room ? fit(name, room).strip() : name,
+                        theme.band().bold()));
+                spans.add(Span.styled("   ", theme.band()));
+            }
         }
         spans.addAll(tabs);
         Element left = richText(Text.from(Line.from(spans)))
@@ -859,9 +862,8 @@ public final class AppView {
 
     /** The selected run in full: the rows cut its title, and leave out its event, actor and length. */
     private Element runDetail(WorkflowRun run, Instant now) {
-        String ago = age(run.startedAt(), now);
         List<String> facts = new ArrayList<>(List.of(run.event(), run.branch(), "by " + run.actor()));
-        facts.add(ago.equals("now") ? "just now" : ago + " ago");
+        facts.add(ago(run.startedAt(), now));
         run.took().ifPresent(took -> facts.add("took " + took(took)));
         if (run.attempt() > 1) {
             facts.add("attempt " + run.attempt());
@@ -965,9 +967,8 @@ public final class AppView {
 
     /** Its kind, when it was published and by whom, and its files. */
     private Line releaseFacts(Release release, Instant now) {
-        String ago = age(release.publishedAt(), now);
         List<String> facts = new ArrayList<>();
-        facts.add((release.draft() ? "created " : "published ") + (ago.equals("now") ? "just now" : ago + " ago"));
+        facts.add((release.draft() ? "created " : "published ") + ago(release.publishedAt(), now));
         if (!release.author().isBlank()) {
             facts.add("by " + release.author());
         }
@@ -1283,10 +1284,9 @@ public final class AppView {
                 Span.raw(" "),
                 Span.styled(checkSymbol(run.outcome()) + " ", checkStyle(run.outcome())),
                 Span.styled(fit(run.title(), Math.max(8, inner - 2)), Style.EMPTY.bold()))));
-        String ago = age(run.startedAt(), now);
         elements.add(lineElement(line(
                 " " + run.state() + " · " + run.event() + " · " + run.branch() + " · "
-                        + (ago.equals("now") ? "just now" : ago + " ago")
+                        + ago(run.startedAt(), now)
                         + run.took().map(took -> " · took " + took(took)).orElse(""),
                 theme.label())));
         List<Line> rows = new ArrayList<>();
@@ -1332,7 +1332,8 @@ public final class AppView {
             }
             popup.failure().ifPresent(message -> rows.add(failure(message)));
         }
-        int room = Math.max(1, height - 2 - 2 - 2);
+        // The popup's border and margin, its title, facts and key lines
+        int room = Math.max(1, height - 7);
         // The steps under the cursor stay in view with their job
         List<Line> shown = window(rows, cursorLine, room);
         elements.add(lines(shown));
@@ -1859,8 +1860,7 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         lines.add(line("#" + issue.number() + "  " + issue.title(), Style.EMPTY.bold()));
         lines.add(line(
-                issue.repo().fullName() + " · by " + issue.author() + " · opened " + age(issue.createdAt(), now)
-                        + " ago",
+                issue.repo().fullName() + " · by " + issue.author() + " · opened " + ago(issue.createdAt(), now),
                 theme.label()));
         PullPlan.Status status = IssuePlan.status(issue);
         lines.add(Line.from(
@@ -2276,8 +2276,8 @@ public final class AppView {
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
                 kindIcon(item),
-                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
-                Span.raw(fit(item.title(), columns.title() - 1) + " ")));
+                Span.styled(number(item), theme.label()),
+                Span.raw(fit(item.title(), Math.max(1, columns.title() - 1 - numberOverflow(item))) + " ")));
         spans.addAll(labelsAndAuthor(item, columns));
         spans.add(Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
@@ -2324,8 +2324,8 @@ public final class AppView {
         List<Span> spans = new ArrayList<>(List.of(
                 Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                 kindIcon(item),
-                Span.styled(pad("#" + item.number(), NUMBER_WIDTH), theme.label()),
-                Span.raw(fit(item.title(), columns.title() - 1) + " ")));
+                Span.styled(number(item), theme.label()),
+                Span.raw(fit(item.title(), Math.max(1, columns.title() - 1 - numberOverflow(item))) + " ")));
         spans.addAll(labelsAndAuthor(item, columns));
         // A pull request's branch is a name to act on
         if (pulls) {
@@ -2334,6 +2334,16 @@ public final class AppView {
         spans.add(Span.styled(pad(statusWord(item), 9), statusStyle(item)));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
         return selectable(spans, selected, inner);
+    }
+
+    /** The number in its column, and a space after it even when it is wider than the column. */
+    private static String number(WorkItem item) {
+        return pad("#" + item.number(), NUMBER_WIDTH + numberOverflow(item));
+    }
+
+    /** The cells a number from #100000 up takes past its column: the title gives them up, so the row keeps its width. */
+    private static int numberOverflow(WorkItem item) {
+        return Math.max(0, CharWidth.of("#" + item.number()) + 1 - NUMBER_WIDTH);
     }
 
     /** The state as a symbol, so it reads without colour too. */
@@ -2349,8 +2359,7 @@ public final class AppView {
     /** Title, facts and link of the selected item: the whole record, since the rows cut it short. */
     private Element detail(WorkItem item, Instant now) {
         String kind = item.kind() == WorkItem.Kind.PULL_REQUEST ? "pull request" : "issue";
-        String ago = age(item.updatedAt(), now);
-        String updated = ago.equals("now") ? "just now" : ago + " ago";
+        String updated = ago(item.updatedAt(), now);
         List<Span> heading =
                 new ArrayList<>(List.of(Span.styled("#" + item.number() + "  " + item.title(), Style.EMPTY.bold())));
         if (!item.labels().isEmpty()) {
@@ -2371,7 +2380,8 @@ public final class AppView {
     }
 
     private static String statusWord(WorkItem item) {
-        if (item.draft()) {
+        // GitHub keeps a closed draft marked as a draft: its state says more
+        if (item.draft() && item.state() == WorkItem.State.OPEN) {
             return "draft";
         }
         return switch (item.state()) {
@@ -2423,6 +2433,12 @@ public final class AppView {
                 ? theme.success()
                 : gap.compareTo(IDLE) <= 0 ? theme.warning() : theme.error();
         return Style.EMPTY.fg(color);
+    }
+
+    /** The age in words: "just now", or "5m ago". */
+    static String ago(Instant at, Instant now) {
+        String age = age(at, now);
+        return age.equals("now") ? "just now" : age + " ago";
     }
 
     /** Short relative age, as in lists: now, 5m, 3h, 2d, 4mo, 1y. */
@@ -3092,7 +3108,7 @@ public final class AppView {
         List<Element> elements = new ArrayList<>();
         String about = reader.description()
                 ? " · description"
-                : " · " + age(comment.createdAt(), now) + " ago" + (comment.inline() ? " · on the diff" : "")
+                : " · " + ago(comment.createdAt(), now) + (comment.inline() ? " · on the diff" : "")
                         + (comment.moderation().hidden()
                                 ? " · " + comment.moderation().hiddenWords()
                                 : "");
@@ -3345,8 +3361,7 @@ public final class AppView {
         };
         String when = copilot.last()
                 .filter(instant -> instant.isAfter(Instant.EPOCH))
-                .map(instant -> age(instant, Instant.now(clock)))
-                .map(age -> "now".equals(age) ? ", the latest just now" : ", the latest " + age + " ago")
+                .map(instant -> ", the latest " + ago(instant, Instant.now(clock)))
                 .orElse("");
         rows.add(lineElement(padded(line(history + when, theme.label()))));
         rows.add(lineElement(padded(line("Each review uses Copilot credits", Style.EMPTY.fg(theme.warning())))));

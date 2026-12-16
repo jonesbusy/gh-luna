@@ -1,4 +1,4 @@
- ◆ octoc...    Overview   Pulls 1   Issues   Actions   Re...
+ ◆  Overview   Pulls 1   Issues   Actions   Releases
 ╭ Pull request ────────────────────────────────────────────╮
 │ #42  Add the thing                                       │
 │ ╭ Merge #42 into main ─────────────────────────────────╮ │

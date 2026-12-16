@@ -43,7 +43,7 @@
   `AppModel.onCopied`. An OSC 52 copy cannot be confirmed, so its note is information, not a success.
 - On a header too narrow for the tabs and the repository's name, the tabs take their short labels
   (`Section.shortLabel()`): "Pulls" instead of "Pull requests". Narrower still, the brand drops its name, then only
-  the tab on screen keeps its count.
+  the tab on screen keeps its count, and last the repository's name goes: the tabs are never cut.
 - On the dashboard, `space` marks pull requests and issues, and `a`, `m` or `x` proposes a bulk change on the marked
   pull requests. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The
   repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal waits in the
