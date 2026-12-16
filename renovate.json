@@ -72,11 +72,10 @@
       "customType": "regex",
       "description": "Update the Mandrel version and the macOS archive checksum in the CI and release workflows",
       "managerFilePatterns": ["/^\\.github/workflows/(ci|release)\\.yml$/"],
-      "matchStrings": ["MANDREL_VERSION: (?<currentValue>[^\\s]+)[\\s\\S]*?CHECKSUM: (?<currentDigest>[a-f0-9]{64})"],
+      "matchStrings": ["MANDREL_TAG: (?<currentValue>mandrel-[^\\s]+)[\\s\\S]*?CHECKSUM: (?<currentDigest>[a-f0-9]{64})"],
       "depNameTemplate": "graalvm/mandrel",
       "datasourceTemplate": "github-release-attachments",
-      "extractVersionTemplate": "^mandrel-(?<version>.+)$",
-      "versioningTemplate": "maven"
+      "versioningTemplate": "regex:^mandrel-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)-Final$"
     }
   ],
   "packageRules": [
@@ -89,7 +88,7 @@
     {
       "description": "Stay on the Java 25 line of Mandrel, the Quarkus native builder. Group the workflow pins so they move together",
       "matchPackageNames": ["graalvm/mandrel"],
-      "allowedVersions": "/^25\\./",
+      "allowedVersions": "/^(mandrel-)?25\\./",
       "groupName": "Mandrel"
     },
     {
