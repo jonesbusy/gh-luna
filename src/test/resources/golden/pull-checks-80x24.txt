@@ -5,14 +5,13 @@
 │ https://github.com/octocat/gh-luna/pull/42                                   │
 │ Merge     ✓ Ready to merge                                                   │
 │ Reviews   ✓ approved by carol                                                │
-│ Checks    ✗ 1 failing   ⋯ 1 pending   ✓ 1 passing   – 1 neutral              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Next step ───────────────────────────────────────────────────────────────────╮
-│  a      Approve #42 as your review                                           │
-│  m      Merge into main                                                      │
-│  x      Close #42 without merging                                            │
-│  i      Assign you    u  Unassign you                                        │
-│  v      View the diff    e  Edit title    l  Edit labels                     │
+╭ Checks 4 ────────────────────────────────────────────────────────────────────╮
+│ ✗ 1 failing   ⋯ 1 pending   ✓ 1 passing   – 1 neutral                        │
+│ ✗ build                                                                      │
+│ ⋯ lint                                                                       │
+│ ✓ unit                                                                       │
+│ – docs                                                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Comments 2 ──────────────────────────────────────────────────────────────────╮
 │ › Description    (no description)                                            │
@@ -20,5 +19,6 @@
 │   erin           Nit: rename this                                       1d   │
 │                                                                              │
 │                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to pulls  a  approve  m  merge  x  close  ?  help  q  quit  ✓ 13:00
+  esc  back  a  approve  m  merge  x  close  ?  help  q  quit           ✓ 13:00

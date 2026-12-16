@@ -17,6 +17,8 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.MergeMethod;
+import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -45,6 +47,7 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -651,7 +654,7 @@ public final class GhLunaApp extends ToolkitApp {
             Thread.ofVirtual().name("gh-luna-pull").start(() -> {
                 PullRequest head;
                 try {
-                    head = pulls.pull(load.repo(), number);
+                    head = pullWithSettings(load.repo(), number);
                 } catch (IOException | RuntimeException failure) {
                     String message = messageOf(failure);
                     runner().runOnRenderThread(() -> {
@@ -780,6 +783,29 @@ public final class GhLunaApp extends ToolkitApp {
         });
     }
 
+    /**
+     * The pull request with what its repository allows when it merges, both read side by side. The settings are only
+     * a hint for the merge popup: when they cannot be read, every method is offered and GitHub refuses the others.
+     */
+    private PullRequest pullWithSettings(RepoRef repo, int number) throws IOException {
+        CompletableFuture<MergeSettings> settings = CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return pulls.mergeSettings(repo);
+                    } catch (IOException | RuntimeException unreadable) {
+                        return MergeSettings.UNKNOWN;
+                    }
+                },
+                Thread::startVirtualThread);
+        return pulls.pull(repo, number).withSettings(settings.join());
+    }
+
+    private static MergeMethod method(Optional<PullChange> change) {
+        return change.filter(PullChange.Merge.class::isInstance)
+                .map(merge -> ((PullChange.Merge) merge).method())
+                .orElseThrow(() -> new IllegalStateException("No merge method chosen"));
+    }
+
     /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */
     private void performPull(AppModel.Effect.RunPull run) {
         PullActionResult done = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
@@ -787,7 +813,17 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.approve(run.repo(), run.number());
                 yield "Approved #" + run.number();
             }
-            case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha());
+            case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha(), method(run.change()));
+            case AUTO_MERGE -> {
+                MergeMethod method = method(run.change());
+                pulls.enableAutoMerge(run.repo(), run.number(), run.headSha(), method);
+                yield "#" + run.number() + " will merge (" + method.label().toLowerCase(Locale.ROOT)
+                        + ") once the required reviews and checks pass";
+            }
+            case DISABLE_AUTO_MERGE -> {
+                pulls.disableAutoMerge(run.repo(), run.number());
+                yield "Turned off auto-merge for #" + run.number();
+            }
             case CLOSE -> {
                 pulls.close(run.repo(), run.number());
                 yield "Closed #" + run.number();
@@ -860,9 +896,10 @@ public final class GhLunaApp extends ToolkitApp {
                         yield "Changed the labels of #" + number;
                     }
                     case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
+                    case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                 };
             }
-            case APPROVE, MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED ->
+            case APPROVE, MERGE, ADMIN_MERGE, AUTO_MERGE, DISABLE_AUTO_MERGE, CLOSE, CLOSE_NOT_PLANNED ->
                 throw new IllegalStateException("Not a shared change");
         };
     }
@@ -950,7 +987,9 @@ public final class GhLunaApp extends ToolkitApp {
             }
             // A pull request has no close reason: marked with issues closed as not planned, it closes without merging
             PullOperation change = operation.closes() ? PullOperation.CLOSE : operation;
-            PullRequest pull = pulls.pull(item.repo(), item.number());
+            PullRequest pull = change == PullOperation.MERGE
+                    ? pullWithSettings(item.repo(), item.number())
+                    : pulls.pull(item.repo(), item.number());
             PullDetail read = new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
             Optional<String> refusal = PullPlan.refusal(Optional.of(read), change);
             if (refusal.isPresent()) {
@@ -961,13 +1000,26 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.approve(item.repo(), item.number());
                     yield "Approved #" + item.number();
                 }
-                case MERGE, ADMIN_MERGE -> pulls.merge(item.repo(), item.number(), pull.headSha());
+                // Each repository merges its own way: a merge commit where allowed, else squash or rebase
+                case MERGE, ADMIN_MERGE ->
+                    pulls.merge(
+                            item.repo(),
+                            item.number(),
+                            pull.headSha(),
+                            pull.settings().preferred());
                 case CLOSE -> {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
                 }
-                case CLOSE_NOT_PLANNED, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY, COMMENT ->
-                    throw new IllegalStateException("Not a bulk change");
+                case CLOSE_NOT_PLANNED,
+                        AUTO_MERGE,
+                        DISABLE_AUTO_MERGE,
+                        ASSIGN,
+                        UNASSIGN,
+                        RENAME,
+                        RELABEL,
+                        EDIT_BODY,
+                        COMMENT -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

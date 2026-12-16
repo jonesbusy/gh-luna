@@ -13,12 +13,12 @@
 │ │                                                                          │ │
 │ │ enter done, then enter again to rename · esc cancel                      │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│  i      Assign you    u  Unassign you                                        │
-│  v      View the diff    e  Edit title    l  Edit labels                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Comments 2 ──────────────────────────────────────────────────────────────────╮
-│ › Description    (no description)                                            │
-│   dave           Looks good to me                                       4h   │
-│   erin           Nit: rename this                                       1d   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   type  the title  ←→  move  enter  done  esc  cancel                   ✓ 13:00

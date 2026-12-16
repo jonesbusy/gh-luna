@@ -275,16 +275,83 @@ class PullClientTest {
                 PULL + "/merge",
                 200,
                 "{\"sha\":\"def\",\"merged\":true,\"message\":\"Pull Request successfully merged\"}");
-        String message = client(Optional.of(TOKEN)).merge(REPO, 42, "abc123");
+        String message = client(Optional.of(TOKEN)).merge(REPO, 42, "abc123", MergeMethod.MERGE);
         assertEquals("Pull Request successfully merged", message);
         assertEquals("{\"sha\":\"abc123\",\"merge_method\":\"merge\"}", lastBody);
     }
 
     @Test
+    void mergeSendsTheChosenMethod() throws IOException {
+        reply("PUT", PULL + "/merge", 200, "{\"merged\":true}");
+        assertEquals("Merged #42", client(Optional.of(TOKEN)).merge(REPO, 42, "abc123", MergeMethod.SQUASH));
+        assertEquals("{\"sha\":\"abc123\",\"merge_method\":\"squash\"}", lastBody);
+    }
+
+    @Test
+    void mergeSettingsReadWhatTheRepositoryAllows() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna", 200, """
+                {"allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true,
+                 "allow_auto_merge":true}""");
+        assertEquals(
+                new MergeSettings(Set.of(MergeMethod.SQUASH, MergeMethod.REBASE), true),
+                client(Optional.of(TOKEN)).mergeSettings(REPO));
+    }
+
+    @Test
+    void mergeSettingsHiddenFromAUserWhoCannotPushOfferEveryMethod() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna", 200, "{\"allow_forking\":true}");
+        assertEquals(MergeSettings.UNKNOWN, client(Optional.of(TOKEN)).mergeSettings(REPO));
+    }
+
+    @Test
+    void autoMergeOnIsReadWithItsMethod() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"t","state":"open","mergeable":true,"mergeable_state":"blocked",
+                 "auto_merge":{"merge_method":"squash"},
+                 "user":{"login":"alice"},"head":{"ref":"h","sha":"s"},"base":{"ref":"main"}}""");
+        assertEquals(
+                Optional.of(MergeMethod.SQUASH),
+                client(Optional.of(TOKEN)).pull(REPO, 42).autoMerge());
+    }
+
+    @Test
+    void enableAutoMergeSendsTheMethodAndTheHeadItWasShown() throws IOException {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply("POST", "/graphql", 200, "{\"data\":{\"enablePullRequestAutoMerge\":{\"clientMutationId\":null}}}");
+        client(Optional.of(TOKEN)).enableAutoMerge(REPO, 42, "abc123", MergeMethod.REBASE);
+        assertTrue(lastBody.contains("enablePullRequestAutoMerge"), lastBody);
+        assertTrue(
+                lastBody.contains("\"variables\":{\"id\":\"PR_abc\",\"method\":\"REBASE\",\"head\":\"abc123\"}")
+                        || (lastBody.contains("\"id\":\"PR_abc\"")
+                                && lastBody.contains("\"method\":\"REBASE\"")
+                                && lastBody.contains("\"head\":\"abc123\"")),
+                lastBody);
+    }
+
+    @Test
+    void aRefusedAutoMergeCarriesGitHubsReason() {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Pull request is in clean status\"}]}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).enableAutoMerge(REPO, 42, "abc123", MergeMethod.MERGE));
+        assertEquals("Pull request is in clean status", failure.getMessage());
+    }
+
+    @Test
+    void disableAutoMergeNamesThePullRequestById() throws IOException {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply("POST", "/graphql", 200, "{\"data\":{}}");
+        client(Optional.of(TOKEN)).disableAutoMerge(REPO, 42);
+        assertTrue(lastBody.contains("disablePullRequestAutoMerge"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"PR_abc\""), lastBody);
+    }
+
+    @Test
     void aRefusedMergeCarriesGitHubsReason() {
         reply("PUT", PULL + "/merge", 405, "{\"message\":\"Pull Request is not mergeable\"}");
-        IOException failure =
-                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123"));
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123", MergeMethod.MERGE));
         assertEquals("Pull Request is not mergeable", failure.getMessage());
     }
 
@@ -303,8 +370,8 @@ class PullClientTest {
     @Test
     void anErrorNeverContainsTheToken() {
         reply("PUT", PULL + "/merge", 500, "");
-        IOException failure =
-                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123"));
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123", MergeMethod.MERGE));
         assertFalse(failure.getMessage().contains(TOKEN.value()), failure.getMessage());
         assertEquals("GitHub answered HTTP 500 for /repos/octocat/gh-luna/pulls/42/merge", failure.getMessage());
     }

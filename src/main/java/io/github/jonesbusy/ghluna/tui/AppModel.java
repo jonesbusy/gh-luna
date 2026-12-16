@@ -560,6 +560,7 @@ public final class AppModel {
             case PullPopup.Compose compose -> composeCommand(compose, command);
             case PullPopup.Labels labels -> labelsCommand(labels, command);
             case PullPopup.Diff diff -> diffCommand(diff, command);
+            case PullPopup.Merge merge -> mergeCommand(merge, command);
         };
     }
 
@@ -2382,15 +2383,66 @@ public final class AppModel {
         }
     }
 
-    /** The key m: merges as an admin only where branch protection is what blocks the merge. */
+    /**
+     * The key m: the merge popup, with every merge the pull request accepts now and the methods its repository allows.
+     * When there is none, the reason instead.
+     */
     private Effect proposeMerge() {
-        PullOperation operation = state.open()
-                .work()
-                .pull()
-                .flatMap(PullScreen::detail)
-                .map(PullPlan::mergeOperation)
-                .orElse(PullOperation.MERGE);
-        return proposePull(operation);
+        OpenRepo open = state.open();
+        if (open.work().pull().isEmpty()) {
+            return Effect.NONE;
+        }
+        if (isBusy(open)) {
+            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        Optional<PullDetail> detail = open.work().pull().get().detail();
+        Optional<String> refusal = PullPlan.mergeRefusal(detail);
+        if (refusal.isPresent()) {
+            updatePull(
+                    pull -> pull.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        List<MergeChoice> choices = PullPlan.mergeChoices(detail.orElseThrow());
+        updatePull(pull -> pull.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.Merge.of(choices))));
+        return Effect.NONE;
+    }
+
+    /** The merge popup is its own confirmation: Enter starts the merge under the cursor, checked again first. */
+    private Effect mergeCommand(PullPopup.Merge merge, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(merge.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(merge.moved(1)));
+            case HOME -> setPopup(Optional.of(merge.moved(-FAR)));
+            case END -> setPopup(Optional.of(merge.moved(FAR)));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN -> merge.chosen().map(this::startMerge).orElseGet(() -> setPopup(Optional.empty()));
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect startMerge(MergeChoice choice) {
+        OpenRepo open = state.open();
+        PullScreen pull = open.work().pull().orElseThrow();
+        Optional<String> refusal = PullPlan.refusal(
+                pull.detail(), choice.operation(), state.picker().login());
+        if (refusal.isPresent()) {
+            updatePull(current ->
+                    current.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withAction(id));
+        updatePull(current -> current.withProposed(Optional.empty())
+                .withPopup(Optional.empty())
+                .withRunning(Optional.of(choice.operation()))
+                .withNote(Optional.empty()));
+        // The head sha the user was shown: GitHub refuses the merge if a newer commit has arrived since
+        String headSha = pull.detail().orElseThrow().pull().headSha();
+        return new Effect.RunPull(id, choice.operation(), open.repo(), pull.number(), headSha, choice.change());
     }
 
     /** Waits for Enter. A change GitHub would refuse is refused here, with the reason. */
@@ -2527,6 +2579,7 @@ public final class AppModel {
             case COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
+            case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -2554,7 +2607,8 @@ public final class AppModel {
     private static boolean leavesTheLists(PullOperation operation) {
         return switch (operation) {
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
-            case APPROVE, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY, COMMENT -> false;
+            case APPROVE, AUTO_MERGE, DISABLE_AUTO_MERGE, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY, COMMENT ->
+                false;
         };
     }
 

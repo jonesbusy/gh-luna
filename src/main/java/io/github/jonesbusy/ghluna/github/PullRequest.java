@@ -9,7 +9,8 @@ import java.util.Optional;
  * One pull request as GitHub reports it. {@code mergeable} is empty while GitHub is still computing it, and {@code
  * mergeState} is GitHub's word for the merge: clean, blocked, behind, dirty, unstable, draft, has_hooks or unknown.
  * {@code body} is the description, in Markdown, empty when there is none. {@code labelColors} holds GitHub's colour of
- * each label, as {@code 0xRRGGBB}.
+ * each label, as {@code 0xRRGGBB}. {@code autoMerge} is the method GitHub will merge with once the requirements pass,
+ * empty when auto-merge is off; {@code settings} is what the repository allows.
  */
 public record PullRequest(
         RepoRef repo,
@@ -28,13 +29,80 @@ public record PullRequest(
         List<String> assignees,
         List<String> labels,
         String body,
-        Map<String, Integer> labelColors) {
+        Map<String, Integer> labelColors,
+        Optional<MergeMethod> autoMerge,
+        MergeSettings settings) {
 
     public PullRequest {
         labelColors = Map.copyOf(labelColors);
         assignees = List.copyOf(assignees);
         labels = List.copyOf(labels);
         body = body == null ? "" : body;
+    }
+
+    /** A pull request without auto-merge, whose repository's merge settings are not known. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                Optional.empty(),
+                MergeSettings.UNKNOWN);
+    }
+
+    /** The same pull request, with what its repository allows when it merges. */
+    public PullRequest withSettings(MergeSettings value) {
+        return new PullRequest(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                value);
     }
 
     /** A pull request whose labels come without GitHub's colours. */

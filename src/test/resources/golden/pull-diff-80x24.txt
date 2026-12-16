@@ -15,8 +15,8 @@
 │ │ ▌ docs/logo.png  +0 -0                                                   │ │
 │ │ No text diff: a binary file, or too large to show here. Press o to see   │ │
 │ │ it on GitHub.                                                            │ │
-╰─│                                                                          │─╯
-╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ ↑↓ scroll · ←→ file · esc close                                          │ │

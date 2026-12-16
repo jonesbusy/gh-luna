@@ -1,9 +1,13 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import java.util.List;
 import java.util.Optional;
 
-/** What a rename, a label change or a comment will write, fixed when it is proposed so the confirm line names it exactly. */
+/**
+ * What a rename, a label change, a comment or a merge will write, fixed when it is proposed so the confirmation names
+ * it exactly.
+ */
 public sealed interface PullChange {
 
     record Title(String title) implements PullChange {}
@@ -17,6 +21,9 @@ public sealed interface PullChange {
      * @param replyTo the author of the comment it quotes, when it is a reply
      */
     record Comment(String body, Optional<String> replyTo) implements PullChange {}
+
+    /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
+    record Merge(MergeMethod method) implements PullChange {}
 
     /** Only the labels the user changed: the others stay as GitHub has them. */
     record Labels(List<String> added, List<String> removed) implements PullChange {

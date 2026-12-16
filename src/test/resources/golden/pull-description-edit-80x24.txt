@@ -15,8 +15,8 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│                                                                          │─╯
-╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ ctrl+s done, then enter to save · enter new line · esc cancel            │ │

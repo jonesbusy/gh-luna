@@ -16,11 +16,13 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -374,22 +376,98 @@ public class PullClient {
     }
 
     /**
-     * Blocking. Merges with a merge commit, only if the head is still {@code headSha}: a newer commit makes GitHub
+     * Blocking. What the repository allows when a pull request merges. GitHub leaves the settings out for a user who
+     * cannot push: every method is then offered, and GitHub refuses the ones the repository does not allow.
+     */
+    public MergeSettings mergeSettings(RepoRef repo) throws IOException {
+        JsonNode node = send("GET", "/repos/" + repo.fullName(), null);
+        if (!node.has("allow_merge_commit")) {
+            return MergeSettings.UNKNOWN;
+        }
+        Set<MergeMethod> allowed = EnumSet.noneOf(MergeMethod.class);
+        if (node.path("allow_merge_commit").asBoolean(false)) {
+            allowed.add(MergeMethod.MERGE);
+        }
+        if (node.path("allow_squash_merge").asBoolean(false)) {
+            allowed.add(MergeMethod.SQUASH);
+        }
+        if (node.path("allow_rebase_merge").asBoolean(false)) {
+            allowed.add(MergeMethod.REBASE);
+        }
+        return new MergeSettings(allowed, node.path("allow_auto_merge").asBoolean(false));
+    }
+
+    /**
+     * Blocking. Merges with {@code method}, only if the head is still {@code headSha}: a newer commit makes GitHub
      * refuse, so the user never merges code they did not see. Returns GitHub's message.
      *
      * <p>Admin merge is this same call: GitHub lets an admin past branch protection, and refuses otherwise.
      */
-    public String merge(RepoRef repo, int number, String headSha) throws IOException {
+    public String merge(RepoRef repo, int number, String headSha, MergeMethod method) throws IOException {
+        requireHead(number, headSha);
+        ObjectNode body = JSON.createObjectNode();
+        body.put("sha", headSha);
+        body.put("merge_method", method.api());
+        JsonNode reply = send("PUT", "/repos/" + repo.fullName() + "/pulls/" + number + "/merge", body);
+        String message = reply.path("message").asText("");
+        return message.isEmpty() ? "Merged #" + number : message;
+    }
+
+    /**
+     * Blocking. Turns on auto-merge with {@code method}: GitHub merges once the required reviews and checks pass. The
+     * REST API has no call for it, so this is GraphQL's {@code enablePullRequestAutoMerge}, which also refuses when the
+     * head is no longer {@code headSha}.
+     */
+    public void enableAutoMerge(RepoRef repo, int number, String headSha, MergeMethod method) throws IOException {
+        requireHead(number, headSha);
+        String id = nodeId(repo, number);
+        graphql("""
+                mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
+                  enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", id, "method", method.graphql(), "head", headSha));
+    }
+
+    /** Blocking. Turns auto-merge off: the pull request stays open and waits for someone to merge it. */
+    public void disableAutoMerge(RepoRef repo, int number) throws IOException {
+        String id = nodeId(repo, number);
+        graphql("""
+                mutation($id: ID!) {
+                  disablePullRequestAutoMerge(input: {pullRequestId: $id}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", id));
+    }
+
+    private static void requireHead(int number, String headSha) {
         // Without the sha, GitHub would merge whatever the head is now
         if (headSha == null || headSha.isBlank()) {
             throw new IllegalArgumentException("The head commit of #" + number + " is not known yet");
         }
+    }
+
+    /** The GraphQL id of the pull request, which the auto-merge mutations take instead of its number. */
+    private String nodeId(RepoRef repo, int number) throws IOException {
+        String id = text(send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null), "node_id");
+        if (id.isEmpty()) {
+            throw new IOException("GitHub gave no id for #" + number);
+        }
+        return id;
+    }
+
+    /** One GraphQL call. GitHub answers a refused mutation with 200 and an error list: its first message is the reason. */
+    private void graphql(String query, Map<String, String> variables) throws IOException {
         ObjectNode body = JSON.createObjectNode();
-        body.put("sha", headSha);
-        body.put("merge_method", "merge");
-        JsonNode reply = send("PUT", "/repos/" + repo.fullName() + "/pulls/" + number + "/merge", body);
-        String message = reply.path("message").asText("");
-        return message.isEmpty() ? "Merged #" + number : message;
+        body.put("query", query);
+        ObjectNode values = body.putObject("variables");
+        variables.forEach(values::put);
+        JsonNode reply = send("POST", "/graphql", body);
+        JsonNode errors = reply.path("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            String message = errors.get(0).path("message").asText("");
+            throw new IOException(message.isEmpty() ? "GitHub refused the change" : message);
+        }
     }
 
     private JsonNode send(String method, String path, ObjectNode body) throws IOException {
@@ -428,7 +506,9 @@ public class PullClient {
                 logins(node.path("assignees")),
                 names(node.path("labels")),
                 text(node, "body"),
-                colors(node.path("labels")));
+                colors(node.path("labels")),
+                MergeMethod.ofApi(node.path("auto_merge").path("merge_method").asText("")),
+                MergeSettings.UNKNOWN);
     }
 
     /** GitHub's colour of each label, by name: six hex digits without a hash. A label without one is left out. */

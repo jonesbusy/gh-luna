@@ -10,15 +10,15 @@
 ╭ Checks ──────────────────────────────────────────────────────────────────────╮
 │ ⋯ Asking GitHub for the checks                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Next step ───────────────────────────────────────────────────────────────────╮
-│  a      Approve #42 as your review                                           │
-│  m      Merge into main                                                      │
-│  x      Close #42 without merging                                            │
-│  i      Assign you    u  Unassign you                                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Comments ────────────────────────────────────────────────────────────────────╮
 │ › Description    (no description)                                            │
 │ ⋯ Asking GitHub for the comments                                             │
 │                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to pulls  a  approve  m  merge  ?  help  q  quit          ⋯ loading
+  esc  back  a  approve  m  merge  x  close  ?  help  q  quit         ⋯ loading

@@ -6,19 +6,19 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ Fork      not a fork                                                         │
-│ Default   main                                                               │
-│ Open      1 pull request · 1 issue                                           │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Next step ───────────────────────────────────────────────────────────────────╮
-│ ? Reset to origin/main, dropping 2 changed files and 1 unpushed commit?      │
-│   Untracked files stay. Dropped changes cannot be recovered.                 │
-│  enter  confirm    esc  cancel                                               │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
-│ ▶ src/                                                                       │
-│ README.md                                                                    │
+│ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Open  │ ? Reset to origin/main, dropping 2 changed files and 1       │       │
+╰───────│ unpushed commit?                                             │───────╯
+╭ Files │ Untracked files stay. Dropped changes cannot be recovered.   │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+ 2 changed files, 1 untracked file: commit, stash or discard them before upda...
   enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

@@ -9,16 +9,16 @@
 │ Default                                                                      │
 │ Open      1 pull request · 1 issue                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Next step ───────────────────────────────────────────────────────────────────╮
-│  b      Switch to another branch and update it                               │
-│  x      Delete the local clone /work/gh-luna: GitHub no longer has it        │
-│ GitHub no longer has octocat/gh-luna: there is nothing to update from        │
-╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  pull requests  esc  back to dashboard  ?  help  q  quit          ✓ 13:00
+ GitHub no longer has octocat/gh-luna: there is nothing to update from
+  esc  back  b  branch  x  delete clone  ?  help  q  quit               ✓ 13:00

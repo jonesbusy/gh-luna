@@ -15,8 +15,8 @@
 │ │                                                                          │ │
 │ │   int answer = compute(42);                                              │ │
 │ │                                                                          │ │
-╰─│                                                                          │─╯
-╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ ↑↓ scroll · R reply · esc close                                          │ │

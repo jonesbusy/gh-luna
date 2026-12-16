@@ -13,7 +13,7 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker or the diff. One at a time.
+ * label picker, the diff or the merge popup. One at a time.
  */
 public sealed interface PullPopup {
 
@@ -299,6 +299,30 @@ public sealed interface PullPopup {
 
         Diff scrolledTo(int row, int last) {
             return new Diff(requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)));
+        }
+    }
+
+    /**
+     * The merge popup: the merges the pull request accepts now, with the methods its repository allows. It is the
+     * confirmation: Enter on a row starts that merge, Esc closes it.
+     */
+    record Merge(List<MergeChoice> choices, int cursor) implements PullPopup {
+
+        public Merge {
+            choices = List.copyOf(choices);
+            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+        }
+
+        static Merge of(List<MergeChoice> choices) {
+            return new Merge(choices, 0);
+        }
+
+        Merge moved(int delta) {
+            return new Merge(choices, cursor + delta);
+        }
+
+        Optional<MergeChoice> chosen() {
+            return choices.isEmpty() ? Optional.empty() : Optional.of(choices.get(cursor));
         }
     }
 }

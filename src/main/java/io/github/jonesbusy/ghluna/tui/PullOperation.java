@@ -9,6 +9,10 @@ public enum PullOperation {
     MERGE("Merge", "Merging", "merged"),
     /** A merge past branch protection, which GitHub allows only to an admin. */
     ADMIN_MERGE("Admin merge", "Merging as an admin", "merged"),
+    /** Asks GitHub to merge once the required reviews and checks pass. */
+    AUTO_MERGE("Enable auto-merge", "Enabling auto-merge", "set to merge automatically"),
+    /** Turns auto-merge off again: the pull request waits for someone to merge it. */
+    DISABLE_AUTO_MERGE("Disable auto-merge", "Disabling auto-merge", "no longer set to merge automatically"),
     /** Closes the pull request without merging it, or the issue as completed. */
     CLOSE("Close", "Closing", "closed"),
     /** Closes the issue as not planned. A pull request has no reason: it closes without merging. */
@@ -62,6 +66,11 @@ public enum PullOperation {
             case CLOSE_NOT_PLANNED -> CLOSE;
             default -> this;
         };
+    }
+
+    /** Whether the change is one of the merge popup's choices: a merge, or auto-merge turned on or off. */
+    public boolean merges() {
+        return this == MERGE || this == ADMIN_MERGE || this == AUTO_MERGE || this == DISABLE_AUTO_MERGE;
     }
 
     /** Whether the change comes from an editor, which waits behind the confirm line with what it will write. */

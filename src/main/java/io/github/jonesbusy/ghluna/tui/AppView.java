@@ -161,6 +161,10 @@ public final class AppView {
         if (state.repoAction().isPresent()) {
             return stack(screen, repoActionDialog(state.repoAction().get()));
         }
+        Optional<Element> confirm = confirmDialog(state, width);
+        if (confirm.isPresent()) {
+            return stack(screen, confirm.get());
+        }
         if (state.upstream().isPresent()) {
             Set<RepoRef> cloned =
                     state.picker().locals().stream().map(LocalClone::repo).collect(Collectors.toSet());
@@ -544,7 +548,10 @@ public final class AppView {
         };
     }
 
-    /** Two tiles of facts, the clone and GitHub, side by side when there is room, then the next step. */
+    /**
+     * Two tiles of facts, the clone and GitHub, side by side when there is room, then the clone's files. The keys are
+     * on the status bar; what runs, what the last operation reported and why the branch cannot update go underneath.
+     */
     private Column overview(AppState.OpenRepo open, Optional<String> login, int width, int bodyRows) {
         RepoPlan plan = RepoPlan.of(open);
         List<Line> clone = List.of(
@@ -571,14 +578,19 @@ public final class AppView {
             facts = column(fitted("Local clone", "", false, clone), fitted("GitHub", "", false, github))
                     .length(clone.size() + github.size() + 2 * TILE_ROWS);
         }
-        List<Line> next = nextStepLines(open, plan, login);
+        List<Line> activity = overviewActivity(open, plan);
         FileTree files = open.work().files();
+        List<Element> parts = new ArrayList<>(List.of(facts));
         if (open.path().isEmpty() || files.isEmpty()) {
-            return column(facts, fitted("Next step", "", true, next), spacer()).fill();
+            parts.add(spacer());
+        } else {
+            int room = Math.max(1, bodyRows - factRows - activity.size() - TILE_ROWS);
+            parts.add(fileTile(files, width - TILE_COLUMNS, room));
         }
-        int room = Math.max(1, bodyRows - factRows - next.size() - 2 * TILE_ROWS);
-        return column(facts, fitted("Next step", "", false, next), fileTile(files, width - TILE_COLUMNS, room))
-                .fill();
+        if (!activity.isEmpty()) {
+            parts.add(activityLines(activity));
+        }
+        return column(parts.toArray(Element[]::new)).fill();
     }
 
     /**
@@ -702,8 +714,9 @@ public final class AppView {
     // Pull request
 
     /**
-     * One pull request in four tiles: its title, its merge status and reviews, what the user can do next, and its
-     * comments, with the cursor's comment kept in view.
+     * One pull request in three tiles: its title, merge status and reviews, its checks, and its comments, with the
+     * cursor's comment kept in view. The keys are on the status bar; what runs and what the last change reported take
+     * one line under the comments, only while there is something to say.
      */
     private Column pullScreen(
             AppState.OpenRepo open, PullScreen pull, Optional<String> login, int bodyRows, int inner, Instant now) {
@@ -717,11 +730,12 @@ public final class AppView {
                 pull,
                 PullScreen.Part.CHECKS,
                 pull.checks().map(value -> String.valueOf(value.items().size())).orElse(""));
-        List<Line> next = pullNextStep(pull, login, false);
+        // A popup over the screen says its own outcome: the line behind it would only peek out
+        List<Line> activity = pull.shownPopup().isPresent() ? new ArrayList<>() : activity(pull.running(), pull.note());
         // The checks get their own tile only when the tile and one comment row fit. A short terminal gets one line in
         // the header instead, so the merge status, the most important line, is never pushed off the screen.
-        int tiles = TILE_ROWS * 4;
-        boolean ownTile = bodyRows - summary.size() - checks.size() - next.size() - tiles >= 1;
+        int tiles = TILE_ROWS * 3;
+        boolean ownTile = bodyRows - summary.size() - checks.size() - activity.size() - tiles >= 1;
         if (!ownTile) {
             summary.add(pull.checks()
                     .map(this::checkSummary)
@@ -731,13 +745,7 @@ public final class AppView {
             checks = List.of();
         }
         // The tiles above the comments, each with its border: the comments keep what is left, and at least one row
-        int room = squeezed(summary, next, bodyRows - checks.size() - (ownTile ? tiles : tiles - TILE_ROWS));
-        // The keys v, e and l get a line of their own only while the comments keep a few rows; the help lists them
-        if (room > COMMENT_ROWS) {
-            List<Line> offered = pullNextStep(pull, login, true);
-            room -= offered.size() - next.size();
-            next = offered;
-        }
+        int room = squeezed(summary, activity, bodyRows - checks.size() - (ownTile ? tiles : tiles - TILE_ROWS));
         int count = pull.comments().map(List::size).orElse(0);
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? String.valueOf(count) : "");
@@ -748,9 +756,27 @@ public final class AppView {
         if (ownTile) {
             parts.add(fitted("Checks", checkNote, false, checks));
         }
-        parts.add(fitted("Next step", "", true, next));
         parts.add(commentTile);
+        if (!activity.isEmpty()) {
+            parts.add(activityLines(activity));
+        }
         return column(parts.toArray(Element[]::new)).fill();
+    }
+
+    /** The change running now, or what the last one reported. Empty when there is neither. */
+    private List<Line> activity(Optional<PullOperation> running, Optional<AppState.OpenRepo.Note> note) {
+        List<Line> lines = new ArrayList<>();
+        running.ifPresent(operation -> lines.add(pending(operation.progressive() + " …")));
+        note.ifPresent(value -> lines.add(noteLine(value)));
+        return lines;
+    }
+
+    /** The activity under the tiles, indented as the tiles' content is. */
+    private static Element activityLines(List<Line> activity) {
+        List<Line> indented = activity.stream()
+                .map(line -> Line.from(Span.raw(" ")).append(line))
+                .toList();
+        return richText(Text.from(indented.toArray(Line[]::new))).ellipsis().length(indented.size());
     }
 
     /** A tile's note, with a mark while GitHub is read again: what shows meanwhile is the previous answer. */
@@ -923,78 +949,6 @@ public final class AppView {
         };
     }
 
-    /** Proposals and offers, as on a repository: a key is shown only when it would be accepted now. */
-    private List<Line> pullNextStep(PullScreen pull, Optional<String> login, boolean editOffer) {
-        List<Line> lines = new ArrayList<>();
-        if (pull.running().isPresent()) {
-            lines.add(pending(pull.running().get().progressive() + " …"));
-        } else if (pull.proposed().isPresent() && pull.detail().isPresent()) {
-            String question = pull.change()
-                    .filter(ignored -> pull.proposed().get().edit())
-                    .map(change -> PullPlan.question(pull.detail().get(), change))
-                    .orElseGet(() -> PullPlan.question(
-                            pull.detail().get(), pull.proposed().get()));
-            lines.add(questionLine(question));
-            lines.add(confirmChips());
-        } else if (pull.detail().isPresent()) {
-            Optional<PullDetail> detail = pull.detail();
-            if (PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty()) {
-                lines.add(offerLine("a", "Approve #" + pull.number() + " as your review"));
-            }
-            PullOperation merge = PullPlan.mergeOperation(detail.get());
-            if (PullPlan.refusal(detail, merge).isEmpty()) {
-                String text = merge == PullOperation.ADMIN_MERGE
-                        ? "Admin merge: bypasses branch protection"
-                        : "Merge into " + detail.get().pull().base();
-                lines.add(offerLine("m", text));
-            } else {
-                lines.add(line(PullPlan.refusal(detail, merge).get(), theme.label()));
-            }
-            if (PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty()) {
-                lines.add(offerLine("x", "Close #" + pull.number() + " without merging"));
-            }
-            assignmentOffer(detail, login).ifPresent(lines::add);
-        }
-        if (editOffer
-                && pull.running().isEmpty()
-                && pull.proposed().isEmpty()
-                && pull.head().isPresent()) {
-            lines.add(Line.from(
-                    Span.styled(" v ", theme.keyChip()),
-                    Span.raw("     View the diff   "),
-                    Span.styled(" e ", theme.keyChip()),
-                    Span.raw(" Edit title   "),
-                    Span.styled(" l ", theme.keyChip()),
-                    Span.raw(" Edit labels")));
-        }
-        pull.note().ifPresent(note -> lines.add(noteLine(note)));
-        if (lines.isEmpty()) {
-            lines.add(
-                    pull.head().isPresent()
-                            ? line("Nothing to do.", theme.label())
-                            : pending("Asking GitHub for the pull request"));
-        }
-        return lines;
-    }
-
-    /** One line: assign or unassign, whichever applies, or both while the signed-in login is not known yet. */
-    private Optional<Line> assignmentOffer(Optional<PullDetail> detail, Optional<String> login) {
-        boolean assign = PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty();
-        boolean unassign =
-                PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty();
-        if (assign && unassign) {
-            return Optional.of(Line.from(
-                    Span.styled(" i ", theme.keyChip()),
-                    Span.raw("     Assign you   "),
-                    Span.styled(" u ", theme.keyChip()),
-                    Span.raw(" Unassign you")));
-        }
-        if (assign) {
-            return Optional.of(offerLine("i", "Assign you: it moves to Assigned to you"));
-        }
-        return unassign ? Optional.of(offerLine("u", "Unassign you; other assignees stay")) : Optional.empty();
-    }
-
     private static List<KeyMap.Hint> pullHints(PullScreen pull, Optional<String> login) {
         if (pull.proposed().isPresent()) {
             return KeyMap.CONFIRM_HINTS;
@@ -1006,9 +960,7 @@ public final class AppView {
                 ? KeyMap.Offers.NONE
                 : new KeyMap.Offers(
                         PullPlan.refusal(detail, PullOperation.APPROVE).isEmpty(),
-                        detail.map(PullPlan::mergeOperation)
-                                .filter(operation ->
-                                        PullPlan.refusal(detail, operation).isEmpty()),
+                        PullPlan.mergeOffer(detail),
                         PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty());
@@ -1023,35 +975,32 @@ public final class AppView {
     // Issue
 
     /**
-     * One issue in three tiles: its title, state and facts, what the user can do next, and its description and
-     * comments, with the cursor's row kept in view.
+     * One issue in two tiles: its title, state and facts, and its description and comments, with the cursor's row kept
+     * in view. What runs and what the last change reported take one line under them.
      */
     private Column issueScreen(IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
         List<Line> summary = new ArrayList<>(issueHead(issue, now));
-        List<Line> next = issueNextStep(issue, login);
-        int room = squeezed(summary, next, bodyRows - TILE_ROWS * 3);
+        List<Line> activity =
+                issue.shownPopup().isPresent() ? new ArrayList<>() : activity(issue.running(), issue.note());
+        int room = squeezed(summary, activity, bodyRows - TILE_ROWS * 2);
         String count = issue.comments().map(list -> String.valueOf(list.size())).orElse("");
         String commentNote =
                 issue.comments().isPresent() && issue.loading(IssueScreen.Part.COMMENTS) ? count + " ⋯" : count;
         String headNote = issue.head().isPresent() && issue.loading(IssueScreen.Part.HEAD) ? "⋯" : "";
-        return column(
-                        fitted("Issue", headNote, false, summary),
-                        fitted("Next step", "", true, next),
-                        conversationTile(
-                                issue,
-                                issue.comments(),
-                                issue.failure(IssueScreen.Part.COMMENTS),
-                                commentNote,
-                                room,
-                                inner,
-                                now))
-                .fill();
+        List<Element> parts = new ArrayList<>();
+        parts.add(fitted("Issue", headNote, false, summary));
+        parts.add(conversationTile(
+                issue, issue.comments(), issue.failure(IssueScreen.Part.COMMENTS), commentNote, room, inner, now));
+        if (!activity.isEmpty()) {
+            parts.add(activityLines(activity));
+        }
+        return column(parts.toArray(Element[]::new)).fill();
     }
 
     /**
-     * The rows left for the comments once the tiles above take {@code summary} and {@code next}. On a short terminal,
-     * lines go from the end of the next step, then of the summary, each keeping its first line, so the description
-     * and the cursor's row stay on screen.
+     * The rows left for the comments once the tiles above take {@code summary} and the activity line takes {@code
+     * next}. On a short terminal, lines go from the end of the activity, then of the summary, each keeping its first
+     * line, so the description and the cursor's row stay on screen.
      */
     static int squeezed(List<Line> summary, List<Line> next, int available) {
         while (available - summary.size() - next.size() < 1 && next.size() > 1) {
@@ -1120,55 +1069,6 @@ public final class AppView {
         }
         lines.add(link(issue.url()));
         screen.failure().ifPresent(message -> lines.add(failure(message)));
-        return lines;
-    }
-
-    /** The proposal waiting for Enter, or the keys that would be accepted now. */
-    private List<Line> issueNextStep(IssueScreen screen, Optional<String> login) {
-        List<Line> lines = new ArrayList<>();
-        if (screen.running().isPresent()) {
-            lines.add(pending(screen.running().get().progressive() + " …"));
-        } else if (screen.proposed().isPresent() && screen.head().isPresent()) {
-            String question = IssuePlan.question(
-                    screen.head().get(),
-                    screen.proposed().get(),
-                    screen.change().filter(ignored -> screen.proposed().get().edit()));
-            lines.add(questionLine(question));
-            lines.add(
-                    screen.proposed().get().closes()
-                            ? confirmChips(reasonChip(screen.proposed().get()))
-                            : confirmChips());
-        } else if (screen.head().isPresent()) {
-            boolean assign = IssuePlan.refusal(screen.head(), PullOperation.ASSIGN, login)
-                    .isEmpty();
-            boolean unassign = IssuePlan.refusal(screen.head(), PullOperation.UNASSIGN, login)
-                    .isEmpty();
-            List<Span> spans = new ArrayList<>();
-            if (assign) {
-                spans.add(Span.styled(" i ", theme.keyChip()));
-                spans.add(Span.raw(" Assign you   "));
-            }
-            if (unassign) {
-                spans.add(Span.styled(" u ", theme.keyChip()));
-                spans.add(Span.raw(" Unassign you   "));
-            }
-            if (IssuePlan.refusal(screen.head(), PullOperation.CLOSE, login).isEmpty()) {
-                spans.add(Span.styled(" x ", theme.keyChip()));
-                spans.add(Span.raw(" Close   "));
-            }
-            if (!spans.isEmpty()) {
-                lines.add(Line.from(spans));
-            }
-            lines.add(Line.from(
-                    Span.styled(" e ", theme.keyChip()),
-                    Span.raw(" Edit title   "),
-                    Span.styled(" l ", theme.keyChip()),
-                    Span.raw(" Edit labels")));
-        }
-        screen.note().ifPresent(note -> lines.add(noteLine(note)));
-        if (lines.isEmpty()) {
-            lines.add(pending("Asking GitHub for the issue"));
-        }
         return lines;
     }
 
@@ -1420,27 +1320,17 @@ public final class AppView {
     }
 
     /**
-     * The bulk change on the marked pull requests, while it is proposed or running, and what the last run reported. Empty
-     * otherwise, so the status line shows what it always showed.
+     * The bulk change on the marked pull requests while it runs, and what the last run reported. Empty otherwise, so the
+     * status line shows what it always showed.
      */
     private Optional<Line> bulkStatus(Dashboard dashboard) {
         return bulkStatus(dashboard.bulk());
     }
 
     private Optional<Line> bulkStatus(Dashboard.Bulk bulk) {
+        // A proposal is asked in the confirmation popup
         if (bulk.proposed().isPresent()) {
-            Dashboard.Bulk.Proposal proposal = bulk.proposed().get();
-            List<Span> spans = new ArrayList<>(List.of(
-                    Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.styled(bulkQuestion(proposal), Style.EMPTY.bold()),
-                    Span.styled("   enter ", theme.keyChip()),
-                    Span.styled(" confirm   ", theme.keyLabel())));
-            if (proposal.operation().closes() && namesIssues(proposal.items())) {
-                spans.addAll(reasonChip(proposal.operation()));
-            }
-            spans.add(Span.styled(" esc ", theme.keyChip()));
-            spans.add(Span.styled(" cancel", theme.keyLabel()));
-            return Optional.of(Line.from(spans));
+            return Optional.empty();
         }
         if (bulk.running().isPresent()) {
             Dashboard.Bulk.Running running = bulk.running().get();
@@ -1468,7 +1358,10 @@ public final class AppView {
         String pulls = items(proposal.items());
         return switch (proposal.operation()) {
             case APPROVE -> "Approve " + pulls + " as your review?";
-            case MERGE, ADMIN_MERGE -> "Merge " + pulls + " with a merge commit? Each is checked first.";
+            case MERGE, ADMIN_MERGE ->
+                "Merge " + pulls + "? Each is checked first, and merges with a merge commit where its repository allows"
+                        + " one, otherwise squashed or rebased.";
+            case AUTO_MERGE, DISABLE_AUTO_MERGE -> proposal.operation().label() + " on " + pulls + "?";
             case CLOSE, CLOSE_NOT_PLANNED -> closeQuestion(proposal.items(), pulls, proposal.operation());
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
@@ -1827,41 +1720,17 @@ public final class AppView {
                 + plural(count(work.issues().items()), "issue");
     }
 
-    /** The one thing to do next: the running operation, the proposal awaiting Enter, or the offers and why. */
-    private List<Line> nextStepLines(AppState.OpenRepo open, RepoPlan plan, Optional<String> login) {
+    /** The operation running now, what the last one reported, or why the branch cannot be updated. */
+    private List<Line> overviewActivity(AppState.OpenRepo open, RepoPlan plan) {
         List<Line> lines = new ArrayList<>();
-        if (open.running().isPresent()) {
-            lines.add(pending(open.running().get().label() + " running"));
-        } else if (open.proposed().isPresent()) {
-            lines.add(questionLine(proposal(open, plan, open.proposed().get())));
-            if (open.proposed().get() == RepoOperation.RESET) {
-                lines.add(line("  " + RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
-            }
-            lines.add(confirmChips());
-        } else {
-            plan.update().ifPresent(offer -> lines.add(offerLine("u", offer.text())));
-            plan.cloneOffer().ifPresent(offer -> lines.add(offerLine("c", offer.text())));
-            plan.syncFork().ifPresent(offer -> lines.add(offerLine("s", offer.text())));
-            if (RepoPlan.switchRefusal(open).isEmpty()) {
-                lines.add(offerLine("b", "Switch to another branch and update it"));
-            }
-            RepoPlan.reset(open).ifPresent(offer -> lines.add(offerLine("w", offer.text())));
-            RepoPlan.deleteCloneOffer(open).ifPresent(text -> lines.add(offerLine("x", text)));
-            if (RepoPlan.deleteForkRefusal(open, login).isEmpty()) {
-                lines.add(offerLine("x", "Delete your fork " + open.repo().fullName() + " on GitHub"));
-            }
-            // A refused u already says why in the note below: the reason is shown once
-            boolean refused = open.note()
-                    .filter(note -> (!note.ok() || note.info())
-                            && plan.blocked().map(note.text()::equals).orElse(false))
-                    .isPresent();
-            if (plan.update().isEmpty() && !refused) {
-                plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
-            }
-        }
+        open.running().ifPresent(operation -> lines.add(pending(operation.label() + " running")));
         open.note().ifPresent(note -> lines.add(noteLine(note)));
-        if (lines.isEmpty()) {
-            lines.add(line("Nothing to do.", theme.label()));
+        // A refused u already says why in the note: the reason is shown once
+        boolean said = open.note()
+                .filter(note -> plan.blocked().map(note.text()::equals).orElse(false))
+                .isPresent();
+        if (open.running().isEmpty() && plan.update().isEmpty() && !said) {
+            plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
         }
         return lines;
     }
@@ -1907,6 +1776,10 @@ public final class AppView {
         Element label = statusLabel(state, width);
         int room = width - 1 - statusLabelWidth(state, width);
         List<KeyMap.Hint> hints = new ArrayList<>(hintsFor(state));
+        // Esc keeps its chip on a narrow bar; where it goes back to is in the header
+        if (chipsWidth(hints) > room) {
+            hints.replaceAll(hint -> hint.label().startsWith("back to ") ? new KeyMap.Hint(hint.key(), "back") : hint);
+        }
         while (hints.size() > 3 && chipsWidth(hints) > room) {
             hints.remove(hints.size() - 3);
         }
@@ -1960,6 +1833,7 @@ public final class AppView {
                 case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
+                case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
             };
         }
         if (state.screen() == Screen.DASHBOARD) {
@@ -2389,7 +2263,164 @@ public final class AppView {
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
+            case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
         };
+    }
+
+    /** Wide enough for a question on two lines, narrow enough to leave the screen around it visible. */
+    private static final int CONFIRM_WIDTH = 64;
+
+    private static int confirmWidth(int width) {
+        return Math.min(CONFIRM_WIDTH, width - 4);
+    }
+
+    /**
+     * The confirmation of a proposed change, over the screen it changes: the question naming the exact change, then
+     * Enter and Esc. Empty when nothing waits for Enter.
+     */
+    private Optional<Element> confirmDialog(AppState state, int width) {
+        List<Line> question = new ArrayList<>();
+        List<Span> middle = List.of();
+        boolean danger = false;
+        if (state.screen() == Screen.DASHBOARD) {
+            Optional<Dashboard.Bulk.Proposal> proposal =
+                    state.dashboard().bulk().proposed();
+            if (proposal.isEmpty()) {
+                return Optional.empty();
+            }
+            question.add(questionLine(bulkQuestion(proposal.get())));
+            middle = bulkReason(proposal.get());
+        } else if (state.screen() == Screen.REPOSITORY) {
+            AppState.OpenRepo open = state.open();
+            RepoWork work = open.work();
+            if (work.pull().isPresent()) {
+                PullScreen pull = work.pull().get();
+                if (pull.proposed().isEmpty() || pull.detail().isEmpty()) {
+                    return Optional.empty();
+                }
+                PullOperation proposed = pull.proposed().get();
+                question.add(questionLine(pull.change()
+                        .filter(ignored -> proposed.edit())
+                        .map(change -> PullPlan.question(pull.detail().get(), change))
+                        .orElseGet(() -> PullPlan.question(pull.detail().get(), proposed))));
+            } else if (work.issue().isPresent()) {
+                IssueScreen issue = work.issue().get();
+                if (issue.proposed().isEmpty() || issue.head().isEmpty()) {
+                    return Optional.empty();
+                }
+                PullOperation proposed = issue.proposed().get();
+                question.add(questionLine(IssuePlan.question(
+                        issue.head().get(), proposed, issue.change().filter(ignored -> proposed.edit()))));
+                middle = proposed.closes() ? reasonChip(proposed) : List.of();
+            } else if (open.proposed().isPresent()) {
+                RepoOperation proposed = open.proposed().get();
+                question.add(questionLine(proposal(open, RepoPlan.of(open), proposed)));
+                if (proposed == RepoOperation.RESET) {
+                    question.add(line(RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
+                    danger = true;
+                }
+            } else if (work.section() != Section.OVERVIEW
+                    && work.bulk().proposed().isPresent()) {
+                Dashboard.Bulk.Proposal proposal = work.bulk().proposed().get();
+                question.add(questionLine(bulkQuestion(proposal)));
+                middle = bulkReason(proposal);
+            } else {
+                return Optional.empty();
+            }
+        } else {
+            return Optional.empty();
+        }
+        int dialogWidth = confirmWidth(width);
+        List<Element> rows = new ArrayList<>();
+        for (Line line : question) {
+            wrap(line, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(confirmChips(middle))));
+        return Optional.of(dialog(" Confirm ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(danger ? theme.error() : theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2));
+    }
+
+    /** One column of space after the dialog's border. */
+    private static Line padded(Line line) {
+        return Line.from(Span.raw(" ")).append(line);
+    }
+
+    /** A close that names an issue takes x again for the other reason. */
+    private List<Span> bulkReason(Dashboard.Bulk.Proposal proposal) {
+        return proposal.operation().closes() && namesIssues(proposal.items())
+                ? reasonChip(proposal.operation())
+                : List.of();
+    }
+
+    /**
+     * The merge popup: how the pull request stands, the merges it accepts now with each method its repository allows,
+     * and the exact question for the row under the cursor. Enter confirms that row.
+     */
+    private Element mergeDialog(PullPopup.Merge merge, PullScreen pull, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        pull.head().ifPresent(request -> rows.add(lineElement(padded(mergeLine(request)))));
+        for (int index = 0; index < merge.choices().size(); index++) {
+            boolean selected = index == merge.cursor();
+            MergeChoice choice = merge.choices().get(index);
+            Style style =
+                    choice.operation() == PullOperation.ADMIN_MERGE ? Style.EMPTY.fg(theme.warning()) : Style.EMPTY;
+            rows.add(lineElement(
+                    selectable(List.of(marker(selected), Span.styled(choice.label(), style)), selected, inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        merge.chosen()
+                .flatMap(choice -> pull.detail().map(detail -> PullPlan.question(detail, choice)))
+                .ifPresent(question ->
+                        wrap(questionLine(question), inner - 1).forEach(row -> rows.add(lineElement(padded(row)))));
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" choose   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" confirm   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())))));
+        String title = pull.head()
+                .map(request -> " Merge #" + request.number() + " into " + request.base() + " ")
+                .orElse(" Merge ");
+        return dialog(title, rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /**
+     * A line broken at spaces to {@code width} columns, each span keeping its style. A word longer than the width
+     * stays whole and is cut by the dialog's ellipsis.
+     */
+    static List<Line> wrap(Line line, int width) {
+        List<Line> rows = new ArrayList<>();
+        List<Span> current = new ArrayList<>();
+        int used = 0;
+        for (Span span : line.spans()) {
+            String[] words = span.content().split("(?<= )");
+            for (String word : words) {
+                int length = CharWidth.of(word);
+                int visible = CharWidth.of(word.stripTrailing());
+                if (used > 0 && used + visible > width) {
+                    rows.add(Line.from(current));
+                    current = new ArrayList<>();
+                    used = 0;
+                }
+                current.add(Span.styled(word, span.style()));
+                used += length;
+            }
+        }
+        if (!current.isEmpty() || rows.isEmpty()) {
+            rows.add(Line.from(current));
+        }
+        return rows;
     }
 
     /** The title editor: one line of text, scrolled sideways so the cursor stays in view. */

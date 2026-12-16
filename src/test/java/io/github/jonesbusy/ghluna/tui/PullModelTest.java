@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -143,12 +144,40 @@ class PullModelTest {
     }
 
     @Test
-    void aBlockedPullRequestForAnAdminIsProposedAsAnAdminMerge() {
+    void aBlockedPullRequestForAnAdminIsOfferedAnAdminMerge() {
         AppModel model = openWith(PullFixtures.pull(WorkItem.State.OPEN, false, Optional.of(true), "blocked", true));
         model.update(Command.MERGE);
-        assertEquals(
-                Optional.of(PullOperation.ADMIN_MERGE),
-                model.state().open().work().pull().orElseThrow().proposed());
+        PullPopup.Merge merge = assertInstanceOf(
+                PullPopup.Merge.class, model.state().detailPopup().orElseThrow());
+        assertEquals(PullOperation.ADMIN_MERGE, merge.chosen().orElseThrow().operation());
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.ADMIN_MERGE, run.operation());
+    }
+
+    @Test
+    void theMergePopupSendsTheChosenMethodAndEscWritesNothing() {
+        AppModel model = openWith(PullFixtures.clean());
+        model.update(Command.MERGE);
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().detailPopup().isEmpty());
+
+        model.update(Command.MERGE);
+        model.update(Command.MOVE_DOWN);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.MERGE, run.operation());
+        assertEquals(Optional.of(new PullChange.Merge(MergeMethod.SQUASH)), run.change());
+        assertTrue(model.state().detailPopup().isEmpty(), "the popup closes once the merge starts");
+    }
+
+    @Test
+    void autoMergeOnIsTurnedOffFromTheMergePopup() {
+        AppModel model = openWith(PullFixtures.autoMerging(
+                PullFixtures.pull(WorkItem.State.OPEN, false, Optional.of(true), "blocked", false),
+                MergeMethod.SQUASH));
+        model.update(Command.MERGE);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.DISABLE_AUTO_MERGE, run.operation());
+        assertEquals(Optional.empty(), run.change());
     }
 
     @Test
@@ -157,6 +186,7 @@ class PullModelTest {
         model.update(Command.MERGE);
         Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
         assertEquals(PullOperation.MERGE, run.operation());
+        assertEquals(Optional.of(new PullChange.Merge(MergeMethod.MERGE)), run.change());
         assertEquals("abc123", run.headSha());
     }
 

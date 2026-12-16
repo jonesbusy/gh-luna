@@ -12,7 +12,9 @@
   checking the destination has no repository of that name and no fork of it), deleting one of the user's own forks
   (`DELETE /repos/{fork}` in `RepoInfoClient.deleteFork`, after GitHub confirms it is a fork owned by the user: never
   another repository), and on a
-  pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`), close (`PATCH
+  pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`
+  chosen in the merge popup), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
+  `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
   .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`
   that replaces them all) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
@@ -23,10 +25,12 @@
   are never edited or deleted, and none is posted on the diff.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
-  once per marked item, after its confirm line. Clone, branch update, branch switch and reset are local `git` commands, not API
+  once per marked item, after its confirmation popup. Clone, branch update, branch switch and reset are local `git` commands, not API
   writes. A new write needs a user confirmation on a repository screen and an update to the scope in `README.md`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it from an admin past branch
   protection. The screen offers it only when the merge is blocked and the token's user is an admin.
+- The merge popup reads the repository's merge settings with `GET /repos/{repo}` (`PullClient.mergeSettings`), next to
+  the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.
 - Before you change auth, read [auth and feature gaps](../research/auth-and-feature-gaps.md). It records the decision
   to keep `GH_TOKEN` and `gh auth token`, and to postpone a GitHub App login. A GitHub App only reaches repositories
   where it is installed, which is why it was postponed.

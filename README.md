@@ -81,13 +81,23 @@ when you confirm a change.
   the first 30 conversation and diff comments of each kind. The description is the first row of the comments tile.
   Enter on it, or on a comment, shows it in full in a popup, wrapped to the terminal, with basic Markdown laid out
   (headings, lists, quotes, code blocks, links as text and address); the arrows scroll it and Esc closes it. From the
-  dashboard, Enter opens the pull request directly.
+  dashboard, Enter opens the pull request directly. The keys that work now are on the status bar; what runs and what
+  the last change reported show on one line above it.
 - **Comment and reply:** on a pull request or an issue, `c` writes a new comment in its conversation. `R` replies to the
   description or the comment under the cursor (or the one open in full): the reply starts with its first lines quoted
   and a mention of its author, the cursor after it, as GitHub's quote reply does. You, bots and deleted accounts are
   not mentioned. Write Markdown; Enter breaks the line, `Ctrl+S` proposes the comment and a second Enter posts it. A
   comment GitHub refuses comes back with your text, and a posted one shows at the top of the comments. Comments on the
   diff are answered on GitHub, in their thread; gh-luna never edits or deletes a comment.
+- **Merge popup:** `m` on a pull request opens a popup with the merges it accepts now, one row per method the
+  repository allows: create a merge commit, squash and merge, rebase and merge. Where a required review or check is
+  still missing and the repository allows auto-merge, the popup offers auto-merge with each method, so GitHub merges
+  once the requirements pass; where auto-merge is on, it offers to turn it off. An admin is also offered an admin
+  merge past branch protection. The popup names the exact change for the row under the cursor, and Enter confirms
+  it. A repository that hides its settings from you (you cannot push to it) gets every method, and GitHub refuses the
+  ones it does not allow.
+- **Confirmation popup:** every other change (approve, close, assign, rename, labels, description, comment, the overview's
+  operations and the bulk changes) asks in a popup that names it exactly. Enter confirms, Esc cancels.
 - **Issue screen:** Enter on an issue, in the issues tab or on the dashboard, opens it: its title, its state (open,
   or closed as completed or not planned), author, labels, assignees and link, then its description and the first 30
   comments, newest first. Enter on a row shows it in full, as on a pull request. `e` and `l` edit the title and the
@@ -106,6 +116,7 @@ when you confirm a change.
   one under the cursor.
 - **Bulk approve, merge and close:** on the dashboard or the repository pull requests tab, mark pull requests with `space`, then approve, merge or close
   all of them at once. Each one is read again and checked before its change, five at a time, and a merge is never an admin merge.
+  Each merges with a merge commit where its repository allows one, otherwise squashed or rebased.
   On the issues tab, mark issues with `space`, then close them (as completed or not planned) or assign them. Each tab
   acts on its own marks.
 - **Assign and unassign yourself:** `i` adds you to the assignees and `u` removes you, on a pull request or an issue,
@@ -113,8 +124,8 @@ when you confirm a change.
   assignees are never changed.
 - **Confirmed actions only:** clone a repository, update a branch without merge commits, switch a clone to another
   branch, reset a clone to its upstream, delete the clone of a repository GitHub no longer has, sync a fork, fork a
-  repository, delete one of your own forks, approve a pull request, merge one (as an admin when branch
-  protection blocks it), close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
+  repository, delete one of your own forks, approve a pull request, merge one with the method you choose (as an
+  admin when branch protection blocks it), turn auto-merge on or off, close one without merging, close an issue as completed or not planned, rename a pull request or an issue, edit its
   description, change its labels, add or remove yourself as an assignee of a pull request or an issue, or post a comment
   in its conversation. Each runs after you confirm it.
 - **Runs anywhere:** a native executable for Linux, macOS and Windows, or a runner JAR. Colours follow the terminal,
@@ -126,7 +137,7 @@ when you confirm a change.
 > repository GitHub no longer has (only once you type its name), sync a fork, fork a repository into your
 > account or one of your organisations, delete one of your own forks (never a repository that is not a fork, and only
 > once you type its name), approve a pull request, merge a
-> pull request, close a pull request without merging it, close an issue as completed or as not planned, rename or edit the description of
+> pull request, turn auto-merge on or off for a pull request, close a pull request without merging it, close an issue as completed or as not planned, rename or edit the description of
 > a pull request or an issue, add or remove labels on a pull request or an issue, add or remove yourself (only
 > yourself) as an assignee of a pull request or an issue, and post a comment (or a reply that quotes one) in the
 > conversation of a pull request or an issue. The file viewer never writes. Approvals, merges, closes and assignments can also be done in bulk for the items you marked on
@@ -238,7 +249,9 @@ arrives: a slow check list does not hold back the rest. The checks wait only for
 need its head commit. The screen shows the pull request's labels, and its description comes with the pull request
 itself. The diff is read only when you open it with `v`, each time you open it. A change reads again only what it
 changed: the assignees after an assignment, the reviews after an approval, the pull request and the lists after a
-rename or a label change, and the pull request lists after a merge or a close.
+rename or a label change, the pull request after auto-merge is turned on or off, and the pull request lists after a
+merge or a close. The repository's merge settings (which methods it allows, and whether it allows auto-merge) are read
+with the pull request itself, for the merge popup.
 While a part is read again, the previous answer stays on screen and its tile is marked `⋯`.
 
 ### Colours
@@ -285,7 +298,7 @@ made for a dark background.
 | `x` | Pull request: propose closing it without merging. Issue: propose closing it as completed. Issues tab: the same for the marked issues, or the one under the cursor. Dashboard: propose closing the marked pull requests and issues, or the item under the cursor. On a proposed close that names an issue, `x` again switches between completed and not planned (pull requests still close without merging). Repository pull requests tab: propose closing the marked pull requests. Repository list or overview of one of your own forks: delete the fork on GitHub, once you type its full name; the overview then shows it gone. Overview of a clone whose repository GitHub no longer has: delete the clone from the disk, once you type the repository's full name. `Enter` sends it |
 | `w` | Overview of a clone: propose resetting the branch to its upstream, naming what it drops. `Enter` sends it |
 | `b` | Overview of a clone: pick a branch to switch to (type to filter, `↑` `↓` choose, `Enter` proposes the switch and its update, `Esc` clears the filter, then closes). Refused while a tracked file is changed; git also refuses when an untracked file is in the way |
-| `m` | Pull request: propose a merge with a merge commit, or an admin merge when branch protection blocks it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge). `Enter` sends it |
+| `m` | Pull request: open the merge popup. `↑` `↓` choose a merge commit, squash or rebase, auto-merge with one of them, an admin merge, or turning auto-merge off; `Enter` sends the row under the cursor; `Esc` closes it. Dashboard or repository pull requests tab: propose merging the marked pull requests (never an admin merge), each with a merge commit where its repository allows one, otherwise squashed or rebased. `Enter` sends it |
 | `v` | Pull request: show the diff (`↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it; `←` `→` jump to the previous or next file; `o` opens the files tab on GitHub; `Esc` closes it). Nothing changes on GitHub |
 | `e` | Pull request or issue: edit its title. In the popup that shows the description: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your edits). Letters are text while the editor is open: `←` `→`, `Home` `End` move, `Backspace` and `Delete` erase, `Esc` cancels. `Enter` proposes the new title, and `Enter` again sends it; `Esc` on the proposal goes back to the editor |
 | `l` | Pull request or issue: edit its labels. `↑` `↓` choose a label, `space` ticks or unticks it, `Esc` cancels. `Enter` proposes adding and removing the labels you changed, and `Enter` again sends it |

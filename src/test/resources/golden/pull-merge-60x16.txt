@@ -1,0 +1,16 @@
+ ◆ gh-luna   octoc...    Overview   Pull requests 1   Iss...
+╭ Pull request ────────────────────────────────────────────╮
+│ #42  Add the thing                                       │
+│ ╭ Merge #42 into main ─────────────────────────────────╮ │
+│ │ Merge     ✓ Ready to merge                           │ │
+│ │  Create a merge commit                               │ │
+│ │› Squash and merge                                    │ │
+╰─│  Rebase and merge                                    │─╯
+╭ │                                                      │─╮
+│ │ ? Merge #42 into main squashed into one commit?      │ │
+╰─│  ↑↓  choose    enter  confirm    esc  cancel         │─╯
+╭ ╰──────────────────────────────────────────────────────╯─╮
+│ › Descrip... (no description)                            │
+│   dave       Looks good to me                       4h   │
+╰──────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  confirm  esc  cancel  q  quit         ✓
