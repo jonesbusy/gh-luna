@@ -1,8 +1,10 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -14,7 +16,7 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the merge popup or the comment popup. One at a time.
+ * label picker, the diff, the merge popup, the comment popup or the Copilot popup. One at a time.
  */
 public sealed interface PullPopup {
 
@@ -398,6 +400,41 @@ public sealed interface PullPopup {
 
         Optional<MergeChoice> chosen() {
             return choices.isEmpty() ? Optional.empty() : Optional.of(choices.get(cursor));
+        }
+    }
+
+    /**
+     * The Copilot popup: how often Copilot has reviewed the pull request, then one row per effort. A review uses
+     * Copilot credits, so Enter on a row only proposes it, and the popup waits behind the confirmation.
+     *
+     * @param earlier how many reviews Copilot has left on the pull request
+     * @param last when Copilot submitted its latest one
+     */
+    record Copilot(int earlier, Optional<Instant> last, int cursor) implements PullPopup {
+
+        public Copilot {
+            cursor = Math.min(Math.max(cursor, 0), CopilotEffort.values().length - 1);
+        }
+
+        static Copilot of(int earlier, Optional<Instant> last) {
+            return new Copilot(earlier, last, 0);
+        }
+
+        public List<CopilotEffort> choices() {
+            return List.of(CopilotEffort.values());
+        }
+
+        Copilot moved(int delta) {
+            return new Copilot(earlier, last, cursor + delta);
+        }
+
+        CopilotEffort chosen() {
+            return choices().get(cursor);
+        }
+
+        /** The review the row under the cursor asks for. */
+        Optional<PullChange> change() {
+            return Optional.of(new PullChange.CopilotReview(chosen(), earlier));
         }
     }
 }

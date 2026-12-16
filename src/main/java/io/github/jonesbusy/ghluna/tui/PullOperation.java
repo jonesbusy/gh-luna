@@ -34,7 +34,9 @@ public enum PullOperation {
     /** Shows a hidden comment again. */
     UNHIDE_COMMENT("Unhide comment", "Unhiding the comment", "shown again"),
     /** Deletes a comment for good. */
-    DELETE_COMMENT("Delete comment", "Deleting the comment", "deleted");
+    DELETE_COMMENT("Delete comment", "Deleting the comment", "deleted"),
+    /** Asks Copilot for a review at the effort chosen in the Copilot popup. It uses Copilot credits. */
+    COPILOT_REVIEW("Request Copilot review", "Asking Copilot for a review", "sent to Copilot for review");
 
     private final String label;
     private final String progressive;
@@ -80,11 +82,16 @@ public enum PullOperation {
     }
 
     /**
-     * Whether the change comes from an editor or the comment popup, which waits behind the confirm line with what it
-     * will write.
+     * Whether the change comes from an editor, the comment popup or the Copilot popup, which waits behind the confirm
+     * line with what it will write.
      */
     public boolean edit() {
-        return this == RENAME || this == RELABEL || this == EDIT_BODY || this == COMMENT || moderates();
+        return this == RENAME
+                || this == RELABEL
+                || this == EDIT_BODY
+                || this == COMMENT
+                || this == COPILOT_REVIEW
+                || moderates();
     }
 
     /** Whether the change hides, unhides or deletes one comment. */

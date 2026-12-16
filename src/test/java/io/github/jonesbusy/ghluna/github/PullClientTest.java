@@ -245,6 +245,42 @@ class PullClientTest {
     }
 
     @Test
+    void copilotReviewSendsTheEffort() throws IOException {
+        reply("POST", PULL + "/copilot-code-review", 201, "{\"node_id\":\"CCR_a\",\"state\":\"PENDING\"}");
+        client(Optional.of(TOKEN)).requestCopilotReview(REPO, 42, CopilotEffort.BALANCED);
+        assertEquals(List.of("POST " + PULL + "/copilot-code-review"), requests);
+        assertEquals("{\"review_effort\":\"balanced\"}", lastBody);
+    }
+
+    @Test
+    void copilotReviewAtTheDefaultEffortSendsNoLevel() throws IOException {
+        reply("POST", PULL + "/copilot-code-review", 201, "{\"node_id\":\"CCR_a\",\"state\":\"PENDING\"}");
+        client(Optional.of(TOKEN)).requestCopilotReview(REPO, 42, CopilotEffort.DEFAULT);
+        assertEquals("{}", lastBody);
+    }
+
+    @Test
+    void aPendingCopilotReviewIsSaidInWords() {
+        reply("POST", PULL + "/copilot-code-review", 409, "{\"message\":\"Conflict\"}");
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).requestCopilotReview(REPO, 42, CopilotEffort.LITE));
+        assertEquals("Copilot has not finished the review requested on #42", failure.getMessage());
+    }
+
+    @Test
+    void aRefusedEffortShowsGitHubsReason() {
+        reply(
+                "POST",
+                PULL + "/copilot-code-review",
+                422,
+                "{\"message\":\"Review effort max is not available. Available: lite, balanced\","
+                        + "\"failure_reason\":\"INVALID_REVIEW_EFFORT\"}");
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).requestCopilotReview(REPO, 42, CopilotEffort.MAX));
+        assertEquals("Review effort max is not available. Available: lite, balanced", failure.getMessage());
+    }
+
+    @Test
     void approvingOwnPullRequestShowsGitHubsReason() {
         reply("POST", PULL + "/reviews", 422, "{\"message\":\"Can not approve your own pull request\"}");
         IOException failure =

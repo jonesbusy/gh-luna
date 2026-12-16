@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -446,6 +447,7 @@ public final class AppModel {
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
             case EDIT_LABELS -> popupAllowed() ? openLabels() : Effect.NONE;
             case VIEW_DIFF -> popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
+            case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
             case BRANCHES -> onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
@@ -559,6 +561,52 @@ public final class AppModel {
     }
 
     /**
+     * The key g: the Copilot popup, with how often Copilot has reviewed the pull request. It waits for the reviews, so it
+     * never says Copilot has not reviewed when the reviews are not read yet.
+     */
+    private Effect openCopilot() {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (isBusy(state.open())) {
+            updatePull(current ->
+                    current.withNote(Optional.of(new Note(false, "Wait for the running operation to finish"))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.COPILOT_REVIEW);
+        if (refusal.isEmpty() && pull.reviews().isEmpty()) {
+            refusal = Optional.of(
+                    pull.failure(PullScreen.Part.REVIEWS).isPresent()
+                            ? "The reviews could not be read: press r, then g again"
+                            : "Still loading the reviews");
+        }
+        if (refusal.isPresent()) {
+            String reason = refusal.get();
+            updatePull(current -> current.withNote(Optional.of(new Note(false, reason))));
+            return Effect.NONE;
+        }
+        List<Review> copilot = PullPlan.copilotReviews(pull.detail().orElseThrow());
+        Optional<Instant> last = copilot.stream().map(Review::submittedAt).max(Comparator.naturalOrder());
+        setReader(Optional.empty());
+        updatePull(current -> current.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.Copilot.of(copilot.size(), last))));
+        return Effect.NONE;
+    }
+
+    /** Enter on an effort proposes the review: the popup waits behind the confirmation, and Esc there comes back to it. */
+    private Effect copilotCommand(PullPopup.Copilot copilot, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(copilot.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(copilot.moved(1)));
+            case HOME -> setPopup(Optional.of(copilot.moved(-FAR)));
+            case END -> setPopup(Optional.of(copilot.moved(FAR)));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN -> proposeDetail(PullOperation.COPILOT_REVIEW);
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
      * The key R: a reply to {@code comment}, or to the row under the cursor, that quotes it and mentions its author.
      * A comment on the diff is answered on GitHub, where its thread is.
      */
@@ -623,6 +671,7 @@ public final class AppModel {
             case PullPopup.Diff diff -> diffCommand(diff, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
+            case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
         };
     }
 
@@ -2643,6 +2692,8 @@ public final class AppModel {
             case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
+            // Copilot takes minutes to review: r reads its review once it is there
+            case COPILOT_REVIEW -> Effect.NONE;
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -2681,7 +2732,8 @@ public final class AppModel {
                     COMMENT,
                     HIDE_COMMENT,
                     UNHIDE_COMMENT,
-                    DELETE_COMMENT -> false;
+                    DELETE_COMMENT,
+                    COPILOT_REVIEW -> false;
         };
     }
 

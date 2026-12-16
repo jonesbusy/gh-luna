@@ -407,6 +407,7 @@ public record PullScreen(
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
+            case PullPopup.Copilot copilot -> copilot.change();
         });
     }
 

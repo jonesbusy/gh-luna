@@ -24,7 +24,10 @@
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
-  a diff comment). Whether a comment is hidden, and whether the user may hide or delete it, comes from one GraphQL
+  a diff comment). On an open pull request, a Copilot review is requested with `POST .../pulls/{n}/copilot-code-review`
+  (`PullClient.requestCopilotReview`, with `review_effort` unless the default is chosen, and the API version that has
+  the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
+  Whether Copilot has reviewed before comes from the reviews already read (`Review.copilot`). Whether a comment is hidden, and whether the user may hide or delete it, comes from one GraphQL
   `nodes` query after the comments are read (`PullClient.moderated`); when it fails the comments still show. Comments
   are never edited, and none is posted on the diff.
   Each is

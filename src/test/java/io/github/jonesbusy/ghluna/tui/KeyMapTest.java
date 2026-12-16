@@ -71,6 +71,13 @@ class KeyMapTest {
     }
 
     @Test
+    void gAsksCopilotForAReviewAndIsTypedInAnEditor() {
+        assertEquals(Command.COPILOT, KeyMap.actionFor(KeyEvent.ofChar('g'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.COPILOT, KeyMap.actionFor(KeyEvent.ofChar('G'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('g'), KeyMap.actionFor(KeyEvent.ofChar('g'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
     void capitalHManagesACommentAndIsTypedInAnEditor() {
         assertEquals(Command.MODERATE, KeyMap.actionFor(KeyEvent.ofChar('H'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('H'), KeyMap.actionFor(KeyEvent.ofChar('H'), KeyMap.Mode.EDIT));

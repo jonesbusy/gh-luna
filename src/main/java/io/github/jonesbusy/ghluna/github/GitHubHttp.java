@@ -97,7 +97,8 @@ final class GitHubHttp {
         if (body.isPresent()) {
             request.header("Content-Type", "application/json");
         }
-        headers.forEach(request::header);
+        // Set, not added: a call may ask for another API version than the default one above
+        headers.forEach(request::setHeader);
         HttpResponse<String> response;
         try {
             response = client().send(request.build(), HttpResponse.BodyHandlers.ofString());

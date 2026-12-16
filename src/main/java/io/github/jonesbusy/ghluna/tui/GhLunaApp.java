@@ -830,6 +830,14 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Closed #" + run.number();
             }
             case CLOSE_NOT_PLANNED -> throw new IllegalStateException("A pull request has no close reason");
+            case COPILOT_REVIEW -> {
+                if (!(run.change().orElse(null) instanceof PullChange.CopilotReview review)) {
+                    throw new IllegalStateException("No effort chosen for #" + run.number());
+                }
+                pulls.requestCopilotReview(run.repo(), run.number(), review.effort());
+                yield "Asked Copilot to review #" + run.number() + " with "
+                        + review.effort().words() + ": press r in a few minutes to see it";
+            }
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
         });
         runner().runOnRenderThread(() -> run(model.onPullActionDone(done)));
@@ -920,10 +928,18 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Moderation ignored ->
                         throw new IllegalStateException("A hidden or deleted comment is not an edit");
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
+                    case PullChange.CopilotReview ignored ->
+                        throw new IllegalStateException("A Copilot review is not an edit");
                 };
             }
-            case APPROVE, MERGE, ADMIN_MERGE, AUTO_MERGE, DISABLE_AUTO_MERGE, CLOSE, CLOSE_NOT_PLANNED ->
-                throw new IllegalStateException("Not a shared change");
+            case APPROVE,
+                    MERGE,
+                    ADMIN_MERGE,
+                    AUTO_MERGE,
+                    DISABLE_AUTO_MERGE,
+                    CLOSE,
+                    CLOSE_NOT_PLANNED,
+                    COPILOT_REVIEW -> throw new IllegalStateException("Not a shared change");
         };
     }
 
@@ -1045,7 +1061,8 @@ public final class GhLunaApp extends ToolkitApp {
                         COMMENT,
                         HIDE_COMMENT,
                         UNHIDE_COMMENT,
-                        DELETE_COMMENT -> throw new IllegalStateException("Not a bulk change");
+                        DELETE_COMMENT,
+                        COPILOT_REVIEW -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {
