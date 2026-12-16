@@ -18,6 +18,8 @@ import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.IssueDraft;
+import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -312,6 +314,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-delete-clone").start(() -> deleteClone(delete));
             case AppModel.Effect.OpenUrl open ->
                 Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
+            case AppModel.Effect.LoadIssueTemplates load ->
+                Thread.ofVirtual().name("gh-luna-templates").start(() -> loadIssueTemplates(load));
+            case AppModel.Effect.CreateIssue create ->
+                Thread.ofVirtual().name("gh-luna-new-issue").start(() -> createIssue(create));
             case AppModel.Effect.RunBulk bulk ->
                 Thread.ofVirtual().name("gh-luna-bulk").start(() -> performBulk(bulk));
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
@@ -712,6 +718,26 @@ public final class GhLunaApp extends ToolkitApp {
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
         });
         runner().runOnRenderThread(() -> run(model.onIssueActionDone(done)));
+    }
+
+    private void loadIssueTemplates(AppModel.Effect.LoadIssueTemplates load) {
+        try {
+            IssueTemplates templates = pulls.issueTemplates(load.repo());
+            runner().runOnRenderThread(() -> model.onIssueTemplates(load.requestId(), templates));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onIssueTemplatesFailure(load.requestId(), message));
+        }
+    }
+
+    private void createIssue(AppModel.Effect.CreateIssue create) {
+        try {
+            IssueDraft.Created created = pulls.createIssue(create.repo(), create.draft());
+            runner().runOnRenderThread(() -> run(model.onIssueCreated(create.requestId(), created)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            runner().runOnRenderThread(() -> model.onIssueRefused(create.requestId(), message));
+        }
     }
 
     private void loadBranches(AppModel.Effect.LoadBranches load) {

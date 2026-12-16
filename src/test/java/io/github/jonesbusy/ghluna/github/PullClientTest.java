@@ -724,4 +724,108 @@ class PullClientTest {
         assertThrows(IllegalArgumentException.class, () -> client.hideComment(" ", HideReason.SPAM));
         assertEquals(List.of(), requests);
     }
+
+    private static final String TEMPLATES = "/repos/octocat/gh-luna/contents/.github/ISSUE_TEMPLATE";
+
+    /** A file of the template folder, as the contents API gives it: Base64 with line breaks. */
+    private void templateFile(String folder, String name, String text) {
+        String encoded = java.util.Base64.getMimeEncoder()
+                .encodeToString(text.getBytes(StandardCharsets.UTF_8))
+                .replace("\r\n", "\\n");
+        reply("GET", folder + "/" + name, 200, "{\"encoding\":\"base64\",\"content\":\"" + encoded + "\"}");
+    }
+
+    @Test
+    void issueTemplatesAreReadFromTheTemplateFolder() throws IOException {
+        reply(
+                "GET",
+                TEMPLATES,
+                200,
+                "[{\"name\":\"2-feature.md\",\"type\":\"file\"},{\"name\":\"1-bug.yml\",\"type\":\"file\"},"
+                        + "{\"name\":\"config.yml\",\"type\":\"file\"},{\"name\":\"notes\",\"type\":\"dir\"}]");
+        templateFile(
+                TEMPLATES, "1-bug.yml", "name: Bug\nbody:\n  - type: textarea\n    attributes:\n      label: What\n");
+        templateFile(TEMPLATES, "2-feature.md", "---\nname: Feature\nlabels: enhancement\n---\nTell us\n");
+        templateFile(TEMPLATES, "config.yml", "blank_issues_enabled: false\n");
+        IssueTemplates templates = client(Optional.of(TOKEN)).issueTemplates(REPO);
+        assertEquals(
+                List.of("Bug", "Feature"),
+                templates.choices().stream().map(IssueTemplate::name).toList());
+        assertEquals("### What\n\n\n", templates.templates().getFirst().body());
+        assertEquals(List.of("enhancement"), templates.templates().get(1).labels());
+        assertFalse(templates.blankIssues());
+        assertEquals("octocat/gh-luna", templates.source());
+    }
+
+    @Test
+    void withoutTemplatesTheOwnersDotGithubRepositoryIsUsed() throws IOException {
+        String shared = "/repos/octocat/.github/contents/.github/ISSUE_TEMPLATE";
+        reply("GET", shared, 200, "[{\"name\":\"bug.md\",\"type\":\"file\"}]");
+        templateFile(shared, "bug.md", "---\nname: Shared bug\n---\nWhat broke?\n");
+        IssueTemplates templates = client(Optional.of(TOKEN)).issueTemplates(REPO);
+        assertEquals("octocat/.github", templates.source());
+        assertEquals(
+                List.of("Shared bug", "Blank issue"),
+                templates.choices().stream().map(IssueTemplate::name).toList());
+    }
+
+    @Test
+    void aRepositoryWithoutAnyTemplateOffersABlankIssue() throws IOException {
+        IssueTemplates templates = client(Optional.of(TOKEN)).issueTemplates(REPO);
+        assertEquals(List.of(IssueTemplate.blank()), templates.choices());
+        assertEquals(
+                List.of("GET " + TEMPLATES, "GET /repos/octocat/.github/contents/.github/ISSUE_TEMPLATE"), requests);
+    }
+
+    @Test
+    void createIssueSendsTheTitleTheTextAndWhatTheTemplateSets() throws IOException {
+        reply(
+                "POST",
+                "/repos/octocat/gh-luna/issues",
+                201,
+                "{\"number\":77,\"html_url\":\"https://github.com/octocat/gh-luna/issues/77\"}");
+        IssueDraft.Created created = client(Optional.of(TOKEN))
+                .createIssue(
+                        REPO,
+                        new IssueDraft("Crash", "### What\n\nIt fails", List.of("bug"), List.of(), Optional.of("Bug")));
+        assertEquals(
+                new IssueDraft.Created(77, "https://github.com/octocat/gh-luna/issues/77", Optional.empty()), created);
+        assertEquals(
+                "{\"title\":\"Crash\",\"body\":\"### What\\n\\nIt fails\",\"labels\":[\"bug\"],\"type\":\"Bug\"}",
+                lastBody);
+    }
+
+    @Test
+    void aRefusedTypeCreatesTheIssueWithoutIt() throws IOException {
+        List<String> bodies = Collections.synchronizedList(new ArrayList<>());
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            bodies.add(body);
+            boolean typed = body.contains("\"type\"");
+            byte[] bytes = (typed
+                            ? "{\"message\":\"Validation Failed\"}"
+                            : "{\"number\":78,\"html_url\":\"https://github.com/octocat/gh-luna/issues/78\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(typed ? 422 : 201, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        IssueDraft.Created created = client(Optional.of(TOKEN))
+                .createIssue(REPO, new IssueDraft("Crash", "", List.of(), List.of(), Optional.of("Gone")));
+        assertEquals(78, created.number());
+        assertEquals(Optional.of("Gone"), created.typeDropped());
+        assertEquals(List.of("{\"title\":\"Crash\",\"type\":\"Gone\"}", "{\"title\":\"Crash\"}"), bodies);
+    }
+
+    @Test
+    void aRefusedIssueShowsGitHubsReason() {
+        reply("POST", "/repos/octocat/gh-luna/issues", 410, "{\"message\":\"Issues are disabled for this repo\"}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN))
+                        .createIssue(REPO, new IssueDraft("Crash", "", List.of(), List.of(), Optional.empty())));
+        assertEquals("Issues are disabled for this repo", failure.getMessage());
+    }
 }

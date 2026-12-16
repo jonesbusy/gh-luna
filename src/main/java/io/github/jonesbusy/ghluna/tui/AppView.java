@@ -24,6 +24,8 @@ import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.IssueTemplate;
+import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -188,6 +190,8 @@ public final class AppView {
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches -> branchDialog(branches, width, height);
                         case RepoPopup.File file -> fileDialog(file, width, height);
+                        case RepoPopup.NewIssue issue ->
+                            newIssueDialog(issue, state.open().repo(), width, height);
                     });
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
@@ -1913,7 +1917,19 @@ public final class AppView {
             return reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
         }
         if (state.repoPopup().isPresent()) {
-            return state.pickingBranch() ? KeyMap.BRANCH_HINTS : KeyMap.FILE_HINTS;
+            return switch (state.repoPopup().get()) {
+                case RepoPopup.Branches ignored -> KeyMap.BRANCH_HINTS;
+                case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
+                case RepoPopup.NewIssue issue -> {
+                    if (issue.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (issue.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield issue.draft().isPresent() ? KeyMap.NEW_ISSUE_HINTS : KeyMap.TEMPLATE_HINTS;
+                }
+            };
         }
         if (state.detailPopup().isPresent()) {
             return switch (state.detailPopup().get()) {
@@ -2407,6 +2423,16 @@ public final class AppView {
                 question.add(questionLine(IssuePlan.question(
                         issue.head().get(), proposed, issue.change().filter(ignored -> proposed.edit()))));
                 middle = proposed.closes() ? reasonChip(proposed) : List.of();
+            } else if (work.popup().orElse(null) instanceof RepoPopup.NewIssue issue
+                    && issue.proposed()
+                    && issue.draft().isPresent()) {
+                RepoPopup.NewIssue.Draft draft = issue.draft().get();
+                question.add(questionLine(
+                        "Create the issue \u201c" + draft.title().text().strip() + "\u201d in "
+                                + open.repo().fullName() + "?"));
+                if (!draft.extras().isEmpty()) {
+                    question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
+                }
             } else if (open.proposed().isPresent()) {
                 RepoOperation proposed = open.proposed().get();
                 question.add(questionLine(proposal(open, RepoPlan.of(open), proposed)));
@@ -2696,13 +2722,33 @@ public final class AppView {
      * view. Each line keeps its Markdown as typed.
      */
     private Element textDialog(String title, String header, TextEdit edit, Line footer, int width, int height) {
-        int room = bodyTextWidth(width);
+        EditorRows editor = editorRows(edit, bodyTextWidth(width), true);
+        int visible = Math.max(1, readerRows(height) - 1);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(line(header, theme.label())));
+        elements.add(lines(window(editor.rows(), editor.cursorRow(), visible)));
+        elements.add(lineElement(footer));
+        return dialog(title, elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /** The rows of a text being edited, wrapped at {@code room}, and the row of its cursor. */
+    private record EditorRows(List<Line> rows, int cursorRow) {}
+
+    /**
+     * The text wrapped to {@code room} columns, the cursor's cell reversed when {@code cursor} is set. Without it, the
+     * text shows from its start, as another field has the keys.
+     */
+    private EditorRows editorRows(TextEdit edit, int room, boolean cursor) {
         List<Line> rows = new ArrayList<>();
         int cursorRow = 0;
         for (int index = 0; index < edit.lines().size(); index++) {
             String text = edit.lines().get(index);
             List<Integer> starts = TextEdit.starts(text, room);
-            int cursorChunk = index == edit.row() ? TextEdit.chunkOf(starts, edit.column()) : -1;
+            int cursorChunk = cursor && index == edit.row() ? TextEdit.chunkOf(starts, edit.column()) : -1;
             for (int chunk = 0; chunk < starts.size(); chunk++) {
                 int start = starts.get(chunk);
                 int end = chunk + 1 < starts.size() ? starts.get(chunk + 1) : text.length();
@@ -2721,16 +2767,137 @@ public final class AppView {
                         Span.raw(at < part.length() ? part.substring(at + under.length()) : "")));
             }
         }
-        int visible = Math.max(1, readerRows(height) - 1);
+        return new EditorRows(rows, cursorRow);
+    }
+
+    /** Rows of description in the new issue editor: the comment composer's, less the title and its label. */
+    static int newIssueRows(int height) {
+        return Math.max(1, readerRows(height) - 2);
+    }
+
+    /**
+     * The new issue popup: the template chooser while no template is chosen, then the editor, its title above the
+     * description.
+     */
+    private Element newIssueDialog(RepoPopup.NewIssue issue, RepoRef repo, int width, int height) {
+        return issue.draft().isPresent()
+                ? draftDialog(issue, issue.draft().get(), repo, width, height)
+                : templateDialog(issue, repo, width, height);
+    }
+
+    /** One row per template, then the blank issue and the contact links, each with its description beside it. */
+    private Element templateDialog(RepoPopup.NewIssue issue, RepoRef repo, int width, int height) {
+        int inner = readerTextWidth(width);
+        List<Element> rows = new ArrayList<>();
+        issue.templates()
+                .filter(templates -> !templates.source().equalsIgnoreCase(repo.fullName()))
+                .ifPresent(
+                        templates -> rows.add(lineElement(line(" Templates of " + templates.source(), theme.label()))));
+        issue.failure().ifPresent(message -> rows.add(lineElement(padded(failure(message)))));
+        if (issue.loading()) {
+            rows.add(lineElement(padded(pending("Reading the issue templates"))));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            int cursor = issue.clampedCursor();
+            int index = 0;
+            for (IssueTemplate template : issue.choices()) {
+                String about = template.isBlank() ? "Start from nothing" : template.about();
+                lines.add(choiceLine(template.name(), about, index == cursor, inner));
+                index++;
+            }
+            for (IssueTemplates.Link link : issue.links()) {
+                lines.add(choiceLine("↗ " + link.name(), link.about(), index == cursor, inner));
+                index++;
+            }
+            int visible = Math.max(1, height - 2 - 2 - rows.size() - 2);
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" template   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" select   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())))));
+        return dialog(" New issue in " + repo.fullName() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    private Line choiceLine(String name, String about, boolean selected, int inner) {
+        String shownName = fit(name, Math.max(8, inner / 2)).stripTrailing();
+        int left = inner - 2 - CharWidth.of(shownName) - 3;
+        List<Span> spans = new ArrayList<>();
+        spans.add(marker(selected));
+        spans.add(Span.styled(shownName, Style.EMPTY.bold()));
+        if (!about.isBlank() && left > 4) {
+            spans.add(Span.styled(
+                    " · " + fit(about.replaceAll("\\s+", " "), left).stripTrailing(), theme.label()));
+        }
+        return selectable(spans, selected, inner);
+    }
+
+    /** The editor of a new issue: the title on one line, then the description as the comment composer shows it. */
+    private Element draftDialog(
+            RepoPopup.NewIssue issue, RepoPopup.NewIssue.Draft draft, RepoRef repo, int width, int height) {
+        int room = bodyTextWidth(width);
+        EditorRows body = editorRows(draft.body(), room, !draft.onTitle());
+        List<String> about = new ArrayList<>();
+        about.add("line " + (draft.body().row() + 1) + " of "
+                + draft.body().lines().size());
+        about.addAll(draft.extras());
+        Line footer;
+        if (issue.running().isPresent()) {
+            footer = padded(pending("Creating the issue"));
+        } else if (draft.discarding()) {
+            footer = warningLine("Esc again drops your issue; ctrl+s keeps it");
+        } else if (issue.note().isPresent()) {
+            footer = Line.from(
+                    Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()),
+                    Span.raw(issue.note().get()));
+        } else {
+            footer = line(" ctrl+s done, then enter to create · tab title or text · esc back", theme.label());
+        }
         List<Element> elements = new ArrayList<>();
-        elements.add(lineElement(line(header, theme.label())));
-        elements.add(lines(window(rows, cursorRow, visible)));
+        elements.add(lineElement(
+                line(" Title", draft.onTitle() ? Style.EMPTY.fg(theme.accent()).bold() : theme.label())));
+        elements.add(lineElement(titleLine(draft.title(), room, draft.onTitle())));
+        elements.add(lineElement(line(
+                " Description · " + String.join(" · ", about),
+                draft.onTitle() ? theme.label() : Style.EMPTY.fg(theme.accent()).bold())));
+        elements.add(lines(window(body.rows(), body.cursorRow(), newIssueRows(height))));
         elements.add(lineElement(footer));
-        return dialog(title, elements.toArray(Element[]::new))
+        String name = draft.template().isBlank() ? "" : " · " + draft.template().name();
+        return dialog(" New issue in " + repo.fullName() + name + " ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /** A title on one line, scrolled sideways so the cursor stays in view; the cursor shows only with focus. */
+    private Line titleLine(PullPopup.Title title, int room, boolean cursor) {
+        if (!cursor) {
+            String text = title.text().isEmpty() ? "" : fit(title.text(), room).stripTrailing();
+            return Line.from(Span.raw(" "), Span.styled(text, Style.EMPTY.bold()));
+        }
+        String before = title.text().substring(0, title.cursor());
+        String after = title.text().substring(title.cursor());
+        while (CharWidth.of(before) > room - 1 && !before.isEmpty()) {
+            before = before.substring(before.offsetByCodePoints(0, 1));
+        }
+        String atCursor = after.isEmpty() ? " " : after.substring(0, after.offsetByCodePoints(0, 1));
+        String rest = after.isEmpty() ? "" : after.substring(atCursor.length());
+        int left = room - CharWidth.of(before) - CharWidth.of(atCursor);
+        rest = CharWidth.of(rest) > left ? fit(rest, Math.max(0, left)).stripTrailing() : rest;
+        return Line.from(
+                Span.raw(" "),
+                Span.styled(before, Style.EMPTY.bold()),
+                Span.styled(atCursor, theme.selected()),
+                Span.styled(rest, Style.EMPTY.bold()));
     }
 
     /** The branch picker: the filter as typed, then the branches that match it, the current one marked. */

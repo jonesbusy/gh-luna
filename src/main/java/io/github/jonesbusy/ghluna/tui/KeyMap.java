@@ -163,6 +163,17 @@ public final class KeyMap {
     public static final List<Hint> COPILOT_HINTS = List.of(
             new Hint("↑↓", "effort"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
+    /** The template chooser of a new issue: Enter starts from the template, or opens a contact link. */
+    public static final List<Hint> TEMPLATE_HINTS = List.of(
+            new Hint("↑↓", "template"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
+    /** The new issue editor: Tab moves between the title and the description, Ctrl+S proposes the issue. */
+    public static final List<Hint> NEW_ISSUE_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("tab", "title or text"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "back"));
+
     public static final List<Hint> SORT_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
 
@@ -357,6 +368,7 @@ public final class KeyMap {
                 hints.add(new Hint("i u", "assign or unassign me"));
             }
             if (section == Section.ISSUES) {
+                hints.add(new Hint("n", "new issue"));
                 hints.add(new Hint("space", "mark"));
                 hints.add(new Hint("x", "close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
@@ -578,7 +590,7 @@ public final class KeyMap {
             new Hint("c", "Comment; scope, clone, or show closed pulls"),
             new Hint("r R H", "Refresh; on a comment: reply, hide or delete"),
             new Hint("f F", "Open the upstream, or your fork"),
-            new Hint("n x", "Repository list: fork it, or delete your fork"),
+            new Hint("n x", "Fork or delete a fork; issues tab: new issue"),
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x t", "Approve, merge, close, draft or ready"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
@@ -604,6 +616,10 @@ public final class KeyMap {
             // While a filter is typed, Tab completes a qualifier; the login field keeps it from leaving
             if (mode == Mode.FILTER && !event.hasShift()) {
                 return Command.COMPLETE;
+            }
+            // In an editor, Tab moves between its fields: the new issue editor has a title and a description
+            if (mode == Mode.EDIT) {
+                return event.hasShift() ? Command.PREVIOUS_TAB : Command.NEXT_TAB;
             }
             if (mode != Mode.BROWSE) {
                 return Command.NONE;

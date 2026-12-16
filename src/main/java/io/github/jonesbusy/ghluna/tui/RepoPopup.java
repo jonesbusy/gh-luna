@@ -1,10 +1,17 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.IssueDraft;
+import io.github.jonesbusy.ghluna.github.IssueTemplate;
+import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** A popup over the repository overview: the branch picker or the file viewer. One at a time. */
+/**
+ * A popup over a repository tab: the branch picker or the file viewer over the overview, or the new issue popup over the
+ * issues tab. One at a time.
+ */
 public sealed interface RepoPopup {
 
     /**
@@ -124,6 +131,214 @@ public sealed interface RepoPopup {
         File shifted(int delta) {
             int last = Math.max(0, widestLine() - 1);
             return new File(requestId, path, text, failure, scroll, Math.min(Math.max(0, column + delta), last));
+        }
+    }
+
+    /**
+     * A new issue: first the template it starts from, then its title and description, then the confirmation. Nothing is
+     * written before Enter in the confirmation.
+     *
+     * @param requestId id of the template read: an answer with another id is dropped
+     * @param templates the repository's templates, empty while GitHub is asked
+     * @param failure why the templates could not be read; a blank issue is still offered
+     * @param cursor the row of the template chooser: a template, the blank issue, or a contact link
+     * @param draft the issue being written, once a template is chosen
+     * @param proposed whether the draft waits for Enter in the confirmation
+     * @param running the id of the create call while it runs
+     * @param note why Ctrl+S or GitHub refused the draft, shown under the editor until the next key
+     */
+    record NewIssue(
+            long requestId,
+            Optional<IssueTemplates> templates,
+            Optional<String> failure,
+            int cursor,
+            Optional<Draft> draft,
+            boolean proposed,
+            Optional<Long> running,
+            Optional<String> note)
+            implements RepoPopup {
+
+        static NewIssue loading(long requestId) {
+            return new NewIssue(
+                    requestId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    Optional.empty(),
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        /** What the chooser lists: the templates and the blank issue. A failed read still offers a blank issue. */
+        public List<IssueTemplate> choices() {
+            if (templates.isPresent()) {
+                return templates.get().choices();
+            }
+            return failure.isPresent() ? List.of(IssueTemplate.blank()) : List.of();
+        }
+
+        /** The contact links, listed after the templates: Enter opens one in the browser. */
+        public List<IssueTemplates.Link> links() {
+            return templates.map(IssueTemplates::links).orElse(List.of());
+        }
+
+        public boolean loading() {
+            return templates.isEmpty() && failure.isEmpty();
+        }
+
+        int rows() {
+            return choices().size() + links().size();
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+        }
+
+        /** Whether the editor is open and takes the keys as text: not while the confirmation or the call waits. */
+        public boolean writing() {
+            return draft.isPresent() && !proposed && running.isEmpty();
+        }
+
+        NewIssue withTemplates(IssueTemplates value) {
+            return new NewIssue(requestId, Optional.of(value), Optional.empty(), 0, draft, proposed, running, note);
+        }
+
+        NewIssue withFailure(String message) {
+            return new NewIssue(requestId, templates, Optional.of(message), 0, draft, proposed, running, note);
+        }
+
+        NewIssue moved(int delta) {
+            int last = Math.max(0, rows() - 1);
+            return new NewIssue(
+                    requestId,
+                    templates,
+                    failure,
+                    Math.min(Math.max(clampedCursor() + delta, 0), last),
+                    draft,
+                    proposed,
+                    running,
+                    note);
+        }
+
+        NewIssue withDraft(Optional<Draft> value) {
+            return new NewIssue(
+                    requestId, templates, failure, cursor, value, false, Optional.empty(), Optional.empty());
+        }
+
+        NewIssue withProposed(boolean value) {
+            return new NewIssue(requestId, templates, failure, cursor, draft, value, running, Optional.empty());
+        }
+
+        NewIssue started(long id) {
+            return new NewIssue(requestId, templates, failure, cursor, draft, false, Optional.of(id), Optional.empty());
+        }
+
+        NewIssue withNote(Optional<String> value) {
+            return new NewIssue(requestId, templates, failure, cursor, draft, false, Optional.empty(), value);
+        }
+
+        /**
+         * The issue being written from {@code template}.
+         *
+         * @param title the title, edited on one line
+         * @param body the description, edited as the comment composer edits a comment
+         * @param onTitle whether the keys go to the title rather than the description
+         * @param discarding whether Esc was pressed once with edits: a second Esc drops them
+         */
+        record Draft(
+                IssueTemplate template, PullPopup.Title title, TextEdit body, boolean onTitle, boolean discarding) {
+
+            /**
+             * The template's text, the keys on the title while it is to write, else on the description. The description's
+             * cursor waits on the first answer either way.
+             */
+            static Draft of(IssueTemplate template) {
+                boolean onTitle = template.title().isBlank() || template.body().isBlank();
+                return new Draft(
+                        template,
+                        PullPopup.Title.of(template.title()),
+                        firstAnswer(TextEdit.of(template.body())),
+                        onTitle,
+                        false);
+            }
+
+            /**
+             * The cursor on the answer to the first {@code ###} field: the line after the heading, its blank line and
+             * the hint the form gave. The text start when there is no field.
+             */
+            static TextEdit firstAnswer(TextEdit body) {
+                List<String> lines = body.lines();
+                int heading = -1;
+                for (int index = 0; index < lines.size(); index++) {
+                    if (lines.get(index).startsWith("### ")) {
+                        heading = index;
+                        break;
+                    }
+                }
+                if (heading < 0) {
+                    return body;
+                }
+                int row = heading + 1;
+                while (row < lines.size() && lines.get(row).isBlank()) {
+                    row++;
+                }
+                if (row < lines.size() && lines.get(row).startsWith("<!--")) {
+                    while (row < lines.size() && !lines.get(row).contains("-->")) {
+                        row++;
+                    }
+                    row++;
+                } else {
+                    row = heading + 2;
+                }
+                row = Math.min(row, lines.size() - 1);
+                return new TextEdit(lines, row, lines.get(row).length());
+            }
+
+            /** Whether the user changed what the template gave, so Esc asks before it drops the text. */
+            public boolean changed() {
+                return !title.text().equals(template.title())
+                        || !body.text().equals(TextEdit.normalised(template.body()));
+            }
+
+            Draft withTitle(PullPopup.Title value) {
+                return new Draft(template, value, body, onTitle, false);
+            }
+
+            Draft withBody(TextEdit value) {
+                return new Draft(template, title, value, onTitle, false);
+            }
+
+            Draft switched() {
+                return new Draft(template, title, body, !onTitle, false);
+            }
+
+            Draft onTitle(boolean value) {
+                return new Draft(template, title, body, value, false);
+            }
+
+            Draft askingToDiscard() {
+                return new Draft(template, title, body, onTitle, true);
+            }
+
+            /** The issue to create, or empty while the title is blank. */
+            Optional<IssueDraft> issue() {
+                String text = title.text().strip();
+                return text.isEmpty() ? Optional.empty() : Optional.of(IssueDraft.of(template, text, body.text()));
+            }
+
+            /** What the template sets beside the text, in words for the editor and the confirmation. */
+            public List<String> extras() {
+                List<String> extras = new ArrayList<>();
+                if (!template.labels().isEmpty()) {
+                    extras.add("labels " + String.join(", ", template.labels()));
+                }
+                if (!template.assignees().isEmpty()) {
+                    extras.add("assignees " + String.join(", ", template.assignees()));
+                }
+                template.type().ifPresent(type -> extras.add("type " + type));
+                return List.copyOf(extras);
+            }
         }
     }
 }
