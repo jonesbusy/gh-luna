@@ -297,6 +297,7 @@ public record PullScreen(
                 updatedAt);
     }
 
+    @Override
     public PullScreen withCursor(int value) {
         return new PullScreen(
                 number,
@@ -389,10 +390,11 @@ public record PullScreen(
 
     /**
      * The popup the keys go to: the diff, or an editor that has not been turned into a proposal yet. While a rename or
-     * a label change waits for Enter, its editor stays behind the confirm line, and Esc brings it back.
+     * a label change waits for Enter, its editor stays behind the confirm line, and Esc brings it back. A comment's
+     * composer also waits while the comment is posted, so a refused comment comes back with its text.
      */
     public Optional<PullPopup> shownPopup() {
-        return popup.filter(value -> value instanceof PullPopup.Diff || proposed.isEmpty());
+        return popup.filter(value -> value instanceof PullPopup.Diff || (proposed.isEmpty() && running.isEmpty()));
     }
 
     /** The rename or label change the editor holds: what a confirmed proposal writes. */
@@ -401,6 +403,7 @@ public record PullScreen(
             case PullPopup.Title title -> title.change();
             case PullPopup.Labels labels -> labels.change();
             case PullPopup.Body body -> body.change();
+            case PullPopup.Compose compose -> compose.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
         });
     }

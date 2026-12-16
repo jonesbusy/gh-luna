@@ -1016,7 +1016,8 @@ public final class AppView {
                 offers,
                 pull.fromDashboard(),
                 !pull.conversation().isEmpty(),
-                idle && pull.head().isPresent());
+                idle && pull.head().isPresent(),
+                idle && replyable(pull));
     }
 
     // Issue
@@ -1229,7 +1230,14 @@ public final class AppView {
                 offers,
                 issue.fromDashboard(),
                 !issue.conversation().isEmpty(),
-                idle && issue.head().isPresent());
+                idle && issue.head().isPresent(),
+                idle && replyable(issue));
+    }
+
+    /** Whether R can quote the row under the cursor: a diff comment is answered on GitHub, in its thread. */
+    private static boolean replyable(DetailScreen detail) {
+        List<Comment> rows = detail.conversation();
+        return !rows.isEmpty() && !rows.get(detail.clampedCursor()).inline();
     }
 
     /** The description, pinned above the comments: its first line of text, read in full with Enter. */
@@ -1467,6 +1475,7 @@ public final class AppView {
             case RENAME -> "Rename " + pulls + "?";
             case RELABEL -> "Change the labels of " + pulls + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
+            case COMMENT -> "Comment on " + pulls + "?";
         };
     }
 
@@ -1932,9 +1941,14 @@ public final class AppView {
             return KeyMap.SORT_HINTS;
         }
         if (state.reader().isPresent()) {
-            return state.reader().get().description() && state.open().work().detailOpen()
-                    ? KeyMap.DESCRIPTION_HINTS
-                    : KeyMap.READER_HINTS;
+            AppState.Reader reader = state.reader().get();
+            if (!state.open().work().detailOpen()) {
+                return KeyMap.READER_HINTS;
+            }
+            if (reader.description()) {
+                return KeyMap.DESCRIPTION_HINTS;
+            }
+            return reader.comment().inline() ? KeyMap.READER_HINTS : KeyMap.COMMENT_HINTS;
         }
         if (state.repoPopup().isPresent()) {
             return state.pickingBranch() ? KeyMap.BRANCH_HINTS : KeyMap.FILE_HINTS;
@@ -1943,6 +1957,7 @@ public final class AppView {
             return switch (state.detailPopup().get()) {
                 case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
                 case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
+                case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
             };
@@ -2355,7 +2370,9 @@ public final class AppView {
         }
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
-        String keys = reader.description() ? " ↑↓ scroll · e edit · esc close" : " ↑↓ scroll · esc close";
+        String keys = reader.description()
+                ? " ↑↓ scroll · e edit · R reply · esc close"
+                : comment.inline() ? " ↑↓ scroll · esc close" : " ↑↓ scroll · R reply · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(reader.description() ? " Description " : " Comment ", elements.toArray(Element[]::new))
                 .rounded()
@@ -2368,6 +2385,7 @@ public final class AppView {
         return switch (popup) {
             case PullPopup.Title title -> titleDialog(title, detail, width);
             case PullPopup.Body body -> bodyDialog(body, detail, width, height);
+            case PullPopup.Compose compose -> composeDialog(compose, detail, width, height);
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
@@ -2404,11 +2422,60 @@ public final class AppView {
     }
 
     /**
-     * The description editor: the text wrapped to the popup, the cursor's cell reversed, and the cursor's row kept in
-     * view. Each line keeps its Markdown as typed.
+     * The description editor. The header says when the text differs from GitHub's.
      */
     private Element bodyDialog(PullPopup.Body body, DetailScreen detail, int width, int height) {
         TextEdit edit = body.edit();
+        Line footer = body.discarding()
+                ? warningLine("Esc again drops your edits; ctrl+s keeps them")
+                : line(" ctrl+s done, then enter to save · enter new line · esc cancel", theme.label());
+        return textDialog(
+                " Edit description ",
+                " Description of #" + detail.number() + " · line " + (edit.row() + 1) + " of "
+                        + edit.lines().size() + (body.changed() ? " · edited" : ""),
+                edit,
+                footer,
+                width,
+                height);
+    }
+
+    /**
+     * The comment composer, laid out as the description editor. A reply names whom it answers. The footer shows why
+     * the comment was not posted, until the next key.
+     */
+    private Element composeDialog(PullPopup.Compose compose, DetailScreen detail, int width, int height) {
+        TextEdit edit = compose.edit();
+        String what = compose.replyTo()
+                .map(author -> " Reply to " + author + " on #" + detail.number())
+                .orElse(" New comment on #" + detail.number());
+        Line footer;
+        if (compose.discarding()) {
+            footer = warningLine("Esc again drops your comment; ctrl+s keeps it");
+        } else if (detail.note().filter(note -> !note.ok()).isPresent()) {
+            footer = Line.from(
+                    Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()),
+                    Span.raw(detail.note().get().text()));
+        } else {
+            footer = line(" ctrl+s done, then enter to post · enter new line · esc cancel", theme.label());
+        }
+        return textDialog(
+                compose.replyTo().isPresent() ? " Reply " : " Comment ",
+                what + " · line " + (edit.row() + 1) + " of " + edit.lines().size() + " · Markdown",
+                edit,
+                footer,
+                width,
+                height);
+    }
+
+    private Line warningLine(String message) {
+        return Line.from(Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()), Span.raw(message));
+    }
+
+    /**
+     * A multi-line editor: the text wrapped to the popup, the cursor's cell reversed, and the cursor's row kept in
+     * view. Each line keeps its Markdown as typed.
+     */
+    private Element textDialog(String title, String header, TextEdit edit, Line footer, int width, int height) {
         int room = bodyTextWidth(width);
         List<Line> rows = new ArrayList<>();
         int cursorRow = 0;
@@ -2436,19 +2503,10 @@ public final class AppView {
         }
         int visible = Math.max(1, readerRows(height) - 1);
         List<Element> elements = new ArrayList<>();
-        elements.add(lineElement(line(
-                " Description of #" + detail.number() + " · line " + (edit.row() + 1) + " of "
-                        + edit.lines().size() + (body.changed() ? " · edited" : ""),
-                theme.label())));
+        elements.add(lineElement(line(header, theme.label())));
         elements.add(lines(window(rows, cursorRow, visible)));
-        elements.add(lineElement(
-                body.discarding()
-                        ? Line.from(
-                                Span.styled(
-                                        " ! ", Style.EMPTY.fg(theme.warning()).bold()),
-                                Span.raw("Esc again drops your edits; ctrl+s keeps them"))
-                        : line(" ctrl+s done, then enter to save · enter new line · esc cancel", theme.label())));
-        return dialog(" Edit description ", elements.toArray(Element[]::new))
+        elements.add(lineElement(footer));
+        return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))

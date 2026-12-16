@@ -227,10 +227,12 @@ public record AppState(
         return repoPopup().filter(RepoPopup.Branches.class::isInstance).isPresent();
     }
 
-    /** Whether the title or the description editor is open: the keys are then text, not commands. */
+    /** Whether the title, the description or the comment editor is open: the keys are then text, not commands. */
     public boolean editingText() {
         return detailPopup()
-                .filter(popup -> popup instanceof PullPopup.Title || popup instanceof PullPopup.Body)
+                .filter(popup -> popup instanceof PullPopup.Title
+                        || popup instanceof PullPopup.Body
+                        || popup instanceof PullPopup.Compose)
                 .isPresent();
     }
 

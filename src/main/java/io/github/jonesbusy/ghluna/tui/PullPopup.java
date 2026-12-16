@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,8 +12,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * A popup over the pull request or issue screen: the title editor, the description editor, the label picker or the
- * diff. One at a time.
+ * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
+ * label picker or the diff. One at a time.
  */
 public sealed interface PullPopup {
 
@@ -104,6 +105,83 @@ public sealed interface PullPopup {
         /** The new description, or empty when it is what GitHub has. An empty description removes it. */
         Optional<PullChange> change() {
             return changed() ? Optional.of(new PullChange.Body(edit.text())) : Optional.empty();
+        }
+    }
+
+    /**
+     * A new comment being written, or a reply that starts with the quoted comment and a mention of its author.
+     *
+     * @param replyTo the author of the comment it replies to
+     * @param start the text the composer opened with, which Esc and Ctrl+S compare the edit with
+     * @param discarding whether Esc was pressed once with unsent text: a second Esc drops it
+     */
+    record Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) implements PullPopup {
+
+        /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
+        static final int QUOTED_LINES = 8;
+
+        static Compose blank() {
+            return new Compose(Optional.empty(), "", TextEdit.of(""), false);
+        }
+
+        /** A reply to {@code comment}, the cursor after the mention. The signed-in {@code login} is never mentioned. */
+        static Compose replyingTo(Comment comment, Optional<String> login) {
+            String start = reply(comment, login);
+            List<String> lines = List.of(start.split("\n", -1));
+            TextEdit edit =
+                    new TextEdit(lines, lines.size() - 1, lines.getLast().length());
+            return new Compose(Optional.of(comment.author()), start, edit, false);
+        }
+
+        /**
+         * The start of a reply: the comment quoted as Markdown, without its hidden HTML comments, then a mention of its
+         * author. A bot, a deleted account and the user are not mentioned.
+         */
+        static String reply(Comment comment, Optional<String> login) {
+            String body = comment.body().replaceAll("(?s)<!--.*?-->", "").strip();
+            List<String> lines = body.isEmpty() ? List.of() : List.of(body.split("\\R", -1));
+            List<String> quoted = new ArrayList<>();
+            for (String line : lines.subList(0, Math.min(lines.size(), QUOTED_LINES))) {
+                quoted.add(line.isBlank() ? ">" : "> " + line.stripTrailing());
+            }
+            if (lines.size() > QUOTED_LINES) {
+                quoted.add("> …");
+            }
+            String author = comment.author();
+            boolean mention = !author.isBlank()
+                    && !author.endsWith("[bot]")
+                    && !author.equalsIgnoreCase("ghost")
+                    && login.filter(author::equalsIgnoreCase).isEmpty();
+            String answer = mention ? "@" + author + " " : "";
+            return quoted.isEmpty() ? answer : String.join("\n", quoted) + "\n\n" + answer;
+        }
+
+        public boolean changed() {
+            return !edit.text().equals(start);
+        }
+
+        Compose with(TextEdit value) {
+            return new Compose(replyTo, start, value, false);
+        }
+
+        Compose askingToDiscard() {
+            return new Compose(replyTo, start, edit, true);
+        }
+
+        /**
+         * The comment to post, without blank lines around it, or empty when there is nothing to post: blank, or a reply
+         * left as it opened.
+         */
+        Optional<PullChange> change() {
+            String text = edit.text().replaceFirst("^(\\h*\\n)+", "").stripTrailing();
+            return text.isBlank() || !changed() ? Optional.empty() : Optional.of(new PullChange.Comment(text, replyTo));
+        }
+
+        /** Why {@link #change()} is empty, in words. */
+        String nothingToPost() {
+            return replyTo.isPresent() && !edit.text().isBlank()
+                    ? "Write your reply below the quote"
+                    : "The comment is empty";
         }
     }
 

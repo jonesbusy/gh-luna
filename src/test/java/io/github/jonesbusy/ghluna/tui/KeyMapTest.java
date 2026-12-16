@@ -37,6 +37,26 @@ class KeyMapTest {
     }
 
     @Test
+    void capitalRRepliesAndCComments() {
+        assertEquals(Command.REPLY, KeyMap.actionFor(KeyEvent.ofChar('R'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.CHANGE_SCOPE, KeyMap.actionFor(KeyEvent.ofChar('c'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('R'), KeyMap.actionFor(KeyEvent.ofChar('R'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void commentAndReplyAreOfferedOnlyWhenAccepted() {
+        List<String> keys = KeyMap.pullHints(KeyMap.Offers.NONE, false, true, true, true).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(keys.containsAll(List.of("c", "R")));
+        List<String> loading = KeyMap.issueHints(KeyMap.Offers.NONE, false, false, false, false).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertFalse(loading.contains("c"));
+        assertFalse(loading.contains("R"));
+    }
+
+    @Test
     void approveAndMergeAreTheLettersAOrM() {
         assertEquals(Command.APPROVE, KeyMap.actionFor(KeyEvent.ofChar('a'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MERGE, KeyMap.actionFor(KeyEvent.ofChar('m'), KeyMap.Mode.BROWSE));

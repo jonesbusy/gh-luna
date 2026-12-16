@@ -115,7 +115,7 @@ public record IssueScreen(
 
     @Override
     public Optional<PullPopup> shownPopup() {
-        return popup.filter(value -> proposed.isEmpty());
+        return popup.filter(value -> proposed.isEmpty() && running.isEmpty());
     }
 
     @Override
@@ -124,6 +124,7 @@ public record IssueScreen(
             case PullPopup.Title title -> title.change();
             case PullPopup.Labels labels -> labels.change();
             case PullPopup.Body body -> body.change();
+            case PullPopup.Compose compose -> compose.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
         });
     }
@@ -240,6 +241,7 @@ public record IssueScreen(
                 Optional.of(value));
     }
 
+    @Override
     public IssueScreen withCursor(int value) {
         return new IssueScreen(
                 number,

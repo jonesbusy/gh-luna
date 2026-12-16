@@ -813,7 +813,10 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** What a pull request and an issue change alike: the assignees, the labels, the title and the description. */
+    /**
+     * What a pull request and an issue change alike: the assignees, the labels, the title, the description and the
+     * conversation.
+     */
     private String shared(PullOperation operation, RepoRef repo, int number, Optional<PullChange> change, boolean issue)
             throws IOException {
         return switch (operation) {
@@ -824,6 +827,13 @@ public final class GhLunaApp extends ToolkitApp {
             case UNASSIGN -> {
                 pulls.unassign(repo, number);
                 yield "Removed you from the assignees of #" + number;
+            }
+            case COMMENT -> {
+                if (!(change.orElse(null) instanceof PullChange.Comment comment)) {
+                    throw new IllegalStateException("Nothing to post on #" + number);
+                }
+                pulls.comment(repo, number, comment.body());
+                yield comment.replyTo().isPresent() ? "Replied on #" + number : "Commented on #" + number;
             }
             case RENAME, RELABEL, EDIT_BODY -> {
                 PullChange edit =
@@ -849,6 +859,7 @@ public final class GhLunaApp extends ToolkitApp {
                         pulls.relabel(repo, number, labels.added(), labels.removed());
                         yield "Changed the labels of #" + number;
                     }
+                    case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
                 };
             }
             case APPROVE, MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED ->
@@ -955,7 +966,7 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
                 }
-                case CLOSE_NOT_PLANNED, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY ->
+                case CLOSE_NOT_PLANNED, ASSIGN, UNASSIGN, RENAME, RELABEL, EDIT_BODY, COMMENT ->
                     throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);

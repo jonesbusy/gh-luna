@@ -41,6 +41,8 @@ public sealed interface Action {
         SAVE,
         EDIT_TITLE,
         EDIT_LABELS,
+        /** R: reply to the comment under the cursor on a pull request or an issue; refresh elsewhere. */
+        REPLY,
         VIEW_DIFF,
         BRANCHES,
         SHOW_PICKER,

@@ -18,7 +18,9 @@
   that replaces them all) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
   rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed or as not planned
   (`PATCH .../issues/{n}`, `state` and `state_reason`) and the same label changes, and on a pull request or an issue, adding or removing the signed-in
-  user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token).
+  user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),
+  and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). Comments
+  are never edited or deleted, and none is posted on the diff.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirm line. Clone, branch update, branch switch and reset are local `git` commands, not API

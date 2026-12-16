@@ -87,10 +87,27 @@ public final class KeyMap {
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
 
-    /** The reader on a description: e edits it. */
+    public static final List<Hint> COMPOSE_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("enter", "new line"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "cancel"));
+
+    /** The reader on a description: e edits it, R replies to it. */
     public static final List<Hint> DESCRIPTION_HINTS = List.of(
             new Hint("↑↓", "scroll"),
             new Hint("e", "edit"),
+            new Hint("R", "reply"),
+            new Hint("c", "comment"),
+            new Hint("pgup/dn", "page"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The reader on a conversation comment: R replies to it, c comments. A diff comment is answered on GitHub. */
+    public static final List<Hint> COMMENT_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("R", "reply"),
+            new Hint("c", "comment"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
@@ -342,6 +359,12 @@ public final class KeyMap {
      * @param edit whether the pull request has arrived, so its diff, title and labels can be opened
      */
     public static List<Hint> pullHints(Offers offers, boolean fromDashboard, boolean read, boolean edit) {
+        return pullHints(offers, fromDashboard, read, edit, false);
+    }
+
+    /** {@code reply} is whether the row under the cursor is in the conversation, which R answers with a quote. */
+    public static List<Hint> pullHints(
+            Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -365,6 +388,12 @@ public final class KeyMap {
             hints.add(new Hint("enter", "read"));
         }
         if (edit) {
+            hints.add(new Hint("c", "comment"));
+        }
+        if (reply) {
+            hints.add(new Hint("R", "reply"));
+        }
+        if (edit) {
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
@@ -384,6 +413,12 @@ public final class KeyMap {
      * @param edit whether the issue has arrived, so its title and labels can be edited
      */
     public static List<Hint> issueHints(Offers offers, boolean fromDashboard, boolean read, boolean edit) {
+        return issueHints(offers, fromDashboard, read, edit, false);
+    }
+
+    /** {@code reply} is whether there is a row under the cursor, which R answers with a quote. */
+    public static List<Hint> issueHints(
+            Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to issues"));
         if (offers.close()) {
@@ -394,6 +429,12 @@ public final class KeyMap {
         }
         if (offers.unassign()) {
             hints.add(new Hint("u", "unassign me"));
+        }
+        if (edit) {
+            hints.add(new Hint("c", "comment"));
+        }
+        if (reply) {
+            hints.add(new Hint("R", "reply"));
         }
         if (edit) {
             hints.add(new Hint("e", "title"));
@@ -449,8 +490,8 @@ public final class KeyMap {
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S", "Filter (esc clears), or choose an order"),
             new Hint("h", "Show or hide items idle for a month"),
-            new Hint("c", "Scope; overview: clone; pulls: show closed"),
-            new Hint("r", "Refresh what is on screen"),
+            new Hint("c", "Comment; scope, clone, or show closed pulls"),
+            new Hint("r R", "Refresh; on a comment, R replies quoting it"),
             new Hint("f F", "Open the upstream, or your fork"),
             new Hint("n x", "Repository list: fork it, or delete your fork"),
             new Hint("space", "Mark an item for a bulk change"),
@@ -541,8 +582,12 @@ public final class KeyMap {
         if (event.isChar('q') || event.isChar('Q')) {
             return Command.QUIT;
         }
-        if (event.isChar('r') || event.isChar('R')) {
+        if (event.isChar('r')) {
             return Command.REFRESH;
+        }
+        // R replies on a pull request or an issue; the model refreshes with it everywhere else
+        if (event.isChar('R')) {
+            return Command.REPLY;
         }
         if (event.isChar('?')) {
             return Command.TOGGLE_HELP;

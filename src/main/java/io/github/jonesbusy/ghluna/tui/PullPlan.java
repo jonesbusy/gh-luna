@@ -83,7 +83,7 @@ public final class PullPlan {
         }
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
-        // GitHub lets a closed or merged pull request be renamed and relabelled
+        // GitHub lets a closed or merged pull request be renamed, relabelled and commented on
         if (operation.edit()) {
             return Optional.empty();
         }
@@ -136,6 +136,7 @@ public final class PullPlan {
             case RENAME -> "Rename #" + pull.number() + "?";
             case RELABEL -> "Change the labels of #" + pull.number() + "?";
             case EDIT_BODY -> "Change the description of #" + pull.number() + "?";
+            case COMMENT -> "Post a comment on #" + pull.number() + "?";
         };
     }
 
@@ -153,6 +154,9 @@ public final class PullPlan {
                         ? "Remove the description of #" + number + "?"
                         : "Replace the description of #" + number + " ("
                                 + body.body().lines().count() + " lines)?";
+            case PullChange.Comment comment ->
+                comment.replyTo().map(author -> "Post your reply to " + author).orElse("Post your comment") + " on #"
+                        + number + " (" + lines(comment.body()) + ")?";
             case PullChange.Labels labels -> {
                 List<String> parts = new ArrayList<>();
                 if (!labels.added().isEmpty()) {
@@ -164,6 +168,11 @@ public final class PullPlan {
                 yield "On #" + number + ", " + String.join(" and ", parts) + "?";
             }
         };
+    }
+
+    private static String lines(String text) {
+        long count = text.lines().count();
+        return count == 1 ? "1 line" : count + " lines";
     }
 
     private static boolean conflicts(PullRequest pull) {

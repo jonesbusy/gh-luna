@@ -27,7 +27,7 @@ public final class IssuePlan {
 
     /**
      * Empty when the operation may be proposed now, otherwise the reason in words. A closed issue can still be renamed,
-     * relabelled and assigned, as on GitHub. With the signed-in {@code login} known, assign is refused when the user is
+     * relabelled, assigned and commented on, as on GitHub. With the signed-in {@code login} known, assign is refused when the user is
      * already assigned, and unassign when they are not.
      */
     public static Optional<String> refusal(Optional<Issue> issue, PullOperation operation, Optional<String> login) {
@@ -36,7 +36,7 @@ public final class IssuePlan {
         }
         String name = "#" + issue.get().number();
         return switch (operation) {
-            case RENAME, RELABEL, EDIT_BODY -> Optional.empty();
+            case RENAME, RELABEL, EDIT_BODY, COMMENT -> Optional.empty();
             case CLOSE, CLOSE_NOT_PLANNED ->
                 issue.get().state() == WorkItem.State.OPEN
                         ? Optional.empty()

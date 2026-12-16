@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 0   Issues 1    v1.2.3
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ New comment on #7 · line 1 of 1 · Markdown                               │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ✗ The comment is empty                                                   │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00
