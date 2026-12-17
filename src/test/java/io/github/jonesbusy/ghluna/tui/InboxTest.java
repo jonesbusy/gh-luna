@@ -1,0 +1,347 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.Notification;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import org.junit.jupiter.api.Test;
+
+/** The inbox: reading it, opening a thread, and the changes it proposes before Enter confirms them. */
+class InboxTest {
+
+    private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
+    private static final RepoRef DOTFILES = new RepoRef("octocat", "dotfiles");
+
+    static Notification thread(
+            String id,
+            RepoRef repo,
+            Notification.Subject subject,
+            int number,
+            String title,
+            String reason,
+            boolean unread,
+            int hoursAgo) {
+        String url = switch (subject) {
+            case PULL_REQUEST -> "https://github.com/" + repo.fullName() + "/pull/" + number;
+            case ISSUE -> "https://github.com/" + repo.fullName() + "/issues/" + number;
+            default -> "https://github.com/" + repo.fullName() + "/releases";
+        };
+        return new Notification(
+                id,
+                repo,
+                subject,
+                number > 0 ? OptionalInt.of(number) : OptionalInt.empty(),
+                title,
+                reason,
+                unread,
+                TestClock.NOW.minus(Duration.ofHours(hoursAgo)),
+                url);
+    }
+
+    static final Notification REVIEW =
+            thread("101", GH_LUNA, Notification.Subject.PULL_REQUEST, 42, "Add the inbox", "review_requested", true, 3);
+    static final Notification MENTION =
+            thread("102", DOTFILES, Notification.Subject.ISSUE, 7, "Shell is slow", "mention", true, 5);
+    static final Notification RELEASE =
+            thread("103", GH_LUNA, Notification.Subject.RELEASE, 0, "v1.2.0", "subscribed", false, 30);
+
+    /** Started on the dashboard: the inbox is read with it. */
+    private static AppModel started() {
+        return started(List.of(REVIEW, MENTION, RELEASE));
+    }
+
+    private static AppModel started(List<Notification> threads) {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        Effect start = model.start();
+        long id = ((Effect.Batch) start)
+                .effects().stream()
+                        .filter(Effect.LoadInbox.class::isInstance)
+                        .map(effect -> ((Effect.LoadInbox) effect).requestId())
+                        .findFirst()
+                        .orElseThrow();
+        model.onInbox(id, threads);
+        return model;
+    }
+
+    private static AppModel inbox() {
+        return inbox(List.of(REVIEW, MENTION, RELEASE));
+    }
+
+    private static AppModel inbox(List<Notification> threads) {
+        AppModel model = started(threads);
+        assertEquals(Effect.NONE, model.update(Command.SHOW_INBOX));
+        return model;
+    }
+
+    @Test
+    void theInboxIsReadAtStartWithTheDashboardAndCountedInTheHeader() throws IOException {
+        AppModel model = started();
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertEquals(2, model.state().inbox().unread());
+        String header = Frames.toPlainText(Frames.render(
+                        new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24))
+                .lines()
+                .findFirst()
+                .orElseThrow();
+        assertTrue(header.contains("Inbox 2"), header);
+    }
+
+    @Test
+    void outsideTheDashboardTheInboxIsReadTheFirstTimeItIsShown() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        assertInstanceOf(Effect.Load.class, model.start());
+        Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.SHOW_INBOX));
+        assertTrue(load.unreadOnly(), "unread threads only at first, as on GitHub");
+        assertEquals(Screen.INBOX, model.state().screen());
+        assertEquals(Screen.INBOX, model.state().home());
+
+        model.update(Command.SHOW_DASHBOARD);
+        model.onInbox(load.requestId(), List.of(REVIEW));
+        // Shown again, it is not read again: r does that
+        assertEquals(Effect.NONE, model.update(Command.SHOW_INBOX));
+        assertInstanceOf(Effect.LoadInbox.class, model.update(Command.REFRESH));
+    }
+
+    @Test
+    void anAnswerToAnOlderReadIsDropped() {
+        AppModel model = inbox();
+        long old = model.state().inbox().requestId();
+        model.update(Command.REFRESH);
+        model.onInbox(old, List.of());
+        assertEquals(3, model.state().inbox().allRows().size());
+    }
+
+    @Test
+    void doneIsOnlyProposedThenEnterRunsItAndTheThreadLeaves() {
+        AppModel model = inbox();
+        assertEquals(REVIEW, model.state().inbox().selected().orElseThrow());
+
+        assertEquals(Effect.NONE, model.update(Command.EDIT_TITLE));
+        Inbox.Triage.Proposal proposal =
+                model.state().inbox().triage().proposed().orElseThrow();
+        assertEquals(InboxOperation.DONE, proposal.operation());
+        assertEquals(List.of(REVIEW), proposal.threads());
+        // While it waits, a move cannot change what the confirmation names
+        model.update(Command.MOVE_DOWN);
+        assertEquals(REVIEW, model.state().inbox().selected().orElseThrow());
+
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+        assertEquals(InboxOperation.DONE, run.operation());
+        assertEquals(List.of(REVIEW), run.threads());
+
+        model.onInboxDone(new InboxResult(
+                run.requestId(),
+                InboxOperation.DONE,
+                List.of(new InboxResult.Outcome("101", REVIEW.title(), true, ""))));
+        Inbox inbox = model.state().inbox();
+        assertEquals(List.of(MENTION, RELEASE), inbox.allRows());
+        assertEquals(MENTION, inbox.selected().orElseThrow());
+        assertTrue(inbox.triage().note().orElseThrow().ok());
+        assertEquals(
+                "1 of 1 notification marked done.",
+                inbox.triage().note().orElseThrow().text());
+    }
+
+    @Test
+    void xIsDoneTooAndEscCancelsTheProposal() {
+        AppModel model = inbox();
+        model.update(Command.CLOSE);
+        assertEquals(
+                InboxOperation.DONE,
+                model.state().inbox().triage().proposed().orElseThrow().operation());
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().inbox().triage().proposed().isEmpty());
+        assertEquals(3, model.state().inbox().allRows().size());
+    }
+
+    @Test
+    void markingReadLeavesOutTheThreadsAlreadyRead() {
+        AppModel model = inbox();
+        model.update(Command.MARK);
+        model.update(Command.END);
+        model.update(Command.MARK);
+        assertEquals(2, model.state().inbox().triage().marked().size());
+
+        model.update(Command.ASSIGN);
+        Inbox.Triage.Proposal proposal =
+                model.state().inbox().triage().proposed().orElseThrow();
+        assertEquals(InboxOperation.READ, proposal.operation());
+        assertEquals(List.of(REVIEW), proposal.threads());
+
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+        model.onInboxDone(new InboxResult(
+                run.requestId(),
+                InboxOperation.READ,
+                List.of(new InboxResult.Outcome("101", REVIEW.title(), true, ""))));
+        Inbox inbox = model.state().inbox();
+        assertEquals(3, inbox.allRows().size());
+        assertFalse(inbox.allRows().getFirst().unread());
+        assertEquals(1, inbox.unread());
+    }
+
+    @Test
+    void markingReadAThreadAlreadyReadIsRefusedAsInformation() {
+        AppModel model = inbox();
+        model.update(Command.END);
+        model.update(Command.ASSIGN);
+        assertTrue(model.state().inbox().triage().proposed().isEmpty());
+        assertTrue(model.state().inbox().triage().note().orElseThrow().info());
+    }
+
+    @Test
+    void unsubscribeKeepsTheThreadAndAFailureSaysWhy() {
+        AppModel model = inbox();
+        model.update(Command.MERGE);
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+        assertEquals(InboxOperation.UNSUBSCRIBE, run.operation());
+        // Another key is refused while it runs
+        model.update(Command.EDIT_TITLE);
+        assertTrue(model.state().inbox().triage().proposed().isEmpty());
+
+        model.onInboxDone(new InboxResult(
+                run.requestId(),
+                InboxOperation.UNSUBSCRIBE,
+                List.of(new InboxResult.Outcome("101", REVIEW.title(), false, "Not Found"))));
+        Inbox inbox = model.state().inbox();
+        assertEquals(3, inbox.allRows().size());
+        AppState.OpenRepo.Note note = inbox.triage().note().orElseThrow();
+        assertFalse(note.ok());
+        assertTrue(note.text().contains("Not Found"), note.text());
+    }
+
+    @Test
+    void enterOpensAPullRequestWithoutChangingTheThreadAndEscComesBack() {
+        AppModel model = inbox();
+        Effect effect = model.update(Command.OPEN);
+        assertFalse(
+                effect instanceof Effect.RunInbox
+                        || (effect instanceof Effect.Batch batch
+                                && batch.effects().stream().anyMatch(Effect.RunInbox.class::isInstance)),
+                "opening a thread changes nothing on GitHub");
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
+        assertTrue(model.state().inbox().allRows().getFirst().unread());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.INBOX, model.state().screen());
+    }
+
+    @Test
+    void enterOpensAnIssueOnItsScreen() {
+        AppModel model = inbox();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(DOTFILES, model.state().open().repo());
+        assertEquals(7, model.state().open().work().issue().orElseThrow().number());
+    }
+
+    @Test
+    void enterOnAReleaseOpensItInTheBrowser() {
+        AppModel model = inbox();
+        model.update(Command.END);
+        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN));
+        assertEquals("https://github.com/octocat/gh-luna/releases", open.url());
+        assertEquals(Screen.INBOX, model.state().screen());
+    }
+
+    @Test
+    void cListsTheReadThreadsTooThenUnreadOnlyAgain() {
+        AppModel model = inbox();
+        assertTrue(model.state().inbox().unreadOnly());
+        Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        assertFalse(load.unreadOnly());
+        assertFalse(model.state().inbox().unreadOnly());
+        load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        assertTrue(load.unreadOnly());
+    }
+
+    @Test
+    void theFilterKnowsUnreadReasonAndKind() {
+        AppModel model = inbox();
+        model.update(Command.START_FILTER);
+        for (char c : "is:unread reason:mention".toCharArray()) {
+            model.update(new Action.Type(c));
+        }
+        assertEquals(List.of(MENTION), model.state().inbox().rows());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(3, model.state().inbox().rows().size());
+
+        model.update(Command.START_FILTER);
+        for (char c : "-is:pr dotfiles".toCharArray()) {
+            model.update(new Action.Type(c));
+        }
+        assertEquals(List.of(MENTION), model.state().inbox().rows());
+    }
+
+    @Test
+    void aSortKeepsTheCursorOnItsThread() {
+        AppModel model = inbox();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.SORT);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(InboxSort.OLDEST, model.state().inbox().sort());
+        assertEquals(MENTION, model.state().inbox().selected().orElseThrow());
+    }
+
+    @Test
+    void aRefusedTokenSaysHowToFixIt() throws IOException {
+        AppModel model = inbox();
+        model.update(Command.REFRESH);
+        model.onInboxFailure(
+                model.state().inbox().requestId(),
+                "GitHub refused the inbox to this token. It needs a classic token with the notifications scope.");
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("refused the inbox"), frame);
+        // The threads read before stay
+        assertEquals(3, model.state().inbox().allRows().size());
+    }
+
+    private static String frame(AppModel model, int width, int height) {
+        return Frames.toPlainText(Frames.render(
+                new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), width, height), width, height));
+    }
+
+    @Test
+    void inbox80x24() throws IOException {
+        AppModel model = inbox(List.of(REVIEW, MENTION));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        ScreensGoldenTest.assertGolden("inbox-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void inboxDoneAwaitingEnter80x24() throws IOException {
+        AppModel model = inbox(List.of(REVIEW, MENTION));
+        model.update(Command.EDIT_TITLE);
+        ScreensGoldenTest.assertGolden("inbox-done-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void inboxOnASmallTerminal60x16() throws IOException {
+        ScreensGoldenTest.assertGolden("inbox-60x16.txt", inbox(List.of(REVIEW, MENTION)), 60, 16);
+    }
+
+    @Test
+    void inboxWithTheReadThreadsToo80x24() throws IOException {
+        AppModel model = inbox();
+        Effect.LoadInbox load = (Effect.LoadInbox) model.update(Command.CHANGE_SCOPE);
+        model.onInbox(load.requestId(), List.of(REVIEW, MENTION, RELEASE));
+        ScreensGoldenTest.assertGolden("inbox-all-80x24.txt", model, 80, 24);
+    }
+}

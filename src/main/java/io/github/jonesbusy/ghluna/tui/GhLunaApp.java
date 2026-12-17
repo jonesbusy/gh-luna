@@ -26,6 +26,8 @@ import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
+import io.github.jonesbusy.ghluna.github.Notification;
+import io.github.jonesbusy.ghluna.github.NotificationsClient;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -92,6 +94,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final PullClient pulls;
     private final ActionsClient actions;
     private final ReleasesClient releases;
+    private final NotificationsClient notifications;
     private final AppView view;
 
     public GhLunaApp(
@@ -104,6 +107,7 @@ public final class GhLunaApp extends ToolkitApp {
             PullClient pulls,
             ActionsClient actions,
             ReleasesClient releases,
+            NotificationsClient notifications,
             AppView view) {
         this.model = model;
         this.finder = finder;
@@ -114,6 +118,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.pulls = pulls;
         this.actions = actions;
         this.releases = releases;
+        this.notifications = notifications;
         this.view = view;
     }
 
@@ -358,6 +363,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-templates").start(() -> loadIssueTemplates(load));
             case AppModel.Effect.CreateIssue create ->
                 Thread.ofVirtual().name("gh-luna-new-issue").start(() -> createIssue(create));
+            case AppModel.Effect.LoadInbox load ->
+                Thread.ofVirtual().name("gh-luna-inbox").start(() -> loadInbox(load));
+            case AppModel.Effect.RunInbox triage ->
+                Thread.ofVirtual().name("gh-luna-inbox-change").start(() -> performInbox(triage));
             case AppModel.Effect.RunBulk bulk ->
                 Thread.ofVirtual().name("gh-luna-bulk").start(() -> performBulk(bulk));
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
@@ -846,6 +855,57 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReleasesFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadInbox(AppModel.Effect.LoadInbox load) {
+        try {
+            List<Notification> found = notifications.list(!load.unreadOnly());
+            post(() -> model.onInbox(load.requestId(), found));
+        } catch (SignInRequired needed) {
+            post(() -> model.onInboxSignIn(load.requestId()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onInboxFailure(load.requestId(), message));
+        }
+    }
+
+    /**
+     * Runs a confirmed change on inbox threads, {@link #BULK_PARALLELISM} at a time. Outcomes keep the order the
+     * threads were named in.
+     */
+    private void performInbox(AppModel.Effect.RunInbox run) {
+        Semaphore slots = new Semaphore(BULK_PARALLELISM);
+        List<InboxResult.Outcome> outcomes;
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<CompletableFuture<InboxResult.Outcome>> pending = run.threads().stream()
+                    .map(thread ->
+                            CompletableFuture.supplyAsync(() -> inboxOutcome(slots, run.operation(), thread), pool))
+                    .toList();
+            outcomes = pending.stream().map(CompletableFuture::join).toList();
+        }
+        InboxResult done = new InboxResult(run.requestId(), run.operation(), outcomes);
+        post(() -> run(model.onInboxDone(done)));
+    }
+
+    private InboxResult.Outcome inboxOutcome(Semaphore slots, InboxOperation operation, Notification thread) {
+        try {
+            slots.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new InboxResult.Outcome(thread.id(), thread.title(), false, "interrupted");
+        }
+        try {
+            switch (operation) {
+                case READ -> notifications.markRead(thread.id());
+                case DONE -> notifications.markDone(thread.id());
+                case UNSUBSCRIBE -> notifications.unsubscribe(thread.id());
+            }
+            return new InboxResult.Outcome(thread.id(), thread.title(), true, "");
+        } catch (IOException | RuntimeException failure) {
+            return new InboxResult.Outcome(thread.id(), thread.title(), false, messageOf(failure));
+        } finally {
+            slots.release();
         }
     }
 

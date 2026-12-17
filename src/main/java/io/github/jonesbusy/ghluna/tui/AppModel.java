@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.JobLog;
+import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Release;
@@ -228,6 +229,20 @@ public final class AppModel {
             }
         }
 
+        /**
+         * The signed-in user's inbox, reported through {@link #onInbox}, {@link #onInboxFailure} or {@link
+         * #onInboxSignIn}. With {@code unreadOnly}, threads already read are left out. Read-only.
+         */
+        record LoadInbox(long requestId, boolean unreadOnly) implements Effect {}
+
+        /** Runs a confirmed change on inbox threads, one by one, reported through {@link #onInboxDone}. */
+        record RunInbox(long requestId, InboxOperation operation, List<Notification> threads) implements Effect {
+
+            public RunInbox {
+                threads = List.copyOf(threads);
+            }
+        }
+
         /** Asks GitHub where a fork comes from, reported through {@link #onUpstream}. Read-only. */
         record FindUpstream(long requestId, RepoRef fork) implements Effect {}
 
@@ -305,7 +320,13 @@ public final class AppModel {
                     .filter(clone -> clone.repo().equals(requested))
                     .map(LocalClone::path);
             state = new AppState(
-                    Screen.REPOSITORY, home, OpenRepo.of(requested, path, startup.root()), picker, dashboard, false);
+                    Screen.REPOSITORY,
+                    home,
+                    OpenRepo.of(requested, path, startup.root()),
+                    picker,
+                    dashboard,
+                    Inbox.initial(),
+                    false);
         } else if (startup.enclosing().isPresent() && !startup.forcePicker()) {
             LocalClone clone = startup.enclosing().get();
             state = new AppState(
@@ -314,9 +335,10 @@ public final class AppModel {
                     OpenRepo.of(clone.repo(), Optional.of(clone.path()), startup.root()),
                     picker,
                     dashboard,
+                    Inbox.initial(),
                     false);
         } else {
-            state = new AppState(home, home, null, picker, dashboard, false);
+            state = new AppState(home, home, null, picker, dashboard, Inbox.initial(), false);
         }
     }
 
@@ -324,13 +346,16 @@ public final class AppModel {
         return state;
     }
 
-    /** Loads the picker, and whatever the first screen shows: the repository, or the dashboard. */
+    /**
+     * Loads the picker, and whatever the first screen shows: the repository, or the dashboard with the inbox, whose
+     * unread threads the header counts. Elsewhere the inbox is read the first time it is shown.
+     */
     public Effect start() {
         Effect picker = load();
         return switch (state.screen()) {
             case REPOSITORY -> new Effect.Batch(List.of(picker, reloadRepo()));
-            case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard(false)));
-            case PICKER -> picker;
+            case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard(false), loadInbox()));
+            case INBOX, PICKER -> picker;
         };
     }
 
@@ -374,6 +399,15 @@ public final class AppModel {
                             pick.tile().get().ordinal() - dashboard.focus().ordinal());
                 }
                 setDashboard(dashboard.moved(pick.index() - dashboard.clampedCursor()));
+                yield open();
+            }
+            case INBOX -> {
+                Inbox inbox = state.inbox();
+                if (inbox.triage().proposed().isPresent()
+                        || pick.index() >= inbox.rows().size()) {
+                    yield Effect.NONE;
+                }
+                setInbox(inbox.withCursor(pick.index()));
                 yield open();
             }
             case PICKER -> {
@@ -448,10 +482,14 @@ public final class AppModel {
         if (state.bulkLabels().isPresent()) {
             return bulkLabelsCommand(state.bulkLabels().get(), command);
         }
+        if (state.screen() == Screen.INBOX) {
+            return inboxCommand(command, pageRows);
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case REFRESH -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
+            case SHOW_INBOX -> showInbox();
             case TAB_OVERVIEW -> selectTab(Section.OVERVIEW);
             case TAB_PULLS -> selectTab(Section.PULLS);
             case TAB_ISSUES -> selectTab(Section.ISSUES);
@@ -1165,7 +1203,7 @@ public final class AppModel {
                     }
                 };
             }
-            case DASHBOARD -> {
+            case DASHBOARD, INBOX -> {
                 return Effect.NONE;
             }
         }
@@ -1193,7 +1231,7 @@ public final class AppModel {
                         ? Optional.empty()
                         : Optional.of(open.repo());
             }
-            case DASHBOARD -> Optional.empty();
+            case DASHBOARD, INBOX -> Optional.empty();
         };
         if (repo.isEmpty()) {
             return Effect.NONE;
@@ -1280,6 +1318,7 @@ public final class AppModel {
                 OpenRepo.of(repo, path, picker.root()),
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
+                state.inbox(),
                 false);
         return reloadRepo();
     }
@@ -1300,6 +1339,11 @@ public final class AppModel {
             }
             case DASHBOARD -> {
                 if (state.dashboard().bulk().proposed().isEmpty()) {
+                    focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+                }
+            }
+            case INBOX -> {
+                if (state.inbox().triage().proposed().isEmpty()) {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
                 }
             }
@@ -1338,6 +1382,13 @@ public final class AppModel {
             List<String> options =
                     Arrays.stream(RunSort.values()).map(RunSort::label).toList();
             int current = state.open().work().actions().sort().ordinal();
+            state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
+            return Effect.NONE;
+        }
+        if (state.screen() == Screen.INBOX) {
+            List<String> options =
+                    Arrays.stream(InboxSort.values()).map(InboxSort::label).toList();
+            int current = state.inbox().sort().ordinal();
             state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
             return Effect.NONE;
         }
@@ -1389,6 +1440,10 @@ public final class AppModel {
         }
         if (onActions()) {
             setActions(state.open().work().actions().withSort(RunSort.values()[index]));
+            return;
+        }
+        if (state.screen() == Screen.INBOX) {
+            setInbox(state.inbox().withSort(InboxSort.values()[index]));
             return;
         }
         if (onReleases()) {
@@ -1459,6 +1514,7 @@ public final class AppModel {
             case PICKER -> Optional.empty();
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
+            case INBOX -> Optional.of(state.inbox().filter());
             case REPOSITORY ->
                 state.open().work().detailOpen()
                         ? Optional.empty()
@@ -1471,6 +1527,7 @@ public final class AppModel {
             case PICKER -> {}
             case DASHBOARD ->
                 setDashboard(state.dashboard().withFilter(state.dashboard().focus(), filter));
+            case INBOX -> setInbox(state.inbox().withFilter(filter));
             case REPOSITORY -> setOpen(state.open().withWork(state.open().work().withFilter(filter)));
         }
     }
@@ -1670,6 +1727,10 @@ public final class AppModel {
                 setDashboard(state.dashboard().moved(delta));
                 yield Effect.NONE;
             }
+            case INBOX -> {
+                setInbox(state.inbox().moved(delta));
+                yield Effect.NONE;
+            }
             case REPOSITORY -> {
                 RepoWork work = state.open().work();
                 if (work.detailOpen()) {
@@ -1713,19 +1774,27 @@ public final class AppModel {
                 state.open(),
                 state.picker(),
                 state.dashboard(),
+                state.inbox(),
                 state.helpVisible());
         return state.dashboard().loaded() ? Effect.NONE : loadDashboard(false);
     }
 
     private Effect showPicker() {
         if (state.screen() != Screen.PICKER) {
-            state = new AppState(Screen.PICKER, Screen.PICKER, state.open(), state.picker(), state.dashboard(), false);
+            state = new AppState(
+                    Screen.PICKER,
+                    Screen.PICKER,
+                    state.open(),
+                    state.picker(),
+                    state.dashboard(),
+                    state.inbox(),
+                    false);
         }
         return Effect.NONE;
     }
 
     /**
-     * Tab and Shift+Tab move along the tab strip in the header: the two start pages, or the tabs of the open
+     * Tab and Shift+Tab move along the tab strip in the header: the three start pages, or the tabs of the open
      * repository. On a pull request, they first leave it for those tabs, as Esc does without going home. Nothing moves
      * while a dialog or the help is open, so a stray Tab never hides what is asked.
      */
@@ -1754,8 +1823,9 @@ public final class AppModel {
                 Section section = state.open().work().section();
                 yield selectTab(forward ? section.next() : section.previous());
             }
-            case DASHBOARD -> showPicker();
-            case PICKER -> state.picker().context().open() ? Effect.NONE : showDashboard();
+            case DASHBOARD -> forward ? showInbox() : showPicker();
+            case INBOX -> forward ? showPicker() : showDashboard();
+            case PICKER -> state.picker().context().open() ? Effect.NONE : forward ? showDashboard() : showInbox();
         };
     }
 
@@ -1781,6 +1851,7 @@ public final class AppModel {
         return switch (state.screen()) {
             case REPOSITORY -> openFromRepository();
             case DASHBOARD -> openFromDashboard();
+            case INBOX -> openFromInbox();
             case PICKER -> openFromPicker();
         };
     }
@@ -1835,6 +1906,7 @@ public final class AppModel {
                 open,
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
+                state.inbox(),
                 false);
         return reloadRepo();
     }
@@ -1863,7 +1935,8 @@ public final class AppModel {
                 ? work.withPull(Optional.of(PullScreen.opening(item.number(), true)))
                 : work.withIssue(Optional.of(IssueScreen.opening(item.number(), true)));
         OpenRepo open = OpenRepo.of(item.repo(), path, picker.root()).withWork(work);
-        state = new AppState(Screen.REPOSITORY, Screen.DASHBOARD, open, picker, state.dashboard(), false);
+        state = new AppState(
+                Screen.REPOSITORY, Screen.DASHBOARD, open, picker, state.dashboard(), state.inbox(), false);
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
@@ -1875,6 +1948,7 @@ public final class AppModel {
     private Effect openInBrowser() {
         Optional<String> url = switch (state.screen()) {
             case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
+            case INBOX -> state.inbox().selected().map(Notification::url);
             case REPOSITORY -> openedUrl(state.open().work());
             case PICKER -> Optional.empty();
         };
@@ -1905,6 +1979,9 @@ public final class AppModel {
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(note))));
+        } else if (state.screen() == Screen.INBOX) {
+            Inbox inbox = state.inbox();
+            setInbox(inbox.withTriage(inbox.triage().withNote(Optional.of(note))));
         } else if (state.screen() == Screen.REPOSITORY && state.open().work().detailOpen()) {
             updateDetail(detail -> detail.withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY) {
@@ -2399,6 +2476,7 @@ public final class AppModel {
             // The repository list starts over: a long listing of every repository can be cut short this way
             case PICKER -> load();
             case DASHBOARD -> state.dashboard().progress().busy() ? Effect.NONE : loadDashboard(true);
+            case INBOX -> state.inbox().loading() ? Effect.NONE : loadInbox();
             case REPOSITORY -> {
                 if (isBusy(state.open())) {
                     yield Effect.NONE;
@@ -3744,7 +3822,8 @@ public final class AppModel {
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
         if (detail.fromDashboard()) {
-            state = new AppState(state.home(), state.home(), state.open(), state.picker(), state.dashboard(), false);
+            state = new AppState(
+                    state.home(), state.home(), state.open(), state.picker(), state.dashboard(), state.inbox(), false);
         }
     }
 
@@ -4225,6 +4304,10 @@ public final class AppModel {
         state = state.withDashboard(dashboard);
     }
 
+    private void setInbox(Inbox inbox) {
+        state = state.withInbox(inbox);
+    }
+
     private Effect backspace() {
         PickerState picker = state.picker();
         if (state.screen() == Screen.PICKER && picker.context().open()) {
@@ -4305,7 +4388,218 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY) {
-            state = new AppState(state.home(), state.home(), state.open(), picker, state.dashboard(), false);
+            state = new AppState(
+                    state.home(), state.home(), state.open(), picker, state.dashboard(), state.inbox(), false);
+        }
+        return Effect.NONE;
+    }
+
+    // Inbox
+
+    /**
+     * Every key on the inbox. While a change waits for Enter, only Enter, Esc, the help and q act, so nothing changes
+     * what the confirmation names.
+     */
+    private Effect inboxCommand(Command command, int pageRows) {
+        Inbox inbox = state.inbox();
+        if (inbox.triage().proposed().isPresent()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> confirmInbox();
+                case CLOSE_OVERLAY -> {
+                    setInbox(inbox.withTriage(inbox.triage().escaped()));
+                    yield Effect.NONE;
+                }
+                case TOGGLE_HELP -> {
+                    state = state.withHelp(true);
+                    yield Effect.NONE;
+                }
+                default -> Effect.NONE;
+            };
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            // R replies on a pull request; here, as elsewhere, it refreshes
+            case REFRESH, REPLY -> refresh();
+            case SHOW_DASHBOARD -> showDashboard();
+            case SHOW_PICKER -> showPicker();
+            case NEXT_TAB -> cycleTab(true);
+            case PREVIOUS_TAB -> cycleTab(false);
+            case TOGGLE_HELP -> {
+                state = state.withHelp(true);
+                yield Effect.NONE;
+            }
+            case CLOSE_OVERLAY -> closeInboxOverlay();
+            case MOVE_UP -> move(-1);
+            case MOVE_DOWN -> move(1);
+            case PAGE_UP -> move(-pageRows);
+            case PAGE_DOWN -> move(pageRows);
+            case HOME -> move(-FAR);
+            case END -> move(FAR);
+            case OPEN -> open();
+            case OPEN_BROWSER -> openInBrowser();
+            case MARK -> {
+                inbox.selected()
+                        .ifPresent(thread ->
+                                setInbox(inbox.withTriage(inbox.triage().toggled(thread))));
+                yield Effect.NONE;
+            }
+            // GitHub's own inbox keys: I marks read, E marks done, M unsubscribes; x closes as it does elsewhere
+            case ASSIGN -> proposeInbox(InboxOperation.READ);
+            case EDIT_TITLE, CLOSE -> proposeInbox(InboxOperation.DONE);
+            case MERGE -> proposeInbox(InboxOperation.UNSUBSCRIBE);
+            case CHANGE_SCOPE -> {
+                if (inbox.triage().running().isPresent()) {
+                    yield refuseInbox(WAIT);
+                }
+                setInbox(inbox.toggledUnreadOnly());
+                yield loadInbox();
+            }
+            case START_FILTER -> startFilter();
+            case SORT -> sort();
+            case COMPLETE -> complete();
+            case BACKSPACE -> backspace();
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Esc on the inbox: the marks and the note go first, as on the dashboard, then the filter. */
+    private Effect closeInboxOverlay() {
+        Inbox inbox = state.inbox();
+        if (inbox.triage().escapable()) {
+            setInbox(inbox.withTriage(inbox.triage().escaped()));
+            return Effect.NONE;
+        }
+        if (inbox.filter().active()) {
+            setInbox(inbox.withFilter(inbox.filter().withKeyword("", false)));
+        }
+        return Effect.NONE;
+    }
+
+    /** The key N: the inbox becomes the home, and it is read the first time it is shown. */
+    private Effect showInbox() {
+        if (state.screen() == Screen.PICKER && state.picker().context().open()) {
+            return Effect.NONE;
+        }
+        state = new AppState(
+                Screen.INBOX,
+                Screen.INBOX,
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.inbox(),
+                state.helpVisible());
+        return state.inbox().asked() ? Effect.NONE : loadInbox();
+    }
+
+    /** Reads the inbox. The threads already on screen stay until GitHub's answer replaces them. */
+    private Effect loadInbox() {
+        long id = nextId();
+        setInbox(state.inbox().requesting(id));
+        return new Effect.LoadInbox(id, state.inbox().unreadOnly());
+    }
+
+    /**
+     * Enter on the inbox: confirms the change proposed, or opens the thread under the cursor. A pull request or an issue
+     * opens on its screen, anything else in the browser. Opening changes nothing on GitHub: the thread stays unread.
+     */
+    private Effect openFromInbox() {
+        Inbox inbox = state.inbox();
+        if (inbox.triage().proposed().isPresent()) {
+            return confirmInbox();
+        }
+        Optional<Notification> selected = inbox.selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        Notification thread = selected.get();
+        if (!thread.openable()) {
+            return thread.url().isBlank() ? Effect.NONE : new Effect.OpenUrl(thread.url());
+        }
+        int number = thread.number().getAsInt();
+        PickerState picker = state.picker();
+        Optional<Path> path = picker.locals().stream()
+                .filter(clone -> clone.repo().equals(thread.repo()))
+                .map(LocalClone::path)
+                .findFirst();
+        boolean pull = thread.subject() == Notification.Subject.PULL_REQUEST;
+        RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
+        work = pull
+                ? work.withPull(Optional.of(PullScreen.opening(number, true)))
+                : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
+        OpenRepo open = OpenRepo.of(thread.repo(), path, picker.root()).withWork(work);
+        state = new AppState(Screen.REPOSITORY, Screen.INBOX, open, picker, state.dashboard(), state.inbox(), false);
+        return reloadRepo();
+    }
+
+    /**
+     * Proposes a change on the marked threads, or on the one under the cursor. Marking read leaves out the threads
+     * already read; with none left, the key is refused.
+     */
+    private Effect proposeInbox(InboxOperation operation) {
+        Inbox inbox = state.inbox();
+        if (inbox.triage().running().isPresent()) {
+            return refuseInbox(WAIT);
+        }
+        List<Notification> targets = inbox.targets();
+        if (operation == InboxOperation.READ) {
+            targets = targets.stream().filter(Notification::unread).toList();
+            if (targets.isEmpty() && !inbox.targets().isEmpty()) {
+                setInbox(inbox.withTriage(
+                        inbox.triage().withNote(Optional.of(Note.info("Already read: nothing to mark")))));
+                return Effect.NONE;
+            }
+        }
+        if (targets.isEmpty()) {
+            return Effect.NONE;
+        }
+        stopTyping();
+        setInbox(state.inbox().withTriage(state.inbox().triage().proposing(operation, targets)));
+        return Effect.NONE;
+    }
+
+    private Effect refuseInbox(String reason) {
+        Inbox inbox = state.inbox();
+        setInbox(inbox.withTriage(inbox.triage().withNote(Optional.of(new Note(false, reason)))));
+        return Effect.NONE;
+    }
+
+    /** Enter on a proposed change: the only way a change on the inbox starts. */
+    private Effect confirmInbox() {
+        Inbox inbox = state.inbox();
+        Inbox.Triage.Proposal proposal = inbox.triage().proposed().orElseThrow();
+        long id = nextId();
+        setInbox(inbox.withTriage(inbox.triage().started(id, proposal)));
+        return new Effect.RunInbox(id, proposal.operation(), proposal.threads());
+    }
+
+    public void onInbox(long requestId, List<Notification> threads) {
+        if (requestId == state.inbox().requestId()) {
+            setInbox(state.inbox().withThreads(threads, now()));
+        }
+    }
+
+    public void onInboxFailure(long requestId, String message) {
+        if (requestId == state.inbox().requestId()) {
+            setInbox(state.inbox().withFailure(message, now()));
+        }
+    }
+
+    public void onInboxSignIn(long requestId) {
+        if (requestId == state.inbox().requestId()) {
+            setInbox(state.inbox().needingSignIn(now()));
+        }
+    }
+
+    /** A change on the inbox has run: it is matched by its id, so it applies even after the user left the inbox. */
+    public Effect onInboxDone(InboxResult result) {
+        Inbox inbox = state.inbox();
+        boolean current = inbox.triage()
+                .running()
+                .filter(running -> running.requestId() == result.requestId())
+                .isPresent();
+        if (current) {
+            setInbox(inbox.applied(result, new Note(result.allOk(), result.summary())));
         }
         return Effect.NONE;
     }

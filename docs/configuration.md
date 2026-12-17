@@ -27,6 +27,10 @@ the job logs need `Actions: Read-only`, and running a workflow needs `Actions: R
 `Actions: Read and write`, and `Pull requests: Read-only` for the warning to list the files the pull request changes. A classic token needs the `workflow` scope to run a workflow.
 Deleting a fork needs the `delete_repo` scope: `gh auth refresh -s delete_repo`.
 
+The inbox needs a classic token with the `notifications` or `repo` scope; `gh auth login` grants `repo`. GitHub
+refuses notifications to fine-grained tokens, so with one in `GH_TOKEN` the inbox says so and the rest of gh-luna keeps
+working. `gh auth refresh -s notifications` adds the scope to the GitHub CLI login.
+
 > [!WARNING]
 > Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
 > which includes write access to every private repository you can reach. gh-luna never prints the token.
@@ -64,6 +68,7 @@ half typed, is left out, so the list does not empty while you type.
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
+| Inbox | `repo:`, `reason:` (`mention`, `review_requested`, `assign`…), `is:unread`, `is:read`, `is:pr`, `is:issue`, `is:release`, `is:discussion`, `is:commit`, `is:ci`, `is:alert` |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
 
@@ -77,6 +82,7 @@ stays on the item it was on. Each dashboard tile and repository tab keeps its ow
 | Repository list | Name, most recent push (local clones stay on top) |
 | Actions tab | Newest, oldest, failing first, workflow, branch, longest first |
 | Releases tab | Newest, oldest, tag, most downloaded |
+| Inbox | Newest, oldest, unread first, repository, reason |
 
 In the default order, a repository's open pinned issues come first in its issues tab, as on GitHub.
 

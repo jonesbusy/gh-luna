@@ -13,7 +13,7 @@
 </div>
 
 ```text
- ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+ ◆ gh-luna    Dashboard   Inbox 2   Repositories                         v1.2.3
 ╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
 │ › ● #42    Change 42                                 octocat/gh-luna      3h │
 │   ● #43    Change 43                                 octocat/gh-luna      3h │
@@ -38,6 +38,7 @@ confirm it.
 ## Features
 
 - **Dashboard:** your pull requests, review requests, and everything assigned to you, in one screen.
+- **Inbox:** your unread GitHub notifications. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a read-only file viewer.
 - **Pull requests:** reviews, checks, diff, comments. Approve, merge (with auto-merge), toggle draft, or ask Copilot
@@ -98,7 +99,7 @@ Then:
 | Key | Action |
 | --- | --- |
 | `↑` `↓` / `Enter` | Move and open |
-| `d` / `p` | Dashboard / repository list |
+| `d` / `N` / `p` | Dashboard / inbox / repository list |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
 | `o` | Open on GitHub |

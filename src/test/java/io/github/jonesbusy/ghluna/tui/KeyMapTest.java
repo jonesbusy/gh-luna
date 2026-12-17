@@ -27,7 +27,7 @@ class KeyMapTest {
         assertEquals(Command.UPSTREAM, KeyMap.actionFor(KeyEvent.ofChar('f'), KeyMap.Mode.BROWSE));
         assertEquals(Command.FORKS, KeyMap.actionFor(KeyEvent.ofChar('F'), KeyMap.Mode.BROWSE));
         assertEquals(Command.FORK, KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.FORK, KeyMap.actionFor(KeyEvent.ofChar('N'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.SHOW_INBOX, KeyMap.actionFor(KeyEvent.ofChar('N'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_DOWN, KeyMap.actionFor(KeyEvent.ofChar('j'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_UP, KeyMap.actionFor(KeyEvent.ofChar('k'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_DOWN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DOWN), KeyMap.Mode.BROWSE));
@@ -553,5 +553,26 @@ class KeyMapTest {
         assertTrue(keys.contains("/") && keys.contains("S") && keys.contains("o"), keys.toString());
         assertEquals("files", KeyMap.releaseHints(false).get(2).label());
         assertEquals("notes", KeyMap.releaseHints(true).get(2).label());
+    }
+
+    @Test
+    void theInboxBarKeepsItsTriageKeysFirst() {
+        List<KeyMap.Hint> hints = KeyMap.inboxHints(false, true, false, false);
+        assertEquals(
+                List.of("enter", "e", "I", "M"),
+                hints.subList(0, 4).stream().map(KeyMap.Hint::key).toList());
+        assertEquals("open", hints.getFirst().label());
+        assertEquals(
+                "browser",
+                KeyMap.inboxHints(false, false, false, false).getFirst().label());
+        assertTrue(KeyMap.inboxHints(false, true, true, false).contains(new KeyMap.Hint("c", "show read")));
+        assertTrue(KeyMap.inboxHints(true, true, false, true).contains(new KeyMap.Hint("esc", "clear")));
+    }
+
+    @Test
+    void aThreadOpenedFromTheInboxGoesBackThere() {
+        List<KeyMap.Hint> hints =
+                KeyMap.backToInbox(List.of(new KeyMap.Hint("esc", "back to dashboard"), new KeyMap.Hint("q", "quit")));
+        assertEquals(List.of(new KeyMap.Hint("esc", "back to inbox"), new KeyMap.Hint("q", "quit")), hints);
     }
 }
