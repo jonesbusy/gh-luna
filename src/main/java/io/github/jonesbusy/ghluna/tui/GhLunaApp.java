@@ -1419,11 +1419,17 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
                 }
+                case MARK_READY -> {
+                    pulls.markReady(item.repo(), item.number());
+                    yield "Marked #" + item.number() + " ready for review";
+                }
+                case CONVERT_TO_DRAFT -> {
+                    pulls.convertToDraft(item.repo(), item.number());
+                    yield "Converted #" + item.number() + " to a draft";
+                }
                 case CLOSE_NOT_PLANNED,
                         AUTO_MERGE,
                         DISABLE_AUTO_MERGE,
-                        MARK_READY,
-                        CONVERT_TO_DRAFT,
                         ASSIGN,
                         UNASSIGN,
                         RENAME,

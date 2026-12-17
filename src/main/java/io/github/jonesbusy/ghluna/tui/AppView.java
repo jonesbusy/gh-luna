@@ -2452,8 +2452,12 @@ public final class AppView {
             case MERGE, ADMIN_MERGE ->
                 "Merge " + pulls + "? Each is checked first, and merges with a merge commit where its repository allows"
                         + " one, otherwise squashed or rebased.";
-            case AUTO_MERGE, DISABLE_AUTO_MERGE, MARK_READY, CONVERT_TO_DRAFT ->
-                proposal.operation().label() + " on " + pulls + "?";
+            case MARK_READY -> "Mark " + pulls + " ready for review?";
+            case CONVERT_TO_DRAFT ->
+                proposal.items().size() == 1
+                        ? "Convert " + pulls + " to a draft? It cannot merge until it is marked ready again."
+                        : "Convert " + pulls + " to drafts? They cannot merge until they are marked ready again.";
+            case AUTO_MERGE, DISABLE_AUTO_MERGE -> proposal.operation().label() + " on " + pulls + "?";
             case CLOSE, CLOSE_NOT_PLANNED -> closeQuestion(proposal.items(), pulls, proposal.operation());
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
@@ -3092,11 +3096,6 @@ public final class AppView {
                                             .isEmpty()
                                     ? Optional.of("delete fork")
                                     : Optional.empty()),
-                    open.work().bulk().marked().stream()
-                            .anyMatch(item -> item.kind()
-                                    == (open.work().section() == Section.ISSUES
-                                            ? WorkItem.Kind.ISSUE
-                                            : WorkItem.Kind.PULL_REQUEST)),
                     open.work().bulk().escapable());
             return open.work().section() == Section.ACTIONS
                             && open.work()

@@ -209,6 +209,8 @@ marks.
 - **Approve, withdraw an approval, merge and close pull requests:** each one is read again and checked before its change, five at a time.
   A bulk merge is never an admin merge; each merges with a merge commit where its repository allows one, otherwise
   squashed or rebased.
+- **Draft or ready:** `t` marks drafts ready for review, or converts ready pull requests to drafts. It acts on the
+  marked pull requests, or on the one under the cursor, and the marks must be all drafts or all ready.
 - **Close or assign issues**, as completed or not planned.
 - **Labels:** `l` opens the label picker for the marked items, all of one repository. The labels every item has start
   ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent

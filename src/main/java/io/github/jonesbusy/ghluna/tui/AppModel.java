@@ -608,7 +608,9 @@ public final class AppModel {
                         : popupAllowed() && pullOpen()
                                 ? proposePull(PullPlan.draftToggle(
                                         state.open().work().pull().orElseThrow().detail()))
-                                : Effect.NONE;
+                                : !state.helpVisible() && (state.screen() == Screen.DASHBOARD || repoPullList())
+                                        ? proposeListDraft()
+                                        : Effect.NONE;
             case BRANCHES -> onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
@@ -2144,14 +2146,22 @@ public final class AppModel {
                 && state.open().work().pull().isEmpty();
     }
 
-    /** a, m or x on the dashboard: proposes the change on every marked pull request, for Enter to confirm. */
+    /**
+     * a, m or A on the dashboard: proposes the change on every marked pull request, or on the one under the cursor when
+     * nothing is marked, for Enter to confirm.
+     */
     private Effect proposeBulk(PullOperation operation) {
         Dashboard.Bulk bulk = state.dashboard().bulk();
         if (bulk.running().isPresent()) {
             return refuseBulk(WAIT);
         }
         if (bulk.marked().isEmpty()) {
-            return refuseBulk("Mark pull requests with space first");
+            Optional<WorkItem> item = state.dashboard().selected().map(Dashboard.Row::item);
+            if (item.isEmpty()) {
+                return refuseBulk("Nothing selected");
+            }
+            Optional<String> refusal = cursorRefusal(item.get(), operation);
+            return refusal.isPresent() ? refuseBulk(refusal.get()) : proposeOn(operation, List.of(item.get()));
         }
         if (bulk.marked().stream().anyMatch(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)) {
             return refuseBulk(operation.label() + " is for pull requests: unmark the issues first");
@@ -2258,9 +2268,7 @@ public final class AppModel {
         }
         List<WorkItem> items = dashboard ? bulk.marked() : repoMarks();
         if (items.isEmpty()) {
-            Optional<WorkItem> selected = dashboard
-                    ? state.dashboard().selected().map(Dashboard.Row::item)
-                    : state.open().work().pane().flatMap(Pane::selected);
+            Optional<WorkItem> selected = listSelected();
             if (selected.isEmpty()) {
                 return setListBulk(bulk.withNote(Optional.of(new Note(false, "Nothing selected"))));
             }
@@ -2276,6 +2284,65 @@ public final class AppModel {
                         bulk.marked(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
                 .withLabels(Optional.of(BulkLabels.loading(id, repo, items))));
         return new Effect.LoadLabels(id, repo);
+    }
+
+    /** The item under the cursor of the list on screen: the dashboard's focused tile, or the repository tab. */
+    private Optional<WorkItem> listSelected() {
+        return state.screen() == Screen.DASHBOARD
+                ? state.dashboard().selected().map(Dashboard.Row::item)
+                : state.open().work().pane().flatMap(Pane::selected);
+    }
+
+    /**
+     * t on the dashboard or the pull requests tab: marks drafts ready for review, or converts pull requests to drafts.
+     * It acts on the marked pull requests, or on the one under the cursor when nothing is marked. One proposal makes one
+     * change, so the marks must be all drafts or all ready.
+     */
+    private Effect proposeListDraft() {
+        Dashboard.Bulk bulk = listBulk();
+        if (bulk.running().isPresent()) {
+            return setListBulk(bulk.withNote(Optional.of(new Note(false, WAIT))));
+        }
+        List<WorkItem> items = state.screen() == Screen.DASHBOARD ? bulk.marked() : repoMarks();
+        if (items.isEmpty()) {
+            Optional<WorkItem> selected = listSelected();
+            if (selected.isEmpty()) {
+                return setListBulk(bulk.withNote(Optional.of(new Note(false, "Nothing selected"))));
+            }
+            items = List.of(selected.get());
+        }
+        Optional<String> refusal = draftRefusal(items);
+        if (refusal.isPresent()) {
+            return setListBulk(bulk.withNote(Optional.of(new Note(false, refusal.get()))));
+        }
+        boolean drafts = items.stream().allMatch(WorkItem::draft);
+        return setListBulk(bulk.proposing(drafts ? PullOperation.MARK_READY : PullOperation.CONVERT_TO_DRAFT, items));
+    }
+
+    /** Why t cannot change the draft state of these items, from what the list shows of them. */
+    private static Optional<String> draftRefusal(List<WorkItem> items) {
+        Optional<WorkItem> issue = items.stream()
+                .filter(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)
+                .findFirst();
+        if (issue.isPresent()) {
+            return Optional.of(
+                    items.size() == 1
+                            ? "#" + issue.get().number() + " is an issue: only a pull request can be a draft"
+                            : "Only a pull request can be a draft: unmark the issues first");
+        }
+        Optional<WorkItem> shut = items.stream()
+                .filter(item -> item.state() != WorkItem.State.OPEN)
+                .findFirst();
+        if (shut.isPresent()) {
+            return Optional.of("#" + shut.get().number() + " is already "
+                    + (shut.get().state() == WorkItem.State.MERGED ? "merged" : "closed"));
+        }
+        boolean drafts = items.stream().anyMatch(WorkItem::draft);
+        boolean ready = items.stream().anyMatch(item -> !item.draft());
+        if (drafts && ready) {
+            return Optional.of("Mark drafts only, or ready pull requests only: t turns one into the other");
+        }
+        return Optional.empty();
     }
 
     /**
@@ -2310,15 +2377,39 @@ public final class AppModel {
         };
     }
 
+    /**
+     * a, m or A on the pull requests tab: proposes the change on the marked pull requests, or on the one under the cursor
+     * when nothing is marked, for Enter to confirm.
+     */
     private Effect proposeRepoBulk(PullOperation operation) {
         if (state.open().work().bulk().running().isPresent()) {
             return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
-        if (marked.isEmpty()) {
-            return refuseRepoBulk("Mark pull requests with space first");
+        if (!marked.isEmpty()) {
+            return proposeRepoOn(operation, marked);
         }
-        return proposeRepoOn(operation, marked);
+        Optional<WorkItem> item = state.open().work().pane().flatMap(Pane::selected);
+        if (item.isEmpty()) {
+            return refuseRepoBulk("Nothing selected");
+        }
+        Optional<String> refusal = cursorRefusal(item.get(), operation);
+        return refusal.isPresent() ? refuseRepoBulk(refusal.get()) : proposeRepoOn(operation, List.of(item.get()));
+    }
+
+    /**
+     * Why a pull request change cannot be proposed on the item under the cursor, from what the list shows of it. The run
+     * reads each pull request again and checks the rest.
+     */
+    private static Optional<String> cursorRefusal(WorkItem item, PullOperation operation) {
+        if (item.kind() != WorkItem.Kind.PULL_REQUEST) {
+            return Optional.of("#" + item.number() + " is an issue: " + operation.label() + " is for pull requests");
+        }
+        if (item.state() != WorkItem.State.OPEN) {
+            return Optional.of("#" + item.number() + " is already "
+                    + (item.state() == WorkItem.State.MERGED ? "merged" : "closed"));
+        }
+        return Optional.empty();
     }
 
     private Effect proposeRepoAssignment(PullOperation operation) {
@@ -2418,6 +2509,33 @@ public final class AppModel {
         };
     }
 
+    /** Gives each pull request the change succeeded on its new draft state, as the lists cannot wait for the search. */
+    private static UnaryOperator<WorkItem> redrafted(BulkResult result) {
+        boolean draft = result.operation() == PullOperation.CONVERT_TO_DRAFT;
+        return item -> {
+            if (!result.succeeded(item.repo(), item.number())) {
+                return item;
+            }
+            return new WorkItem(
+                    item.kind(),
+                    item.repo(),
+                    item.number(),
+                    item.title(),
+                    item.author(),
+                    item.state(),
+                    draft,
+                    item.branch(),
+                    item.labels(),
+                    item.updatedAt(),
+                    item.url(),
+                    item.labelColors());
+        };
+    }
+
+    private static boolean isDraftChange(PullOperation operation) {
+        return operation == PullOperation.MARK_READY || operation == PullOperation.CONVERT_TO_DRAFT;
+    }
+
     private static boolean runs(Dashboard.Bulk bulk, BulkResult result) {
         return bulk.running()
                 .filter(running -> running.requestId() == result.requestId())
@@ -2441,6 +2559,13 @@ public final class AppModel {
             setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
             return Effect.NONE;
         }
+        if (isDraftChange(result.operation())) {
+            UnaryOperator<WorkItem> change = redrafted(result);
+            Dashboard.Bulk changed = bulk.relabelled(change);
+            setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
+                    .withBulk(changed.finished(changed.marked(), note))));
+            return loadWork();
+        }
         if (result.operation() != PullOperation.APPROVE && result.operation() != PullOperation.UNAPPROVE) {
             // A closed or merged item leaves the open lists now; with closed items shown, the reload
             // brings it back with its new state
@@ -2461,6 +2586,11 @@ public final class AppModel {
         // As for an assignment, the search would put the old labels back for a while: the lists change here instead
         if (result.operation() == PullOperation.RELABEL) {
             Dashboard changed = dashboard.withRelabelled(relabelled(result, labels));
+            setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
+            return Effect.NONE;
+        }
+        if (isDraftChange(result.operation())) {
+            Dashboard changed = dashboard.withRelabelled(redrafted(result));
             setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
             return Effect.NONE;
         }

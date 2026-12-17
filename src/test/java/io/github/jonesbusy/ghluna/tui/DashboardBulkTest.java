@@ -108,15 +108,52 @@ class DashboardBulkTest {
     }
 
     @Test
-    void approveWithNothingMarkedAsksForAMarkFirst() {
+    void approveWithNothingMarkedProposesThePullRequestUnderTheCursor() {
         AppModel model = dashboard();
+        selectPull(model, 43);
 
         Effect effect = model.update(Command.APPROVE);
 
         assertEquals(Effect.NONE, effect);
+        Dashboard.Bulk.Proposal proposal =
+                model.state().dashboard().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.APPROVE, proposal.operation());
+        assertEquals(
+                List.of(43),
+                proposal.items().stream().map(item -> item.number()).toList());
+    }
+
+    @Test
+    void mergeWithNothingMarkedProposesThePullRequestUnderTheCursor() {
+        AppModel model = dashboard();
+        selectPull(model, 42);
+
+        model.update(Command.MERGE);
+
+        Dashboard.Bulk.Proposal proposal =
+                model.state().dashboard().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.MERGE, proposal.operation());
+        assertEquals(
+                List.of(42),
+                proposal.items().stream().map(item -> item.number()).toList());
+        assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+    }
+
+    @Test
+    void approveOrMergeOnAnIssueUnderTheCursorIsRefused() {
+        AppModel model = dashboard();
+        for (int tile = 0;
+                tile < Dashboard.Group.values().length
+                        && model.state().dashboard().focus() != Dashboard.Group.ASSIGNED;
+                tile++) {
+            model.update(Command.PAGE_DOWN);
+        }
+
+        model.update(Command.MERGE);
+
         assertTrue(model.state().dashboard().bulk().proposed().isEmpty());
         assertEquals(
-                "Mark pull requests with space first",
+                "#7 is an issue: Merge is for pull requests",
                 model.state().dashboard().bulk().note().orElseThrow().text());
     }
 

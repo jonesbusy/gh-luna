@@ -51,7 +51,7 @@ confirm it.
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.
 - **Releases:** notes, assets and download links copied to the clipboard.
-- **Bulk changes:** mark items with `space`, then approve, merge, close, label or assign them all at once.
+- **Bulk changes:** mark items with `space`, then approve, merge, close, draft, label or assign them all at once.
 - **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort.
 - **Works offline:** lists are cached on disk and shown instantly, and the `local` scope needs no token at all.
 - **Fits your terminal:** native binaries for Linux, macOS and Windows, mouse support, six themes, and `NO_COLOR`.
