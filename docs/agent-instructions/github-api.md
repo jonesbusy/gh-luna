@@ -51,10 +51,16 @@
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.
 - GitHub Actions is read only, in `ActionsClient`: the workflows (`GET /repos/{repo}/actions/workflows`), the latest
   runs (`.../actions/runs`, or `.../actions/workflows/{id}/runs` for one workflow), the jobs of a run with their steps
-  (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`). Its one write runs a
+  (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`). One write runs a
   workflow by hand (`POST .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch
-  form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. There is no
-  re-run and no cancel: adding one is a write, so update the scope in `docs/features.md#what-gh-luna-writes` first.
+  form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. The other
+  approves a run GitHub holds for a maintainer (`POST .../actions/runs/{id}/approve`, `ActionsClient.approve`), from the
+  checks popup of a pull request or the actions tab, only after a confirmation built by `RunApprovalText`. The held runs
+  of a pull request are read with its checks (`.../actions/runs?head_sha={sha}&status=action_required`, in
+  `ActionsClient.approval`, silently dropped when unreadable), and with them its files (`.../pulls/{n}/files`) to warn
+  about a change under `.github/`; unreadable files are unknown, never "no change". A run from a fork lists no pull
+  request, so the actions tab finds it with `GET .../pulls?head={fork owner}:{branch}`. There is no re-run and no
+  cancel: adding one is a write, so update the scope in `docs/features.md#what-gh-luna-writes` first.
 - Releases are read only, in `ReleasesClient`: the latest 30 (`GET /repos/{repo}/releases`), and which one GitHub
   marks as the latest (`GET .../releases/latest`, a 404 when there is none: no release is marked). The source archive
   links are built from the tag (`https://github.com/{repo}/archive/refs/tags/{tag}.zip`), as GitHub's release page

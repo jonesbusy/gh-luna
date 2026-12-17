@@ -83,6 +83,14 @@ first; `h` shows them.
 - **Every check:** `C` lists every check of the head commit (up to a thousand check runs and a thousand commit
   statuses), failing ones first, with what each reported and how long it ran. Enter on a GitHub Actions check shows
   the [log of its job](#github-actions); Enter on a check of another app (Jenkins, CircleCI, …) opens it in the browser.
+- **Workflow runs awaiting approval:** GitHub holds the workflow runs of a pull request from a fork until a maintainer
+  approves them, typically when the author is new to the repository. A held run has no check yet, so the checks tile
+  says `! 1 workflow run awaits approval` where it would otherwise say no checks were reported. `C` lists the held runs
+  above the checks, with the fork their code comes from, and `a` there proposes to approve them all. The confirmation
+  names the runs, the fork and the author, and warns that approving runs the author's code on the repository's
+  runners. It also reads the pull request's files: a change under `.github/` (workflows, actions, their settings) is
+  named in red, since the run follows those files as the pull request wrote them. When the files cannot all be read,
+  it says so rather than reporting no change. Approving needs `Actions: Read and write`.
 - **Merge popup:** `m` lists the merges the pull request accepts now, one row per method the repository allows
   (merge commit, squash, rebase). Where a required review or check is still missing and the repository allows
   auto-merge, it offers auto-merge with each method; where auto-merge is on, it offers to turn it off. An admin, or
@@ -136,6 +144,10 @@ first; `h` shows them.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
   `Ctrl+S` proposes the run and `Enter` starts it. A required input left empty, or a number input that is not a
   number, keeps the run from being proposed.
+- **Approve a held run:** a run GitHub holds for a maintainer shows `✗ action required`. `a` on it finds its open pull
+  request from the fork's branch, then asks for confirmation with the same warning as the
+  [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull
+  request matches, the confirmation says so.
 - **Job logs:** opened at the first error. Timestamps and terminal colours are removed, a group (usually a step)
   starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
   GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
@@ -183,6 +195,8 @@ The full list of writes:
 - **Issues:** create one (from a template or blank), close as completed or not planned.
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you).
-- **Actions:** run a workflow that has a `workflow_dispatch` trigger.
+- **Actions:** run a workflow that has a `workflow_dispatch` trigger, approve a workflow run GitHub holds for a
+  maintainer (from a fork's pull request), after a warning that names its author, its fork and any change under
+  `.github/`.
 
 It never edits a comment, comments on the diff, reopens or re-runs anything. The file viewer never writes.

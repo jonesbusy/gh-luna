@@ -23,7 +23,8 @@ repository list shows local clones only.
 
 With a fine-grained token, the releases tab needs the repository permission `Contents: Read-only`, the actions tab and
 the job logs need `Actions: Read-only`, and running a workflow needs `Actions: Read and write` (and
-`Contents: Read-only`, to read the workflow file). A classic token needs the `workflow` scope to run a workflow.
+`Contents: Read-only`, to read the workflow file). Approving a workflow run held for a maintainer needs
+`Actions: Read and write`, and `Pull requests: Read-only` for the warning to list the files the pull request changes. A classic token needs the `workflow` scope to run a workflow.
 Deleting a fork needs the `delete_repo` scope: `gh auth refresh -s delete_repo`.
 
 > [!WARNING]

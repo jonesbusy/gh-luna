@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 4   Releases
+╭ Workflow runs 4 ─────────────────────────────────────────────────────────────╮
+│ › ✗ CI             Add stats                               feature      now  │
+│   ✗ CI             Fix the parser                          main          5m  │
+│   ⋯ Docs           Publish the docs                        main         12m  │
+│   ✓ CI             Add the actions tab                     main          3h  │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Approve the workflow run “CI” of #196 from                 │       │
+│       │ newcomer/gh-luna by newcomer?                                │       │
+│       │ ! Approving runs code written by newcomer on this            │       │
+│       │ repository's runners. Read the pull request's diff first.    │       │
+│       │ ✓ It changes nothing under .github/.                         │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ CI #12  Add stats                                                            │
+│ ✗ action required · pull_request · feature · by newcomer · just now · too... │
+│ https://github.com/octocat/gh-luna/actions/runs/901                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

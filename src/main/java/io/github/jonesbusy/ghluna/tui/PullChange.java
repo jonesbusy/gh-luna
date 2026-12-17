@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
+import io.github.jonesbusy.ghluna.github.RunApproval;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,6 +40,9 @@ public sealed interface PullChange {
      * @param earlier how many reviews Copilot has already left, which the confirmation names
      */
     record CopilotReview(CopilotEffort effort, int earlier) implements PullChange {}
+
+    /** The workflow runs the checks popup listed as held for a maintainer, as they were when proposed. */
+    record ApproveRuns(RunApproval approval) implements PullChange {}
 
     /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
     record Merge(MergeMethod method) implements PullChange {}

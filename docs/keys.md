@@ -56,7 +56,7 @@ on the marked items, or the one under the cursor.
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
 | `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub) |
-| `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log or opens another app's check in the browser |
+| `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log or opens another app's check in the browser. Workflow runs awaiting approval are listed first: `a` proposes to approve them |
 | `n` | Issues tab: write a new issue from a template |
 
 ## Repositories and clones
@@ -79,6 +79,7 @@ on the marked items, or the one under the cursor.
 | --- | --- |
 | `w` | Actions tab: choose the workflow whose runs are listed (`o` opens it on GitHub); `Esc` on the tab shows every workflow again |
 | `t` | Actions tab or workflow popup: run a workflow by hand. A form asks for the branch and the inputs, `Ctrl+S` proposes the run |
+| `a` | Actions tab: approve the run under the cursor when GitHub holds it for a maintainer (`action required`). Its pull request is read first, for the warning |
 | `←` `→` | In a job log: jump between groups |
 | `y` | Releases tab: copy the link of the release. In a release: copy the download link of the chosen file |
 

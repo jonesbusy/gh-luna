@@ -45,16 +45,25 @@ public record PullDetail(PullRequest pull, List<Review> reviews, List<Comment> c
 
     /**
      * The checks of the head commit, in {@link Check.Outcome} order. {@code failure} is set when GitHub could not list
-     * them, for example when the token cannot read checks: the rest of the pull request still shows.
+     * them, for example when the token cannot read checks: the rest of the pull request still shows. {@code approval}
+     * holds the workflow runs GitHub holds for a maintainer: they have no check run until they are approved.
      */
-    public record Checks(List<Check> items, Optional<String> failure) {
+    public record Checks(List<Check> items, Optional<String> failure, Optional<RunApproval> approval) {
 
         public Checks {
             items = List.copyOf(items);
         }
 
+        public Checks(List<Check> items, Optional<String> failure) {
+            this(items, failure, Optional.empty());
+        }
+
         public static Checks none() {
             return new Checks(List.of(), Optional.empty());
+        }
+
+        public Checks withApproval(Optional<RunApproval> value) {
+            return new Checks(items, failure, value);
         }
 
         public long count(Check.Outcome outcome) {

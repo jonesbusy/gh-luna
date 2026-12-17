@@ -239,6 +239,85 @@ class ActionsClientTest {
         assertEquals(Optional.of(0L), checks.items().get(1).jobId());
     }
 
+    private static final String HELD_RUN = """
+            {"id":45979952124,"workflow_id":7,"name":"CI","display_title":"Add stats","run_number":12,
+             "head_branch":"feature","event":"pull_request","status":"completed","conclusion":"action_required",
+             "actor":{"login":"newcomer"},"head_repository":{"full_name":"newcomer/gh-luna"},
+             "html_url":"https://github.com/octocat/gh-luna/actions/runs/45979952124"}""";
+
+    private static final String HELD_RUNS =
+            "GET /repos/octocat/gh-luna/actions/runs?head_sha=abc123&status=action_required&per_page=100";
+
+    private static final String FILES = "GET /repos/octocat/gh-luna/pulls/196/files?per_page=100&page=1";
+
+    @Test
+    void aRunHeldForApprovalNamesItsForkAndTheWorkflowFilesThePullRequestChanges() throws IOException {
+        reply(HELD_RUNS, 200, "{\"total_count\":1,\"workflow_runs\":[" + HELD_RUN + "]}");
+        reply(FILES, 200, """
+                [{"filename":"README.md"},{"filename":".github/workflows/ci.yml"},
+                 {"filename":"ci/build.sh","previous_filename":".github/scripts/build.sh"}]""");
+
+        RunApproval approval = client().approval(REPO, 196, "abc123").orElseThrow();
+
+        WorkflowRun run = approval.runs().getFirst();
+        assertEquals(45979952124L, run.id());
+        assertTrue(run.awaitsApproval());
+        assertEquals("newcomer/gh-luna", approval.source());
+        assertEquals("newcomer", approval.author());
+        assertEquals(Optional.of(196), approval.pull());
+        assertEquals(
+                Optional.of(List.of(".github/workflows/ci.yml", "ci/build.sh")),
+                approval.workflowFiles(),
+                "a file moved out of .github/ counts too");
+        assertTrue(approval.changesWorkflows());
+    }
+
+    @Test
+    void noRunHeldMeansNoApprovalAndNoFileIsRead() throws IOException {
+        reply(HELD_RUNS, 200, "{\"total_count\":0,\"workflow_runs\":[]}");
+
+        assertEquals(Optional.empty(), client().approval(REPO, 196, "abc123"));
+        assertFalse(requests.stream().anyMatch(request -> request.contains("/files")));
+    }
+
+    @Test
+    void unreadableFilesAreUnknownRatherThanUnchanged() throws IOException {
+        reply(HELD_RUNS, 200, "{\"total_count\":1,\"workflow_runs\":[" + HELD_RUN + "]}");
+        reply(FILES, 500, "{\"message\":\"Server Error\"}");
+
+        RunApproval approval = client().approval(REPO, 196, "abc123").orElseThrow();
+
+        assertEquals(Optional.empty(), approval.workflowFiles());
+        assertFalse(approval.changesWorkflows());
+    }
+
+    @Test
+    void aRunFromTheActionsTabFindsItsPullRequestByTheForksBranch() throws IOException {
+        reply(
+                "GET /repos/octocat/gh-luna/pulls?state=open&per_page=1&head=newcomer%3Afeature",
+                200, "[{\"number\":196}]");
+        reply(FILES, 200, "[{\"filename\":\"src/Main.java\"}]");
+        WorkflowRun run = ActionsClient.run(GitHubHttp.JSON.readTree(HELD_RUN));
+
+        RunApproval approval = client().approval(REPO, run);
+
+        assertEquals(Optional.of(196), approval.pull());
+        assertEquals(Optional.of(List.of()), approval.workflowFiles());
+    }
+
+    @Test
+    void approvingARunPostsToItsApproveEndpoint() throws IOException {
+        reply("POST /repos/octocat/gh-luna/actions/runs/45979952124/approve", 201, "");
+
+        client().approve(REPO, 45979952124L);
+
+        assertTrue(
+                requests.contains("POST /repos/octocat/gh-luna/actions/runs/45979952124/approve"), requests.toString());
+        assertEquals(
+                Optional.of("Bearer fake-test-token"),
+                authorizations.get("/repos/octocat/gh-luna/actions/runs/45979952124/approve"));
+    }
+
     @Test
     void theFormOfAWorkflowIsReadFromItsFile() throws IOException {
         reply("GET /repos/octocat/gh-luna/actions/workflows/7", 200, """

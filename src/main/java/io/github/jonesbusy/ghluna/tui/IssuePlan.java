@@ -54,7 +54,8 @@ public final class IssuePlan {
                     DISABLE_AUTO_MERGE,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
-                    COPILOT_REVIEW -> Optional.of(operation.label() + " is for pull requests");
+                    COPILOT_REVIEW,
+                    APPROVE_RUNS -> Optional.of(operation.label() + " is for pull requests");
         };
     }
 

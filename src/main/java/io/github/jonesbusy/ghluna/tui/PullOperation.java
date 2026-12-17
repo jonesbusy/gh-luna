@@ -40,7 +40,12 @@ public enum PullOperation {
     /** Deletes a comment for good. */
     DELETE_COMMENT("Delete comment", "Deleting the comment", "deleted"),
     /** Asks Copilot for a review at the effort chosen in the Copilot popup. It uses Copilot credits. */
-    COPILOT_REVIEW("Request Copilot review", "Asking Copilot for a review", "sent to Copilot for review");
+    COPILOT_REVIEW("Request Copilot review", "Asking Copilot for a review", "sent to Copilot for review"),
+    /**
+     * Approves the workflow runs GitHub holds for a maintainer, as listed in the checks popup: they then run the pull
+     * request's code.
+     */
+    APPROVE_RUNS("Approve workflow runs", "Approving the workflow runs", "workflow runs approved");
 
     private final String label;
     private final String progressive;
@@ -86,8 +91,8 @@ public enum PullOperation {
     }
 
     /**
-     * Whether the change comes from an editor, the comment popup or the Copilot popup, which waits behind the confirm
-     * line with what it will write.
+     * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the Copilot
+     * popup, or the checks popup for the runs it approves. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
@@ -95,6 +100,7 @@ public enum PullOperation {
                 || this == EDIT_BODY
                 || this == COMMENT
                 || this == COPILOT_REVIEW
+                || this == APPROVE_RUNS
                 || moderates();
     }
 

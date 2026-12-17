@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Reviews   none yet                                                           │
+╰───────╭ Confirm ─────────────────────────────────────────────────────╮───────╯
+╭ Checks│ ? Approve 2 workflow runs (CI, Lint) of #42 from             │───────╮
+│ ! 2 wo│ newcomer/gh-luna by newcomer?                                │       │
+╰───────│ ✗ It changes .github/: .github/workflows/ci.yml. The run     │───────╯
+╭ Descri│ follows these files as the pull request wrote them.          │───────╮
+│ › (no │ ! Approving runs code written by newcomer on this            │       │
+╰───────│ repository's runners. Read the diff (v) first.               │───────╯
+╭ Commen│                                                              │───────╮
+│ No com│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00
