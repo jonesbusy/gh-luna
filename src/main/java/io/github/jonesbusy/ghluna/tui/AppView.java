@@ -1989,7 +1989,8 @@ public final class AppView {
                                 .isEmpty(),
                 Optional.of(PullPlan.draftToggle(detail))
                         .filter(operation ->
-                                idle && PullPlan.refusal(detail, operation).isEmpty()));
+                                idle && PullPlan.refusal(detail, operation).isEmpty()),
+                idle && PullPlan.updateOffer(detail));
     }
 
     // Issue
@@ -2466,8 +2467,13 @@ public final class AppView {
                 "Change the labels of " + pulls + ": " + BulkLabels.summary(proposal.items(), proposal.labels()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
-            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, COPILOT_REVIEW, APPROVE_RUNS, RERUN_CHECK ->
-                proposal.operation().label() + " on " + pulls + "?";
+            case HIDE_COMMENT,
+                    UNHIDE_COMMENT,
+                    DELETE_COMMENT,
+                    COPILOT_REVIEW,
+                    UPDATE_BRANCH,
+                    APPROVE_RUNS,
+                    RERUN_CHECK -> proposal.operation().label() + " on " + pulls + "?";
         };
     }
 
@@ -2999,6 +3005,7 @@ public final class AppView {
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
                 case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
+                case PullPopup.Update ignored -> KeyMap.UPDATE_HINTS;
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
                         yield KeyMap.LOG_HINTS;
@@ -3484,6 +3491,8 @@ public final class AppView {
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
+            // Only a pull request has a branch to update
+            case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
             // Only a pull request opens its checks
             case PullPopup.Checks checks ->
                 checks.log().isPresent()
@@ -3775,6 +3784,47 @@ public final class AppView {
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" cancel", theme.keyLabel())))));
         return dialog(" Copilot review of #" + detail.number() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /**
+     * The update popup: how far behind GitHub says the branch is, then one row per method. Enter proposes the row under
+     * the cursor, and the confirmation warns that a rebase rewrites the commits.
+     */
+    private Element updateDialog(PullPopup.Update update, PullScreen pull, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        Optional<PullRequest> head = pull.detail().map(PullDetail::pull);
+        String base = head.map(PullRequest::base).orElse("the base branch");
+        String branch = head.map(PullRequest::head).orElse("its branch");
+        rows.add(lineElement(padded(line("Bring the latest " + base + " into " + branch, theme.label()))));
+        if (head.filter(value -> "behind".equals(value.mergeState())).isPresent()) {
+            rows.add(lineElement(
+                    padded(line("Branch protection asks for it before a merge", Style.EMPTY.fg(theme.warning())))));
+        }
+        rows.add(lineElement(Line.empty()));
+        for (int index = 0; index < update.choices().size(); index++) {
+            boolean selected = index == update.cursor();
+            rows.add(lineElement(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.raw(update.choices().get(index).label())),
+                    selected,
+                    inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" method   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" select   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())))));
+        return dialog(" Update the branch of #" + pull.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)

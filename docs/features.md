@@ -126,6 +126,11 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   auto-merge, it offers auto-merge with each method; where auto-merge is on, it offers to turn it off. An admin, or
   anyone a ruleset lets bypass the requirements, is also offered an admin merge past branch protection. A repository
   that hides its settings from you gets every method, and GitHub refuses the ones it does not allow.
+- **Update the branch:** `b` brings the latest base branch into the pull request's branch, as GitHub's *Update
+  branch* button does, with a merge commit or by rebasing its commits. The status bar offers it where branch protection
+  asks for an up-to-date branch, but `b` works on any open pull request without conflicts. A rebase gives the commits
+  new shas, so the confirmation reminds you to reset a local copy of the branch. GitHub refuses the update when a newer
+  commit has arrived since you opened the pull request, or when the rebase conflicts.
 - **Approve, close, draft:** `a` approves, `x` closes without merging, `t` marks a draft ready for review or converts
   it back to a draft.
 - **Withdraw an approval:** `A` dismisses your latest review when it approves, then asks for your review again, so the
@@ -230,7 +235,8 @@ The full list of writes:
   fork, and only once you type its name).
 - **Pull requests:** approve, withdraw your approval (dismiss your approving review and request your own review
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
-  blocks it), turn auto-merge on or off, mark a draft ready or convert to a draft, close without merging, ask Copilot
+  blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), mark a draft
+  ready or convert to a draft, close without merging, ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), close as completed or not planned.
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post

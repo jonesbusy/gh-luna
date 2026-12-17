@@ -611,7 +611,10 @@ public final class AppModel {
                                 : !state.helpVisible() && (state.screen() == Screen.DASHBOARD || repoPullList())
                                         ? proposeListDraft()
                                         : Effect.NONE;
-            case BRANCHES -> onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
+            case BRANCHES ->
+                popupAllowed() && pullOpen()
+                        ? openUpdate()
+                        : onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
@@ -767,6 +770,40 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** The key b on a pull request: the update popup, to bring the base branch into its branch. */
+    private Effect openUpdate() {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (isBusy(state.open())) {
+            updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.UPDATE_BRANCH);
+        if (refusal.isPresent()) {
+            String reason = refusal.get();
+            updatePull(current -> current.withNote(Optional.of(new Note(false, reason))));
+            return Effect.NONE;
+        }
+        setReader(Optional.empty());
+        updatePull(current -> current.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.Update.of())));
+        return Effect.NONE;
+    }
+
+    /** Enter on a method proposes the update: the popup waits behind the confirmation, and Esc there comes back to it. */
+    private Effect updateCommand(PullPopup.Update update, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(update.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(update.moved(1)));
+            case HOME -> setPopup(Optional.of(update.moved(-FAR)));
+            case END -> setPopup(Optional.of(update.moved(FAR)));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN -> proposePull(PullOperation.UPDATE_BRANCH);
+            default -> Effect.NONE;
+        };
+    }
+
     /** Enter on an effort proposes the review: the popup waits behind the confirmation, and Esc there comes back to it. */
     private Effect copilotCommand(PullPopup.Copilot copilot, Command command) {
         return switch (command) {
@@ -853,6 +890,7 @@ public final class AppModel {
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
+            case PullPopup.Update update -> updateCommand(update, command);
             case PullPopup.Checks checks -> checksCommand(checks, command);
         };
     }
@@ -4319,6 +4357,8 @@ public final class AppModel {
             // The lists mark a draft with its own symbol
             case MARK_READY, CONVERT_TO_DRAFT ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
+            // A new head commit: its checks start again, and GitHub works out the merge state anew
+            case UPDATE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
@@ -4360,6 +4400,7 @@ public final class AppModel {
                     UNAPPROVE,
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
+                    UPDATE_BRANCH,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     ASSIGN,

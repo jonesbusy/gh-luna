@@ -840,6 +840,22 @@ public class PullClient {
                 }""", Map.of("id", id, "method", method.graphql(), "head", headSha));
     }
 
+    /**
+     * Blocking. Brings the base branch into the pull request's branch with {@code method}, as GitHub's "Update branch"
+     * does. REST can only merge, so this is GraphQL's {@code updatePullRequestBranch}, which also refuses when the head
+     * is no longer {@code headSha}.
+     */
+    public void updateBranch(RepoRef repo, int number, String headSha, UpdateMethod method) throws IOException {
+        requireHead(number, headSha);
+        String id = nodeId(repo, number);
+        graphql("""
+                mutation($id: ID!, $method: PullRequestBranchUpdateMethod!, $head: GitObjectID!) {
+                  updatePullRequestBranch(input: {pullRequestId: $id, updateMethod: $method, expectedHeadOid: $head}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", id, "method", method.graphql(), "head", headSha));
+    }
+
     /** Blocking. Turns auto-merge off: the pull request stays open and waits for someone to merge it. */
     public void disableAutoMerge(RepoRef repo, int number) throws IOException {
         String id = nodeId(repo, number);

@@ -1110,6 +1110,14 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.disableAutoMerge(run.repo(), run.number());
                 yield "Turned off auto-merge for #" + run.number();
             }
+            case UPDATE_BRANCH -> {
+                if (!(run.change().orElse(null) instanceof PullChange.UpdateBranch update)) {
+                    throw new IllegalStateException("No update method chosen for #" + run.number());
+                }
+                pulls.updateBranch(run.repo(), run.number(), run.headSha(), update.method());
+                yield "Updated #" + run.number() + " with its base branch "
+                        + update.method().words();
+            }
             case MARK_READY -> {
                 pulls.markReady(run.repo(), run.number());
                 yield "Marked #" + run.number() + " ready for review";
@@ -1266,6 +1274,8 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                     case PullChange.CopilotReview ignored ->
                         throw new IllegalStateException("A Copilot review is not an edit");
+                    case PullChange.UpdateBranch ignored ->
+                        throw new IllegalStateException("A branch update is not an edit");
                     case PullChange.ApproveRuns ignored ->
                         throw new IllegalStateException("Approving workflow runs is not an edit");
                     case PullChange.RerunCheck ignored ->
@@ -1278,6 +1288,7 @@ public final class GhLunaApp extends ToolkitApp {
                     ADMIN_MERGE,
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
+                    UPDATE_BRANCH,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     CLOSE,
@@ -1430,6 +1441,7 @@ public final class GhLunaApp extends ToolkitApp {
                 case CLOSE_NOT_PLANNED,
                         AUTO_MERGE,
                         DISABLE_AUTO_MERGE,
+                        UPDATE_BRANCH,
                         ASSIGN,
                         UNASSIGN,
                         RENAME,

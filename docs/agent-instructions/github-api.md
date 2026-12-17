@@ -18,7 +18,9 @@
   .../pulls/{n}/reviews/{id}/dismissals` on their latest approving review, then `POST .../pulls/{n}/requested_reviewers`
   with their own login, in `PullClient.unapprove`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`
   chosen in the merge popup), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
-  `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), ready for review and back to draft
+  `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), branch update (GraphQL
+  `updatePullRequestBranch` with `expectedHeadOid` and the `UpdateMethod`, in `PullClient.updateBranch`: REST's
+  `update-branch` cannot rebase), ready for review and back to draft
   (GraphQL `markPullRequestReadyForReview` and `convertPullRequestToDraft`, in `PullClient.markReady` and
   `convertToDraft`), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST

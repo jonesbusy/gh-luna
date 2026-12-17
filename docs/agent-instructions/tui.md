@@ -16,6 +16,9 @@
   confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a
   reason, unhide or delete. `g` opens the Copilot popup (`PullPopup.Copilot`): Copilot's earlier reviews, then one
   row per `CopilotEffort`. Enter on a row proposes it, and the popup waits behind the confirmation as an editor does.
+  `b` opens the update popup (`PullPopup.Update`): one row per `UpdateMethod`, Enter proposes `UPDATE_BRANCH` and the
+  popup waits behind the confirmation, as the Copilot popup does. `PullPlan.updateOffer` puts `b` in the status bar
+  only where GitHub says the branch is behind.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. The workflow

@@ -15,6 +15,11 @@ public enum PullOperation {
     AUTO_MERGE("Enable auto-merge", "Enabling auto-merge", "set to merge automatically"),
     /** Turns auto-merge off again: the pull request waits for someone to merge it. */
     DISABLE_AUTO_MERGE("Disable auto-merge", "Disabling auto-merge", "no longer set to merge automatically"),
+    /**
+     * Brings the base branch into the pull request's branch, with a merge commit or by rebasing, as chosen in the update
+     * popup.
+     */
+    UPDATE_BRANCH("Update branch", "Updating the branch", "updated with its base branch"),
     /** Marks a draft ready for review, so it can merge. */
     MARK_READY("Mark ready for review", "Marking it ready for review", "ready for review"),
     /** Turns the pull request back into a draft, which cannot merge. */
@@ -96,7 +101,7 @@ public enum PullOperation {
 
     /**
      * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the Copilot
-     * popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
+     * popup, the update popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
@@ -104,6 +109,7 @@ public enum PullOperation {
                 || this == EDIT_BODY
                 || this == COMMENT
                 || this == COPILOT_REVIEW
+                || this == UPDATE_BRANCH
                 || this == APPROVE_RUNS
                 || this == RERUN_CHECK
                 || moderates();

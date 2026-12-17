@@ -231,6 +231,10 @@ public final class KeyMap {
     public static final List<Hint> COPILOT_HINTS = List.of(
             new Hint("↑↓", "effort"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
+    /** The update popup: Enter proposes the method, which a second Enter confirms. */
+    public static final List<Hint> UPDATE_HINTS = List.of(
+            new Hint("↑↓", "method"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
     /** The template chooser of a new issue: Enter starts from the template, o opens a contact link. */
     public static final List<Hint> TEMPLATE_HINTS = List.of(
             new Hint("↑↓", "template"),
@@ -628,6 +632,20 @@ public final class KeyMap {
             boolean manage,
             boolean copilot,
             Optional<PullOperation> draft) {
+        return pullHints(offers, fromDashboard, read, edit, reply, manage, copilot, draft, false);
+    }
+
+    /** {@code update} is whether b is worth offering: GitHub wants the branch updated before it merges. */
+    public static List<Hint> pullHints(
+            Offers offers,
+            boolean fromDashboard,
+            boolean read,
+            boolean edit,
+            boolean reply,
+            boolean manage,
+            boolean copilot,
+            Optional<PullOperation> draft,
+            boolean update) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -636,6 +654,9 @@ public final class KeyMap {
         }
         if (offers.unapprove()) {
             hints.add(new Hint("A", "unapprove"));
+        }
+        if (update) {
+            hints.add(new Hint("b", "update branch"));
         }
         offers.merge().ifPresent(operation -> hints.add(new Hint("m", mergeHint(operation))));
         if (offers.close()) {
@@ -790,7 +811,7 @@ public final class KeyMap {
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
-            new Hint("v e l g C", "Diff, title, labels, Copilot, every check"),
+            new Hint("v e l g C b", "Diff, title, labels, Copilot, checks, update"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("? q", "Show or hide this help; quit (or ctrl+c)"));
 

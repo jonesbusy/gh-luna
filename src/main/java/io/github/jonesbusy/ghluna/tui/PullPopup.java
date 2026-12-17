@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,7 +17,8 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the merge popup, the comment popup, the Copilot popup or the checks popup. One at a time.
+ * label picker, the diff, the merge popup, the comment popup, the Copilot popup, the update popup or the checks popup.
+ * One at a time.
  */
 public sealed interface PullPopup {
 
@@ -458,6 +460,34 @@ public sealed interface PullPopup {
 
         Checks withChange(Optional<PullChange> value) {
             return new Checks(cursor, log, value);
+        }
+    }
+
+    /**
+     * The update popup: one row per way to bring the base branch into the pull request's branch. Enter on a row only
+     * proposes it, and the popup waits behind the confirmation.
+     */
+    record Update(int cursor) implements PullPopup {
+
+        public Update {
+            cursor = Math.min(Math.max(cursor, 0), UpdateMethod.values().length - 1);
+        }
+
+        static Update of() {
+            return new Update(0);
+        }
+
+        public List<UpdateMethod> choices() {
+            return List.of(UpdateMethod.values());
+        }
+
+        Update moved(int delta) {
+            return new Update(cursor + delta);
+        }
+
+        /** The update the row under the cursor asks for. */
+        Optional<PullChange> change() {
+            return Optional.of(new PullChange.UpdateBranch(choices().get(cursor)));
         }
     }
 }
