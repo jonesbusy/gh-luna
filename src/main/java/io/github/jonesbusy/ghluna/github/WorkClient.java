@@ -204,7 +204,8 @@ public class WorkClient {
                     labels,
                     Json.instant(issue, "updatedAt"),
                     issue.path("url").asText(""),
-                    PullClient.colors(labelNodes)));
+                    PullClient.colors(labelNodes),
+                    true));
         }
         return items;
     }

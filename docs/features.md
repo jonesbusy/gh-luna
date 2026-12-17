@@ -169,7 +169,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   labels, assignees and type, then opens.
 - **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back).
   It works on the issue's screen, on the issues tab, or on the dashboard.
-- **Pinned issues** come first in the issues tab in the default order, as on GitHub.
+- **Pinned issues** (at most three) come first in the issues tab in the default order, as on GitHub. Their status
+  column reads `pinned`, they are never hidden as stale, and `/is:pinned` lists only them.
 
 ## Comments
 

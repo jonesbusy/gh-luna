@@ -8,7 +8,8 @@ import java.util.Optional;
 
 /**
  * A pull request or an issue, read from GitHub. Only what the lists and their detail line show. {@code labelColors}
- * holds GitHub's colour of each label, as {@code 0xRRGGBB}; a label without one is left out.
+ * holds GitHub's colour of each label, as {@code 0xRRGGBB}; a label without one is left out. {@code pinned} is set on
+ * an issue pinned to its repository, at most three of them, which the issues tab lists first.
  */
 public record WorkItem(
         Kind kind,
@@ -22,7 +23,8 @@ public record WorkItem(
         List<String> labels,
         Instant updatedAt,
         String url,
-        Map<String, Integer> labelColors) {
+        Map<String, Integer> labelColors,
+        boolean pinned) {
 
     public enum Kind {
         PULL_REQUEST,
@@ -40,7 +42,24 @@ public record WorkItem(
         labelColors = Map.copyOf(labelColors);
     }
 
-    /** An item whose labels come without GitHub's colours. */
+    /** An item that is not pinned. */
+    public WorkItem(
+            Kind kind,
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            State state,
+            boolean draft,
+            Optional<String> branch,
+            List<String> labels,
+            Instant updatedAt,
+            String url,
+            Map<String, Integer> labelColors) {
+        this(kind, repo, number, title, author, state, draft, branch, labels, updatedAt, url, labelColors, false);
+    }
+
+    /** An item, not pinned, whose labels come without GitHub's colours. */
     public WorkItem(
             Kind kind,
             RepoRef repo,

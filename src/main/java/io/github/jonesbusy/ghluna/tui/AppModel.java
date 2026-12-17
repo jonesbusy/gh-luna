@@ -2742,7 +2742,8 @@ public final class AppModel {
                     labels,
                     item.updatedAt(),
                     item.url(),
-                    item.labelColors());
+                    item.labelColors(),
+                    item.pinned());
         };
     }
 
@@ -2765,7 +2766,8 @@ public final class AppModel {
                     item.labels(),
                     item.updatedAt(),
                     item.url(),
-                    item.labelColors());
+                    item.labelColors(),
+                    item.pinned());
         };
     }
 

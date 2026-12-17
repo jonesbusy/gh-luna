@@ -64,7 +64,7 @@ half typed, is left out, so the list does not empty while you type.
 
 | List | Qualifiers |
 | --- | --- |
-| Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:stale` |
+| Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:stale` |
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
@@ -84,14 +84,16 @@ stays on the item it was on. Each dashboard tile and repository tab keeps its ow
 | Releases tab | Newest, oldest, tag, most downloaded |
 | Inbox | Newest, oldest, unread first, repository, reason |
 
-In the default order, a repository's open pinned issues come first in its issues tab, as on GitHub.
+In the default order, a repository's open pinned issues (GitHub allows three) come first in its issues tab, as on
+GitHub. Their status column reads `pinned`, so you can see why they break the order.
 
 ## Stale items
 
 A pull request or issue is stale when nobody updated it in the month before its list was read. Each dashboard tile,
 and the pull requests and issues tabs of a repository, hide stale items at first. The tile title counts them, for
 example `3 · 2 stale hidden`, and `h` shows or hides them for that tile or tab. Staleness is measured from the moment
-the list was read, so rows do not move while you look at them; `r` reads the list again.
+the list was read, so rows do not move while you look at them; `r` reads the list again. A pinned issue is never hidden as
+stale.
 
 ## Saved lists
 
