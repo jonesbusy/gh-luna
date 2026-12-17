@@ -2,8 +2,12 @@
 
 ## Screens
 
-- Dashboard (outside a clone, or `d`), repository list (`p`), and repository tabs (overview, pull requests, issues,
-  actions, releases).
+- Dashboard (outside a clone, or `d`), inbox (`N`), repository list (`p`), and repository tabs (overview, pull
+  requests, issues, actions, releases).
+- The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
+  of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
+  `confirmDialog`; Enter runs it. Enter on a thread opens a pull request or an issue with `home` set to the inbox, so
+  Esc comes back there, and never marks it read. The header counts `Inbox.unread()`.
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
   (`v`), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new

@@ -1,0 +1,16 @@
+ ◆ gh-luna    Dashboard   Inbox 2   Repositories     v1.2.3
+╭ Inbox 3 · 2 unread ──────────────────────────────────────╮
+│ › ● pull    #42    Add the inbox      octocat/gh...   3h │
+│   ● issue   #7     Shell is slow      octocat/do...   5h │
+│     release        v1.2.0             octocat/gh...   1d │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────╮
+│ #42  Add the inbox                                       │
+│ ● unread · review requested · pull request · octocat/... │
+│ https://github.com/octocat/gh-luna/pull/42               │
+╰──────────────────────────────────────────────────────────╯
+  enter  open  e  done  I  read  ?  help  q  quit          ✓

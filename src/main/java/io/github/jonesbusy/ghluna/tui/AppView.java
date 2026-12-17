@@ -27,6 +27,7 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -159,6 +160,7 @@ public final class AppView {
         Instant now = Instant.now(clock);
         Element body = switch (state.screen()) {
             case DASHBOARD -> dashboard(state.dashboard(), bodyRows, inner, now);
+            case INBOX -> inbox(state.inbox(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
             case REPOSITORY -> repository(state.open(), state.picker().login(), bodyRows, width, now);
         };
@@ -220,8 +222,8 @@ public final class AppView {
     // Header
 
     /**
-     * The band at the top: the app, then the tab strip Tab moves along. At home that is the two start pages; in a
-     * repository, its name and its three tabs.
+     * The band at the top: the app, then the tab strip Tab moves along. At home that is the three start pages, the inbox
+     * with its unread count; in a repository, its name and its tabs.
      */
     private Element header(AppState state, int width) {
         List<Span> tabs = new ArrayList<>();
@@ -243,6 +245,9 @@ public final class AppView {
             }
         } else {
             tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
+            tabs.add(Span.styled(" ", theme.band()));
+            tabs.add(tab(
+                    "Inbox" + inboxCount(state.inbox()), state.screen() == Screen.INBOX, Action.Command.SHOW_INBOX));
             tabs.add(Span.styled(" ", theme.band()));
             tabs.add(tab("Repositories", state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
         }
@@ -332,6 +337,17 @@ public final class AppView {
             case ISSUES -> work.issues();
         };
         return pane == null ? "" : " " + count(pane.items());
+    }
+
+    /** The unread threads after the inbox's name, once GitHub answered: none says nothing, a refusal says !. */
+    private static String inboxCount(Inbox inbox) {
+        if (inbox.threads().isEmpty()) {
+            return inbox.failure().isPresent() ? " !" : "";
+        }
+        long unread = inbox.unread();
+        return unread == 0
+                ? ""
+                : " " + unread + (inbox.more() && unread == inbox.allRows().size() ? "+" : "");
     }
 
     /** The number of releases as the tab shows it: 30+ when GitHub was asked for no more. */
@@ -1479,6 +1495,168 @@ public final class AppView {
             case NOTICE, TEXT -> Style.EMPTY;
             case COMMAND -> theme.label();
         };
+    }
+
+    // Inbox
+
+    /** The inbox: what runs or was reported, the threads, then the one under the cursor in full. */
+    private Column inbox(Inbox inbox, int bodyRows, int inner, Instant now) {
+        List<Element> parts = new ArrayList<>();
+        Line status = inboxStatus(inbox);
+        if (status.isEmpty() && !inbox.triage().marked().isEmpty()) {
+            int marked = inbox.triage().marked().size();
+            status = Line.from(
+                    Span.styled(" + ", Style.EMPTY.fg(theme.accent()).bold()),
+                    Span.raw(plural(String.valueOf(marked), "notification") + " marked"));
+        }
+        int free = bodyRows;
+        if (!status.isEmpty()) {
+            parts.add(richText(Text.from(status)).ellipsis().length(1));
+            free -= 1;
+        }
+        Optional<Notification> selected = inbox.selected();
+        boolean showDetail = selected.isPresent() && free - DETAIL_ROWS >= 1 + TILE_ROWS;
+        int room = Math.max(1, free - (showDetail ? DETAIL_ROWS : 0) - TILE_ROWS);
+        List<Line> lines = new ArrayList<>();
+        ListFilter filter = inbox.filter();
+        List<Notification> rows = inbox.rows();
+        if (rows.isEmpty()) {
+            lines.add(inboxEmpty(inbox));
+        } else {
+            int cursor = inbox.clampedCursor();
+            for (int index = 0; index < rows.size(); index++) {
+                Notification thread = rows.get(index);
+                lines.add(MouseMap.picking(
+                        inboxRow(thread, index == cursor, inbox.isMarked(thread), inner, now),
+                        Optional.empty(),
+                        index));
+            }
+            lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
+        }
+        if (filter.active()) {
+            lines.add(0, filterLine(filter.keyword(), filter.typing(), Inbox.QUALIFIERS));
+        }
+        parts.add(tile(inbox.unreadOnly() ? "Unread" : "Inbox", inboxNote(inbox), true, lines(lines))
+                .fill());
+        if (showDetail) {
+            parts.add(inboxDetail(selected.get(), now));
+        }
+        return column(parts.toArray(Element[]::new)).fill();
+    }
+
+    /** The count after the tile's title: how many are listed and unread, and the order when it is not GitHub's. */
+    private static String inboxNote(Inbox inbox) {
+        if (inbox.threads().isEmpty()) {
+            return "";
+        }
+        String listed = inbox.allRows().size() + (inbox.more() ? "+" : "");
+        String count =
+                inbox.filter().keyword().isEmpty() ? listed : inbox.rows().size() + " of " + listed;
+        String unread = inbox.unreadOnly() ? "" : " · " + inbox.unread() + " unread";
+        return count
+                + unread
+                + (inbox.sort() == InboxSort.NEWEST
+                        ? ""
+                        : " · " + inbox.sort().label().toLowerCase(Locale.ROOT))
+                + (inbox.loading() ? " ⋯" : "");
+    }
+
+    /** The change running and what the last one reported; a failure to read or a missing sign in. */
+    private Line inboxStatus(Inbox inbox) {
+        Inbox.Triage triage = inbox.triage();
+        if (triage.proposed().isPresent()) {
+            return Line.empty();
+        }
+        if (triage.running().isPresent()) {
+            Inbox.Triage.Running running = triage.running().get();
+            return pending(running.operation().progressive() + " "
+                    + plural(String.valueOf(running.count()), "notification") + " …");
+        }
+        if (triage.note().isPresent()) {
+            return Line.from(Span.raw(" ")).append(noteLine(triage.note().get()));
+        }
+        if (inbox.signIn()) {
+            return Line.from(
+                    Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.raw("Sign in to see your inbox: run gh auth login, or set GH_TOKEN, then press r."));
+        }
+        if (inbox.failure().isPresent()) {
+            return Line.from(Span.raw(" ")).append(failure(inbox.failure().get()));
+        }
+        return Line.empty();
+    }
+
+    /** What the list shows instead of threads. */
+    private Line inboxEmpty(Inbox inbox) {
+        if (inbox.threads().isEmpty()) {
+            return inbox.loading() || !inbox.asked()
+                    ? pending("Asking GitHub for your notifications")
+                    : line("Not read: r tries again", theme.label());
+        }
+        if (!inbox.allRows().isEmpty()) {
+            return line("Nothing matches \"" + inbox.filter().keyword() + "\".", theme.label());
+        }
+        return line(
+                inbox.unreadOnly() ? "No unread notifications. c lists the read ones too." : "Inbox zero.",
+                theme.label());
+    }
+
+    /**
+     * The cursor marker and a plus for a marked thread, a dot for an unread one, what it is about, its number and title,
+     * why it is there, its repository and age.
+     */
+    private Line inboxRow(Notification thread, boolean selected, boolean marked, int inner, Instant now) {
+        int repoWidth = Math.min(28, Math.max(12, inner / 4));
+        int fixed = 2 + 2 + INBOX_KIND_WIDTH + NUMBER_WIDTH + repoWidth + AGE_WIDTH;
+        int reasonWidth = inner - fixed - INBOX_REASON_WIDTH >= MIN_TITLE_WIDTH ? INBOX_REASON_WIDTH : 0;
+        int titleWidth = Math.max(1, inner - fixed - reasonWidth);
+        String number = thread.number().isPresent() ? "#" + thread.number().getAsInt() : "";
+        int overflow = Math.max(0, CharWidth.of(number) + 1 - NUMBER_WIDTH);
+        List<Span> spans = new ArrayList<>(List.of(
+                Span.styled(
+                        (selected ? "›" : " ") + (marked ? "+" : " "),
+                        Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(
+                        thread.unread() ? "● " : "  ",
+                        Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(pad(thread.subject().tag(), INBOX_KIND_WIDTH), theme.label()),
+                Span.styled(pad(number, NUMBER_WIDTH + overflow), theme.label()),
+                Span.styled(
+                        fit(thread.title(), Math.max(1, titleWidth - 1 - overflow)) + " ",
+                        thread.unread() ? Style.EMPTY.bold() : Style.EMPTY)));
+        if (reasonWidth > 0) {
+            spans.add(Span.styled(pad(fit(thread.reasonWord(), reasonWidth - 1), reasonWidth), theme.label()));
+        }
+        spans.add(Span.styled(fit(thread.repo().fullName(), repoWidth - 1) + " ", theme.label()));
+        spans.add(Span.styled(padLeft(age(thread.updatedAt(), now), AGE_WIDTH), ageStyle(thread.updatedAt(), now)));
+        return selectable(spans, selected, inner);
+    }
+
+    private static final int INBOX_KIND_WIDTH = 8;
+    private static final int INBOX_REASON_WIDTH = 10;
+
+    /** Title, facts and link of the thread under the cursor: the whole record, since the row cuts it short. */
+    private Element inboxDetail(Notification thread, Instant now) {
+        String number = thread.number().isPresent() ? "#" + thread.number().getAsInt() + "  " : "";
+        List<Line> lines = List.of(
+                Line.from(Span.styled(number + thread.title(), Style.EMPTY.bold())),
+                Line.from(
+                        thread.unread()
+                                ? Span.styled(
+                                        "● unread",
+                                        Style.EMPTY.fg(theme.accent()).bold())
+                                : Span.styled("read", theme.label()),
+                        Span.styled(
+                                " · "
+                                        + String.join(
+                                                " · ",
+                                                thread.reasonText(),
+                                                thread.subject().noun(),
+                                                thread.repo().fullName(),
+                                                ago(thread.updatedAt(), now)),
+                                theme.label())),
+                link(thread.url()));
+        return fitted("Selected", "", false, lines);
     }
 
     // Dashboard
@@ -2817,13 +2995,31 @@ public final class AppView {
                     dashboard.focus() == Dashboard.Group.ASSIGNED,
                     dashboard.filter(dashboard.focus()).hideStale());
         }
+        if (state.screen() == Screen.INBOX) {
+            Inbox inbox = state.inbox();
+            if (inbox.typing()) {
+                return KeyMap.FILTER_HINTS;
+            }
+            if (inbox.triage().proposed().isPresent()) {
+                return KeyMap.CONFIRM_HINTS;
+            }
+            return KeyMap.inboxHints(
+                    !inbox.triage().marked().isEmpty(),
+                    inbox.selected().map(Notification::openable).orElse(true),
+                    inbox.unreadOnly(),
+                    inbox.triage().escapable());
+        }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
             if (open.work().pull().isPresent()) {
-                return pullHints(open.work().pull().get(), state.picker().login());
+                List<KeyMap.Hint> hints =
+                        pullHints(open.work().pull().get(), state.picker().login());
+                return state.home() == Screen.INBOX ? KeyMap.backToInbox(hints) : hints;
             }
             if (open.work().issue().isPresent()) {
-                return issueHints(open.work().issue().get(), state.picker().login());
+                List<KeyMap.Hint> hints =
+                        issueHints(open.work().issue().get(), state.picker().login());
+                return state.home() == Screen.INBOX ? KeyMap.backToInbox(hints) : hints;
             }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
@@ -2840,7 +3036,11 @@ public final class AppView {
                     plan.update().map(RepoPlan.Offer::operation),
                     plan.cloneOffer().isPresent(),
                     plan.syncFork().isPresent(),
-                    state.home() == Screen.DASHBOARD ? "dashboard" : "repos",
+                    switch (state.home()) {
+                        case DASHBOARD -> "dashboard";
+                        case INBOX -> "inbox";
+                        case PICKER, REPOSITORY -> "repos";
+                    },
                     open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true),
                     open.info()
                             .filter(RepoInfo.Details.class::isInstance)
@@ -2918,6 +3118,10 @@ public final class AppView {
     }
 
     private StatusLabel statusLabelOf(AppState state) {
+        if (state.screen() == Screen.INBOX) {
+            Inbox inbox = state.inbox();
+            return readLabel(inbox.loading(), inbox.doneAt(), inbox.failure().isPresent() || inbox.signIn());
+        }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             boolean failed = Arrays.stream(Dashboard.Group.values())
@@ -3279,6 +3483,16 @@ public final class AppView {
             }
             question.add(questionLine(bulkQuestion(proposal.get())));
             middle = bulkReason(proposal.get());
+        } else if (state.screen() == Screen.INBOX) {
+            Optional<Inbox.Triage.Proposal> proposal = state.inbox().triage().proposed();
+            if (proposal.isEmpty()) {
+                return Optional.empty();
+            }
+            question.add(questionLine(inboxQuestion(proposal.get())));
+            question.add(line(
+                    inboxConsequence(
+                            proposal.get().operation(), proposal.get().threads().size() == 1),
+                    theme.label()));
         } else if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
             RepoWork work = open.work();
@@ -3361,6 +3575,34 @@ public final class AppView {
                 .borderColor(danger ? theme.error() : theme.accent())
                 .width(dialogWidth)
                 .length(rows.size() + 2));
+    }
+
+    /** One thread is named by its title, several are counted. */
+    private static String inboxQuestion(Inbox.Triage.Proposal proposal) {
+        List<Notification> threads = proposal.threads();
+        String named = threads.size() == 1
+                ? "\u201c" + fit(threads.getFirst().title(), 50).strip() + "\u201d"
+                : threads.size() + " notifications";
+        return switch (proposal.operation()) {
+            case READ -> "Mark " + named + " as read?";
+            case DONE -> "Mark " + named + " as done?";
+            case UNSUBSCRIBE -> "Unsubscribe from " + named + "?";
+        };
+    }
+
+    /** What the change does on GitHub, past what its name says. */
+    private static String inboxConsequence(InboxOperation operation, boolean one) {
+        String they = one ? "It" : "They";
+        String them = one ? "it" : "them";
+        return switch (operation) {
+            case READ -> they + " will stay in the inbox.";
+            case DONE ->
+                they + " will leave the inbox until something new happens on " + them + ". gh-luna cannot bring " + them
+                        + " back: GitHub's inbox can.";
+            case UNSUBSCRIBE ->
+                "GitHub stops notifying you until you comment or are mentioned. A repository you watch still notifies."
+                        + " " + they + " will stay in the inbox until marked done.";
+        };
     }
 
     /** One column of space after the dialog's border. */

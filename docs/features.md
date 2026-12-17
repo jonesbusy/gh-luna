@@ -3,6 +3,7 @@
 [← Back to README](../README.md) · [Keys](keys.md) · [Configuration](configuration.md)
 
 - [Dashboard](#dashboard)
+- [Inbox](#inbox)
 - [Repositories](#repositories)
 - [Local clones](#local-clones)
 - [Pull requests](#pull-requests)
@@ -22,6 +23,26 @@ pull request or an issue directly.
 
 Items nobody updated in the month before the list was read are [stale](configuration.md#stale-items) and hidden at
 first; `h` shows them.
+
+## Inbox
+
+Your GitHub notifications, newest first: the inbox you see on github.com/notifications. `N` opens it, and so does `Tab`
+from the dashboard. The header counts the unread threads once the inbox has been read: when gh-luna starts on the
+dashboard, or the first time you open the inbox. `r` reads it again; nothing is polled in the background.
+
+- **Rows:** a `●` marks an unread thread. Each row shows what the thread is about (pull request, issue, release, CI run,
+  discussion…), its number, title, why you got it (review requested, mention, assigned…), its repository and age. The
+  *Selected* tile under the list shows the whole thread and its link.
+- **Opening:** Enter opens a pull request or an issue on its own screen, and `Esc` comes back to the inbox. Anything
+  else opens in your browser, as `o` does. Opening a thread changes nothing: it stays unread, as it was.
+- **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
+  marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
+  the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can.
+- **Unread only:** `c` asks GitHub for unread threads only, and `c` again lists the read ones too. `/` filters and `S`
+  sorts, see [Filtering and sorting](configuration.md#filtering-and-sorting).
+- **Limits:** gh-luna reads the latest 50 threads. The inbox needs a classic token with the `notifications` or `repo`
+  scope, which `gh auth login` grants: GitHub refuses notifications to fine-grained tokens. See
+  [authentication](configuration.md#authentication).
 
 ## Repositories
 
@@ -195,6 +216,8 @@ The full list of writes:
 - **Issues:** create one (from a template or blank), close as completed or not planned.
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you).
+- **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
+  nothing.
 - **Actions:** run a workflow that has a `workflow_dispatch` trigger, approve a workflow run GitHub holds for a
   maintainer (from a fork's pull request), after a warning that names its author, its fork and any change under
   `.github/`.

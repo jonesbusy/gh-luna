@@ -11,8 +11,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The whole screen. {@code home} is the start page Tab switches between and Esc returns to: the dashboard or the
- * repository picker.
+ * The whole screen. {@code home} is the start page Tab switches between and Esc returns to: the dashboard, the inbox
+ * or the repository picker.
  */
 public record AppState(
         Screen screen,
@@ -20,6 +20,7 @@ public record AppState(
         OpenRepo open,
         PickerState picker,
         Dashboard dashboard,
+        Inbox inbox,
         boolean helpVisible,
         Optional<Upstream> upstream,
         Optional<Reader> reader,
@@ -27,13 +28,20 @@ public record AppState(
         Optional<SortMenu> sortMenu) {
 
     public AppState(
-            Screen screen, Screen home, OpenRepo open, PickerState picker, Dashboard dashboard, boolean helpVisible) {
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            Inbox inbox,
+            boolean helpVisible) {
         this(
                 screen,
                 home,
                 open,
                 picker,
                 dashboard,
+                inbox,
                 helpVisible,
                 Optional.empty(),
                 Optional.empty(),
@@ -119,32 +127,42 @@ public record AppState(
 
     AppState withScreen(Screen value, Screen newHome) {
         return new AppState(
-                value, newHome, open, picker, dashboard, helpVisible, upstream, reader, repoAction, sortMenu);
+                value, newHome, open, picker, dashboard, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withOpen(OpenRepo value) {
         return new AppState(
-                screen, home, value, picker, dashboard, helpVisible, upstream, reader, repoAction, sortMenu);
+                screen, home, value, picker, dashboard, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withPicker(PickerState value) {
-        return new AppState(screen, home, open, value, dashboard, helpVisible, upstream, reader, repoAction, sortMenu);
+        return new AppState(
+                screen, home, open, value, dashboard, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withDashboard(Dashboard value) {
-        return new AppState(screen, home, open, picker, value, helpVisible, upstream, reader, repoAction, sortMenu);
+        return new AppState(
+                screen, home, open, picker, value, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
+    }
+
+    AppState withInbox(Inbox value) {
+        return new AppState(
+                screen, home, open, picker, dashboard, value, helpVisible, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withHelp(boolean value) {
-        return new AppState(screen, home, open, picker, dashboard, value, upstream, reader, repoAction, sortMenu);
+        return new AppState(
+                screen, home, open, picker, dashboard, inbox, value, upstream, reader, repoAction, sortMenu);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, value, reader, repoAction, sortMenu);
+        return new AppState(
+                screen, home, open, picker, dashboard, inbox, helpVisible, value, reader, repoAction, sortMenu);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, reader, value, sortMenu);
+        return new AppState(
+                screen, home, open, picker, dashboard, inbox, helpVisible, upstream, reader, value, sortMenu);
     }
 
     /** Whether the popup that deletes a fork takes typed text: its name, to confirm. */
@@ -157,15 +175,18 @@ public record AppState(
     }
 
     AppState withSortMenu(Optional<SortMenu> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, reader, repoAction, value);
+        return new AppState(
+                screen, home, open, picker, dashboard, inbox, helpVisible, upstream, reader, repoAction, value);
     }
 
     AppState withReader(Optional<Reader> value) {
-        return new AppState(screen, home, open, picker, dashboard, helpVisible, upstream, value, repoAction, sortMenu);
+        return new AppState(
+                screen, home, open, picker, dashboard, inbox, helpVisible, upstream, value, repoAction, sortMenu);
     }
 
     public enum Screen {
         DASHBOARD,
+        INBOX,
         PICKER,
         REPOSITORY
     }
@@ -186,7 +207,7 @@ public record AppState(
                 open == null || !open.work().onItemList() || open.work().detailOpen()
                         ? Optional.empty()
                         : open.work().bulk().shownLabels();
-            case PICKER -> Optional.empty();
+            case INBOX, PICKER -> Optional.empty();
         };
     }
 
@@ -246,6 +267,7 @@ public record AppState(
         return switch (screen) {
             case PICKER -> picker.filtering();
             case DASHBOARD -> dashboard.typing();
+            case INBOX -> inbox.typing();
             case REPOSITORY ->
                 open != null
                         && !open.work().detailOpen()

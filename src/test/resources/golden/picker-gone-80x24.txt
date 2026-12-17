@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ ✓ signed in as octocat · 2 repositories in this scope · token from GH_TOKEN  │
 │ Scope     personal (octocat)   c to change                                   │

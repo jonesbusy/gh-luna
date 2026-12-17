@@ -72,6 +72,34 @@ class MouseMapTest {
     }
 
     @Test
+    void clickingTheInboxTabShowsItAndARowOpensItsThread() {
+        AppModel model = dashboard();
+        long id = model.state().inbox().requestId();
+        model.onInbox(id, List.of(InboxTest.REVIEW, InboxTest.MENTION));
+
+        Action tab = click(model, "Inbox");
+        assertEquals(Command.SHOW_INBOX, tab);
+        model.update(tab);
+        assertEquals(Screen.INBOX, model.state().screen());
+
+        Action row = click(model, "#7");
+        assertEquals(new Action.Pick(Optional.empty(), 1), row);
+        model.update(row);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(7, model.state().open().work().issue().orElseThrow().number());
+    }
+
+    @Test
+    void aClickNeverConfirmsAChangeOnTheInbox() {
+        AppModel model = dashboard();
+        model.onInbox(model.state().inbox().requestId(), List.of(InboxTest.REVIEW, InboxTest.MENTION));
+        model.update(Command.SHOW_INBOX);
+        model.update(Command.EDIT_TITLE);
+        assertEquals(Effect.NONE, model.update(new Action.Pick(Optional.empty(), 1)));
+        assertTrue(model.state().inbox().triage().proposed().isPresent());
+    }
+
+    @Test
     void theWheelMovesTheSelectionLikeTheArrows() {
         Buffer buffer = screen(dashboard());
         assertEquals(Command.MOVE_UP, MouseMap.actionFor(MouseEvent.scrollUp(5, 5), buffer, false));

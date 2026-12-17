@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Repositories                                   v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
  + 2 pull requests marked
 ╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
 │  +● #42    Change 42           enhancement octocat   octocat/gh-luna      3h │

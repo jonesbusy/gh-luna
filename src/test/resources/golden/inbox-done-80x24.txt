@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox 2   Repositories                         v1.2.3
+╭ Inbox 3 · 2 unread ──────────────────────────────────────────────────────────╮
+│ › ● pull    #42    Add the inbox           review    octocat/gh-luna      3h │
+│   ● issue   #7     Shell is slow           mention   octocat/dotfiles     5h │
+│     release        v1.2.0                  watching  octocat/gh-luna      1d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Mark “Add the inbox” as done?                              │       │
+│       │ It will leave the inbox until something new happens on it.   │       │
+│       │ gh-luna cannot bring it back: GitHub's inbox can.            │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42  Add the inbox                                                           │
+│ ● unread · review requested · pull request · octocat/gh-luna · 3h ago        │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

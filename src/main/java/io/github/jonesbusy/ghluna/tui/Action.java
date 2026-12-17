@@ -55,6 +55,8 @@ public sealed interface Action {
         BRANCHES,
         SHOW_PICKER,
         SHOW_DASHBOARD,
+        /** N: the inbox, the signed-in user's GitHub notifications. */
+        SHOW_INBOX,
         TAB_OVERVIEW,
         TAB_PULLS,
         TAB_ISSUES,

@@ -291,11 +291,47 @@ public final class KeyMap {
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
         hints.add(new Hint("o", "browser"));
-        hints.add(new Hint("tab", "repos"));
+        hints.add(new Hint("tab", "inbox"));
         hints.add(new Hint("pgup/dn", "tile"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
+    }
+
+    /**
+     * Status bar of the inbox, most useful first: the triage keys stay on an 80-column bar. Enter opens a pull request or
+     * an issue here, anything else in the browser. e, I and M propose a change on the marked threads, or on the one
+     * under the cursor.
+     *
+     * @param openable whether the thread under the cursor opens in gh-luna rather than in the browser
+     * @param unreadOnly whether only unread threads are listed: c then lists the read ones too
+     * @param escapable whether Esc has marks or a note to clear
+     */
+    public static List<Hint> inboxHints(boolean marked, boolean openable, boolean unreadOnly, boolean escapable) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("enter", openable ? "open" : "browser"));
+        hints.add(new Hint("e", "done"));
+        hints.add(new Hint("I", "read"));
+        hints.add(new Hint("M", "unsubscribe"));
+        hints.add(new Hint("space", "mark"));
+        if (escapable) {
+            hints.add(new Hint("esc", marked ? "clear" : "dismiss"));
+        }
+        hints.add(new Hint("c", unreadOnly ? "show read" : "unread only"));
+        hints.add(new Hint("/", "filter"));
+        hints.add(new Hint("S", "sort"));
+        hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("tab", "repos"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
+    /** A pull request or an issue opened from the inbox: Esc goes back there, and its hint says so. */
+    public static List<Hint> backToInbox(List<Hint> hints) {
+        return hints.stream()
+                .map(hint -> hint.label().equals("back to dashboard") ? new Hint(hint.key(), "back to inbox") : hint)
+                .toList();
     }
 
     /**
@@ -704,7 +740,7 @@ public final class KeyMap {
             new Hint("↑ ↓ j k", "Move the selection"),
             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
             new Hint("tab", "Next tab; shift+tab goes back"),
-            new Hint("d p", "Dashboard, or the repository list"),
+            new Hint("d N p", "Dashboard, inbox, or the repository list"),
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o y", "Open on GitHub; releases: copy a link"),
@@ -719,10 +755,10 @@ public final class KeyMap {
             new Hint("space", "Mark an item for a bulk change"),
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
+            new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
             new Hint("v e l g C", "Diff, title, labels, Copilot, every check"),
-            new Hint("?", "Show or hide this help"),
             new Hint("esc", "Close, or leave a repository (back home)"),
-            new Hint("q ctrl+c", "Quit"));
+            new Hint("? q", "Show or hide this help; quit (or ctrl+c)"));
 
     private KeyMap() {}
 
@@ -887,8 +923,11 @@ public final class KeyMap {
         if (event.isChar('F')) {
             return Command.FORKS;
         }
-        if (event.isChar('n') || event.isChar('N')) {
+        if (event.isChar('n')) {
             return Command.FORK;
+        }
+        if (event.isChar('N')) {
+            return Command.SHOW_INBOX;
         }
         if (event.isChar('h')) {
             return Command.TOGGLE_STALE;

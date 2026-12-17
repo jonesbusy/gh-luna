@@ -19,6 +19,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
 | `1` – `5` | Repository overview, pull requests, issues, actions, releases |
 | `d` | Dashboard |
+| `N` | Inbox |
 | `p` | Repository list |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
@@ -35,7 +36,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change |
-| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not |
+| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: unread threads only, or the read ones too |
 
 ## Pull requests and issues
 
@@ -58,6 +59,16 @@ on the marked items, or the one under the cursor.
 | `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub) |
 | `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log or opens another app's check in the browser. Workflow runs awaiting approval are listed first: `a` proposes to approve them |
 | `n` | Issues tab: write a new issue from a template |
+
+## Inbox
+
+These act on the threads marked with `space`, or on the one under the cursor, and wait for `Enter` to confirm.
+
+| Key | Action |
+| --- | --- |
+| `e`, `x` | Mark done: the thread leaves the inbox until something new happens on it |
+| `I` (or `i`) | Mark read: the thread stays in the inbox |
+| `M` (or `m`) | Unsubscribe: no more notifications from the thread until you comment or are mentioned |
 
 ## Repositories and clones
 
@@ -91,6 +102,8 @@ on the marked items, or the one under the cursor.
   `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes; `Esc` or `Enter` closes).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines).
 - **Actions tab:** list the jobs of the run; on a job, show its log.
+- **Inbox:** open a pull request or an issue on its screen (`Esc` comes back), anything else in the browser. The
+  thread stays unread.
 - **Releases tab:** show the release's notes and files (`Tab` moves between them, `y` copies the chosen file's link,
   `o` opens the release on GitHub).
 
