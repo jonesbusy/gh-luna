@@ -59,6 +59,8 @@ class KeyMapTest {
     @Test
     void approveAndMergeAreTheLettersAOrM() {
         assertEquals(Command.APPROVE, KeyMap.actionFor(KeyEvent.ofChar('a'), KeyMap.Mode.BROWSE));
+        // Shift+a withdraws the approval a gave
+        assertEquals(Command.UNAPPROVE, KeyMap.actionFor(KeyEvent.ofChar('A'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MERGE, KeyMap.actionFor(KeyEvent.ofChar('m'), KeyMap.Mode.BROWSE));
         // While filtering, the same letter is typed text, not a pull request command
         assertEquals(new Action.Type('a'), KeyMap.actionFor(KeyEvent.ofChar('a'), KeyMap.Mode.FILTER));

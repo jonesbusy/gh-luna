@@ -308,7 +308,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadWork load ->
                 Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
             case AppModel.Effect.LoadDashboard load -> {
-                // The three searches are independent: side by side, the slowest one sets the wait, not all three
+                // The searches are independent: side by side, the slowest one sets the wait, not their sum
                 for (WorkClient.Query query : WorkClient.Query.values()) {
                     Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load, query));
                 }
@@ -464,6 +464,7 @@ public final class GhLunaApp extends ToolkitApp {
             case MINE -> Dashboard.Group.MINE;
             case REVIEW -> Dashboard.Group.REVIEW;
             case ASSIGNED -> Dashboard.Group.ASSIGNED;
+            case REVIEWED -> Dashboard.Group.REVIEWED;
         };
         try {
             showing(
@@ -762,7 +763,7 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.closeIssue(run.repo(), run.number(), closeReason(run.operation()));
                 yield closedMessage(run.operation(), run.number());
             }
-            case APPROVE, MERGE, ADMIN_MERGE ->
+            case APPROVE, UNAPPROVE, MERGE, ADMIN_MERGE ->
                 throw new IllegalStateException(run.operation().label() + " is for pull requests");
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
         });
@@ -1081,6 +1082,10 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.approve(run.repo(), run.number());
                 yield "Approved #" + run.number();
             }
+            case UNAPPROVE -> {
+                pulls.unapprove(run.repo(), run.number());
+                yield "Withdrew your approval of #" + run.number() + ": your review is requested again";
+            }
             case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha(), method(run.change()));
             case AUTO_MERGE -> {
                 MergeMethod method = method(run.change());
@@ -1241,6 +1246,7 @@ public final class GhLunaApp extends ToolkitApp {
                 };
             }
             case APPROVE,
+                    UNAPPROVE,
                     MERGE,
                     ADMIN_MERGE,
                     AUTO_MERGE,
@@ -1369,6 +1375,10 @@ public final class GhLunaApp extends ToolkitApp {
                 case APPROVE -> {
                     pulls.approve(item.repo(), item.number());
                     yield "Approved #" + item.number();
+                }
+                case UNAPPROVE -> {
+                    pulls.unapprove(item.repo(), item.number());
+                    yield "Withdrew your approval of #" + item.number();
                 }
                 // Each repository merges its own way: a merge commit where allowed, else squash or rebase
                 case MERGE, ADMIN_MERGE ->

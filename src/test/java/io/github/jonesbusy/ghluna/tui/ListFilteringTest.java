@@ -58,6 +58,7 @@ class ListFilteringTest {
                         List.of(WorkNavigationTest.pull(GH_LUNA, 42), WorkNavigationTest.pull(GH_LUNA, 43), stale(9))));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
         return model;
     }
 

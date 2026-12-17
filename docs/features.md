@@ -16,7 +16,10 @@
 
 ## Dashboard
 
-Your open pull requests, pull requests waiting for your review, and the pull requests and issues assigned to you.
+Your open pull requests, pull requests waiting for your review, the pull requests and issues assigned to you, and the
+open pull requests you already reviewed. GitHub stops listing a pull request as a review request once you review it, so
+*Reviewed by you* keeps it in sight while it waits for its author, its checks or its merge; when the author asks for
+another review, it moves back to *Review requested*.
 Each item shows in one tile only, so a review request you assign to yourself with `i` moves to *Assigned to you*, and
 `u` there takes you off it again. Each row shows the item's labels and its author in their own columns. Enter opens a
 pull request or an issue directly.
@@ -120,6 +123,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   that hides its settings from you gets every method, and GitHub refuses the ones it does not allow.
 - **Approve, close, draft:** `a` approves, `x` closes without merging, `t` marks a draft ready for review or converts
   it back to a draft.
+- **Withdraw an approval:** `A` dismisses your latest review when it approves, then asks for your review again, so the
+  pull request is back in *Review requested*. GitHub shows the dismissal on the pull request with its reason. It is
+  offered once the reviews show your approval; on the dashboard, `A` acts on the marked pull requests or the one under
+  the cursor, typically in *Reviewed by you*.
 - **Copilot review:** `g` opens a popup that says whether Copilot has reviewed the pull request already, then lists
   the review efforts: the repository's default, lite, balanced, max or adaptive. Each review uses Copilot credits, so
   the confirmation names the effort and the earlier reviews. GitHub refuses an effort your plan or the repository does
@@ -191,7 +198,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 Mark items with `space` on the dashboard or on a repository's pull requests and issues tabs. Each tab acts on its own
 marks.
 
-- **Approve, merge and close pull requests:** each one is read again and checked before its change, five at a time.
+- **Approve, withdraw an approval, merge and close pull requests:** each one is read again and checked before its change, five at a time.
   A bulk merge is never an admin merge; each merges with a merge commit where its repository allows one, otherwise
   squashed or rebased.
 - **Close or assign issues**, as completed or not planned.
@@ -211,7 +218,8 @@ The full list of writes:
   delete the clone of a repository GitHub no longer has (only once you type its name).
 - **Repositories:** sync a fork, fork a repository, delete one of your own forks (never a repository that is not a
   fork, and only once you type its name).
-- **Pull requests:** approve, merge with the method you choose (as an admin or a bypass actor when branch protection
+- **Pull requests:** approve, withdraw your approval (dismiss your approving review and request your own review
+  again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, mark a draft ready or convert to a draft, close without merging, ask Copilot
   for a review (it uses your Copilot credits).
 - **Issues:** create one (from a template or blank), close as completed or not planned.

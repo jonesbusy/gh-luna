@@ -18,7 +18,6 @@
 │ › ● #42    Change 42                                 octocat/gh-luna      3h │
 │   ● #43    Change 43                                 octocat/gh-luna      3h │
 │   ● #5     Change 5                                  octocat/dotfiles     3h │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
 │ None                                                                         │
@@ -27,6 +26,9 @@
 │   ● #7     Problem 7                                 octocat/dotfiles     1d │
 │   ● #8     Problem 8                                 octocat/gh-luna      1d │
 │   … 1 more                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Reviewed by you 1 ───────────────────────────────────────────────────────────╮
+│   ● #100   Change 100                                octocat/dotfiles     3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   ↑↓  move  space  mark  i  assign me  enter  open  ?  help  q  quit
 ```
@@ -37,12 +39,13 @@ confirm it.
 
 ## Features
 
-- **Dashboard:** your pull requests, review requests, and everything assigned to you, in one screen.
+- **Dashboard:** your pull requests, review requests, everything assigned to you, and the open pull requests you
+  already reviewed, in one screen.
 - **Inbox:** your unread GitHub notifications. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a read-only file viewer.
-- **Pull requests:** reviews, checks, diff, comments. Approve, merge (with auto-merge), toggle draft, or ask Copilot
-  for a review.
+- **Pull requests:** reviews, checks, diff, comments. Approve (or withdraw your approval), merge (with auto-merge),
+  toggle draft, or ask Copilot for a review.
 - **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, start `workflow_dispatch`
   workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a warning.

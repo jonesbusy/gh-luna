@@ -3,18 +3,18 @@
 │   ● #43    Change 43                       octocat   octocat/gh-luna      3h │
 │ › ● #42    Change 42           enhancement octocat   octocat/gh-luna      3h │
 │   ● #5     Change 5                        octocat   octocat/dotfiles     3h │
-│                                                                              │
-│                                                                              │
-│                   ╭ Sort by ─────────────────────────────╮                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Review requested 0 ──────────────────────────────────────────────────────────╮
+│ None              ╭ Sort by ─────────────────────────────╮                   │
 ╰───────────────────│  recently updated (default)          │───────────────────╯
-╭ Review requested 0│  least recently updated              │───────────────────╮
-│ None              │  number ✓                            │                   │
-╰───────────────────│› title                               │───────────────────╯
-╭ Assigned to you 4 │  author                              │───────────────────╮
-│   ● #7     Problem│  labels                              │at/dotfiles     1d │
-│   ● #8     Problem│  repository                          │at/gh-luna      1d │
-│   ● #9     Problem│enter sort · esc close                │at/gh-luna      1d │
-│   … 1 more        ╰──────────────────────────────────────╯                   │
+╭ Assigned to you 4 │  least recently updated              │───────────────────╮
+│   ● #7     Problem│  number ✓                            │at/dotfiles     1d │
+│   ● #8     Problem│› title                               │at/gh-luna      1d │
+│   ● #9     Problem│  author                              │at/gh-luna      1d │
+│   … 1 more        │  labels                              │                   │
+╰───────────────────│  repository                          │───────────────────╯
+╭ Reviewed by you 1 │enter sort · esc close                │───────────────────╮
+│   ● #100   Change ╰──────────────────────────────────────╯at/dotfiles     3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
 │ #42  Change 42  enhancement                                                  │

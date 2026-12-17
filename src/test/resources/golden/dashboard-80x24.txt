@@ -3,9 +3,6 @@
 │ › ● #42    Change 42           enhancement octocat   octocat/gh-luna      3h │
 │   ● #43    Change 43                       octocat   octocat/gh-luna      3h │
 │   ● #5     Change 5                        octocat   octocat/dotfiles     3h │
-│                                                                              │
-│                                                                              │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
 │ None                                                                         │
@@ -15,6 +12,9 @@
 │   ● #8     Problem 8           bug         jdoe      octocat/gh-luna      1d │
 │   ● #9     Problem 9           bug         jdoe      octocat/gh-luna      1d │
 │   … 1 more                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Reviewed by you 1 ───────────────────────────────────────────────────────────╮
+│   ● #100   Change 100                      octocat   octocat/dotfiles     3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
 │ #42  Change 42  enhancement                                                  │

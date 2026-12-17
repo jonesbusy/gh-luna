@@ -21,6 +21,7 @@ public sealed interface Action {
         UPDATE,
         SYNC_FORK,
         APPROVE,
+        UNAPPROVE,
         MERGE,
         MARK,
         CLOSE,

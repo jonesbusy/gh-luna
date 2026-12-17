@@ -100,8 +100,8 @@ class IssueCloseTest {
         model.start();
         long id = model.state().dashboard().requestId();
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(IssueFixtures.item())));
-        model.update(Command.PAGE_DOWN);
-        model.update(Command.PAGE_DOWN);
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
+        assertEquals(Dashboard.Group.ASSIGNED, model.state().dashboard().focus());
         model.update(Command.CLOSE);
         Dashboard.Bulk.Proposal proposal =
                 model.state().dashboard().bulk().proposed().orElseThrow();

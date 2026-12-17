@@ -264,6 +264,12 @@ public final class KeyMap {
     /** {@code hidingStale} is whether the focused tile leaves stale items out: h then offers to show them. */
     public static List<Hint> dashboardHints(
             boolean marked, boolean proposed, boolean assignedTile, boolean hidingStale) {
+        return dashboardHints(marked, proposed, assignedTile, hidingStale, false);
+    }
+
+    /** {@code reviewedTile} is whether the cursor is on the tile of pull requests the user reviewed: A withdraws. */
+    public static List<Hint> dashboardHints(
+            boolean marked, boolean proposed, boolean assignedTile, boolean hidingStale, boolean reviewedTile) {
         if (proposed) {
             return CONFIRM_HINTS;
         }
@@ -273,6 +279,9 @@ public final class KeyMap {
         if (marked) {
             hints.add(new Hint("a", "approve"));
             hints.add(new Hint("m", "merge"));
+        }
+        if (reviewedTile) {
+            hints.add(new Hint("A", "unapprove"));
         }
         if (marked || !assignedTile) {
             hints.add(new Hint("i", "assign me"));
@@ -544,10 +553,20 @@ public final class KeyMap {
      *
      * @param merge the first row of the merge popup, which names the m key; empty when m has nothing to offer
      */
+    /** {@code unapprove} is whether the user's approval stands, so A may withdraw it. */
     public record Offers(
-            boolean approve, Optional<PullOperation> merge, boolean close, boolean assign, boolean unassign) {
+            boolean approve,
+            Optional<PullOperation> merge,
+            boolean close,
+            boolean assign,
+            boolean unassign,
+            boolean unapprove) {
 
         public static final Offers NONE = new Offers(false, Optional.empty(), false, false, false);
+
+        public Offers(boolean approve, Optional<PullOperation> merge, boolean close, boolean assign, boolean unassign) {
+            this(approve, merge, close, assign, unassign, false);
+        }
     }
 
     /**
@@ -602,6 +621,9 @@ public final class KeyMap {
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
         if (offers.approve()) {
             hints.add(new Hint("a", "approve"));
+        }
+        if (offers.unapprove()) {
+            hints.add(new Hint("A", "unapprove"));
         }
         offers.merge().ifPresent(operation -> hints.add(new Hint("m", mergeHint(operation))));
         if (offers.close()) {
@@ -889,8 +911,11 @@ public final class KeyMap {
         if (event.isChar('S')) {
             return Command.SORT;
         }
-        if (event.isChar('a') || event.isChar('A')) {
+        if (event.isChar('a')) {
             return Command.APPROVE;
+        }
+        if (event.isChar('A')) {
+            return Command.UNAPPROVE;
         }
         if (event.isChar('m') || event.isChar('M')) {
             return Command.MERGE;

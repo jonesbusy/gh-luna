@@ -41,11 +41,15 @@ public class WorkClient {
      */
     public static final Duration SEARCH_WINDOW = Duration.ofMinutes(5);
 
-    /** The dashboard's three lists, as GitHub search terms. */
+    /**
+     * The dashboard's lists, as GitHub search terms. GitHub stops listing a pull request as a review request once it is
+     * reviewed, so {@code REVIEWED} keeps it in sight while it waits for its author or its checks.
+     */
     public enum Query {
         MINE("is:open is:pr author:@me"),
         REVIEW("is:open is:pr review-requested:@me"),
-        ASSIGNED("is:open assignee:@me");
+        ASSIGNED("is:open assignee:@me"),
+        REVIEWED("is:open is:pr reviewed-by:@me -author:@me -review-requested:@me");
 
         private final String terms;
 

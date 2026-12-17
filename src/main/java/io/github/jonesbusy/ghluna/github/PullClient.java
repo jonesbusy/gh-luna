@@ -296,6 +296,44 @@ public class PullClient {
         send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", body);
     }
 
+    /** The reason GitHub shows on a withdrawn approval: a dismissal must give one. */
+    static final String UNAPPROVE_MESSAGE = "Approval withdrawn: this needs another review.";
+
+    /**
+     * Blocking. Withdraws the token's user's approval: dismisses their latest review when it approves, then asks for
+     * their review again, so the pull request is back among their review requests. Only the latest review counts, so
+     * an approval followed by another review of the user's has nothing to withdraw.
+     */
+    public void unapprove(RepoRef repo, int number) throws IOException {
+        String login = login();
+        String path = "/repos/" + repo.fullName() + "/pulls/" + number;
+        JsonNode latest = null;
+        for (JsonNode node : http.newest(path + "/reviews", LIMIT)) {
+            if (login.equalsIgnoreCase(author(node))
+                    && !"COMMENTED".equals(node.path("state").asText())
+                    && !"PENDING".equals(node.path("state").asText())) {
+                latest = node;
+            }
+        }
+        if (latest == null || !"APPROVED".equals(latest.path("state").asText())) {
+            throw new IOException("You have no approval on #" + number + " to withdraw");
+        }
+        ObjectNode dismissal = JSON.createObjectNode();
+        dismissal.put("message", UNAPPROVE_MESSAGE);
+        dismissal.put("event", "DISMISS");
+        send("PUT", path + "/reviews/" + latest.path("id").asLong() + "/dismissals", dismissal);
+        ObjectNode request = JSON.createObjectNode();
+        request.putArray("reviewers").add(login);
+        try {
+            send("POST", path + "/requested_reviewers", request);
+        } catch (IOException failure) {
+            throw new IOException(
+                    "Approval on #" + number + " withdrawn, but GitHub did not ask for your review again: "
+                            + failure.getMessage(),
+                    failure);
+        }
+    }
+
     /** The API version that has the Copilot review endpoint: the other calls keep the version they were written for. */
     static final String COPILOT_API_VERSION = "2026-03-10";
 

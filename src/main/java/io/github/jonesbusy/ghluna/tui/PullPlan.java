@@ -105,6 +105,15 @@ public final class PullPlan {
                 : PullOperation.CONVERT_TO_DRAFT;
     }
 
+    /** Whether the reviews read show the user's approval standing, for the status bar to offer A. */
+    public static boolean approvedBy(Optional<PullDetail> detail, Optional<String> login) {
+        return login.isPresent()
+                && detail.filter(value -> value.pull().state() == WorkItem.State.OPEN)
+                        .map(value ->
+                                value.reviewSummary().approvedBy().stream().anyMatch(login.get()::equalsIgnoreCase))
+                        .orElse(false);
+    }
+
     /** Empty when the operation may be proposed now, otherwise the reason in words. */
     public static Optional<String> refusal(Optional<PullDetail> detail, PullOperation operation) {
         return refusal(detail, operation, Optional.empty());
@@ -147,6 +156,15 @@ public final class PullPlan {
         if (operation == PullOperation.APPROVE
                 && login.filter(pull.author()::equalsIgnoreCase).isPresent()) {
             return Optional.of("GitHub does not let you approve your own pull request");
+        }
+        if (operation == PullOperation.UNAPPROVE) {
+            // Reviews still loading, or no login yet: GitHub says whether there is an approval to withdraw
+            boolean approved = login.map(user ->
+                            detail.get().reviewSummary().approvedBy().stream().anyMatch(user::equalsIgnoreCase))
+                    .orElse(true);
+            return approved || detail.get().reviews().isEmpty()
+                    ? Optional.empty()
+                    : Optional.of("You have not approved " + name);
         }
         if (operation == PullOperation.APPROVE || operation == PullOperation.CLOSE) {
             return Optional.empty();
@@ -227,6 +245,9 @@ public final class PullPlan {
         PullRequest pull = detail.pull();
         return switch (operation) {
             case APPROVE -> "Approve #" + pull.number() + " as your review?";
+            case UNAPPROVE ->
+                "Withdraw your approval of #" + pull.number() + " and ask for your review again? GitHub shows the"
+                        + " dismissal on the pull request.";
             case MERGE -> "Merge #" + pull.number() + " into " + pull.base() + " with a merge commit?";
             case ADMIN_MERGE ->
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";

@@ -226,6 +226,7 @@ class WorkNavigationTest {
         AppModel model = outsideAClone();
         long id = dashboardRequest(model);
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(issue(DOTFILES, 7))));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
 
         model.update(Command.OPEN);
 
@@ -340,6 +341,7 @@ class WorkNavigationTest {
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42), pull(GH_LUNA, 43))));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(issue(DOTFILES, 7))));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
         model.update(Command.MOVE_DOWN);
 
         // An empty tile takes the focus too, so PgDn always moves exactly one tile
@@ -348,15 +350,39 @@ class WorkNavigationTest {
         assertTrue(model.state().dashboard().selected().isEmpty());
 
         model.update(Command.PAGE_DOWN);
-        model.update(Command.PAGE_DOWN);
         assertEquals(Dashboard.Group.ASSIGNED, model.state().dashboard().focus());
         assertEquals(7, selectedNumber(model));
 
+        // The last tile stops the focus
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.PAGE_DOWN);
+        assertEquals(Dashboard.Group.REVIEWED, model.state().dashboard().focus());
+
+        model.update(Command.PAGE_UP);
         model.update(Command.PAGE_UP);
         model.update(Command.PAGE_UP);
         model.update(Command.PAGE_UP);
         assertEquals(Dashboard.Group.MINE, model.state().dashboard().focus());
         assertEquals(43, selectedNumber(model));
+    }
+
+    @Test
+    void aReviewedPullRequestShowsOnlyWhereNoOtherTileListsIt() {
+        AppModel model = outsideAClone();
+        long id = dashboardRequest(model);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(pull(DOTFILES, 50))));
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+        model.onDashboard(
+                id, Dashboard.Group.REVIEWED, new Items.Ready(List.of(pull(DOTFILES, 50), pull(DOTFILES, 100))));
+
+        Dashboard dashboard = model.state().dashboard();
+        assertEquals(List.of(50), numbers(dashboard.rows(Dashboard.Group.REVIEW)));
+        assertEquals(List.of(100), numbers(dashboard.rows(Dashboard.Group.REVIEWED)));
+    }
+
+    private static List<Integer> numbers(List<WorkItem> items) {
+        return items.stream().map(WorkItem::number).toList();
     }
 
     @Test
@@ -370,6 +396,7 @@ class WorkNavigationTest {
         // Back on the empty first tile by choice: a later result must not pull the focus away again
         model.update(Command.PAGE_UP);
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(issue(DOTFILES, 7))));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
         assertEquals(Dashboard.Group.MINE, model.state().dashboard().focus());
     }
 
@@ -389,7 +416,7 @@ class WorkNavigationTest {
                 find(model.update(Command.REFRESH), Effect.LoadDashboard.class).requestId();
 
         model.onDashboard(first, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 1))));
-        assertInstanceOf(Items.Loading.class, model.state().dashboard().mine());
+        assertInstanceOf(Items.Loading.class, model.state().dashboard().items(Dashboard.Group.MINE));
 
         model.onDashboard(second, Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 2))));
         assertEquals(

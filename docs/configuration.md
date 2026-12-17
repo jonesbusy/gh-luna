@@ -107,7 +107,7 @@ and macOS each account folder is readable by you only. The files hold the titles
 delete the folder to clear them.
 
 When you open a list, the saved copy shows first and GitHub's answer replaces it. Pressing `r` on the dashboard keeps
-what is on screen until GitHub answers, so a pull request you merged does not come back from the saved copy. The three
+what is on screen until GitHub answers, so a pull request you merged does not come back from the saved copy. The four
 dashboard searches run side by side. GitHub confirms an unchanged pull request or issue list without counting it
 against your rate limit. Dashboard searches have no such confirmation, so gh-luna reuses a search for five minutes
 after reading it, and asks again when you start it or press `r`. The search limit is 30 requests a minute. If GitHub

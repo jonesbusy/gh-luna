@@ -102,7 +102,7 @@ public final class AppModel {
                 implements Effect {}
 
         /**
-         * The three dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
+         * The dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
          * saved searches are recent: set by {@code r}.
          */
         record LoadDashboard(long requestId, boolean refresh) implements Effect {}
@@ -530,6 +530,15 @@ public final class AppModel {
                     yield openRunApproval();
                 }
                 yield repoPullList() ? proposeRepoBulk(PullOperation.APPROVE) : proposePull(PullOperation.APPROVE);
+            }
+            case UNAPPROVE -> {
+                if (state.screen() == Screen.DASHBOARD) {
+                    yield proposeUnapprove();
+                }
+                if (repoPullList()) {
+                    yield proposeRepoBulk(PullOperation.UNAPPROVE);
+                }
+                yield state.open().work().pull().isPresent() ? proposePull(PullOperation.UNAPPROVE) : Effect.NONE;
             }
             case MERGE ->
                 state.screen() == Screen.DASHBOARD
@@ -2145,6 +2154,30 @@ public final class AppModel {
     }
 
     /**
+     * A on the dashboard: withdraws the user's approval of the marked pull requests, or of the one under the cursor when
+     * nothing is marked. Enter confirms.
+     */
+    private Effect proposeUnapprove() {
+        Dashboard dashboard = state.dashboard();
+        Dashboard.Bulk bulk = dashboard.bulk();
+        if (bulk.running().isPresent()) {
+            return refuseBulk(WAIT);
+        }
+        if (!bulk.marked().isEmpty()) {
+            return proposeBulk(PullOperation.UNAPPROVE);
+        }
+        Optional<Dashboard.Row> row = dashboard.selected();
+        if (row.isEmpty()) {
+            return refuseBulk("Nothing selected");
+        }
+        WorkItem item = row.get().item();
+        if (item.kind() != WorkItem.Kind.PULL_REQUEST) {
+            return refuseBulk("#" + item.number() + " is an issue: only a pull request has an approval");
+        }
+        return proposeOn(PullOperation.UNAPPROVE, List.of(item));
+    }
+
+    /**
      * i or u on the dashboard: assigns or unassigns the signed-in user on the marked items, or on the one under the cursor
      * when nothing is marked. Pull requests and issues alike. Enter confirms.
      */
@@ -2402,7 +2435,7 @@ public final class AppModel {
             setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
             return Effect.NONE;
         }
-        if (result.operation() != PullOperation.APPROVE) {
+        if (result.operation() != PullOperation.APPROVE && result.operation() != PullOperation.UNAPPROVE) {
             // A closed or merged item leaves the open lists now; with closed items shown, the reload
             // brings it back with its new state
             Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
@@ -2435,6 +2468,18 @@ public final class AppModel {
             setDashboard(changed.withBulk(bulk.finished(bulk.marked(), note)));
             return Effect.NONE;
         }
+        // As for an assignment, the search lags: a withdrawn approval moves the pull request back to the review tile
+        // here
+        if (result.operation() == PullOperation.UNAPPROVE) {
+            Dashboard changed = dashboard;
+            for (BulkResult.Outcome outcome : result.outcomes()) {
+                if (outcome.ok()) {
+                    changed = reviewAgain(changed, outcome.repo(), outcome.number());
+                }
+            }
+            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), note)));
+            return Effect.NONE;
+        }
         // A merged pull request is gone from the lists now, not when GitHub's search catches up
         Dashboard changed = dashboard.withoutItems(
                 item -> result.operation() != PullOperation.APPROVE && result.succeeded(item.repo(), item.number()));
@@ -2455,6 +2500,15 @@ public final class AppModel {
 
     private static boolean isAssignment(PullOperation operation) {
         return operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN;
+    }
+
+    /** Moves a pull request the dashboard lists back to the review tile, once the user's approval is withdrawn. */
+    private static Dashboard reviewAgain(Dashboard dashboard, RepoRef repo, int number) {
+        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
+                .flatMap(group -> dashboard.allRows(group).stream())
+                .filter(row -> row.number() == number && row.repo().equals(repo))
+                .findFirst();
+        return item.map(dashboard::withReviewRequested).orElse(dashboard);
     }
 
     /** Moves an item the dashboard lists into the assigned tile, or out of it. One it does not list is left to GitHub. */
@@ -4016,6 +4070,8 @@ public final class AppModel {
         RepoRef repo = state.open().repo();
         if (result.ok() && isAssignment(result.operation())) {
             setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
+        } else if (result.ok() && result.operation() == PullOperation.UNAPPROVE) {
+            setDashboard(reviewAgain(state.dashboard(), repo, result.number()));
         } else if (result.ok() && leavesTheLists(result.operation())) {
             setDashboard(state.dashboard()
                     .withoutItems(item ->
@@ -4028,7 +4084,7 @@ public final class AppModel {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
                 loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
-            case APPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
+            case APPROVE, UNAPPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists mark a draft with its own symbol
@@ -4072,6 +4128,7 @@ public final class AppModel {
         return switch (operation) {
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
             case APPROVE,
+                    UNAPPROVE,
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     MARK_READY,

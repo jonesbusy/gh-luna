@@ -34,6 +34,7 @@ class AssignmentTest {
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(PullFixtures.item(42))));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 7))));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
         for (Dashboard.Group group : Dashboard.Group.values()) {
             model.onDashboardDone(id, group);
         }
@@ -87,6 +88,7 @@ class AssignmentTest {
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(PullFixtures.item(42))));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 7))));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
 
         assertEquals(
                 Optional.of(PullOperation.ASSIGN),
