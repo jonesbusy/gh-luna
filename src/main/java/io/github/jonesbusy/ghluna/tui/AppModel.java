@@ -4447,6 +4447,10 @@ public final class AppModel {
         if (state.screen() == Screen.REPOSITORY) {
             state = new AppState(
                     state.home(), state.home(), state.open(), picker, state.dashboard(), state.inbox(), false);
+            // Started on a repository, the dashboard has not searched yet
+            if (state.screen() == Screen.DASHBOARD && !state.dashboard().loaded()) {
+                return loadDashboard(false);
+            }
         }
         return Effect.NONE;
     }
