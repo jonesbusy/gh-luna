@@ -51,6 +51,8 @@ public sealed interface Action {
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */
         DRAFT,
         VIEW_DIFF,
+        /** J: on a pull request, the issues it closes; on an issue, the pull requests that close it. */
+        LINKED,
         /** C: every check of a pull request's head commit, and the log of a GitHub Actions job among them. */
         CHECKS,
         /** b: the branch picker on the overview; on a pull request, the popup that updates its branch. */

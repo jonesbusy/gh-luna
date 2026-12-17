@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ import java.util.Set;
  * @param cursor the row under the cursor in the conversation: the description, then the comments
  * @param popup the title editor or the label picker, over the screen
  * @param updatedAt when the last read of the screen finished: every part it asked for had answered
+ * @param linked the pull requests that close the issue, open, merged or closed
+ * @param back the pull request or issue J left for this one: Esc goes back to it
  */
 public record IssueScreen(
         int number,
@@ -35,13 +38,16 @@ public record IssueScreen(
         Optional<Note> note,
         Optional<PullPopup> popup,
         boolean fromDashboard,
-        Optional<Instant> updatedAt)
+        Optional<Instant> updatedAt,
+        Optional<List<Linked>> linked,
+        Optional<DetailScreen> back)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. */
     public enum Part {
         HEAD,
-        COMMENTS;
+        COMMENTS,
+        LINKED;
 
         public static Set<Part> all() {
             return EnumSet.allOf(Part.class);
@@ -50,6 +56,7 @@ public record IssueScreen(
 
     public IssueScreen {
         comments = comments.map(List::copyOf);
+        linked = linked.map(List::copyOf);
         failures = Map.copyOf(failures);
         loading = Map.copyOf(loading);
     }
@@ -67,6 +74,8 @@ public record IssueScreen(
                 Optional.empty(),
                 Optional.empty(),
                 fromDashboard,
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -127,6 +136,7 @@ public record IssueScreen(
             case PullPopup.Compose compose -> compose.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
             case PullPopup.Commits ignored -> Optional.<PullChange>empty();
+            case PullPopup.Links ignored -> Optional.<PullChange>empty();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
             case PullPopup.Copilot ignored -> Optional.<PullChange>empty();
@@ -151,7 +161,9 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -187,7 +199,9 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public IssueScreen withComments(long requestId, List<Comment> value) {
@@ -206,7 +220,49 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
+    }
+
+    public IssueScreen withLinked(long requestId, List<Linked> value) {
+        if (!awaits(Part.LINKED, requestId)) {
+            return this;
+        }
+        return new IssueScreen(
+                number,
+                head,
+                comments,
+                cleared(Part.LINKED),
+                done(Part.LINKED),
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                Optional.of(value),
+                back);
+    }
+
+    @Override
+    public IssueScreen withBack(Optional<DetailScreen> value) {
+        return new IssueScreen(
+                number,
+                head,
+                comments,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                value);
     }
 
     /** A part could not be read. What was shown before stays, with the reason next to it. */
@@ -228,7 +284,9 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public IssueScreen withUpdatedAt(Instant value) {
@@ -244,7 +302,9 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                Optional.of(value));
+                Optional.of(value),
+                linked,
+                back);
     }
 
     @Override
@@ -261,7 +321,9 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     @Override
@@ -278,7 +340,9 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public IssueScreen withRunning(Optional<PullOperation> value) {
@@ -294,7 +358,9 @@ public record IssueScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     @Override
@@ -311,7 +377,9 @@ public record IssueScreen(
                 value,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     @Override
@@ -328,6 +396,8 @@ public record IssueScreen(
                 note,
                 value,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 }

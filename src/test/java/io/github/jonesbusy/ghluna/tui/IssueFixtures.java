@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -67,12 +68,23 @@ final class IssueFixtures {
         return model.state().open().work().issue().orElseThrow().loading().get(IssueScreen.Part.HEAD);
     }
 
+    /** #7 opened and every part answered, with {@code links} as the pull requests that close it. */
+    static AppModel linkedIssue(List<Linked> links) {
+        AppModel model = opening();
+        long id = request(model);
+        model.onIssueHead(id, open());
+        model.onIssueComments(id, 7, List.of());
+        model.onIssueLinked(id, 7, links);
+        return model;
+    }
+
     /** #7 opened, with GitHub's answer for the issue and its comments. */
     static AppModel opened(Issue issue, List<Comment> comments) {
         AppModel model = opening();
         long id = request(model);
         model.onIssueHead(id, issue);
         model.onIssueComments(id, 7, comments);
+        model.onIssueLinked(id, 7, List.of());
         return model;
     }
 }

@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -390,6 +391,37 @@ class ScreensGoldenTest {
         frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
         assertTrue(frame.contains("0123456 Add the thing"), frame);
         assertTrue(frame.contains("esc close"), frame);
+    }
+
+    @Test
+    void pullRequestClosingAnIssue80x24() throws IOException {
+        AppModel model = PullFixtures.linkedPull(
+                List.of(PullFixtures.linked(WorkItem.Kind.ISSUE, 7, "Crash on start", WorkItem.State.OPEN)));
+        assertGolden("pull-linked-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void linkedIssuesToChooseFrom80x24() throws IOException {
+        AppModel model = PullFixtures.linkedPull(List.of(
+                PullFixtures.linked(WorkItem.Kind.ISSUE, 7, "Crash on start", WorkItem.State.OPEN),
+                PullFixtures.linked(WorkItem.Kind.ISSUE, 9, "Login loop", WorkItem.State.CLOSED),
+                new Linked(
+                        WorkItem.Kind.ISSUE,
+                        new RepoRef("octocat", "other"),
+                        3,
+                        "Upstream bug",
+                        WorkItem.State.OPEN,
+                        "https://github.com/octocat/other/issues/3")));
+        model.update(Command.LINKED);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-links-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void issueClosedByAPullRequest80x24() throws IOException {
+        AppModel model = IssueFixtures.linkedIssue(
+                List.of(PullFixtures.linked(WorkItem.Kind.PULL_REQUEST, 42, "Add the thing", WorkItem.State.MERGED)));
+        assertGolden("issue-linked-80x24.txt", model, 80, 24);
     }
 
     @Test

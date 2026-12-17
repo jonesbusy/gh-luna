@@ -115,7 +115,7 @@ cannot answer, the saved copy stays on screen with a notice that gives the time 
 
 ## Pull request screen
 
-The pull request, its reviews, its comments and its checks are read side by side, and each tile fills in as its
+The pull request, its reviews, its comments, its checks and the issues it closes are read side by side, and each tile fills in as its
 answer arrives: a slow check list does not hold back the rest. The checks wait only for the pull request itself,
 since they need its head commit. The diff is read only when you open it with `v`, each time you open it. A change
 reads again only what it changed: the assignees after an assignment, the reviews after an approval, the pull request

@@ -674,6 +674,66 @@ class PullClientTest {
     }
 
     @Test
+    void closingIssuesListsTheIssuesAPullRequestCloses() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{"links":{"nodes":[
+                  {"number":7,"title":"Crash on start","state":"OPEN",
+                   "url":"https://github.com/octocat/gh-luna/issues/7","repository":{"nameWithOwner":"octocat/gh-luna"}},
+                  {"number":3,"title":"Upstream bug","state":"CLOSED",
+                   "url":"https://github.com/octocat/other/issues/3","repository":{"nameWithOwner":"octocat/other"}}
+                ]}}}}}""");
+        List<Linked> links = client(Optional.of(TOKEN)).closingIssues(REPO, 42);
+        assertEquals(
+                List.of(
+                        new Linked(
+                                WorkItem.Kind.ISSUE,
+                                REPO,
+                                7,
+                                "Crash on start",
+                                WorkItem.State.OPEN,
+                                "https://github.com/octocat/gh-luna/issues/7"),
+                        new Linked(
+                                WorkItem.Kind.ISSUE,
+                                new RepoRef("octocat", "other"),
+                                3,
+                                "Upstream bug",
+                                WorkItem.State.CLOSED,
+                                "https://github.com/octocat/other/issues/3")),
+                links);
+        assertTrue(lastBody.contains("closingIssuesReferences"), lastBody);
+        assertTrue(lastBody.contains("\"number\":42"), lastBody);
+        assertTrue(lastBody.contains("\"owner\":\"octocat\""), lastBody);
+        assertEquals("octocat/other#3", links.get(1).reference(REPO));
+        assertEquals("#7", links.get(0).reference(REPO));
+    }
+
+    @Test
+    void closingPullsListsMergedAndClosedPullRequestsToo() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{"links":{"nodes":[
+                  {"number":42,"title":"Fix it","state":"MERGED","url":"u42",
+                   "repository":{"nameWithOwner":"octocat/gh-luna"}},
+                  {"number":40,"title":"First try","state":"CLOSED","url":"u40",
+                   "repository":{"nameWithOwner":"octocat/gh-luna"}}
+                ]}}}}}""");
+        List<Linked> links = client(Optional.of(TOKEN)).closingPulls(REPO, 7);
+        assertEquals(
+                List.of(WorkItem.State.MERGED, WorkItem.State.CLOSED),
+                links.stream().map(Linked::state).toList());
+        assertEquals(WorkItem.Kind.PULL_REQUEST, links.getFirst().kind());
+        assertTrue(lastBody.contains("closedByPullRequestsReferences"), lastBody);
+        assertTrue(lastBody.contains("includeClosedPrs: true"), lastBody);
+    }
+
+    @Test
+    void closingIssuesReportsGitHubsRefusal() {
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Could not resolve to a PullRequest\"}]}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).closingIssues(REPO, 42));
+        assertEquals("Could not resolve to a PullRequest", failure.getMessage());
+    }
+
+    @Test
     void commitFilesListsTheFilesOfOneCommit() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/commits/0123456789abcdef", 200, """
                 {"sha":"0123456789abcdef","files":[{"filename":"a.txt","status":"added","additions":1,"deletions":0,

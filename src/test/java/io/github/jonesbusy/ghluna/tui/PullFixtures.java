@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -134,6 +135,23 @@ final class PullFixtures {
         long pull = openedPull(model.update(Action.Command.OPEN));
         model.onPullHead(pull, head);
         return model;
+    }
+
+    /** #42 opened and every part answered, with {@code links} as the issues it closes. */
+    static AppModel linkedPull(List<Linked> links) {
+        AppModel model = openingPull(clean());
+        long id = model.state().open().work().pull().orElseThrow().loading().get(PullScreen.Part.LINKED);
+        model.onPullReviews(id, 42, List.of());
+        model.onPullComments(id, 42, List.of());
+        model.onPullChecks(id, 42, PullDetail.Checks.none());
+        model.onPullLinked(id, 42, links);
+        return model;
+    }
+
+    /** A linked issue or pull request of {@link #GH_LUNA}. */
+    static Linked linked(WorkItem.Kind kind, int number, String title, WorkItem.State state) {
+        String path = kind == WorkItem.Kind.ISSUE ? "/issues/" : "/pull/";
+        return new Linked(kind, GH_LUNA, number, title, state, "https://github.com/octocat/gh-luna" + path + number);
     }
 
     /** {@link #clean()} with labels. */

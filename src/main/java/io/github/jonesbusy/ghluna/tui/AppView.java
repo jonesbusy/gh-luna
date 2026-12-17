@@ -28,6 +28,7 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
@@ -1759,6 +1760,7 @@ public final class AppView {
             case REVIEWS -> pull.reviews().isPresent();
             case COMMENTS -> pull.comments().isPresent();
             case CHECKS -> pull.checks().isPresent();
+            case LINKED -> pull.linked().isPresent();
         };
         if (!shown || !pull.loading(part)) {
             return note;
@@ -1914,11 +1916,53 @@ public final class AppView {
         if (!request.labels().isEmpty()) {
             lines.add(field("Labels", labelSpans(request.labels(), request.labelColors())));
         }
+        linkedLine("Closes", pull.linked(), request.repo()).ifPresent(lines::add);
         // The same link the list's detail shows, so it can be opened from here too
         lines.add(link(request.url()));
         // A failed refresh keeps the last answer on screen, and says why it is not newer
         pull.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
+    }
+
+    /**
+     * The linked pull requests or issues, each with its state symbol: one shows its title too. Nothing while GitHub is
+     * asked or when there is none, so the comments are not pushed down for it; J says why.
+     */
+    private Optional<Line> linkedLine(String label, Optional<List<Linked>> linked, RepoRef from) {
+        List<Linked> items = linked.orElse(List.of());
+        if (items.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.styled(pad(label, LABEL_WIDTH), theme.label()));
+        for (Linked item : items) {
+            if (spans.size() > 1) {
+                spans.add(Span.raw("  "));
+            }
+            spans.add(Span.styled(linkedIcon(item), linkedStyle(item)));
+            spans.add(Span.styled(item.reference(from), referenceStyle()));
+        }
+        if (items.size() == 1) {
+            spans.add(Span.raw(" " + items.getFirst().title()));
+        }
+        return Optional.of(Line.from(spans));
+    }
+
+    /** The state as a symbol, as the lists show it, so it reads without colour too. */
+    private static String linkedIcon(Linked item) {
+        return switch (item.state()) {
+            case MERGED -> "◆ ";
+            case CLOSED -> "✓ ";
+            case OPEN -> "● ";
+        };
+    }
+
+    private Style linkedStyle(Linked item) {
+        return switch (item.state()) {
+            case MERGED -> Style.EMPTY.fg(theme.merged());
+            case OPEN -> Style.EMPTY.fg(theme.success());
+            case CLOSED -> theme.label();
+        };
     }
 
     /** The merge status: it reads the pull request alone, so it shows before the reviews and checks arrive. */
@@ -1977,21 +2021,30 @@ public final class AppView {
                         PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty(),
                         PullPlan.approvedBy(detail, login));
-        return KeyMap.pullHints(
-                offers,
-                pull.fromDashboard(),
-                !pull.conversation().isEmpty(),
-                idle && pull.head().isPresent(),
-                idle && replyable(pull),
-                idle && manageable(pull),
-                idle
-                        && pull.reviews().isPresent()
-                        && PullPlan.refusal(detail, PullOperation.COPILOT_REVIEW)
-                                .isEmpty(),
-                Optional.of(PullPlan.draftToggle(detail))
-                        .filter(operation ->
-                                idle && PullPlan.refusal(detail, operation).isEmpty()),
-                idle && PullPlan.updateOffer(detail));
+        return linkedHints(
+                pull,
+                KeyMap.pullHints(
+                        offers,
+                        pull.fromDashboard(),
+                        !pull.conversation().isEmpty(),
+                        idle && pull.head().isPresent(),
+                        idle && replyable(pull),
+                        idle && manageable(pull),
+                        idle
+                                && pull.reviews().isPresent()
+                                && PullPlan.refusal(detail, PullOperation.COPILOT_REVIEW)
+                                        .isEmpty(),
+                        Optional.of(PullPlan.draftToggle(detail))
+                                .filter(operation -> idle
+                                        && PullPlan.refusal(detail, operation).isEmpty()),
+                        idle && PullPlan.updateOffer(detail)));
+    }
+
+    /** J where the screen has linked items, and Esc naming the one J came from. */
+    private static List<KeyMap.Hint> linkedHints(DetailScreen detail, List<KeyMap.Hint> hints) {
+        boolean linked = detail.running().isEmpty()
+                && detail.linked().filter(items -> !items.isEmpty()).isPresent();
+        return KeyMap.withLinked(hints, linked, detail.back().map(back -> "#" + back.number()));
     }
 
     // Issue
@@ -2148,6 +2201,7 @@ public final class AppView {
         if (!issue.assignees().isEmpty()) {
             lines.add(field("Assignees", String.join(", ", issue.assignees())));
         }
+        linkedLine("Linked", screen.linked(), issue.repo()).ifPresent(lines::add);
         lines.add(link(issue.url()));
         screen.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
@@ -2202,13 +2256,15 @@ public final class AppView {
                                 .isEmpty(),
                         IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login)
                                 .isEmpty());
-        return KeyMap.issueHints(
-                offers,
-                issue.fromDashboard(),
-                !issue.conversation().isEmpty(),
-                idle && issue.head().isPresent(),
-                idle && replyable(issue),
-                idle && manageable(issue));
+        return linkedHints(
+                issue,
+                KeyMap.issueHints(
+                        offers,
+                        issue.fromDashboard(),
+                        !issue.conversation().isEmpty(),
+                        idle && issue.head().isPresent(),
+                        idle && replyable(issue),
+                        idle && manageable(issue)));
     }
 
     /** Whether R can quote the row under the cursor: a diff comment is answered on GitHub, in its thread. */
@@ -2915,7 +2971,7 @@ public final class AppView {
                 .sum();
     }
 
-    private static List<KeyMap.Hint> hintsFor(AppState state) {
+    static List<KeyMap.Hint> hintsFor(AppState state) {
         if (state.repoAction().isPresent()) {
             RepoAction action = state.repoAction().get();
             if (action.finished()) {
@@ -3003,6 +3059,7 @@ public final class AppView {
                 case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
+                case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
                 case PullPopup.Commits commits ->
                     commits.diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
@@ -3495,6 +3552,7 @@ public final class AppView {
                 commits.diff().isPresent()
                         ? diffDialog(commits.diff().get(), (PullScreen) detail, width, height)
                         : commitsDialog(commits, (PullScreen) detail, width, height);
+            case PullPopup.Links links -> linksDialog(links, detail, width, height);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
@@ -4366,6 +4424,51 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /**
+     * The linked pull requests or issues to choose from: state, number and title. One in another repository names it,
+     * and opens on GitHub only.
+     */
+    private Element linksDialog(PullPopup.Links links, DetailScreen detail, int width, int height) {
+        int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
+        int inner = dialogWidth - 4;
+        RepoRef from = detail instanceof PullScreen pull
+                ? pull.head().map(PullRequest::repo).orElse(null)
+                : ((IssueScreen) detail).head().map(Issue::repo).orElse(null);
+        List<Line> rows = new ArrayList<>();
+        for (int index = 0; index < links.items().size(); index++) {
+            Linked item = links.items().get(index);
+            boolean selected = index == links.cursor();
+            String reference = from == null ? "#" + item.number() : item.reference(from);
+            rows.add(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.styled(linkedIcon(item), linkedStyle(item)),
+                            Span.styled(reference + "  ", referenceStyle()),
+                            Span.raw(item.title())),
+                    selected,
+                    inner));
+        }
+        int room = Math.max(1, height - 2 - 2 - 2);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lines(window(rows, links.cursor(), room)));
+        elements.add(lineElement(Line.empty()));
+        elements.add(lineElement(padded(Line.from(
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" open   ", theme.keyLabel()),
+                Span.styled(" o ", theme.keyChip()),
+                Span.styled(" browser   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" close", theme.keyLabel())))));
+        String title = detail instanceof PullScreen
+                ? " Issues #" + detail.number() + " closes "
+                : " Pull requests closing #" + detail.number() + " ";
+        return dialog(title, elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(Math.min(rows.size(), room) + 2 + 2);
     }
 
     /** The commits of the pull request, oldest first: hash, headline, author and age. */

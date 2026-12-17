@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,7 +19,8 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the commits, the merge popup, the comment popup, the Copilot popup, the update popup or the checks popup.
+ * label picker, the diff, the commits, the merge popup, the comment popup, the Copilot popup, the update popup, the checks popup
+ * or the linked items.
  * One at a time.
  */
 public sealed interface PullPopup {
@@ -310,6 +312,26 @@ public sealed interface PullPopup {
 
         Diff scrolledTo(int row, int last) {
             return new Diff(requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)), commit);
+        }
+    }
+
+    /**
+     * The pull requests or issues linked to the one on screen, when there are several to choose from: Enter opens the one
+     * under the cursor.
+     */
+    record Links(List<Linked> items, int cursor) implements PullPopup {
+
+        public Links {
+            items = List.copyOf(items);
+            cursor = Math.min(Math.max(cursor, 0), Math.max(0, items.size() - 1));
+        }
+
+        Links moved(int delta) {
+            return new Links(items, cursor + delta);
+        }
+
+        Optional<Linked> chosen() {
+            return items.isEmpty() ? Optional.empty() : Optional.of(items.get(cursor));
         }
     }
 
