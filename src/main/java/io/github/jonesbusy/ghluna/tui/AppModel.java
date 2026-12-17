@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
@@ -51,6 +52,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -156,6 +158,12 @@ public final class AppModel {
 
         /** The changed files of a pull request, reported through {@link #onDiff}. Read-only. */
         record LoadDiff(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /** The commits of a pull request, reported through {@link #onCommits}. Read-only. */
+        record LoadCommits(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /** The changed files of one commit, reported through {@link #onDiff}. Read-only. */
+        record LoadCommitDiff(long requestId, RepoRef repo, String sha) implements Effect {}
 
         /**
          * The latest workflow runs, of every workflow or of {@code workflowId}, reported through {@link #onRuns}.
@@ -886,7 +894,8 @@ public final class AppModel {
             case PullPopup.Body body -> bodyCommand(body, command);
             case PullPopup.Compose compose -> composeCommand(compose, command);
             case PullPopup.Labels labels -> labelsCommand(labels, command);
-            case PullPopup.Diff diff -> diffCommand(diff, command);
+            case PullPopup.Diff diff -> diffCommand(diff, command, this::setDiff, () -> setPopup(Optional.empty()));
+            case PullPopup.Commits commits -> commitsCommand(commits, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
@@ -1009,30 +1018,87 @@ public final class AppModel {
         };
     }
 
-    private Effect diffCommand(PullPopup.Diff diff, Command command) {
+    private Effect setDiff(PullPopup.Diff diff) {
+        return setPopup(Optional.of(diff));
+    }
+
+    /**
+     * The keys of a diff: of the pull request, where Tab shows the commits, or of one commit over the commits, where
+     * Esc goes back to them.
+     *
+     * @param set puts the scrolled diff back where it is shown
+     * @param close what Esc and Enter do
+     */
+    private Effect diffCommand(
+            PullPopup.Diff diff, Command command, Function<PullPopup.Diff, Effect> set, Supplier<Effect> close) {
         DiffText.Layout layout = DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width));
         int visible = AppView.diffRows(height, diff);
         int last = layout.rows().size() - visible;
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
-            return setPopup(Optional.of(diff.scrolledTo(diff.scroll() + step.getAsInt(), last)));
+            return set.apply(diff.scrolledTo(diff.scroll() + step.getAsInt(), last));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case FOLD -> setPopup(Optional.of(diff.scrolledTo(layout.previousFile(diff.scroll()), last)));
-            case UNFOLD -> setPopup(Optional.of(diff.scrolledTo(layout.nextFile(diff.scroll()), last)));
+            case FOLD -> set.apply(diff.scrolledTo(layout.previousFile(diff.scroll()), last));
+            case UNFOLD -> set.apply(diff.scrolledTo(layout.nextFile(diff.scroll()), last));
+            case NEXT_TAB, PREVIOUS_TAB -> diff.commit().isEmpty() ? openCommits() : Effect.NONE;
             case OPEN_BROWSER ->
-                state.open()
-                        .work()
-                        .pull()
-                        .flatMap(PullScreen::head)
-                        .map(PullRequest::url)
-                        .filter(url -> !url.isBlank())
-                        .<Effect>map(url -> new Effect.OpenUrl(url + "/files"))
+                pullUrl()
+                        .<Effect>map(url -> new Effect.OpenUrl(diff.commit()
+                                .map(commit -> url + "/commits/" + commit.sha())
+                                .orElse(url + "/files")))
                         .orElse(Effect.NONE);
-            case CLOSE_OVERLAY, OPEN -> setPopup(Optional.empty());
+            case CLOSE_OVERLAY, OPEN -> close.get();
             default -> Effect.NONE;
         };
+    }
+
+    /** The commits popup: Enter opens the diff of the commit under the cursor, Tab goes back to the whole diff. */
+    private Effect commitsCommand(PullPopup.Commits commits, Command command) {
+        if (commits.diff().isPresent()) {
+            return diffCommand(
+                    commits.diff().get(),
+                    command,
+                    diff -> setPopup(Optional.of(commits.withDiff(Optional.of(diff)))),
+                    () -> setPopup(Optional.of(commits.withDiff(Optional.empty()))));
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(commits.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(commits.moved(1)));
+            case PAGE_UP -> setPopup(Optional.of(commits.moved(-DEFAULT_PAGE_ROWS)));
+            case PAGE_DOWN -> setPopup(Optional.of(commits.moved(DEFAULT_PAGE_ROWS)));
+            case HOME -> setPopup(Optional.of(commits.moved(-FAR)));
+            case END -> setPopup(Optional.of(commits.moved(FAR)));
+            case OPEN ->
+                commits.chosen()
+                        .map(commit -> {
+                            long id = nextId();
+                            setPopup(Optional.of(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit)))));
+                            return (Effect)
+                                    new Effect.LoadCommitDiff(id, state.open().repo(), commit.sha());
+                        })
+                        .orElse(Effect.NONE);
+            case OPEN_BROWSER ->
+                pullUrl()
+                        .<Effect>map(url -> new Effect.OpenUrl(commits.chosen()
+                                .map(commit -> url + "/commits/" + commit.sha())
+                                .orElse(url + "/commits")))
+                        .orElse(Effect.NONE);
+            case NEXT_TAB, PREVIOUS_TAB -> openDiff();
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Optional<String> pullUrl() {
+        return state.open()
+                .work()
+                .pull()
+                .flatMap(PullScreen::head)
+                .map(PullRequest::url)
+                .filter(url -> !url.isBlank());
     }
 
     /**
@@ -1104,6 +1170,14 @@ public final class AppModel {
         return new Effect.LoadDiff(id, state.open().repo(), pull.number());
     }
 
+    /** Tab in the diff: the commits of the pull request, read from GitHub each time they open. */
+    private Effect openCommits() {
+        long id = nextId();
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        updatePull(current -> current.withPopup(Optional.of(PullPopup.Commits.loading(id))));
+        return new Effect.LoadCommits(id, state.open().repo(), pull.number());
+    }
+
     /** The repository's labels, for the picker that asked for them. */
     public void onLabels(long requestId, List<String> labels) {
         onLabels(requestId, labels, Map.of());
@@ -1154,7 +1228,7 @@ public final class AppModel {
                 .ifPresent(picker -> updateDetail(detail -> detail.withPopup(Optional.of(change.apply(picker)))));
     }
 
-    /** The changed files, for the diff that asked for them. */
+    /** The changed files, for the diff that asked for them: of the pull request, or of one commit. */
     public void onDiff(long requestId, List<FileDiff> files) {
         updateDiff(requestId, diff -> diff.withFiles(files));
     }
@@ -1164,14 +1238,41 @@ public final class AppModel {
     }
 
     private void updateDiff(long requestId, UnaryOperator<PullPopup.Diff> change) {
+        if (state.open() == null) {
+            return;
+        }
+        switch (state.open().work().pull().flatMap(PullScreen::popup).orElse(null)) {
+            case PullPopup.Diff diff
+            when diff.requestId() == requestId -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(diff))));
+            case PullPopup.Commits commits
+            when commits.diff().filter(diff -> diff.requestId() == requestId).isPresent() ->
+                updatePull(pull -> pull.withPopup(
+                        Optional.of(commits.withDiff(commits.diff().map(change)))));
+            case null, default -> {}
+        }
+    }
+
+    /** The commits of the pull request, for the popup that asked for them. */
+    public void onCommits(long requestId, List<Commit> commits) {
+        updateCommits(requestId, popup -> popup.withCommits(commits));
+    }
+
+    public void onCommitsFailure(long requestId, String message) {
+        updateCommits(requestId, popup -> popup.withFailure(message));
+    }
+
+    private void updateCommits(long requestId, UnaryOperator<PullPopup.Commits> change) {
+        if (state.open() == null) {
+            return;
+        }
         state.open()
                 .work()
                 .pull()
                 .flatMap(PullScreen::popup)
-                .filter(PullPopup.Diff.class::isInstance)
-                .map(PullPopup.Diff.class::cast)
-                .filter(diff -> diff.requestId() == requestId)
-                .ifPresent(diff -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(diff)))));
+                .filter(PullPopup.Commits.class::isInstance)
+                .map(PullPopup.Commits.class::cast)
+                .filter(popup -> popup.requestId() == requestId)
+                .ifPresent(popup -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(popup)))));
     }
 
     private Effect setPopup(Optional<? extends PullPopup> popup) {

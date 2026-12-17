@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Commits ─────────────────────────────────────────────────────────────────╮─╮
+│ │ #42 · 2 commits                                                          │ │
+│ │  0123456 Add the thing                             alice            2d   │ │
+│ │› fedcba9 Fix the review comments on the thing a... bob              3h   │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ enter diff · tab all files · o browser · esc close                       │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  move  enter  diff  tab  all files  esc  close  q  quit            ✓ 13:00

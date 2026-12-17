@@ -105,6 +105,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   `←` `→` jump between files, and `o` opens the files tab on GitHub. It shows the first 100 files; a binary file, or
   one too large for GitHub to send, says so.
+- **Commits:** `Tab` in the diff lists the commits of the pull request, oldest first (the first 100), with their short
+  hash, headline, author and age. Enter on a commit shows its own diff, laid out as the whole diff is; `Esc` goes back
+  to the commits, and `Tab` back to the whole diff. `o` opens the commit on GitHub.
 - **Every check:** `C` lists every check of the head commit (up to a thousand check runs and a thousand commit
   statuses), failing ones first, with what each reported and how long it ran. Enter on a GitHub Actions check shows
   the [log of its job](#github-actions); `o` opens any check in the browser.

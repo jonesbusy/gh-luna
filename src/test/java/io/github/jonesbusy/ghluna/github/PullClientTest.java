@@ -653,6 +653,38 @@ class PullClientTest {
     }
 
     @Test
+    void commitsListsEachCommitWithItsHeadlineAndAuthor() throws IOException {
+        reply("GET", PULL + "/commits", 200, """
+                [{"sha":"0123456789abcdef","author":{"login":"alice"},
+                  "commit":{"message":"Add the thing\\n\\nWith a body","author":{"name":"Alice A","date":"2026-12-01T10:00:00Z"}}},
+                 {"sha":"fedcba9876543210","author":null,
+                  "commit":{"message":"Fix it","author":{"name":"Bob B"}}}]
+                """);
+        List<Commit> commits = client(Optional.of(TOKEN)).commits(REPO, 42);
+        assertEquals(
+                List.of(
+                        new Commit(
+                                "0123456789abcdef",
+                                "Add the thing",
+                                "alice",
+                                java.time.Instant.parse("2026-12-01T10:00:00Z")),
+                        new Commit("fedcba9876543210", "Fix it", "Bob B", java.time.Instant.EPOCH)),
+                commits);
+        assertEquals("0123456", commits.get(0).shortSha());
+    }
+
+    @Test
+    void commitFilesListsTheFilesOfOneCommit() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/commits/0123456789abcdef", 200, """
+                {"sha":"0123456789abcdef","files":[{"filename":"a.txt","status":"added","additions":1,"deletions":0,
+                  "patch":"@@ -0,0 +1 @@\\n+x"}]}
+                """);
+        assertEquals(
+                List.of(new FileDiff("a.txt", "", "added", 1, 0, Optional.of("@@ -0,0 +1 @@\n+x"))),
+                client(Optional.of(TOKEN)).commitFiles(REPO, "0123456789abcdef"));
+    }
+
+    @Test
     void labelsListsTheRepositorysLabelNames() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/labels", 200, """
                 [{"name":"bug","color":"d73a4a"},{"name":"needs review","color":"ededed"}]

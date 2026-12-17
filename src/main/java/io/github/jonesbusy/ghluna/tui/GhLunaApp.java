@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.CloseReason;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -327,6 +328,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
             case AppModel.Effect.LoadDiff load ->
                 Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
+            case AppModel.Effect.LoadCommits load ->
+                Thread.ofVirtual().name("gh-luna-commits").start(() -> loadCommits(load));
+            case AppModel.Effect.LoadCommitDiff load ->
+                Thread.ofVirtual().name("gh-luna-commit-diff").start(() -> loadCommitDiff(load));
             case AppModel.Effect.LoadRuns load ->
                 Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
             case AppModel.Effect.LoadWorkflows load ->
@@ -825,6 +830,26 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadDiff(AppModel.Effect.LoadDiff load) {
         try {
             List<FileDiff> files = pulls.files(load.repo(), load.number());
+            post(() -> model.onDiff(load.requestId(), files));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onDiffFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadCommits(AppModel.Effect.LoadCommits load) {
+        try {
+            List<Commit> commits = pulls.commits(load.repo(), load.number());
+            post(() -> model.onCommits(load.requestId(), commits));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCommitsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadCommitDiff(AppModel.Effect.LoadCommitDiff load) {
+        try {
+            List<FileDiff> files = pulls.commitFiles(load.repo(), load.sha());
             post(() -> model.onDiff(load.requestId(), files));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);

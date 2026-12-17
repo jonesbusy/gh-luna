@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.PullDetail;
@@ -26,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -328,6 +330,30 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void commits80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(readyPull());
+        model.update(Command.VIEW_DIFF);
+        AppModel.Effect.LoadCommits load = (AppModel.Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        model.onCommits(
+                load.requestId(),
+                List.of(
+                        new Commit("0123456789abcdef", "Add the thing", "alice", NOW.minus(Duration.ofDays(2))),
+                        new Commit(
+                                "fedcba9876543210",
+                                "Fix the review comments on the thing and a very long headline",
+                                "bob",
+                                NOW.minus(Duration.ofHours(3)))));
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-commits-80x24.txt", model, 80, 24);
+
+        AppModel.Effect.LoadCommitDiff diff = (AppModel.Effect.LoadCommitDiff) model.update(Command.OPEN);
+        model.onDiff(
+                diff.requestId(),
+                List.of(new FileDiff("src/App.java", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-old\n+new"))));
+        assertGolden("pull-commit-diff-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void thePopupsStayReadableAtTheMinimumSize() {
         AppModel model = PullFixtures.openPull(readyPull());
         model.update(Command.EDIT_TITLE);
@@ -357,6 +383,12 @@ class ScreensGoldenTest {
         model.onDiff(diff.requestId(), List.of(new FileDiff("a.txt", "", "modified", 1, 0, Optional.of("+x"))));
         frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
         assertTrue(frame.contains("a.txt"), frame);
+        assertTrue(frame.contains("esc close"), frame);
+
+        AppModel.Effect.LoadCommits commits = (AppModel.Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        model.onCommits(commits.requestId(), List.of(new Commit("0123456789", "Add the thing", "alice", NOW)));
+        frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("0123456 Add the thing"), frame);
         assertTrue(frame.contains("esc close"), frame);
     }
 

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Fix the review comments on the thing and a very long headline        ────╮─╮
+│ │ #42 · fedcba9 · 1 file · +1 -1                                           │ │
+│ │ M src/App.java +1 -1                                                     │ │
+│ │                                                                          │ │
+│ │ ▌ src/App.java  +1 -1                                                    │ │
+│ │ @@ -1 +1 @@                                                              │ │
+╰─│ -old                                                                     │─╯
+╭ │ +new                                                                     │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · ←→ file · esc back                                           │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  ←→  file  pgup/dn  page  o  browser  esc  back  q  quit   ✓ 13:00
