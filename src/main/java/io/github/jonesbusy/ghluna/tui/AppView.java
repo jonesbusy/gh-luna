@@ -2664,7 +2664,9 @@ public final class AppView {
         if (pulls) {
             spans.add(Span.styled(pad(fit(item.branch().orElse(""), branchWidth - 1), branchWidth), referenceStyle()));
         }
-        spans.add(Span.styled(pad(statusWord(item), 9), statusStyle(item)));
+        // A pinned issue comes first whatever its age: the word says why it breaks the order
+        String status = item.pinned() && item.state() == WorkItem.State.OPEN ? "pinned" : statusWord(item);
+        spans.add(Span.styled(pad(status, 9), statusStyle(item)));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
         return selectable(spans, selected, inner);
     }
@@ -2691,7 +2693,8 @@ public final class AppView {
 
     /** Title, facts and link of the selected item: the whole record, since the rows cut it short. */
     private Element detail(WorkItem item, Instant now) {
-        String kind = item.kind() == WorkItem.Kind.PULL_REQUEST ? "pull request" : "issue";
+        String kind =
+                item.kind() == WorkItem.Kind.PULL_REQUEST ? "pull request" : item.pinned() ? "pinned issue" : "issue";
         String updated = ago(item.updatedAt(), now);
         List<Span> heading =
                 new ArrayList<>(List.of(Span.styled("#" + item.number() + "  " + item.title(), Style.EMPTY.bold())));

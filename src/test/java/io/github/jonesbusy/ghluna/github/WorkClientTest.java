@@ -238,6 +238,9 @@ class WorkClientTest {
         List<Integer> numbers =
                 last(reports).items().stream().map(WorkItem::number).toList();
         assertEquals(List.of(9, 3, 7), numbers);
+        assertEquals(
+                List.of(true, true, false),
+                last(reports).items().stream().map(WorkItem::pinned).toList());
         assertEquals("ghost", last(reports).items().get(1).author());
         assertEquals(Map.of("deps", 0x0366d6), last(reports).items().get(0).labelColors());
 

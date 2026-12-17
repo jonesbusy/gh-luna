@@ -32,6 +32,23 @@ class ListFilterTest {
 
     private static final WorkItem RECENT = updated("2026-12-10T09:00:00Z");
 
+    private static WorkItem pinned(WorkItem item) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                item.repo(),
+                item.number(),
+                item.title(),
+                item.author(),
+                item.state(),
+                false,
+                Optional.empty(),
+                item.labels(),
+                item.updatedAt(),
+                item.url(),
+                item.labelColors(),
+                true);
+    }
+
     @Test
     void anItemIsStaleWhenNotUpdatedInTheMonthBeforeTheListWasRead() {
         ListFilter filter = ListFilter.initial().readAt(READ);
@@ -68,5 +85,24 @@ class ListFilterTest {
             assertTrue(filter.withKeyword(keyword, false).keeps(RECENT), keyword);
         }
         assertFalse(filter.withKeyword("release", false).keeps(RECENT));
+    }
+
+    @Test
+    void aPinnedIssueIsNeverHiddenAsStale() {
+        WorkItem old = pinned(updated("2026-10-01T09:00:00Z"));
+        ListFilter filter = ListFilter.initial().readAt(READ);
+
+        assertTrue(filter.stale(old));
+        assertTrue(filter.keeps(old));
+        assertEquals(0, filter.staleHidden(List.of(old)));
+    }
+
+    @Test
+    void isPinnedKeepsOnlyThePinnedIssues() {
+        ListFilter filter = ListFilter.initial().readAt(READ).withKeyword("is:pinned", false);
+
+        assertTrue(filter.keeps(pinned(RECENT)));
+        assertFalse(filter.keeps(RECENT));
+        assertTrue(ListFilter.QUALIFIERS.contains("is:pinned"));
     }
 }

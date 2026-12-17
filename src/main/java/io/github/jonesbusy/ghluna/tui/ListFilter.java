@@ -15,7 +15,8 @@ import java.util.Optional;
  * <p>The keyword is a {@link FilterQuery}: plain words must each appear in the title, number, repository, author, a
  * label or the branch, and these qualifiers narrow on one field: {@code label:}, {@code author:}, {@code repo:},
  * {@code branch:}, {@code is:} ({@code pr}, {@code issue}, {@code open}, {@code closed}, {@code merged}, {@code draft},
- * {@code stale}) and {@code no:label}. A leading {@code -} excludes.
+ * {@code pinned}, {@code stale}) and {@code no:label}. A leading {@code -} excludes. A pinned issue is never hidden as
+ * stale: it is pinned to be seen.
  *
  * @param keyword the query typed after {@code /}; empty for none
  * @param typing whether the keys go to the keyword
@@ -37,6 +38,7 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             "is:closed",
             "is:merged",
             "is:draft",
+            "is:pinned",
             "is:stale",
             "no:label");
 
@@ -97,7 +99,7 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
         FilterQuery query = FilterQuery.parse(keyword);
         ListFilter withStale = toggledStale();
         return (int) items.stream()
-                .filter(item -> stale(item) && withStale.keeps(item, query))
+                .filter(item -> hidesAsStale(item) && withStale.keeps(item, query))
                 .count();
     }
 
@@ -107,10 +109,14 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
     }
 
     private boolean keeps(WorkItem item, FilterQuery query) {
-        if (hideStale && stale(item)) {
+        if (hideStale && hidesAsStale(item)) {
             return false;
         }
         return query.matches(item, ListFilter::matchesText, this::matchesQualifier);
+    }
+
+    private boolean hidesAsStale(WorkItem item) {
+        return stale(item) && !item.pinned();
     }
 
     private Instant cutoff() {
@@ -151,6 +157,7 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             case "closed" -> Optional.of(item.state() != WorkItem.State.OPEN);
             case "merged" -> Optional.of(item.state() == WorkItem.State.MERGED);
             case "draft" -> Optional.of(item.draft());
+            case "pinned" -> Optional.of(item.pinned());
             case "stale" -> Optional.of(stale(item));
             default -> Optional.empty();
         };

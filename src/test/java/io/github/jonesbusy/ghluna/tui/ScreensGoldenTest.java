@@ -618,6 +618,29 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void issuesWithAPinnedOne80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_ISSUES);
+        long id = model.state().open().listsId();
+        WorkItem pinned = new WorkItem(
+                WorkItem.Kind.ISSUE,
+                PullFixtures.GH_LUNA,
+                3,
+                "Roadmap",
+                "alice",
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                List.of(),
+                Instant.parse("2026-09-01T10:00:00Z"),
+                "https://github.com/octocat/gh-luna/issues/3",
+                Map.of(),
+                true);
+        model.onIssues(id, new Items.Ready(List.of(pinned, IssueFixtures.item())));
+        assertGolden("issues-pinned-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void issueCloseAwaitingEnter80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_ISSUES);
