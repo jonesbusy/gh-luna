@@ -106,7 +106,7 @@ Then:
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
-| `o` | Open on GitHub |
+| `o` | Open link |
 | `?` | Help |
 | `q` | Quit |
 
