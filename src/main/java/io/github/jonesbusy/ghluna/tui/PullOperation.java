@@ -6,6 +6,8 @@ package io.github.jonesbusy.ghluna.tui;
  */
 public enum PullOperation {
     APPROVE("Approve", "Approving", "approved"),
+    /** Dismisses the user's approval and asks for their review again: the pull request waits for them once more. */
+    UNAPPROVE("Withdraw approval", "Withdrawing your approval", "no longer approved by you"),
     MERGE("Merge", "Merging", "merged"),
     /** A merge past branch protection, which GitHub allows only to an admin. */
     ADMIN_MERGE("Admin merge", "Merging as an admin", "merged"),

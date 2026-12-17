@@ -1952,7 +1952,8 @@ public final class AppView {
                         PullPlan.mergeOffer(detail),
                         PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
-                        PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty());
+                        PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty(),
+                        PullPlan.approvedBy(detail, login));
         return KeyMap.pullHints(
                 offers,
                 pull.fromDashboard(),
@@ -2361,10 +2362,7 @@ public final class AppView {
 
     /** Empty unless something needs the user: a missing sign in, a failure, or a load still running. */
     private Line dashboardStatus(Dashboard dashboard) {
-        List<Items> all = List.of(
-                dashboard.items(Dashboard.Group.MINE),
-                dashboard.items(Dashboard.Group.REVIEW),
-                dashboard.items(Dashboard.Group.ASSIGNED));
+        List<Items> all = dashboard.lists();
         if (all.stream().anyMatch(Items.NeedsSignIn.class::isInstance)) {
             return Line.from(
                     Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()),
@@ -2428,6 +2426,7 @@ public final class AppView {
         String pulls = items(proposal.items());
         return switch (proposal.operation()) {
             case APPROVE -> "Approve " + pulls + " as your review?";
+            case UNAPPROVE -> "Withdraw your approval of " + pulls + " and ask for your review again?";
             case MERGE, ADMIN_MERGE ->
                 "Merge " + pulls + "? Each is checked first, and merges with a merge commit where its repository allows"
                         + " one, otherwise squashed or rebased.";
@@ -2993,7 +2992,8 @@ public final class AppView {
                     !bulk.marked().isEmpty(),
                     bulk.proposed().isPresent(),
                     dashboard.focus() == Dashboard.Group.ASSIGNED,
-                    dashboard.filter(dashboard.focus()).hideStale());
+                    dashboard.filter(dashboard.focus()).hideStale(),
+                    dashboard.focus() == Dashboard.Group.REVIEWED);
         }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();

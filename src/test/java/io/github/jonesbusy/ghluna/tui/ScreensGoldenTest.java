@@ -85,6 +85,8 @@ class ScreensGoldenTest {
                         WorkNavigationTest.issue(GH_LUNA, 8),
                         WorkNavigationTest.issue(GH_LUNA, 9),
                         WorkNavigationTest.issue(GH_LUNA, 10))));
+        model.onDashboard(
+                id, Dashboard.Group.REVIEWED, new Items.Ready(List.of(WorkNavigationTest.pull(DOTFILES, 100))));
         for (Dashboard.Group group : Dashboard.Group.values()) {
             model.onDashboardDone(id, group);
         }
@@ -148,6 +150,16 @@ class ScreensGoldenTest {
         model.update(Command.PAGE_DOWN);
         model.update(Command.MOVE_DOWN);
         assertGolden("dashboard-assigned-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void dashboardWithTheSelectionInTheReviewedTile() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.PAGE_DOWN);
+        assertGolden("dashboard-reviewed-80x24.txt", model, 80, 24);
+        assertGolden("dashboard-reviewed-60x16.txt", model, 60, 16);
     }
 
     private static PullDetail readyPull() {

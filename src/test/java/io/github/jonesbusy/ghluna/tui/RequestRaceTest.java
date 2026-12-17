@@ -100,6 +100,7 @@ class RequestRaceTest {
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(PullFixtures.item(42))));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
         model.update(Command.ASSIGN);
         Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
 

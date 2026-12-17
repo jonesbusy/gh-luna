@@ -115,6 +115,7 @@ class BulkLabelsTest {
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(mine));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
         for (Dashboard.Group group : Dashboard.Group.values()) {
             model.onDashboardDone(id, group);
         }

@@ -247,6 +247,63 @@ class PullClientTest {
     }
 
     @Test
+    void unapproveDismissesTheLatestApprovalThenRequestsTheReviewAgain() throws IOException {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("GET", PULL + "/reviews", 200, """
+                [{"id":1,"user":{"login":"me"},"state":"APPROVED"},
+                 {"id":2,"user":{"login":"bob"},"state":"APPROVED"},
+                 {"id":3,"user":{"login":"me"},"state":"APPROVED"},
+                 {"id":4,"user":{"login":"me"},"state":"COMMENTED"}]""");
+        reply("PUT", PULL + "/reviews/3/dismissals", 200, "{\"state\":\"DISMISSED\"}");
+        reply("POST", PULL + "/requested_reviewers", 201, "{}");
+
+        client(Optional.of(TOKEN)).unapprove(REPO, 42);
+
+        assertEquals(
+                List.of(
+                        "GET /user",
+                        "GET " + PULL + "/reviews",
+                        "PUT " + PULL + "/reviews/3/dismissals",
+                        "POST " + PULL + "/requested_reviewers"),
+                requests);
+        assertEquals("{\"reviewers\":[\"me\"]}", lastBody);
+    }
+
+    @Test
+    void unapproveWithNoStandingApprovalChangesNothing() {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("GET", PULL + "/reviews", 200, """
+                [{"id":1,"user":{"login":"me"},"state":"APPROVED"},
+                 {"id":2,"user":{"login":"me"},"state":"CHANGES_REQUESTED"}]""");
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).unapprove(REPO, 42));
+
+        assertEquals("You have no approval on #42 to withdraw", failure.getMessage());
+        assertEquals(List.of("GET /user", "GET " + PULL + "/reviews"), requests);
+    }
+
+    @Test
+    void aRefusedReviewRequestSaysTheApprovalIsWithdrawnAnyway() {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("GET", PULL + "/reviews", 200, "[{\"id\":3,\"user\":{\"login\":\"me\"},\"state\":\"APPROVED\"}]");
+        reply("PUT", PULL + "/reviews/3/dismissals", 200, "{\"state\":\"DISMISSED\"}");
+        reply(
+                "POST",
+                PULL + "/requested_reviewers",
+                422,
+                "{\"message\":\"Reviews may only be requested from collaborators\"}");
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).unapprove(REPO, 42));
+
+        assertEquals(
+                "Approval on #42 withdrawn, but GitHub did not ask for your review again: "
+                        + "Reviews may only be requested from collaborators",
+                failure.getMessage());
+    }
+
+    @Test
     void copilotReviewSendsTheEffort() throws IOException {
         reply("POST", PULL + "/copilot-code-review", 201, "{\"node_id\":\"CCR_a\",\"state\":\"PENDING\"}");
         client(Optional.of(TOKEN)).requestCopilotReview(REPO, 42, CopilotEffort.BALANCED);

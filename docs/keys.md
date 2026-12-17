@@ -46,6 +46,7 @@ on the marked items, or the one under the cursor.
 | Key | Action |
 | --- | --- |
 | `a` | Approve pull requests |
+| `A` | Withdraw your approval of pull requests: GitHub dismisses it and asks for your review again, so each one is back in *Review requested* |
 | `m` | Pull request: open the merge popup (merge commit, squash, rebase, auto-merge with one of them, admin merge, or turning auto-merge off). In a list: merge the marked pull requests, never as an admin |
 | `x` | Close pull requests without merging, or issues as completed. On the proposal, `x` again switches an issue between completed and not planned |
 | `t` | Open pull request: mark the draft ready for review, or convert it to a draft |

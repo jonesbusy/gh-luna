@@ -180,6 +180,7 @@ class AppViewTest {
                         Optional.of("Saved copy from 2026-12-14 09:12: GitHub answered HTTP 403 for /search/issues")));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
 
         String frame = frame(model, 100, 24);
 

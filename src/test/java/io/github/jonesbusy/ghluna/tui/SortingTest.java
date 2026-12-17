@@ -88,6 +88,7 @@ class SortingTest {
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(ITEMS));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
         model.update(Command.MOVE_DOWN);
         Dashboard.Group mine = Dashboard.Group.MINE;
 

@@ -14,7 +14,9 @@
   checking the destination has no repository of that name and no fork of it), deleting one of the user's own forks
   (`DELETE /repos/{fork}` in `RepoInfoClient.deleteFork`, after GitHub confirms it is a fork owned by the user: never
   another repository), and on a
-  pull request, approve (`POST .../pulls/{n}/reviews`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`
+  pull request, approve (`POST .../pulls/{n}/reviews`), withdraw the user's approval (`PUT
+  .../pulls/{n}/reviews/{id}/dismissals` on their latest approving review, then `POST .../pulls/{n}/requested_reviewers`
+  with their own login, in `PullClient.unapprove`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`
   chosen in the merge popup), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
   `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), ready for review and back to draft
   (GraphQL `markPullRequestReadyForReview` and `convertPullRequestToDraft`, in `PullClient.markReady` and

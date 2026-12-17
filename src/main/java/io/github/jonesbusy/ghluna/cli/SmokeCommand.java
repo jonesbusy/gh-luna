@@ -76,6 +76,7 @@ public class SmokeCommand implements Callable<Integer> {
         model.onDashboard(dashboard, Dashboard.Group.MINE, new Items.Ready(List.of(review)));
         model.onDashboard(dashboard, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(dashboard, Dashboard.Group.ASSIGNED, new Items.Ready(List.of()));
+        model.onDashboard(dashboard, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
 
         AppView view = new AppView(Theme.MONO, VersionProvider.version());
         return Frames.toPlainText(Frames.render(view.render(model.state(), WIDTH, HEIGHT), WIDTH, HEIGHT));
