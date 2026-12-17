@@ -16,6 +16,7 @@ import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
@@ -183,6 +184,18 @@ public final class AppModel {
                 inputs = Map.copyOf(inputs);
             }
         }
+
+        /**
+         * What the approval of a held run names: its pull request and the files it changes under {@code .github/}.
+         * Reported through {@link #onRunApproval} or {@link #onRunApprovalFailure}. Read-only.
+         */
+        record LoadRunApproval(long requestId, RepoRef repo, WorkflowRun run) implements Effect {}
+
+        /**
+         * Approves the held run the user confirmed on the actions tab. Reported through {@link #onRunsApproved} or
+         * {@link #onRunsApproveRefused}.
+         */
+        record ApproveRuns(long requestId, RepoRef repo, RunApproval approval) implements Effect {}
 
         /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
@@ -471,10 +484,15 @@ public final class AppModel {
             // w resets the clone on the overview, and picks a workflow on the actions tab
             case RESET ->
                 onOverview() ? repositoryCommand(RepoOperation.RESET) : onActions() ? openWorkflows() : Effect.NONE;
-            case APPROVE ->
-                state.screen() == Screen.DASHBOARD
-                        ? proposeBulk(PullOperation.APPROVE)
-                        : repoPullList() ? proposeRepoBulk(PullOperation.APPROVE) : proposePull(PullOperation.APPROVE);
+            case APPROVE -> {
+                if (state.screen() == Screen.DASHBOARD) {
+                    yield proposeBulk(PullOperation.APPROVE);
+                }
+                if (onActions()) {
+                    yield openRunApproval();
+                }
+                yield repoPullList() ? proposeRepoBulk(PullOperation.APPROVE) : proposePull(PullOperation.APPROVE);
+            }
             case MERGE ->
                 state.screen() == Screen.DASHBOARD
                         ? proposeBulk(PullOperation.MERGE)
@@ -2620,6 +2638,7 @@ public final class AppModel {
                     case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
                     case RepoPopup.Run run -> run.requestId() == requestId;
                     case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
+                    case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
                     case RepoPopup.ReleasePage ignored -> false;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
@@ -2639,6 +2658,7 @@ public final class AppModel {
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
+            case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
         };
     }
@@ -2918,6 +2938,106 @@ public final class AppModel {
         return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
     }
 
+    /**
+     * The key a on the actions tab: approve the run under the cursor, when GitHub holds it for a maintainer. Its pull
+     * request is read first, for the warning.
+     */
+    private Effect openRunApproval() {
+        ActionsTab actions = state.open().work().actions();
+        if (actions.filter().typing()) {
+            return Effect.NONE;
+        }
+        Optional<WorkflowRun> run = actions.selected();
+        if (run.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (!run.get().awaitsApproval()) {
+            setActions(actions.withNotice(
+                    Optional.of(run.get().workflow() + " #" + run.get().number() + " does not wait for approval")));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.ApproveRun.loading(id, run.get())));
+        return new Effect.LoadRunApproval(id, state.open().repo(), run.get());
+    }
+
+    private Effect approveRunCommand(RepoPopup.ApproveRun approve, Command command) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (approve.running().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case OPEN -> {
+                if (!approve.proposed()) {
+                    yield Effect.NONE;
+                }
+                // Enter in the confirmation: the only place the actions tab approves a run
+                long id = nextId();
+                setRepoPopup(Optional.of(approve.started(id)));
+                yield new Effect.ApproveRuns(
+                        id, state.open().repo(), approve.approval().orElseThrow());
+            }
+            case OPEN_BROWSER -> browse(approve.run().url());
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    public void onRunApproval(long requestId, RunApproval approval) {
+        loadingApproval(requestId).ifPresent(approve -> setRepoPopup(Optional.of(approve.withApproval(approval))));
+    }
+
+    public void onRunApprovalFailure(long requestId, String message) {
+        loadingApproval(requestId)
+                .ifPresent(approve -> setRepoPopup(
+                        Optional.of(approve.withFailure("Cannot read the pull request of this run: " + message))));
+    }
+
+    /** GitHub approved the run: the popup closes, and the runs are read again once GitHub has started it. */
+    public Effect onRunsApproved(long requestId, String message) {
+        if (runningApproval(requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        setRepoPopup(Optional.empty());
+        setActions(state.open().work().actions().withNotice(Optional.of(message)));
+        long id = nextId();
+        ActionsTab actions = state.open().work().actions();
+        setActions(actions.requesting(id));
+        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+    }
+
+    /** GitHub refused the approval: the popup stays, with GitHub's reason. */
+    public void onRunsApproveRefused(long requestId, String message) {
+        runningApproval(requestId)
+                .ifPresent(approve -> setRepoPopup(Optional.of(approve.withFailure("Not approved: " + message))));
+    }
+
+    private Optional<RepoPopup.ApproveRun> loadingApproval(long requestId) {
+        return approvalPopup()
+                .filter(approve -> approve.requestId() == requestId
+                        && approve.approval().isEmpty()
+                        && approve.failure().isEmpty());
+    }
+
+    private Optional<RepoPopup.ApproveRun> runningApproval(long requestId) {
+        return approvalPopup()
+                .filter(approve ->
+                        approve.running().filter(id -> id == requestId).isPresent());
+    }
+
+    private Optional<RepoPopup.ApproveRun> approvalPopup() {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.ApproveRun.class::isInstance)
+                .map(RepoPopup.ApproveRun.class::cast);
+    }
+
     /** GitHub creates the run of a dispatch a moment after it answers. */
     static final Duration DISPATCH_DELAY = Duration.ofSeconds(4);
 
@@ -2954,6 +3074,19 @@ public final class AppModel {
             return logCommand(checks.log().get(), command, log -> setPopup(Optional.of(checks.withLog(log))));
         }
         PullScreen pull = state.open().work().pull().orElseThrow();
+        // The approval waits for Enter over the checks: no other key reaches them meanwhile
+        if (pull.proposed().isPresent()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> confirmPull();
+                case CLOSE_OVERLAY -> {
+                    updatePull(current -> current.withProposed(Optional.empty())
+                            .withPopup(Optional.of(checks.withApproving(Optional.empty()))));
+                    yield Effect.NONE;
+                }
+                default -> Effect.NONE;
+            };
+        }
         List<Check> items = pull.checks().map(PullDetail.Checks::items).orElse(List.of());
         Optional<Check> selected = items.isEmpty()
                 ? Optional.empty()
@@ -2981,11 +3114,26 @@ public final class AppModel {
                         })
                         .orElse(Effect.NONE);
             case OPEN_BROWSER -> selected.map(check -> browse(check.url())).orElse(Effect.NONE);
+            case APPROVE -> proposeApproveRuns(checks, pull);
             case REFRESH, REPLY ->
                 pull.busy() || pull.head().isEmpty() ? Effect.NONE : loadPull(Set.of(PullScreen.Part.CHECKS));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The key a in the checks popup: proposes to approve the workflow runs GitHub holds for a maintainer, as they were
+     * read. The confirmation names them, the author and the fork, and warns about what they run.
+     */
+    private Effect proposeApproveRuns(PullPopup.Checks checks, PullScreen pull) {
+        Optional<RunApproval> approval = pull.checks().flatMap(PullDetail.Checks::approval);
+        if (approval.isEmpty()) {
+            updatePull(current -> current.withNote(Optional.of(new Note(false, "No workflow run waits for approval"))));
+            return Effect.NONE;
+        }
+        setPopup(Optional.of(checks.withApproving(Optional.of(new PullChange.ApproveRuns(approval.get())))));
+        return proposePull(PullOperation.APPROVE_RUNS);
     }
 
     /** The log of a job takes the keys while it is open: it scrolls, jumps between groups, or closes. */
@@ -3809,6 +3957,8 @@ public final class AppModel {
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
+            // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
+            case APPROVE_RUNS -> loadPull(EnumSet.of(PullScreen.Part.CHECKS));
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -3819,6 +3969,12 @@ public final class AppModel {
      * a posted one closes it. Any other editor closes when its change starts.
      */
     private static Optional<PullPopup> keptWhileRunning(DetailScreen detail, PullOperation operation) {
+        if (operation == PullOperation.APPROVE_RUNS) {
+            // The checks stay on screen, so the approved runs can be watched as they start
+            return detail.popup()
+                    .filter(PullPopup.Checks.class::isInstance)
+                    .map(checks -> ((PullPopup.Checks) checks).withApproving(Optional.empty()));
+        }
         return operation == PullOperation.COMMENT
                 ? detail.popup().filter(PullPopup.Compose.class::isInstance)
                 : Optional.empty();
@@ -3850,7 +4006,8 @@ public final class AppModel {
                     HIDE_COMMENT,
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
-                    COPILOT_REVIEW -> false;
+                    COPILOT_REVIEW,
+                    APPROVE_RUNS -> false;
         };
     }
 

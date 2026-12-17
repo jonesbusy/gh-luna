@@ -43,8 +43,8 @@ confirm it.
 - **Pull requests:** reviews, checks, diff, comments. Approve, merge (with auto-merge), toggle draft, or ask Copilot
   for a review.
 - **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates.
-- **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, and start `workflow_dispatch`
-  workflows.
+- **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, start `workflow_dispatch`
+  workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a warning.
 - **Releases:** notes, assets and download links copied to the clipboard.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, label or assign them all at once.
 - **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort.

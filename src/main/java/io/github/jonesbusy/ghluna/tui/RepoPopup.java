@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.Release;
+import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -19,10 +20,48 @@ import java.util.regex.Pattern;
 
 /**
  * A popup over a repository tab: the branch picker or the file viewer over the overview, the new issue popup over the
- * issues tab, the workflow picker, a run and the run-workflow form over the actions tab, or a release over the releases
- * tab. One at a time.
+ * issues tab, the workflow picker, a run, the run-workflow form and the approval of a held run over the actions tab, or
+ * a release over the releases tab. One at a time.
  */
 public sealed interface RepoPopup {
+
+    /**
+     * The approval of a run GitHub holds for a maintainer: its pull request and the files that pull request changes
+     * under {@code .github/} are read first, then the confirmation names them and waits for Enter.
+     *
+     * @param approval what the confirmation names, once read
+     * @param failure why it could not be read, or why GitHub refused the approval
+     * @param running the request of the approval once Enter confirmed it
+     */
+    record ApproveRun(
+            long requestId,
+            WorkflowRun run,
+            Optional<RunApproval> approval,
+            Optional<String> failure,
+            Optional<Long> running)
+            implements RepoPopup {
+
+        static ApproveRun loading(long requestId, WorkflowRun run) {
+            return new ApproveRun(requestId, run, Optional.empty(), Optional.empty(), Optional.empty());
+        }
+
+        ApproveRun withApproval(RunApproval value) {
+            return new ApproveRun(requestId, run, Optional.of(value), Optional.empty(), Optional.empty());
+        }
+
+        ApproveRun withFailure(String message) {
+            return new ApproveRun(requestId, run, approval, Optional.of(message), Optional.empty());
+        }
+
+        ApproveRun started(long id) {
+            return new ApproveRun(requestId, run, approval, Optional.empty(), Optional.of(id));
+        }
+
+        /** Whether the confirmation waits for Enter: everything is read, and nothing failed or runs. */
+        public boolean proposed() {
+            return approval.isPresent() && failure.isEmpty() && running.isEmpty();
+        }
+    }
 
     /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
     default boolean readOnly() {

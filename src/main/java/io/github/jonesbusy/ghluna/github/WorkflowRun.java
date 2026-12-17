@@ -15,6 +15,8 @@ import java.util.Optional;
  * @param state GitHub's status or conclusion in words
  * @param startedAt when the attempt shown started
  * @param updatedAt when GitHub last changed it: its end, once it finished
+ * @param headRepo the repository its code comes from, {@code owner/name}: a fork for a pull request from one, empty
+ *     when GitHub did not say
  */
 public record WorkflowRun(
         long id,
@@ -30,7 +32,57 @@ public record WorkflowRun(
         String state,
         Instant startedAt,
         Instant updatedAt,
-        String url) {
+        String url,
+        String headRepo) {
+
+    public WorkflowRun {
+        headRepo = headRepo == null ? "" : headRepo;
+    }
+
+    /** A run whose code comes from the repository itself, or from a repository GitHub did not name. */
+    public WorkflowRun(
+            long id,
+            long workflowId,
+            String workflow,
+            String title,
+            int number,
+            int attempt,
+            String branch,
+            String event,
+            String actor,
+            Check.Outcome outcome,
+            String state,
+            Instant startedAt,
+            Instant updatedAt,
+            String url) {
+        this(
+                id,
+                workflowId,
+                workflow,
+                title,
+                number,
+                attempt,
+                branch,
+                event,
+                actor,
+                outcome,
+                state,
+                startedAt,
+                updatedAt,
+                url,
+                "");
+    }
+
+    /**
+     * Whether the run waits for a maintainer to approve it, as GitHub holds a run from a fork whose author is new to
+     * the repository. It has no job and no check run until then.
+     */
+    public boolean awaitsApproval() {
+        return ACTION_REQUIRED.equals(state);
+    }
+
+    /** {@link Check#stateWord} of a run GitHub holds for approval. */
+    static final String ACTION_REQUIRED = "action required";
 
     /** How long it took, once it finished. */
     public Optional<Duration> took() {

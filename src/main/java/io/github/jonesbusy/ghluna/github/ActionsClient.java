@@ -27,7 +27,8 @@ import java.util.stream.Collectors;
 
 /**
  * GitHub Actions of one repository: its workflows, their recent runs, the jobs and steps of a run, and the log of a
- * job. The one write runs a workflow that has a {@code workflow_dispatch} trigger, once the user confirmed it.
+ * job. Its two writes run a workflow that has a {@code workflow_dispatch} trigger, and approve a run GitHub holds for a
+ * maintainer, each once the user confirmed it.
  */
 @Singleton
 public class ActionsClient {
@@ -37,6 +38,12 @@ public class ActionsClient {
 
     /** Workflows and jobs per request: the most GitHub returns at once. */
     public static final int PAGE_LIMIT = 100;
+
+    /**
+     * Pages of a pull request's files read to look for a change under {@code .github/}: past them, the answer is
+     * unknown rather than no.
+     */
+    static final int FILE_PAGES = 10;
 
     /** Lines of a job's log kept in memory: a longer log keeps its end, where a failure usually is. */
     public static final int LOG_LINES = 50_000;
@@ -98,7 +105,90 @@ public class ActionsClient {
                 Check.stateWord(status, conclusion),
                 Instant.EPOCH.equals(started) ? instant(node, "created_at") : started,
                 instant(node, "updated_at"),
-                text(node, "html_url"));
+                text(node, "html_url"),
+                node.path("head_repository").path("full_name").asText(""));
+    }
+
+    /**
+     * Blocking. The runs on {@code headSha} that GitHub holds until a maintainer approves them, with what the
+     * confirmation names; empty when none waits.
+     */
+    public Optional<RunApproval> approval(RepoRef repo, int pull, String headSha) throws IOException {
+        if (headSha == null || headSha.isBlank()) {
+            return Optional.empty();
+        }
+        JsonNode answer = http.send(
+                "GET",
+                "/repos/" + repo.fullName() + "/actions/runs?head_sha=" + encode(headSha)
+                        + "&status=action_required&per_page=" + PAGE_LIMIT,
+                Optional.empty());
+        List<WorkflowRun> runs = new ArrayList<>();
+        answer.path("workflow_runs").forEach(node -> runs.add(run(node)));
+        if (runs.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new RunApproval(runs, Optional.of(pull), workflowFiles(repo, pull)));
+    }
+
+    /**
+     * Blocking. What the confirmation names before {@code run} is approved: the open pull request of its branch, found
+     * by the repository and branch it comes from, since GitHub lists no pull request on a run from a fork, and the
+     * files that pull request changes under {@code .github/}.
+     */
+    public RunApproval approval(RepoRef repo, WorkflowRun run) throws IOException {
+        String owner = run.headRepo().contains("/")
+                ? run.headRepo().substring(0, run.headRepo().indexOf('/'))
+                : repo.owner();
+        JsonNode pulls = http.send(
+                "GET",
+                "/repos/" + repo.fullName() + "/pulls?state=open&per_page=1&head=" + encode(owner + ":" + run.branch()),
+                Optional.empty());
+        Optional<Integer> pull = pulls.isArray() && !pulls.isEmpty()
+                ? Optional.of(pulls.get(0).path("number").asInt())
+                : Optional.empty();
+        return new RunApproval(
+                List.of(run), pull, pull.isPresent() ? workflowFiles(repo, pull.get()) : Optional.empty());
+    }
+
+    /**
+     * The files of the pull request under {@code .github/}, page after page up to {@link #FILE_PAGES}. Empty when they
+     * cannot all be read: the confirmation then says it could not check, rather than that nothing changed there.
+     */
+    Optional<List<String>> workflowFiles(RepoRef repo, int pull) {
+        List<String> found = new ArrayList<>();
+        String path = "/repos/" + repo.fullName() + "/pulls/" + pull + "/files?per_page=" + PAGE_LIMIT;
+        try {
+            for (int page = 1; page <= FILE_PAGES; page++) {
+                JsonNode files = http.send("GET", path + "&page=" + page, Optional.empty());
+                files.forEach(file -> {
+                    String name = text(file, "filename");
+                    String before = text(file, "previous_filename");
+                    if (name.startsWith(RunApproval.WORKFLOW_FOLDER)
+                            || before.startsWith(RunApproval.WORKFLOW_FOLDER)) {
+                        found.add(name);
+                    }
+                });
+                if (files.size() < PAGE_LIMIT) {
+                    return Optional.of(found);
+                }
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
+        // More files than were read: one further down could still be a workflow
+        return found.isEmpty() ? Optional.empty() : Optional.of(found);
+    }
+
+    /**
+     * Blocking. Approves a run GitHub holds for a maintainer, after the user confirmed it: its jobs then start, with
+     * the code of the pull request.
+     */
+    public void approve(RepoRef repo, long runId) throws IOException {
+        http.send("POST", "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/approve", Optional.empty());
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     /** Blocking. The jobs of the latest attempt of a run, with their steps, in the order GitHub started them. */
@@ -184,7 +274,7 @@ public class ActionsClient {
 
     /**
      * Blocking. Runs the workflow on {@code ref} with {@code inputs}, after the user confirmed it: GitHub starts the run
-     * a few seconds later. The only write of this client.
+     * a few seconds later.
      */
     public void dispatch(RepoRef repo, long workflowId, String ref, Map<String, String> inputs) throws IOException {
         ObjectNode body = GitHubHttp.JSON.createObjectNode();

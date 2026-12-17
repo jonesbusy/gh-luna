@@ -14,7 +14,10 @@
   row per `CopilotEffort`. Enter on a row proposes it, and the popup waits behind the confirmation as an editor does.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
-  a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks.
+  a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. The workflow
+  runs GitHub holds for a maintainer (`PullDetail.Checks.approval`) are listed above the checks; `a` there puts them in
+  `PullPopup.Checks.approving` and proposes `APPROVE_RUNS`. While it is proposed, `checksCommand` sends Enter and Esc to
+  the proposal, and the checks stay open while it runs.
   The description has its own tile above the comments (`AppView.conversationTiles`); the cursor still starts on it, as
   row 0 of `DetailScreen.conversation`. An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in
@@ -34,6 +37,9 @@
   which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). A log is laid out by `LogText`, as
   `DiffText` lays out a diff, and opens at its first error. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
   follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
+  `RepoPopup.ApproveRun` (`a` on a run that `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is
+  proposed until Enter. Both approvals word their confirmation with `RunApprovalText`, red when the pull request changes
+  `.github/`.
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.

@@ -246,6 +246,7 @@ public final class PullPlan {
             case UNHIDE_COMMENT -> "Unhide a comment on #" + pull.number() + "?";
             case DELETE_COMMENT -> "Delete a comment on #" + pull.number() + "?";
             case COPILOT_REVIEW -> "Ask Copilot to review #" + pull.number() + "? It uses Copilot credits.";
+            case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
         };
     }
 
@@ -279,6 +280,7 @@ public final class PullPlan {
             case PullChange.Merge merge ->
                 "Merge #" + number + " " + merge.method().words() + "?";
             case PullChange.CopilotReview review -> copilotQuestion(number, review);
+            case PullChange.ApproveRuns runs -> RunApprovalText.question(runs.approval());
         };
     }
 

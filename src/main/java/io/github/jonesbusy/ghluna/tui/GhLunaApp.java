@@ -36,6 +36,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.WorkClient;
@@ -337,6 +338,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-dispatch-form").start(() -> loadDispatch(load));
             case AppModel.Effect.Dispatch dispatch ->
                 Thread.ofVirtual().name("gh-luna-dispatch").start(() -> dispatch(dispatch));
+            case AppModel.Effect.LoadRunApproval load ->
+                Thread.ofVirtual().name("gh-luna-run-approval").start(() -> loadRunApproval(load));
+            case AppModel.Effect.ApproveRuns approve ->
+                Thread.ofVirtual().name("gh-luna-approve-runs").start(() -> approveRuns(approve));
             case AppModel.Effect.FindUpstream find ->
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
             case AppModel.Effect.FindForks find ->
@@ -917,6 +922,26 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void loadRunApproval(AppModel.Effect.LoadRunApproval load) {
+        try {
+            RunApproval approval = actions.approval(load.repo(), load.run());
+            post(() -> model.onRunApproval(load.requestId(), approval));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onRunApprovalFailure(load.requestId(), message));
+        }
+    }
+
+    private void approveRuns(AppModel.Effect.ApproveRuns approve) {
+        try {
+            String message = approveRuns(approve.repo(), approve.approval());
+            post(() -> run(model.onRunsApproved(approve.requestId(), message)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onRunsApproveRefused(approve.requestId(), message));
+        }
+    }
+
     private void loadJobLog(AppModel.Effect.LoadJobLog load) {
         try {
             JobLog log = actions.log(load.repo(), load.jobId());
@@ -929,7 +954,17 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadChecks(AppModel.Effect.LoadPull load, String headSha) {
         try {
-            PullDetail.Checks checks = pulls.checks(load.repo(), headSha);
+            CompletableFuture<Optional<RunApproval>> approval = CompletableFuture.supplyAsync(
+                    () -> {
+                        try {
+                            return actions.approval(load.repo(), load.number(), headSha);
+                        } catch (IOException | RuntimeException unreadable) {
+                            // A token that cannot read Actions still sees the checks: only the offer to approve is lost
+                            return Optional.<RunApproval>empty();
+                        }
+                    },
+                    Thread::startVirtualThread);
+            PullDetail.Checks checks = pulls.checks(load.repo(), headSha).withApproval(approval.join());
             post(() -> model.onPullChecks(load.requestId(), load.number(), checks));
         } catch (RuntimeException failure) {
             String message = messageOf(failure);
@@ -1018,9 +1053,40 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Asked Copilot to review #" + run.number() + " with "
                         + review.effort().words() + ": press r in a few minutes to see it";
             }
+            case APPROVE_RUNS -> {
+                if (!(run.change().orElse(null) instanceof PullChange.ApproveRuns runs)) {
+                    throw new IllegalStateException("No workflow run chosen on #" + run.number());
+                }
+                yield approveRuns(run.repo(), runs.approval());
+            }
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
         });
         post(() -> run(model.onPullActionDone(done)));
+    }
+
+    /**
+     * The one place a workflow run held for a maintainer is approved, from the pull request screen or the actions tab,
+     * once the user confirmed the runs the warning named. A refusal after some runs were approved says how many were.
+     */
+    private String approveRuns(RepoRef repo, RunApproval approval) throws IOException {
+        List<WorkflowRun> runs = approval.runs();
+        int approved = 0;
+        for (WorkflowRun held : runs) {
+            try {
+                actions.approve(repo, held.id());
+            } catch (IOException refused) {
+                if (approved == 0) {
+                    throw refused;
+                }
+                throw new IOException("approved " + approved + " of " + runs.size() + " runs, then GitHub refused "
+                        + held.workflow() + ": " + messageOf(refused));
+            }
+            approved++;
+        }
+        String which = runs.size() == 1 ? runs.getFirst().workflow() : runs.size() + " workflow runs";
+        String where = approval.pull().map(number -> " on #" + number).orElse("");
+        return "Approved " + which + where + ": " + (runs.size() == 1 ? "it starts" : "they start")
+                + " in a few seconds";
     }
 
     /** A change that reads its message from GitHub's call, or the reason it failed. */
@@ -1110,6 +1176,8 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                     case PullChange.CopilotReview ignored ->
                         throw new IllegalStateException("A Copilot review is not an edit");
+                    case PullChange.ApproveRuns ignored ->
+                        throw new IllegalStateException("Approving workflow runs is not an edit");
                 };
             }
             case APPROVE,
@@ -1121,7 +1189,8 @@ public final class GhLunaApp extends ToolkitApp {
                     CONVERT_TO_DRAFT,
                     CLOSE,
                     CLOSE_NOT_PLANNED,
-                    COPILOT_REVIEW -> throw new IllegalStateException("Not a shared change");
+                    COPILOT_REVIEW,
+                    APPROVE_RUNS -> throw new IllegalStateException("Not a shared change");
         };
     }
 
@@ -1266,7 +1335,8 @@ public final class GhLunaApp extends ToolkitApp {
                         HIDE_COMMENT,
                         UNHIDE_COMMENT,
                         DELETE_COMMENT,
-                        COPILOT_REVIEW -> throw new IllegalStateException("Not a bulk change");
+                        COPILOT_REVIEW,
+                        APPROVE_RUNS -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

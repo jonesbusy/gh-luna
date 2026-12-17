@@ -407,7 +407,7 @@ public record PullScreen(
             case PullPopup.Body body -> body.change();
             case PullPopup.Compose compose -> compose.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
-            case PullPopup.Checks ignored -> Optional.<PullChange>empty();
+            case PullPopup.Checks checks -> checks.change();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
             case PullPopup.Copilot copilot -> copilot.change();

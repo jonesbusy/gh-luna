@@ -34,6 +34,7 @@ import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -206,6 +207,7 @@ public final class AppView {
                                     ? logDialog(run.log().get(), width, height)
                                     : runDialog(run, width, height, now);
                         case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
+                        case RepoPopup.ApproveRun approve -> approveRunDialog(approve, width);
                         case RepoPopup.ReleasePage page -> releaseDialog(page, width, height, now);
                     });
         }
@@ -1194,6 +1196,32 @@ public final class AppView {
      * The run-workflow form: each field's name, whether it is required and its description, then its value: text with
      * the cursor in the focused field, or a choice between arrows.
      */
+    /**
+     * The approval of a held run while its pull request is read, approved or refused. Once read, the confirmation over
+     * it asks the question with its warning.
+     */
+    private Element approveRunDialog(RepoPopup.ApproveRun approve, int width) {
+        int dialogWidth = confirmWidth(width);
+        List<Element> rows = new ArrayList<>();
+        WorkflowRun run = approve.run();
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(run.workflow() + " #" + run.number(), Style.EMPTY.bold()),
+                Span.styled(" · " + run.branch(), theme.label())))));
+        Line status = approve.failure()
+                .map(this::failure)
+                .orElseGet(() -> approve.running().isPresent()
+                        ? pending("Approving the run")
+                        : approve.approval().isPresent()
+                                ? warning(heldCount(approve.approval().get()))
+                                : pending("Reading the pull request of this run"));
+        wrap(status, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
+        return dialog(" Approve run ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
     private Element dispatchDialog(RepoPopup.Dispatch dispatch, int width, int height) {
         int room = readerTextWidth(width) - 1;
         List<Line> rows = new ArrayList<>();
@@ -1365,7 +1393,8 @@ public final class AppView {
             counts.addAll(countSpans(checks));
             elements.add(lineElement(Line.from(counts)));
             checks.failure().ifPresent(message -> rows.add(warning("Cannot read every check: " + message)));
-            if (checks.items().isEmpty()) {
+            checks.approval().ifPresent(approval -> rows.addAll(heldRuns(approval, inner)));
+            if (checks.items().isEmpty() && checks.approval().isEmpty()) {
                 rows.add(line("No checks reported for this commit.", theme.label()));
             }
             int cursor = Math.min(popup.cursor(), Math.max(0, checks.items().size() - 1));
@@ -1395,8 +1424,9 @@ public final class AppView {
                         .jobId()
                         .isPresent())
                 .orElse(false);
+        String approve = pull.checks().flatMap(PullDetail.Checks::approval).isPresent() ? " · a approve runs" : "";
         elements.add(lineElement(line(
-                job ? " enter log · o browser · r refresh · esc close" : " enter or o browser · r refresh · esc close",
+                (job ? " enter log · o browser" : " enter or o browser") + approve + " · r refresh · esc close",
                 theme.label())));
         return dialog(" Checks of #" + pull.number() + " ", elements.toArray(Element[]::new))
                 .rounded()
@@ -1552,8 +1582,9 @@ public final class AppView {
     private List<Line> checkLines(PullDetail.Checks checks, int inner) {
         List<Line> lines = new ArrayList<>();
         checks.failure().ifPresent(message -> lines.add(warning("Cannot read the checks: " + message)));
+        checks.approval().ifPresent(approval -> lines.add(warning(heldCount(approval) + " · C to approve")));
         if (checks.items().isEmpty()) {
-            if (checks.failure().isEmpty()) {
+            if (checks.failure().isEmpty() && checks.approval().isEmpty()) {
                 lines.add(line("No checks reported for this commit.", theme.label()));
             }
             return lines;
@@ -1578,14 +1609,52 @@ public final class AppView {
 
     /** The checks in one line of the header, for a terminal too short for the checks tile. */
     private Line checkSummary(PullDetail.Checks checks) {
-        if (checks.items().isEmpty()) {
+        if (checks.items().isEmpty() && checks.approval().isEmpty()) {
             return field(
                     "Checks", checks.failure().map(message -> "! " + message).orElse("none reported"));
         }
         List<Span> spans = new ArrayList<>();
         spans.add(Span.styled(pad("Checks", LABEL_WIDTH), theme.label()));
+        checks.approval()
+                .ifPresent(approval -> spans.add(Span.styled(
+                        "! " + heldCount(approval) + "   ",
+                        Style.EMPTY.fg(theme.warning()).bold())));
         spans.addAll(countSpans(checks));
         return Line.from(spans);
+    }
+
+    /** How many workflow runs GitHub holds for a maintainer, in words. */
+    private static String heldCount(RunApproval approval) {
+        int count = approval.runs().size();
+        return count == 1 ? "1 workflow run awaits approval" : count + " workflow runs await approval";
+    }
+
+    /** The runs held for a maintainer, above the checks: each by its workflow, then where its code comes from. */
+    private List<Line> heldRuns(RunApproval approval, int inner) {
+        List<Line> rows = new ArrayList<>();
+        rows.add(warning(heldCount(approval) + ": a approves after a warning"));
+        String from = approval.source().isBlank() ? "" : "from " + approval.source();
+        for (WorkflowRun run : approval.runs()) {
+            rows.add(Line.from(
+                    Span.raw("  "),
+                    Span.styled("! ", Style.EMPTY.fg(theme.warning())),
+                    Span.raw(fit(run.workflow(), Math.max(8, inner / 2 - 4)) + "  "),
+                    Span.styled(fit(from, Math.max(8, inner / 2)), theme.label())));
+        }
+        return rows;
+    }
+
+    /** The warning under the question of an approval, each line with its symbol, the most serious first. */
+    private List<Line> approvalCautions(RunApproval approval, boolean diffKey) {
+        return RunApprovalText.cautions(approval, diffKey).stream()
+                .map(caution -> line(
+                        caution.symbol() + " " + caution.text(),
+                        switch (caution.level()) {
+                            case DANGER -> Style.EMPTY.fg(theme.error()).bold();
+                            case WARNING -> Style.EMPTY.fg(theme.warning());
+                            case FINE -> Style.EMPTY.fg(theme.success());
+                        }))
+                .toList();
     }
 
     private List<Span> countSpans(PullDetail.Checks checks) {
@@ -2194,7 +2263,7 @@ public final class AppView {
                 "Change the labels of " + pulls + ": " + BulkLabels.summary(proposal.items(), proposal.labels()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
-            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, COPILOT_REVIEW ->
+            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, COPILOT_REVIEW, APPROVE_RUNS ->
                 proposal.operation().label() + " on " + pulls + "?";
         };
     }
@@ -2673,6 +2742,17 @@ public final class AppView {
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
+                case RepoPopup.ApproveRun approve -> {
+                    if (approve.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    yield approve.running().isPresent()
+                            ? List.of(new KeyMap.Hint("q", "quit"))
+                            : List.of(
+                                    new KeyMap.Hint("o", "browser"),
+                                    new KeyMap.Hint("esc", "close"),
+                                    new KeyMap.Hint("q", "quit"));
+                }
                 case RepoPopup.Dispatch dispatch -> {
                     if (dispatch.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -2705,7 +2785,18 @@ public final class AppView {
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
                 case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
-                case PullPopup.Checks checks -> checks.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
+                case PullPopup.Checks checks -> {
+                    if (checks.log().isPresent()) {
+                        yield KeyMap.LOG_HINTS;
+                    }
+                    Optional<PullScreen> pull = state.open().work().pull();
+                    if (pull.flatMap(PullScreen::proposed).isPresent()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    yield KeyMap.checksHints(pull.flatMap(PullScreen::checks)
+                            .flatMap(PullDetail.Checks::approval)
+                            .isPresent());
+                }
             };
         }
         if (state.bulkLabels().isPresent()) {
@@ -2744,7 +2835,7 @@ public final class AppView {
                 return KeyMap.FILTER_HINTS;
             }
             RepoPlan plan = RepoPlan.of(open);
-            return KeyMap.repositoryTabHints(
+            List<KeyMap.Hint> hints = KeyMap.repositoryTabHints(
                     open.work().section(),
                     plan.update().map(RepoPlan.Offer::operation),
                     plan.cloneOffer().isPresent(),
@@ -2774,6 +2865,14 @@ public final class AppView {
                                             ? WorkItem.Kind.ISSUE
                                             : WorkItem.Kind.PULL_REQUEST)),
                     open.work().bulk().escapable());
+            return open.work().section() == Section.ACTIONS
+                            && open.work()
+                                    .actions()
+                                    .selected()
+                                    .filter(WorkflowRun::awaitsApproval)
+                                    .isPresent()
+                    ? KeyMap.withApproveRun(hints)
+                    : hints;
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {
@@ -3194,6 +3293,11 @@ public final class AppView {
                         .filter(ignored -> proposed.edit())
                         .map(change -> PullPlan.question(pull.detail().get(), change))
                         .orElseGet(() -> PullPlan.question(pull.detail().get(), proposed))));
+                if (pull.change().orElse(null) instanceof PullChange.ApproveRuns runs
+                        && proposed == PullOperation.APPROVE_RUNS) {
+                    question.addAll(approvalCautions(runs.approval(), true));
+                    danger = runs.approval().changesWorkflows();
+                }
             } else if (work.issue().isPresent()) {
                 IssueScreen issue = work.issue().get();
                 if (issue.proposed().isEmpty() || issue.head().isEmpty()) {
@@ -3214,6 +3318,11 @@ public final class AppView {
                 if (!draft.extras().isEmpty()) {
                     question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
                 }
+            } else if (work.popup().orElse(null) instanceof RepoPopup.ApproveRun approve && approve.proposed()) {
+                RunApproval approval = approve.approval().orElseThrow();
+                question.add(questionLine(RunApprovalText.question(approval)));
+                question.addAll(approvalCautions(approval, false));
+                danger = approval.changesWorkflows();
             } else if (work.popup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.proposed()) {
                 question.add(questionLine("Run the workflow \u201c" + dispatch.name() + "\u201d on " + dispatch.ref()
                         + " in " + open.repo().fullName() + "?"));

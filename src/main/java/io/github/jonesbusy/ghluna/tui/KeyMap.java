@@ -142,6 +142,24 @@ public final class KeyMap {
             new Hint("esc", "cancel"));
 
     /** A run over the actions tab, or the checks of a pull request: Enter reads a job's log. */
+    /** The actions tab's keys, with a after Enter while the run under the cursor waits for a maintainer. */
+    public static List<Hint> withApproveRun(List<Hint> hints) {
+        List<Hint> next = new ArrayList<>(hints);
+        int jobs = next.indexOf(new Hint("enter", "jobs"));
+        next.add(jobs + 1, new Hint("a", "approve run"));
+        return List.copyOf(next);
+    }
+
+    /** The checks popup: the jobs' keys, and a when workflow runs wait for a maintainer to approve them. */
+    public static List<Hint> checksHints(boolean held) {
+        if (!held) {
+            return JOB_HINTS;
+        }
+        List<Hint> hints = new ArrayList<>(JOB_HINTS);
+        hints.add(2, new Hint("a", "approve runs"));
+        return List.copyOf(hints);
+    }
+
     public static final List<Hint> JOB_HINTS = List.of(
             new Hint("↑↓", "move"),
             new Hint("enter", "log"),
