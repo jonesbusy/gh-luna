@@ -235,6 +235,8 @@ class ActionsClientTest {
         Check failing = checks.items().getFirst();
         assertEquals("external", failing.name());
         assertEquals(Optional.empty(), failing.jobId(), "only GitHub Actions has a job log to read");
+        assertEquals(Optional.of(500L), failing.checkRunId(), "any check run can be asked to run again");
+        assertTrue(failing.rerunnable());
         assertEquals("https://ci.example/500", failing.url());
         assertEquals(Optional.of(0L), checks.items().get(1).jobId());
     }
@@ -316,6 +318,15 @@ class ActionsClientTest {
         assertEquals(
                 Optional.of("Bearer fake-test-token"),
                 authorizations.get("/repos/octocat/gh-luna/actions/runs/45979952124/approve"));
+    }
+
+    @Test
+    void rerunningAJobPostsToItsRerunEndpoint() throws IOException {
+        reply("POST /repos/octocat/gh-luna/actions/jobs/55/rerun", 201, "");
+
+        client().rerunJob(REPO, 55L);
+
+        assertTrue(requests.contains("POST /repos/octocat/gh-luna/actions/jobs/55/rerun"), requests.toString());
     }
 
     @Test

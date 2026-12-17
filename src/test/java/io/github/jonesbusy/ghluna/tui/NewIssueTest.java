@@ -157,10 +157,11 @@ class NewIssueTest {
     }
 
     @Test
-    void enterOnAContactLinkOpensItInTheBrowser() {
+    void oOnAContactLinkOpensItInTheBrowserAndEnterDoesNot() {
         AppModel model = chooser(TEMPLATES);
         model.update(Command.END);
-        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
         assertEquals("https://forum.example.org", open.url());
         assertTrue(popup(model).draft().isEmpty());
     }

@@ -340,6 +340,28 @@ class PullClientTest {
     }
 
     @Test
+    void aCheckRunIsRerequestedOfItsApp() throws IOException {
+        String path = "/repos/octocat/gh-luna/check-runs/144893448962/rerequest";
+        reply("POST", path, 201, "{}");
+
+        client(Optional.of(TOKEN)).rerequestCheck(REPO, 144893448962L);
+
+        assertEquals(List.of("POST " + path), requests);
+    }
+
+    @Test
+    void aRefusedRerequestShowsGitHubsReason() {
+        reply(
+                "POST",
+                "/repos/octocat/gh-luna/check-runs/7/rerequest",
+                403,
+                "{\"message\":\"Resource not accessible by integration\"}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).rerequestCheck(REPO, 7));
+        assertEquals("Resource not accessible by integration", failure.getMessage());
+    }
+
+    @Test
     void approvingOwnPullRequestShowsGitHubsReason() {
         reply("POST", PULL + "/reviews", 422, "{\"message\":\"Can not approve your own pull request\"}");
         IOException failure =

@@ -198,6 +198,12 @@ public final class AppModel {
          */
         record ApproveRuns(long requestId, RepoRef repo, RunApproval approval) implements Effect {}
 
+        /**
+         * Runs a finished job again, once the user confirmed it in the run popup. Reported through {@link #onJobRerun}
+         * or {@link #onJobRerunRefused}.
+         */
+        record RerunJob(long requestId, RepoRef repo, long jobId, String name) implements Effect {}
+
         /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
 
@@ -2772,6 +2778,7 @@ public final class AppModel {
                     case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
                     case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
                     case RepoPopup.ReleasePage ignored -> false;
+                    case RepoPopup.RerunJob ignored -> false;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -2789,6 +2796,7 @@ public final class AppModel {
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
+            case RepoPopup.RerunJob rerun -> rerunJobCommand(rerun, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
@@ -2899,7 +2907,8 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             case OPEN_BROWSER ->
                 browse(run.selected().map(RunJob::url).orElse(run.run().url()));
-            case REFRESH, REPLY -> {
+            case REPLY -> run.selected().map(job -> proposeRerunJob(run, job)).orElse(Effect.NONE);
+            case REFRESH -> {
                 long id = nextId();
                 setRepoPopup(Optional.of(run.requesting(id)));
                 yield new Effect.LoadJobs(id, state.open().repo(), run.run().id());
@@ -2907,6 +2916,69 @@ public final class AppModel {
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /** The key R in the run popup: proposes to run the job under the cursor again, once it has finished. */
+    private Effect proposeRerunJob(RepoPopup.Run run, RunJob job) {
+        if (job.outcome() == Check.Outcome.PENDING) {
+            return setRepoPopup(Optional.of(run.withFailure(job.name() + " is still running")));
+        }
+        return setRepoPopup(Optional.of(RepoPopup.RerunJob.of(run, job)));
+    }
+
+    private Effect rerunJobCommand(RepoPopup.RerunJob rerun, Command command) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (rerun.running().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case OPEN -> {
+                if (!rerun.proposed()) {
+                    yield Effect.NONE;
+                }
+                // Enter in the confirmation: the only place the actions tab re-runs a job
+                long id = nextId();
+                setRepoPopup(Optional.of(rerun.started(id)));
+                yield new Effect.RerunJob(
+                        id, state.open().repo(), rerun.job().id(), rerun.job().name());
+            }
+            case OPEN_BROWSER -> browse(rerun.job().url());
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(rerun.back()));
+            default -> Effect.NONE;
+        };
+    }
+
+    /** GitHub queued the job again: the run comes back, its jobs read again to show the new attempt. */
+    public Effect onJobRerun(long requestId, String message) {
+        Optional<RepoPopup.RerunJob> rerun = runningRerun(requestId);
+        if (rerun.isEmpty()) {
+            return Effect.NONE;
+        }
+        setActions(state.open().work().actions().withNotice(Optional.of(message)));
+        long id = nextId();
+        RepoPopup.Run back = rerun.get().back();
+        setRepoPopup(Optional.of(back.requesting(id)));
+        return new Effect.LoadJobs(id, state.open().repo(), back.run().id());
+    }
+
+    /** GitHub refused the re-run: the confirmation stays, with GitHub's reason, until Esc goes back to the run. */
+    public void onJobRerunRefused(long requestId, String message) {
+        runningRerun(requestId)
+                .ifPresent(rerun -> setRepoPopup(Optional.of(rerun.withFailure("Not started again: " + message))));
+    }
+
+    private Optional<RepoPopup.RerunJob> runningRerun(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.RerunJob.class::isInstance)
+                .map(RepoPopup.RerunJob.class::cast)
+                .filter(rerun -> rerun.running().filter(id -> id == requestId).isPresent());
     }
 
     /**
@@ -3206,14 +3278,14 @@ public final class AppModel {
             return logCommand(checks.log().get(), command, log -> setPopup(Optional.of(checks.withLog(log))));
         }
         PullScreen pull = state.open().work().pull().orElseThrow();
-        // The approval waits for Enter over the checks: no other key reaches them meanwhile
+        // The approval or the re-run waits for Enter over the checks: no other key reaches them meanwhile
         if (pull.proposed().isPresent()) {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> confirmPull();
                 case CLOSE_OVERLAY -> {
                     updatePull(current -> current.withProposed(Optional.empty())
-                            .withPopup(Optional.of(checks.withApproving(Optional.empty()))));
+                            .withPopup(Optional.of(checks.withChange(Optional.empty()))));
                     yield Effect.NONE;
                 }
                 default -> Effect.NONE;
@@ -3232,12 +3304,10 @@ public final class AppModel {
             case PAGE_DOWN -> setPopup(Optional.of(checks.moved(DEFAULT_PAGE_ROWS, size)));
             case HOME -> setPopup(Optional.of(checks.moved(-FAR, size)));
             case END -> setPopup(Optional.of(checks.moved(FAR, size)));
-            // Enter reads the log of a GitHub Actions job; any other check is shown where it lives
+            // Enter reads the log of a GitHub Actions job; o shows any check where it lives
             case OPEN ->
-                selected.map(check -> {
-                            if (check.jobId().isEmpty()) {
-                                return browse(check.url());
-                            }
+                selected.filter(check -> check.jobId().isPresent())
+                        .map(check -> {
                             long id = nextId();
                             setPopup(Optional.of(
                                     checks.withLog(Optional.of(LogView.loading(id, check.name(), check.url())))));
@@ -3247,7 +3317,9 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             case OPEN_BROWSER -> selected.map(check -> browse(check.url())).orElse(Effect.NONE);
             case APPROVE -> proposeApproveRuns(checks, pull);
-            case REFRESH, REPLY ->
+            case REPLY ->
+                selected.map(check -> proposeRerunCheck(checks, check)).orElse(Effect.NONE);
+            case REFRESH ->
                 pull.busy() || pull.head().isEmpty() ? Effect.NONE : loadPull(Set.of(PullScreen.Part.CHECKS));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             default -> Effect.NONE;
@@ -3264,8 +3336,26 @@ public final class AppModel {
             updatePull(current -> current.withNote(Optional.of(new Note(false, "No workflow run waits for approval"))));
             return Effect.NONE;
         }
-        setPopup(Optional.of(checks.withApproving(Optional.of(new PullChange.ApproveRuns(approval.get())))));
+        setPopup(Optional.of(checks.withChange(Optional.of(new PullChange.ApproveRuns(approval.get())))));
         return proposePull(PullOperation.APPROVE_RUNS);
+    }
+
+    /**
+     * The key R in the checks popup: proposes to run the check under the cursor again on the same commit, as GitHub's
+     * "Re-run" does. A commit status belongs to the service that set it, and a pending check is still running.
+     */
+    private Effect proposeRerunCheck(PullPopup.Checks checks, Check check) {
+        if (!check.rerunnable()) {
+            String reason = check.checkRunId().isEmpty()
+                    ? check.name() + " is a commit status: only the service that set it can run it again"
+                    : check.name() + " is still running";
+            updatePull(current -> current.withNote(Optional.of(new Note(false, reason))));
+            return Effect.NONE;
+        }
+        PullChange rerun = new PullChange.RerunCheck(
+                check.name(), check.jobId(), check.checkRunId().orElseThrow());
+        setPopup(Optional.of(checks.withChange(Optional.of(rerun))));
+        return proposePull(PullOperation.RERUN_CHECK);
     }
 
     /** The log of a job takes the keys while it is open: it scrolls, jumps between groups, or closes. */
@@ -3536,11 +3626,12 @@ public final class AppModel {
             case END -> setRepoPopup(Optional.of(issue.moved(FAR)));
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             case OPEN -> chooseTemplate(issue);
+            case OPEN_BROWSER -> openContactLink(issue);
             default -> Effect.NONE;
         };
     }
 
-    /** Enter in the chooser: a template opens the editor on its text; a contact link opens in the browser. */
+    /** Enter in the chooser: a template opens the editor on its text. A contact link opens with o only. */
     private Effect chooseTemplate(RepoPopup.NewIssue issue) {
         if (issue.loading()) {
             return Effect.NONE;
@@ -3551,9 +3642,17 @@ public final class AppModel {
             return setRepoPopup(
                     Optional.of(issue.withDraft(Optional.of(RepoPopup.NewIssue.Draft.of(choices.get(row))))));
         }
-        int link = row - choices.size();
-        return link < issue.links().size()
-                ? new Effect.OpenUrl(issue.links().get(link).url())
+        return Effect.NONE;
+    }
+
+    /** The key o in the chooser: the contact link under the cursor opens in the browser. */
+    private Effect openContactLink(RepoPopup.NewIssue issue) {
+        if (issue.loading()) {
+            return Effect.NONE;
+        }
+        int link = issue.clampedCursor() - issue.choices().size();
+        return link >= 0 && link < issue.links().size()
+                ? browse(issue.links().get(link).url())
                 : Effect.NONE;
     }
 
@@ -4093,7 +4192,7 @@ public final class AppModel {
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
-            case APPROVE_RUNS -> loadPull(EnumSet.of(PullScreen.Part.CHECKS));
+            case APPROVE_RUNS, RERUN_CHECK -> loadPull(EnumSet.of(PullScreen.Part.CHECKS));
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -4104,11 +4203,11 @@ public final class AppModel {
      * a posted one closes it. Any other editor closes when its change starts.
      */
     private static Optional<PullPopup> keptWhileRunning(DetailScreen detail, PullOperation operation) {
-        if (operation == PullOperation.APPROVE_RUNS) {
-            // The checks stay on screen, so the approved runs can be watched as they start
+        if (operation == PullOperation.APPROVE_RUNS || operation == PullOperation.RERUN_CHECK) {
+            // The checks stay on screen, so the approved runs or the re-run check can be watched as they start
             return detail.popup()
                     .filter(PullPopup.Checks.class::isInstance)
-                    .map(checks -> ((PullPopup.Checks) checks).withApproving(Optional.empty()));
+                    .map(checks -> ((PullPopup.Checks) checks).withChange(Optional.empty()));
         }
         return operation == PullOperation.COMMENT
                 ? detail.popup().filter(PullPopup.Compose.class::isInstance)
@@ -4143,7 +4242,8 @@ public final class AppModel {
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
                     COPILOT_REVIEW,
-                    APPROVE_RUNS -> false;
+                    APPROVE_RUNS,
+                    RERUN_CHECK -> false;
         };
     }
 
@@ -4561,8 +4661,8 @@ public final class AppModel {
     }
 
     /**
-     * Enter on the inbox: confirms the change proposed, or opens the thread under the cursor. A pull request or an issue
-     * opens on its screen, anything else in the browser. Opening changes nothing on GitHub: the thread stays unread.
+     * Enter on the inbox: confirms the change proposed, or opens the pull request or the issue under the cursor on its
+     * screen. Any other thread opens with o only. Opening changes nothing on GitHub: the thread stays unread.
      */
     private Effect openFromInbox() {
         Inbox inbox = state.inbox();
@@ -4575,7 +4675,7 @@ public final class AppModel {
         }
         Notification thread = selected.get();
         if (!thread.openable()) {
-            return thread.url().isBlank() ? Effect.NONE : new Effect.OpenUrl(thread.url());
+            return Effect.NONE;
         }
         int number = thread.number().getAsInt();
         PickerState picker = state.picker();

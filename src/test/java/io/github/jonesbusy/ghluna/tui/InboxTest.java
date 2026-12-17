@@ -251,10 +251,11 @@ class InboxTest {
     }
 
     @Test
-    void enterOnAReleaseOpensItInTheBrowser() {
+    void enterOnAReleaseDoesNotOpenTheBrowserButODoes() {
         AppModel model = inbox();
         model.update(Command.END);
-        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
         assertEquals("https://github.com/octocat/gh-luna/releases", open.url());
         assertEquals(Screen.INBOX, model.state().screen());
     }

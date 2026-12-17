@@ -45,10 +45,11 @@ confirm it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a read-only file viewer.
 - **Pull requests:** reviews, checks, diff, comments. Approve (or withdraw your approval), merge (with auto-merge),
-  toggle draft, or ask Copilot for a review.
+  toggle draft, re-run a flaky check, or ask Copilot for a review.
 - **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates.
-- **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, start `workflow_dispatch`
-  workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a warning.
+- **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
+  `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
+  warning.
 - **Releases:** notes, assets and download links copied to the clipboard.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, label or assign them all at once.
 - **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort.

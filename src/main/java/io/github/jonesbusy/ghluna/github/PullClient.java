@@ -35,8 +35,8 @@ import java.util.function.Supplier;
 /**
  * One pull request with its reviews, comments and changed files, or one issue with its comments, and the writes their
  * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
- * signed-in user, comment, hide, unhide or delete a comment, and create an issue from one of the repository's issue
- * templates. Each runs only after the user confirms it on the screen. Reviews and comments are the latest GitHub has.
+ * signed-in user, comment, hide, unhide or delete a comment, re-run a check, and create an issue from one of the
+ * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews and comments are the latest GitHub has.
  */
 @Singleton
 public class PullClient {
@@ -254,11 +254,10 @@ public class PullClient {
     static Check checkRun(JsonNode node) {
         String status = text(node, "status");
         String conclusion = text(node, "conclusion");
+        Optional<Long> id =
+                node.path("id").canConvertToLong() ? Optional.of(node.path("id").asLong()) : Optional.empty();
         Optional<Long> job =
-                "github-actions".equals(node.path("app").path("slug").asText(""))
-                                && node.path("id").canConvertToLong()
-                        ? Optional.of(node.path("id").asLong())
-                        : Optional.empty();
+                "github-actions".equals(node.path("app").path("slug").asText("")) ? id : Optional.empty();
         String url = text(node, "html_url").isEmpty() ? text(node, "details_url") : text(node, "html_url");
         return new Check(
                 text(node, "name"),
@@ -266,6 +265,7 @@ public class PullClient {
                 Check.stateWord(status, conclusion),
                 url,
                 job,
+                id,
                 "completed".equals(status)
                         ? Check.between(instant(node, "started_at"), instant(node, "completed_at"))
                         : Optional.empty());
@@ -286,7 +286,16 @@ public class PullClient {
                 description.isBlank() ? state : state + ": " + description,
                 text(node, "target_url"),
                 Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
+    }
+
+    /**
+     * Blocking. Asks GitHub to run a check run again, once the user confirmed it: GitHub tells the app that created it,
+     * which starts it again on the same commit. Use {@link ActionsClient#rerunJob} for a GitHub Actions job.
+     */
+    public void rerequestCheck(RepoRef repo, long checkRunId) throws IOException {
+        send("POST", "/repos/" + repo.fullName() + "/check-runs/" + checkRunId + "/rerequest", null);
     }
 
     /** Blocking. Approves the pull request as the token's user; GitHub refuses an approval of one's own. */

@@ -47,7 +47,9 @@ public enum PullOperation {
      * Approves the workflow runs GitHub holds for a maintainer, as listed in the checks popup: they then run the pull
      * request's code.
      */
-    APPROVE_RUNS("Approve workflow runs", "Approving the workflow runs", "workflow runs approved");
+    APPROVE_RUNS("Approve workflow runs", "Approving the workflow runs", "workflow runs approved"),
+    /** Runs the check under the cursor of the checks popup again on the same commit, as GitHub's "Re-run" does. */
+    RERUN_CHECK("Re-run check", "Re-running the check", "check started again");
 
     private final String label;
     private final String progressive;
@@ -94,7 +96,7 @@ public enum PullOperation {
 
     /**
      * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the Copilot
-     * popup, or the checks popup for the runs it approves. The popup waits behind the confirm line.
+     * popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
@@ -103,6 +105,7 @@ public enum PullOperation {
                 || this == COMMENT
                 || this == COPILOT_REVIEW
                 || this == APPROVE_RUNS
+                || this == RERUN_CHECK
                 || moderates();
     }
 

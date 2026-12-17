@@ -10,12 +10,19 @@ import java.util.Optional;
  *
  * @param state GitHub's word for where it stands: {@code success}, {@code failure}, {@code in progress}, …
  * @param url where GitHub shows it, empty when it gave none
- * @param jobId the GitHub Actions job behind a check run, whose log gh-luna can read; empty for other apps and for
- *     commit statuses
+ * @param jobId the GitHub Actions job behind a check run, whose log gh-luna can read and which it re-runs; empty for
+ *     other apps and for commit statuses
+ * @param checkRunId the check run, which GitHub can ask its app to run again; empty for a commit status
  * @param took how long it ran, once it finished
  */
 public record Check(
-        String name, Outcome outcome, String state, String url, Optional<Long> jobId, Optional<Duration> took) {
+        String name,
+        Outcome outcome,
+        String state,
+        String url,
+        Optional<Long> jobId,
+        Optional<Long> checkRunId,
+        Optional<Duration> took) {
 
     public Check {
         state = state == null ? "" : state;
@@ -23,7 +30,12 @@ public record Check(
     }
 
     public Check(String name, Outcome outcome) {
-        this(name, outcome, "", "", Optional.empty(), Optional.empty());
+        this(name, outcome, "", "", Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    /** Whether GitHub can run it again: a check run that finished. A commit status belongs to the service that set it. */
+    public boolean rerunnable() {
+        return checkRunId.isPresent() && outcome != Outcome.PENDING;
     }
 
     public enum Outcome {

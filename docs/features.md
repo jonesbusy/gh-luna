@@ -36,8 +36,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Rows:** a `●` marks an unread thread. Each row shows what the thread is about (pull request, issue, release, CI run,
   discussion…), its number, title, why you got it (review requested, mention, assigned…), its repository and age. The
   *Selected* tile under the list shows the whole thread and its link.
-- **Opening:** Enter opens a pull request or an issue on its own screen, and `Esc` comes back to the inbox. Anything
-  else opens in your browser, as `o` does. Opening a thread changes nothing: it stays unread, as it was.
+- **Opening:** Enter opens a pull request or an issue on its own screen, and `Esc` comes back to the inbox. `o` opens
+  any thread in your browser; Enter never does. Opening a thread changes nothing: it stays unread, as it was.
 - **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
   marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
   the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can.
@@ -107,7 +107,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   one too large for GitHub to send, says so.
 - **Every check:** `C` lists every check of the head commit (up to a thousand check runs and a thousand commit
   statuses), failing ones first, with what each reported and how long it ran. Enter on a GitHub Actions check shows
-  the [log of its job](#github-actions); Enter on a check of another app (Jenkins, CircleCI, …) opens it in the browser.
+  the [log of its job](#github-actions); `o` opens any check in the browser.
+- **Re-run a check:** `R` in the checks popup proposes to run the check under the cursor again on the same commit, as
+  GitHub's *Re-run* does for a flaky test, and `Enter` confirms. A GitHub Actions check re-runs its job. A check of
+  another app (Jenkins, CircleCI, …) is asked again of that app, which decides whether to run it: GitHub accepts this
+  from some tokens only (not from a classic personal access token), and gh-luna shows GitHub's answer when it refuses.
+  A commit status cannot be re-run, and a check still running is refused.
 - **Workflow runs awaiting approval:** GitHub holds the workflow runs of a pull request from a fork until a maintainer
   approves them, typically when the author is new to the repository. A held run has no check yet, so the checks tile
   says `! 1 workflow run awaits approval` where it would otherwise say no checks were reported. `C` lists the held runs
@@ -143,7 +148,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   link, then its description and the latest 30 comments, newest first. `e`, `l`, `i` and `u` work as on a pull request.
 - **New issue from a template:** `n` on the issues tab lists the repository's issue templates (issue forms and
   Markdown templates in `.github/ISSUE_TEMPLATE`, or the owner's `.github` repository when it has none), then the blank
-  issue when the repository allows one, then its contact links. An issue form becomes the Markdown GitHub writes from
+  issue when the repository allows one, then its contact links, which `o` opens in the browser. An issue form becomes the Markdown GitHub writes from
   it, one `###` heading per field; what the form shows around a field goes in HTML comments that GitHub does not show.
   `Tab` moves between the title and the description, `Ctrl+S` finishes, and the issue is created with the template's
   labels, assignees and type, then opens.
@@ -168,6 +173,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   selected run in full underneath (event, actor, length, attempt). `w` lists the repository's workflows (a disabled
   one says why) to show the runs of one only; Esc shows every workflow again. Enter on a run lists its jobs, the
   cursor on the first one that failed, with the steps of the job under the cursor.
+- **Re-run a job:** `R` in a run proposes to run the job under the cursor again, as a new attempt of the run on the same
+  commit, and `Enter` confirms. The run's jobs are read again once GitHub accepts it; `r` shows the new attempt as it
+  starts.
 - **Run a workflow:** `t` runs a workflow that has a `workflow_dispatch` trigger. Its file is read for the trigger's
   inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
@@ -180,7 +188,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Job logs:** opened at the first error. Timestamps and terminal colours are removed, a group (usually a step)
   starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
   GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
-  last 50,000 lines. gh-luna never re-runs or cancels a workflow.
+  last 50,000 lines. gh-luna never cancels a workflow, and re-runs only the one job or check you confirm.
 
 ## Releases
 
@@ -221,14 +229,14 @@ The full list of writes:
 - **Pull requests:** approve, withdraw your approval (dismiss your approving review and request your own review
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, mark a draft ready or convert to a draft, close without merging, ask Copilot
-  for a review (it uses your Copilot credits).
+  for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), close as completed or not planned.
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you).
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
   nothing.
-- **Actions:** run a workflow that has a `workflow_dispatch` trigger, approve a workflow run GitHub holds for a
-  maintainer (from a fork's pull request), after a warning that names its author, its fork and any change under
-  `.github/`.
+- **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job, approve a workflow run
+  GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
+  change under `.github/`.
 
-It never edits a comment, comments on the diff, reopens or re-runs anything. The file viewer never writes.
+It never edits a comment, comments on the diff, reopens anything, cancels a run, or re-runs a whole workflow. The file viewer never writes.

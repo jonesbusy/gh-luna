@@ -210,6 +210,7 @@ public final class AppView {
                                     : runDialog(run, width, height, now);
                         case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
                         case RepoPopup.ApproveRun approve -> approveRunDialog(approve, width);
+                        case RepoPopup.RerunJob rerun -> rerunJobDialog(rerun, width);
                         case RepoPopup.ReleasePage page -> releaseDialog(page, width, height, now);
                     });
         }
@@ -1238,6 +1239,27 @@ public final class AppView {
                 .length(rows.size() + 2);
     }
 
+    /** The re-run of a job: the confirmation over it asks the question, then it says how GitHub answered. */
+    private Element rerunJobDialog(RepoPopup.RerunJob rerun, int width) {
+        int dialogWidth = confirmWidth(width);
+        List<Element> rows = new ArrayList<>();
+        WorkflowRun run = rerun.back().run();
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(rerun.job().name(), Style.EMPTY.bold()),
+                Span.styled(" · " + run.workflow() + " #" + run.number(), theme.label())))));
+        Line status = rerun.failure()
+                .map(this::failure)
+                .orElseGet(() -> rerun.running().isPresent()
+                        ? pending("Asking GitHub to run the job again")
+                        : line("It runs again on the same commit, as a new attempt of the run.", theme.label()));
+        wrap(status, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
+        return dialog(" Re-run job ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
     private Element dispatchDialog(RepoPopup.Dispatch dispatch, int width, int height) {
         int room = readerTextWidth(width) - 1;
         List<Line> rows = new ArrayList<>();
@@ -1384,7 +1406,7 @@ public final class AppView {
         // The steps under the cursor stay in view with their job
         List<Line> shown = window(rows, cursorLine, room);
         elements.add(lines(shown));
-        elements.add(lineElement(line(" enter log · o browser · r refresh · esc close", theme.label())));
+        elements.add(lineElement(line(" enter log · R re-run · o browser · r refresh · esc close", theme.label())));
         return dialog(" " + run.workflow() + " #" + run.number() + " ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -1442,7 +1464,7 @@ public final class AppView {
                 .orElse(false);
         String approve = pull.checks().flatMap(PullDetail.Checks::approval).isPresent() ? " · a approve runs" : "";
         elements.add(lineElement(line(
-                (job ? " enter log · o browser" : " enter or o browser") + approve + " · r refresh · esc close",
+                (job ? " enter log ·" : "") + " R re-run · o browser" + approve + " · r refresh · esc close",
                 theme.label())));
         return dialog(" Checks of #" + pull.number() + " ", elements.toArray(Element[]::new))
                 .rounded()
@@ -2440,7 +2462,7 @@ public final class AppView {
                 "Change the labels of " + pulls + ": " + BulkLabels.summary(proposal.items(), proposal.labels()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
-            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, COPILOT_REVIEW, APPROVE_RUNS ->
+            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, COPILOT_REVIEW, APPROVE_RUNS, RERUN_CHECK ->
                 proposal.operation().label() + " on " + pulls + "?";
         };
     }
@@ -2919,6 +2941,17 @@ public final class AppView {
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
+                case RepoPopup.RerunJob rerun -> {
+                    if (rerun.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    yield rerun.running().isPresent()
+                            ? List.of(new KeyMap.Hint("q", "quit"))
+                            : List.of(
+                                    new KeyMap.Hint("o", "browser"),
+                                    new KeyMap.Hint("esc", "back"),
+                                    new KeyMap.Hint("q", "quit"));
+                }
                 case RepoPopup.ApproveRun approve -> {
                     if (approve.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -3537,6 +3570,10 @@ public final class AppView {
                 question.add(questionLine(RunApprovalText.question(approval)));
                 question.addAll(approvalCautions(approval, false));
                 danger = approval.changesWorkflows();
+            } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {
+                WorkflowRun run = rerun.back().run();
+                question.add(questionLine("Re-run the job \u201c" + rerun.job().name() + "\u201d of " + run.workflow()
+                        + " #" + run.number() + " on the same commit?"));
             } else if (work.popup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.proposed()) {
                 question.add(questionLine("Run the workflow \u201c" + dispatch.name() + "\u201d on " + dispatch.ref()
                         + " in " + open.repo().fullName() + "?"));

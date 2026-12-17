@@ -7,7 +7,7 @@
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
   `confirmDialog`; Enter runs it. Enter on a thread opens a pull request or an issue with `home` set to the inbox, so
-  Esc comes back there, and never marks it read. The header counts `Inbox.unread()`.
+  Esc comes back there, and never marks it read. Enter does nothing on any other thread: `o` opens it. The header counts `Inbox.unread()`.
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
   (`v`), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
@@ -20,7 +20,8 @@
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. The workflow
   runs GitHub holds for a maintainer (`PullDetail.Checks.approval`) are listed above the checks; `a` there puts them in
-  `PullPopup.Checks.approving` and proposes `APPROVE_RUNS`. While it is proposed, `checksCommand` sends Enter and Esc to
+  `PullPopup.Checks.change` and proposes `APPROVE_RUNS`. `R` puts the check under the cursor there as
+  `PullChange.RerunCheck` and proposes `RERUN_CHECK`. While either is proposed, `checksCommand` sends Enter and Esc to
   the proposal, and the checks stay open while it runs.
   The description has its own tile above the comments (`AppView.conversationTiles`); the cursor still starts on it, as
   row 0 of `DetailScreen.conversation`. An edit becomes a proposal on Enter, and its editor waits behind
@@ -41,7 +42,9 @@
   which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). A log is laid out by `LogText`, as
   `DiffText` lays out a diff, and opens at its first error. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
   follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
-  `RepoPopup.ApproveRun` (`a` on a run that `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is
+  `RepoPopup.RerunJob` (`R` on a finished job in `RepoPopup.Run`) keeps the run popup in `back`: it is proposed until
+  Enter, and Esc or GitHub's acceptance goes back to the run. `RepoPopup.ApproveRun` (`a` on a run that
+  `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is
   proposed until Enter. Both approvals word their confirmation with `RunApprovalText`, red when the pull request changes
   `.github/`.
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
@@ -80,6 +83,7 @@
 - `KeyMap` is the only place that turns a key into an `Action`. Do not match keys elsewhere.
 - `GhLunaApp` unbinds TamboUI's focus bindings, so Tab reaches `KeyMap`. Keep that when you change the app loop.
 - `Enter` confirms or navigates. It never starts a write by itself. Writes need a proposal, then `Enter` to confirm.
+  `Enter` never opens the browser either: that is `o` only.
 - Tab in `Mode.FILTER` completes a qualifier (`Command.COMPLETE`), so a filter never loses the keyboard to it.
 - Text goes to the filter (`Mode.FILTER`), the scope dialog (`Mode.CONTEXT`) or an editor (`Mode.EDIT`: the title,
   the description or a comment). In

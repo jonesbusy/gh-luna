@@ -44,6 +44,12 @@ public sealed interface PullChange {
     /** The workflow runs the checks popup listed as held for a maintainer, as they were when proposed. */
     record ApproveRuns(RunApproval approval) implements PullChange {}
 
+    /**
+     * The check the checks popup re-runs, as it was when proposed: a GitHub Actions job runs again, any other check run
+     * is asked again of the app that created it.
+     */
+    record RerunCheck(String name, Optional<Long> jobId, long checkRunId) implements PullChange {}
+
     /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
     record Merge(MergeMethod method) implements PullChange {}
 
