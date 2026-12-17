@@ -21,6 +21,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -163,9 +164,10 @@ public class PullClient {
     }
 
     /**
-     * Blocking. The pull request alone: what a bulk change reads before it changes anything. One request, and a second
-     * only when branch protection blocks an open pull request of a repository the user does not administer: a ruleset
-     * can still let them bypass it, which only GraphQL's {@code viewerCanMergeAsAdmin} tells.
+     * Blocking. The pull request alone: what a bulk change reads before it changes anything. One request, and more
+     * only when branch protection blocks an open pull request and the pull request does not say the user administers
+     * the repository: the rulesets of the base branch, then GraphQL's {@code viewerCanMergeAsAdmin}, tell whether they
+     * may bypass it.
      */
     public PullRequest pull(RepoRef repo, int number) throws IOException {
         JsonNode node = send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null);
@@ -173,7 +175,49 @@ public class PullClient {
         if (pull.adminAccess() || pull.state() != WorkItem.State.OPEN || !"blocked".equals(pull.mergeState())) {
             return pull;
         }
-        return canBypass(text(node, "node_id")) ? pull.withAdminAccess(true) : pull;
+        return bypassesRulesets(repo, pull.base()) || canBypass(text(node, "node_id"))
+                ? pull.withAdminAccess(true)
+                : pull;
+    }
+
+    /**
+     * Whether every ruleset of the base branch lets the user bypass it when merging a pull request. GitHub's {@code
+     * viewerCanMergeAsAdmin} is false for a bypass actor limited to pull requests, though the merge goes through: the
+     * ruleset's own {@code current_user_can_bypass} is the answer. False when the branch has no ruleset or one cannot
+     * be read.
+     */
+    private boolean bypassesRulesets(RepoRef repo, String branch) {
+        if (branch.isEmpty()) {
+            return false;
+        }
+        try {
+            Set<String> ids = new LinkedHashSet<>();
+            send("GET", "/repos/" + repo.fullName() + "/rules/branches/" + branchPath(branch), null)
+                    .forEach(rule -> ids.add(rule.path("ruleset_id").asText("")));
+            ids.remove("");
+            if (ids.isEmpty()) {
+                return false;
+            }
+            for (String id : ids) {
+                String bypass = send("GET", "/repos/" + repo.fullName() + "/rulesets/" + segment(id), null)
+                        .path("current_user_can_bypass")
+                        .asText("never");
+                if (!BYPASSES.contains(bypass)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    /** The values of {@code current_user_can_bypass} that let a pull request merge past the ruleset. */
+    private static final Set<String> BYPASSES = Set.of("always", "pull_requests_only", "exempt");
+
+    /** A branch name in a path: each part encoded, the slashes kept, as GitHub reads them. */
+    private static String branchPath(String branch) {
+        return segment(branch).replace("%2F", "/");
     }
 
     /** Whether the user may merge past the requirements. Only a hint: when GitHub cannot tell, the merge is not offered. */
