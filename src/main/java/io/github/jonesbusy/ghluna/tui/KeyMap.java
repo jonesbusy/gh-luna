@@ -212,12 +212,32 @@ public final class KeyMap {
             new Hint("esc", "cancel"),
             new Hint("q", "quit"));
 
+    /** The diff of the pull request: Tab shows its commits. */
     public static final List<Hint> DIFF_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("←→", "file"),
+            new Hint("tab", "commits"),
+            new Hint("pgup/dn", "page"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The commits of the pull request: Enter opens the diff of one, Tab goes back to the whole diff. */
+    public static final List<Hint> COMMITS_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("enter", "diff"),
+            new Hint("tab", "all files"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The diff of one commit: Esc goes back to the commits. */
+    public static final List<Hint> COMMIT_DIFF_HINTS = List.of(
             new Hint("↑↓", "scroll"),
             new Hint("←→", "file"),
             new Hint("pgup/dn", "page"),
             new Hint("o", "browser"),
-            new Hint("esc", "close"),
+            new Hint("esc", "back"),
             new Hint("q", "quit"));
 
     public static final List<Hint> MERGE_HINTS = List.of(

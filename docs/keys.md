@@ -58,7 +58,7 @@ on the marked items, or the one under the cursor.
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
-| `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub) |
+| `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub). `Tab` there lists the commits; Enter on one shows its diff, `Esc` goes back to the commits |
 | `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log, `o` opens a check in the browser, `R` proposes to re-run it. Workflow runs awaiting approval are listed first: `a` proposes to approve them |
 | `n` | Issues tab: write a new issue from a template |
 

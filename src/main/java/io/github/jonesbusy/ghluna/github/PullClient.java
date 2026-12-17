@@ -34,7 +34,7 @@ import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 /**
- * One pull request with its reviews, comments and changed files, or one issue with its comments, and the writes their
+ * One pull request with its reviews, comments, commits and changed files, or one issue with its comments, and the writes their
  * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
  * signed-in user, comment, hide, unhide or delete a comment, re-run a check, and create an issue from one of the
  * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews and comments are the latest GitHub has.
@@ -466,6 +466,38 @@ public class PullClient {
     public List<FileDiff> files(RepoRef repo, int number) throws IOException {
         JsonNode files =
                 send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/files?per_page=" + PAGE_LIMIT, null);
+        return fileDiffs(files);
+    }
+
+    /** Blocking. The commits of the pull request, oldest first, as GitHub lists them: the first {@link #PAGE_LIMIT}. */
+    public List<Commit> commits(RepoRef repo, int number) throws IOException {
+        JsonNode commits =
+                send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/commits?per_page=" + PAGE_LIMIT, null);
+        List<Commit> list = new ArrayList<>();
+        commits.forEach(node -> {
+            JsonNode commit = node.path("commit");
+            String message = text(commit, "message").strip();
+            int end = message.indexOf('\n');
+            String login = text(node.path("author"), "login");
+            list.add(new Commit(
+                    text(node, "sha"),
+                    (end < 0 ? message : message.substring(0, end)).strip(),
+                    login.isEmpty() ? text(commit.path("author"), "name") : login,
+                    instant(commit.path("author"), "date")));
+        });
+        return list;
+    }
+
+    /** Blocking. The files one commit changes, with their patches, in GitHub's order. */
+    public List<FileDiff> commitFiles(RepoRef repo, String sha) throws IOException {
+        JsonNode commit = send(
+                "GET",
+                "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8),
+                null);
+        return fileDiffs(commit.path("files"));
+    }
+
+    private static List<FileDiff> fileDiffs(JsonNode files) {
         List<FileDiff> list = new ArrayList<>();
         files.forEach(node -> list.add(new FileDiff(
                 text(node, "filename"),

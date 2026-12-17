@@ -10,7 +10,8 @@
   Esc comes back there, and never marks it read. Enter does nothing on any other thread: `o` opens it. The header counts `Inbox.unread()`.
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
-  (`v`), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
+  (`v`; Tab there switches to `PullPopup.Commits`, which holds one commit's `PullPopup.Diff` once Enter opens it, as
+  the checks popup holds a log), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
   comment, `R` for a reply that quotes the row under the cursor) and the merge popup (`m`, `PullPopup.Merge`). The
   merge popup lists `PullPlan.mergeChoices` (method × merge, auto-merge, admin merge, or auto-merge off) and is its own
   confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a

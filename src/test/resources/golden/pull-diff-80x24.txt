@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ scroll · ←→ file · esc close                                          │ │
+│ │ ↑↓ scroll · ←→ file · tab commits · esc close                            │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  scroll  ←→  file  pgup/dn  page  o  browser  esc  close  q  quit  ✓ 13:00
+  ↑↓  scroll  ←→  file  tab  commits  esc  close  q  quit               ✓ 13:00

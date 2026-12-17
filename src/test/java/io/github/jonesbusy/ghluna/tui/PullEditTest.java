@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -346,6 +348,65 @@ class PullEditTest {
         model.update(Command.NEXT_TAB);
         assertTrue(model.state().open().work().pull().isPresent());
         assertTrue(pull(model).shownPopup().isPresent());
+    }
+
+    private static List<Commit> commits() {
+        return List.of(
+                new Commit("aaaaaaa111", "First", "alice", Instant.EPOCH),
+                new Commit("bbbbbbb222", "Second", "bob", Instant.EPOCH));
+    }
+
+    @Test
+    void tabInTheDiffShowsTheCommitsAndTabAgainGoesBack() {
+        AppModel model = open();
+        model.update(Command.VIEW_DIFF);
+        Effect.LoadCommits load = assertInstanceOf(Effect.LoadCommits.class, model.update(Command.NEXT_TAB));
+        assertEquals(42, load.number());
+        assertInstanceOf(PullPopup.Commits.class, pull(model).shownPopup().orElseThrow());
+        assertInstanceOf(Effect.LoadDiff.class, model.update(Command.NEXT_TAB));
+        assertInstanceOf(PullPopup.Diff.class, pull(model).shownPopup().orElseThrow());
+    }
+
+    @Test
+    void enterOnACommitOpensItsDiffAndEscGoesBackToTheCommits() {
+        AppModel model = open();
+        model.update(Command.VIEW_DIFF);
+        Effect.LoadCommits load = (Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        model.onCommits(load.requestId(), commits());
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadCommitDiff diff = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        assertEquals("bbbbbbb222", diff.sha());
+        model.onDiff(diff.requestId(), files());
+        PullPopup.Commits commits = assertInstanceOf(
+                PullPopup.Commits.class, pull(model).shownPopup().orElseThrow());
+        assertEquals(2, commits.diff().orElseThrow().files().orElseThrow().size());
+
+        model.update(Command.MOVE_DOWN, 10, 80, 24);
+        commits = (PullPopup.Commits) pull(model).shownPopup().orElseThrow();
+        assertEquals(1, commits.diff().orElseThrow().scroll());
+        Effect.OpenUrl url = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
+        assertEquals("https://github.com/octocat/gh-luna/pull/42/commits/bbbbbbb222", url.url());
+        assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));
+
+        model.update(Command.CLOSE_OVERLAY);
+        commits = (PullPopup.Commits) pull(model).shownPopup().orElseThrow();
+        assertTrue(commits.diff().isEmpty());
+        assertEquals(1, commits.cursor());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(pull(model).popup().isEmpty());
+    }
+
+    @Test
+    void anOlderCommitsAnswerIsDropped() {
+        AppModel model = open();
+        model.update(Command.VIEW_DIFF);
+        Effect.LoadCommits first = (Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        model.update(Command.NEXT_TAB);
+        model.update(Command.NEXT_TAB);
+        model.onCommits(first.requestId(), commits());
+        assertTrue(((PullPopup.Commits) pull(model).shownPopup().orElseThrow())
+                .commits()
+                .isEmpty());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
@@ -17,7 +18,7 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the merge popup, the comment popup, the Copilot popup, the update popup or the checks popup.
+ * label picker, the diff, the commits, the merge popup, the comment popup, the Copilot popup, the update popup or the checks popup.
  * One at a time.
  */
 public sealed interface PullPopup {
@@ -272,13 +273,19 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The changed files and their patches, scrolled by the arrows.
+     * The changed files and their patches, scrolled by the arrows: of the whole pull request, or of one of its commits.
      *
      * @param requestId id of the read: an answer with another id is dropped
      * @param files empty while GitHub is asked
      * @param scroll the first row shown
+     * @param commit the commit whose files these are, empty for the whole pull request
      */
-    record Diff(long requestId, Optional<List<FileDiff>> files, Optional<String> failure, int scroll)
+    record Diff(
+            long requestId,
+            Optional<List<FileDiff>> files,
+            Optional<String> failure,
+            int scroll,
+            Optional<Commit> commit)
             implements PullPopup {
 
         public Diff {
@@ -286,19 +293,66 @@ public sealed interface PullPopup {
         }
 
         static Diff loading(long requestId) {
-            return new Diff(requestId, Optional.empty(), Optional.empty(), 0);
+            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.empty());
+        }
+
+        static Diff loading(long requestId, Commit commit) {
+            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.of(commit));
         }
 
         Diff withFiles(List<FileDiff> value) {
-            return new Diff(requestId, Optional.of(value), Optional.empty(), 0);
+            return new Diff(requestId, Optional.of(value), Optional.empty(), 0, commit);
         }
 
         Diff withFailure(String message) {
-            return new Diff(requestId, files, Optional.of(message), scroll);
+            return new Diff(requestId, files, Optional.of(message), scroll, commit);
         }
 
         Diff scrolledTo(int row, int last) {
-            return new Diff(requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)));
+            return new Diff(requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)), commit);
+        }
+    }
+
+    /**
+     * The commits of the pull request, oldest first, and over them the diff of one once Enter opened it.
+     *
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param commits empty while GitHub is asked
+     * @param diff the files of the commit under the cursor, until Esc closes them
+     */
+    record Commits(
+            long requestId, Optional<List<Commit>> commits, Optional<String> failure, int cursor, Optional<Diff> diff)
+            implements PullPopup {
+
+        public Commits {
+            commits = commits.map(List::copyOf);
+            cursor = Math.min(
+                    Math.max(cursor, 0), Math.max(0, commits.map(List::size).orElse(0) - 1));
+        }
+
+        static Commits loading(long requestId) {
+            return new Commits(requestId, Optional.empty(), Optional.empty(), 0, Optional.empty());
+        }
+
+        Commits withCommits(List<Commit> value) {
+            return new Commits(requestId, Optional.of(value), Optional.empty(), cursor, diff);
+        }
+
+        Commits withFailure(String message) {
+            return new Commits(requestId, commits, Optional.of(message), cursor, diff);
+        }
+
+        Commits moved(int delta) {
+            return new Commits(requestId, commits, failure, cursor + delta, diff);
+        }
+
+        Commits withDiff(Optional<Diff> value) {
+            return new Commits(requestId, commits, failure, cursor, value);
+        }
+
+        /** The commit under the cursor, once the list arrived and is not empty. */
+        Optional<Commit> chosen() {
+            return commits.filter(list -> !list.isEmpty()).map(list -> list.get(cursor));
         }
     }
 

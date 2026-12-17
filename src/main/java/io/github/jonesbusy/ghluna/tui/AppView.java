@@ -23,6 +23,7 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
@@ -3002,6 +3003,8 @@ public final class AppView {
                 case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
+                case PullPopup.Commits commits ->
+                    commits.diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
                 case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
@@ -3488,6 +3491,10 @@ public final class AppView {
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
+            case PullPopup.Commits commits ->
+                commits.diff().isPresent()
+                        ? diffDialog(commits.diff().get(), (PullScreen) detail, width, height)
+                        : commitsDialog(commits, (PullScreen) detail, width, height);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
@@ -4308,19 +4315,25 @@ public final class AppView {
                 .length(Math.min(height - 2, rows.size() + 2));
     }
 
-    /** The changed files: an index, then each patch, scrolled by the arrows; ← and → jump between files. */
+    /**
+     * The changed files, of the pull request or of one commit: an index, then each patch, scrolled by the arrows; ← and
+     * → jump between files.
+     */
     private Element diffDialog(PullPopup.Diff diff, PullScreen pull, int width, int height) {
         List<Element> elements = new ArrayList<>();
         int visible = diffRows(height, diff);
         String position = "";
+        String subject = diff.commit()
+                .map(commit -> " #" + pull.number() + " · " + commit.shortSha())
+                .orElse(" #" + pull.number());
         if (diff.files().isPresent()) {
             List<FileDiff> files = diff.files().get();
             int additions = files.stream().mapToInt(FileDiff::additions).sum();
             int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
-            String more = files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
+            String more = diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
             elements.add(lineElement(line(
-                    " #" + pull.number() + " · " + plural(String.valueOf(files.size()), "file") + more + " · +"
-                            + additions + " -" + deletions,
+                    subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions + " -"
+                            + deletions,
                     theme.label())));
             List<DiffText.Row> rows =
                     DiffText.layout(files, readerTextWidth(width)).rows();
@@ -4333,7 +4346,7 @@ public final class AppView {
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         } else {
-            elements.add(lineElement(line(" #" + pull.number(), theme.label())));
+            elements.add(lineElement(line(subject, theme.label())));
             elements.add(lines(List.of(diff.failure()
                     .map(message -> failure("Cannot read the files: " + message))
                     .orElseGet(() -> pending("Asking GitHub for the changed files")))));
@@ -4341,8 +4354,69 @@ public final class AppView {
         diff.failure()
                 .filter(ignored -> diff.files().isPresent())
                 .ifPresent(message -> elements.add(lineElement(failure(message))));
-        elements.add(lineElement(line(" ↑↓ scroll · ←→ file · esc close" + position, theme.label())));
-        return dialog(" Diff ", elements.toArray(Element[]::new))
+        String keys = diff.commit().isPresent()
+                ? " ↑↓ scroll · ←→ file · esc back"
+                : " ↑↓ scroll · ←→ file · tab commits · esc close";
+        elements.add(lineElement(line(keys + position, theme.label())));
+        String title = diff.commit()
+                .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
+                .orElse(" Diff ");
+        return dialog(title, elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /** The commits of the pull request, oldest first: hash, headline, author and age. */
+    private Element commitsDialog(PullPopup.Commits popup, PullScreen pull, int width, int height) {
+        int inner = readerWidth(width) - 4;
+        Instant now = Instant.now(clock);
+        List<Element> elements = new ArrayList<>();
+        List<Line> rows = new ArrayList<>();
+        int cursorLine = 0;
+        if (popup.commits().isEmpty()) {
+            elements.add(lineElement(line(" #" + pull.number(), theme.label())));
+            rows.add(popup.failure()
+                    .map(message -> failure("Cannot read the commits: " + message))
+                    .orElseGet(() -> pending("Asking GitHub for the commits")));
+        } else {
+            List<Commit> commits = popup.commits().get();
+            String more = commits.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
+            elements.add(lineElement(line(
+                    " #" + pull.number() + " · " + plural(String.valueOf(commits.size()), "commit") + more,
+                    theme.label())));
+            popup.failure().ifPresent(message -> rows.add(failure(message)));
+            if (commits.isEmpty()) {
+                rows.add(line("No commits.", theme.label()));
+            }
+            cursorLine = rows.size() + popup.cursor();
+            int authorWidth = Math.min(16, Math.max(6, inner / 5));
+            int headlineWidth = Math.max(8, inner - 2 - 8 - authorWidth - 1 - AGE_WIDTH - 1);
+            for (int index = 0; index < commits.size(); index++) {
+                Commit commit = commits.get(index);
+                boolean selected = index == popup.cursor();
+                rows.add(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
+                                Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
+                                Span.styled(pad(fit(commit.author(), authorWidth), authorWidth + 1), theme.label()),
+                                Span.styled(
+                                        padLeft(
+                                                commit.authoredAt().equals(Instant.EPOCH)
+                                                        ? ""
+                                                        : age(commit.authoredAt(), now),
+                                                AGE_WIDTH),
+                                        theme.label())),
+                        selected,
+                        inner));
+            }
+        }
+        int room = Math.max(1, height - 2 - 2 - 2);
+        elements.add(lines(window(rows, cursorLine, room)));
+        elements.add(lineElement(line(" enter diff · tab all files · o browser · esc close", theme.label())));
+        return dialog(" Commits ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
