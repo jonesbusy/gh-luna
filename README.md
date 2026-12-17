@@ -12,26 +12,7 @@
 
 </div>
 
-```text
- ◆ gh-luna    Dashboard   Inbox 2   Repositories                         v1.2.3
-╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
-│ › ● #42    Change 42                                 octocat/gh-luna      3h │
-│   ● #43    Change 43                                 octocat/gh-luna      3h │
-│   ● #5     Change 5                                  octocat/dotfiles     3h │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Review requested 0 ──────────────────────────────────────────────────────────╮
-│ None                                                                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Assigned to you 4 ───────────────────────────────────────────────────────────╮
-│   ● #7     Problem 7                                 octocat/dotfiles     1d │
-│   ● #8     Problem 8                                 octocat/gh-luna      1d │
-│   … 1 more                                                                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Reviewed by you 1 ───────────────────────────────────────────────────────────╮
-│   ● #100   Change 100                                octocat/dotfiles     3h │
-╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  i  assign me  enter  open  ?  help  q  quit
-```
+![gh-luna demo: comment on and merge a pull request, then open an issue](docs/demo/gh-luna.gif)
 
 gh-luna shows your own work across every repository, then lets you dive into any repository's pull requests, issues,
 workflow runs and releases without leaving the terminal. It reads freely and changes something only after you
