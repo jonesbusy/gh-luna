@@ -56,6 +56,22 @@ class RequestRaceTest {
     }
 
     @Test
+    void escFromTheFirstRepositoryLoadsTheDashboardOnce() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
+        model.start();
+
+        long id = assertInstanceOf(Effect.LoadDashboard.class, model.update(Command.CLOSE_OVERLAY))
+                .requestId();
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(PullFixtures.item(42))));
+        assertInstanceOf(Items.Ready.class, model.state().dashboard().items(Dashboard.Group.MINE));
+
+        assertEquals(Effect.NONE, model.update(Command.SHOW_DASHBOARD));
+    }
+
+    @Test
     void listingClosedPullRequestsWhileTheRepositoryLoadsKeepsTheDetails() {
         AppModel model = new AppModel(
                 new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
