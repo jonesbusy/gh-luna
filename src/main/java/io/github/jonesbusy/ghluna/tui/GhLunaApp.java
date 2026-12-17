@@ -347,6 +347,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-run-approval").start(() -> loadRunApproval(load));
             case AppModel.Effect.ApproveRuns approve ->
                 Thread.ofVirtual().name("gh-luna-approve-runs").start(() -> approveRuns(approve));
+            case AppModel.Effect.RerunJob rerun ->
+                Thread.ofVirtual().name("gh-luna-rerun-job").start(() -> rerunJob(rerun));
             case AppModel.Effect.FindUpstream find ->
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
             case AppModel.Effect.FindForks find ->
@@ -1003,6 +1005,17 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void rerunJob(AppModel.Effect.RerunJob rerun) {
+        try {
+            actions.rerunJob(rerun.repo(), rerun.jobId());
+            String message = "Started " + rerun.name() + " again: r shows the new attempt";
+            post(() -> run(model.onJobRerun(rerun.requestId(), message)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onJobRerunRefused(rerun.requestId(), message));
+        }
+    }
+
     private void loadJobLog(AppModel.Effect.LoadJobLog load) {
         try {
             JobLog log = actions.log(load.repo(), load.jobId());
@@ -1124,6 +1137,18 @@ public final class GhLunaApp extends ToolkitApp {
                 }
                 yield approveRuns(run.repo(), runs.approval());
             }
+            case RERUN_CHECK -> {
+                if (!(run.change().orElse(null) instanceof PullChange.RerunCheck check)) {
+                    throw new IllegalStateException("No check chosen on #" + run.number());
+                }
+                // GitHub Actions re-runs its own jobs; any other app is asked to run its check again
+                if (check.jobId().isPresent()) {
+                    actions.rerunJob(run.repo(), check.jobId().get());
+                } else {
+                    pulls.rerequestCheck(run.repo(), check.checkRunId());
+                }
+                yield "Asked GitHub to run " + check.name() + " again on #" + run.number();
+            }
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
         });
         post(() -> run(model.onPullActionDone(done)));
@@ -1243,6 +1268,8 @@ public final class GhLunaApp extends ToolkitApp {
                         throw new IllegalStateException("A Copilot review is not an edit");
                     case PullChange.ApproveRuns ignored ->
                         throw new IllegalStateException("Approving workflow runs is not an edit");
+                    case PullChange.RerunCheck ignored ->
+                        throw new IllegalStateException("Re-running a check is not an edit");
                 };
             }
             case APPROVE,
@@ -1256,7 +1283,8 @@ public final class GhLunaApp extends ToolkitApp {
                     CLOSE,
                     CLOSE_NOT_PLANNED,
                     COPILOT_REVIEW,
-                    APPROVE_RUNS -> throw new IllegalStateException("Not a shared change");
+                    APPROVE_RUNS,
+                    RERUN_CHECK -> throw new IllegalStateException("Not a shared change");
         };
     }
 
@@ -1406,7 +1434,8 @@ public final class GhLunaApp extends ToolkitApp {
                         UNHIDE_COMMENT,
                         DELETE_COMMENT,
                         COPILOT_REVIEW,
-                        APPROVE_RUNS -> throw new IllegalStateException("Not a bulk change");
+                        APPROVE_RUNS,
+                        RERUN_CHECK -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

@@ -61,8 +61,12 @@
   of a pull request are read with its checks (`.../actions/runs?head_sha={sha}&status=action_required`, in
   `ActionsClient.approval`, silently dropped when unreadable), and with them its files (`.../pulls/{n}/files`) to warn
   about a change under `.github/`; unreadable files are unknown, never "no change". A run from a fork lists no pull
-  request, so the actions tab finds it with `GET .../pulls?head={fork owner}:{branch}`. There is no re-run and no
-  cancel: adding one is a write, so update the scope in `docs/features.md#what-gh-luna-writes` first.
+  request, so the actions tab finds it with `GET .../pulls?head={fork owner}:{branch}`. A finished job is re-run with
+  `POST .../actions/jobs/{id}/rerun` (`ActionsClient.rerunJob`), from the run popup or the checks popup of a pull
+  request, only after a confirmation. A check run of another app is asked again with `POST
+  .../check-runs/{id}/rerequest` (`PullClient.rerequestCheck`): GitHub refuses it to OAuth apps and classic tokens, and
+  the refusal is shown as GitHub words it. There is no re-run of a whole workflow and no cancel: adding one is a write,
+  so update the scope in `docs/features.md#what-gh-luna-writes` first.
 - The inbox is in `NotificationsClient`: `GET /notifications` (one page of 50, unread only until the user asks for
   the read ones with `all=true`), and three writes on a thread, each after its confirmation: mark read (`PATCH
   /notifications/threads/{id}`), mark done (`DELETE /notifications/threads/{id}`) and unsubscribe (`DELETE

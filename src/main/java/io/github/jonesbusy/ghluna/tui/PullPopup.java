@@ -437,31 +437,27 @@ public sealed interface PullPopup {
     /**
      * Every check of the head commit, in the order the checks tile lists them, and over them the log of a GitHub Actions
      * job once Enter opened it. Above the checks, the workflow runs GitHub holds for a maintainer, which {@code a}
-     * proposes to approve.
+     * proposes to approve; {@code R} proposes to re-run the check under the cursor.
      *
      * @param log the log of the check under the cursor, until Esc closes it
-     * @param approving the runs a proposed approval names, fixed when {@code a} proposed it
+     * @param change the approval or the re-run proposed, fixed when {@code a} or {@code R} proposed it
      */
-    record Checks(int cursor, Optional<LogView> log, Optional<PullChange.ApproveRuns> approving) implements PullPopup {
+    record Checks(int cursor, Optional<LogView> log, Optional<PullChange> change) implements PullPopup {
 
         static Checks of() {
             return new Checks(0, Optional.empty(), Optional.empty());
         }
 
         Checks moved(int delta, int size) {
-            return new Checks(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)), log, approving);
+            return new Checks(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)), log, change);
         }
 
         Checks withLog(Optional<LogView> value) {
-            return new Checks(cursor, value, approving);
+            return new Checks(cursor, value, change);
         }
 
-        Checks withApproving(Optional<PullChange.ApproveRuns> value) {
+        Checks withChange(Optional<PullChange> value) {
             return new Checks(cursor, log, value);
-        }
-
-        Optional<PullChange> change() {
-            return approving.map(PullChange.class::cast);
         }
     }
 }

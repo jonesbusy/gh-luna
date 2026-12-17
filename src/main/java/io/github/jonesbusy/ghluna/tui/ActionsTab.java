@@ -26,7 +26,7 @@ import java.util.Optional;
  * @param workflow the workflow the runs are narrowed to, or every workflow
  * @param filter the keyword typed after {@code /}; its stale flag and order are not used here
  * @param sort the order of the rows
- * @param notice what the last workflow started with {@code t} reported
+ * @param notice what the last workflow started with {@code t}, or the last job re-run, reported
  */
 public record ActionsTab(
         long requestId,

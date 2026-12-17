@@ -19,6 +19,6 @@
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ enter log · o browser · r refresh · esc close                            │ │
+│ │ enter log · R re-run · o browser · r refresh · esc close                 │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  move  enter  log  o  browser  r  refresh  esc  close  q  quit     ✓ 13:00
+  ↑↓  move  enter  log  R  re-run  o  browser  esc  close  q  quit      ✓ 13:00

@@ -268,6 +268,7 @@ public final class PullPlan {
             case DELETE_COMMENT -> "Delete a comment on #" + pull.number() + "?";
             case COPILOT_REVIEW -> "Ask Copilot to review #" + pull.number() + "? It uses Copilot credits.";
             case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
+            case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
         };
     }
 
@@ -302,6 +303,8 @@ public final class PullPlan {
                 "Merge #" + number + " " + merge.method().words() + "?";
             case PullChange.CopilotReview review -> copilotQuestion(number, review);
             case PullChange.ApproveRuns runs -> RunApprovalText.question(runs.approval());
+            case PullChange.RerunCheck check ->
+                "Re-run the check \u201c" + check.name() + "\u201d of #" + number + " on the same commit?";
         };
     }
 

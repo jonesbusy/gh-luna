@@ -118,7 +118,7 @@ class RunApprovalTest {
         assertTrue(pull(model).proposed().isEmpty());
         PullPopup.Checks checks = assertInstanceOf(
                 PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
-        assertTrue(checks.approving().isEmpty());
+        assertTrue(checks.change().isEmpty());
     }
 
     @Test

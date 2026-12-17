@@ -163,6 +163,7 @@ public final class KeyMap {
     public static final List<Hint> JOB_HINTS = List.of(
             new Hint("↑↓", "move"),
             new Hint("enter", "log"),
+            new Hint("R", "re-run"),
             new Hint("o", "browser"),
             new Hint("r", "refresh"),
             new Hint("esc", "close"),
@@ -230,9 +231,13 @@ public final class KeyMap {
     public static final List<Hint> COPILOT_HINTS = List.of(
             new Hint("↑↓", "effort"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
-    /** The template chooser of a new issue: Enter starts from the template, or opens a contact link. */
+    /** The template chooser of a new issue: Enter starts from the template, o opens a contact link. */
     public static final List<Hint> TEMPLATE_HINTS = List.of(
-            new Hint("↑↓", "template"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+            new Hint("↑↓", "template"),
+            new Hint("enter", "select"),
+            new Hint("o", "contact link"),
+            new Hint("esc", "cancel"),
+            new Hint("q", "quit"));
 
     /** The new issue editor: Tab moves between the title and the description, Ctrl+S proposes the issue. */
     public static final List<Hint> NEW_ISSUE_HINTS = List.of(
@@ -309,16 +314,18 @@ public final class KeyMap {
 
     /**
      * Status bar of the inbox, most useful first: the triage keys stay on an 80-column bar. Enter opens a pull request or
-     * an issue here, anything else in the browser. e, I and M propose a change on the marked threads, or on the one
+     * an issue here; o opens any thread in the browser. e, I and M propose a change on the marked threads, or on the one
      * under the cursor.
      *
-     * @param openable whether the thread under the cursor opens in gh-luna rather than in the browser
+     * @param openable whether the thread under the cursor is a pull request or an issue, which Enter opens in gh-luna
      * @param unreadOnly whether only unread threads are listed: c then lists the read ones too
      * @param escapable whether Esc has marks or a note to clear
      */
     public static List<Hint> inboxHints(boolean marked, boolean openable, boolean unreadOnly, boolean escapable) {
         List<Hint> hints = new ArrayList<>();
-        hints.add(new Hint("enter", openable ? "open" : "browser"));
+        if (openable) {
+            hints.add(new Hint("enter", "open"));
+        }
         hints.add(new Hint("e", "done"));
         hints.add(new Hint("I", "read"));
         hints.add(new Hint("M", "unsubscribe"));
@@ -869,7 +876,9 @@ public final class KeyMap {
         if (event.isChar('r')) {
             return Command.REFRESH;
         }
-        // R replies on a pull request or an issue; the model refreshes with it everywhere else
+        // R replies on a pull request or an issue and re-runs a job or a check in their popups; the model refreshes
+        // with
+        // it everywhere else
         if (event.isChar('R')) {
             return Command.REPLY;
         }

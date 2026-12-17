@@ -263,6 +263,7 @@ class ActionsTest {
                                 "failure",
                                 "https://github.com/octocat/gh-luna/actions/runs/1/job/55",
                                 Optional.of(55L),
+                                Optional.of(55L),
                                 Optional.of(Duration.ofSeconds(83))),
                         new Check(
                                 "ci/jenkins",
@@ -270,12 +271,14 @@ class ActionsTest {
                                 "error: Build broke",
                                 "https://jenkins.example/job/1",
                                 Optional.empty(),
+                                Optional.empty(),
                                 Optional.empty()),
                         new Check(
                                 "unit",
                                 Check.Outcome.PASSING,
                                 "success",
                                 "",
+                                Optional.of(56L),
                                 Optional.of(56L),
                                 Optional.of(Duration.ofSeconds(12)))),
                 Optional.empty()));
@@ -300,14 +303,135 @@ class ActionsTest {
     }
 
     @Test
-    void enterOnACheckOfAnotherAppOpensItWhereItLives() {
+    void enterOnACheckOfAnotherAppDoesNotOpenTheBrowserButOOpensIt() {
         AppModel model = pullWithChecks();
         model.update(Command.CHECKS);
         model.update(Command.MOVE_DOWN);
 
-        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
 
         assertEquals("https://jenkins.example/job/1", open.url());
+    }
+
+    @Test
+    void rInTheChecksPopupProposesToRerunTheActionsJobAndEnterRerunsIt() {
+        AppModel model = pullWithChecks();
+        model.update(Command.CHECKS);
+
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertEquals(Optional.of(PullOperation.RERUN_CHECK), pull.proposed());
+        String confirm = Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24));
+        assertTrue(confirm.contains("Re-run the check \u201cbuild\u201d of #42"), confirm);
+
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.RERUN_CHECK, run.operation());
+        PullChange.RerunCheck change =
+                assertInstanceOf(PullChange.RerunCheck.class, run.change().orElseThrow());
+        assertEquals(new PullChange.RerunCheck("build", Optional.of(55L), 55L), change);
+        assertInstanceOf(PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
+
+        Effect after = model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.RERUN_CHECK, 42, true, "Asked GitHub"));
+        Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
+        assertEquals(java.util.Set.of(PullScreen.Part.CHECKS), reload.parts());
+    }
+
+    @Test
+    void escCancelsTheRerunAndKeepsTheChecksOpen() {
+        AppModel model = pullWithChecks();
+        model.update(Command.CHECKS);
+        model.update(Command.REPLY);
+
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+
+        assertTrue(model.state().open().work().pull().orElseThrow().proposed().isEmpty());
+        PullPopup.Checks checks = assertInstanceOf(
+                PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
+        assertTrue(checks.change().isEmpty());
+    }
+
+    @Test
+    void aCommitStatusCannotBeRerun() {
+        AppModel model = pullWithChecks();
+        model.update(Command.CHECKS);
+        model.update(Command.MOVE_DOWN);
+
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertTrue(pull.proposed().isEmpty());
+        assertTrue(
+                pull.note().orElseThrow().text().contains("commit status"),
+                pull.note().toString());
+    }
+
+    @Test
+    void aCheckOfAnotherAppIsRerunByItsCheckRun() {
+        AppModel model = PullFixtures.openPull(PullFixtures.withChecks(
+                PullFixtures.detail(PullFixtures.clean()),
+                List.of(new Check(
+                        "Jenkins",
+                        Check.Outcome.FAILING,
+                        "failure",
+                        "https://github.com/octocat/gh-luna/runs/77",
+                        Optional.empty(),
+                        Optional.of(77L),
+                        Optional.empty())),
+                Optional.empty()));
+        model.update(Command.CHECKS);
+        model.update(Command.REPLY);
+
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+
+        assertEquals(
+                new PullChange.RerunCheck("Jenkins", Optional.empty(), 77L),
+                run.change().orElseThrow());
+    }
+
+    @Test
+    void rInARunProposesToRerunTheJobAndEnterRerunsIt() {
+        AppModel model = onRun();
+
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+        RepoPopup.RerunJob rerun =
+                assertInstanceOf(RepoPopup.RerunJob.class, popup(model).orElseThrow());
+        assertEquals("test", rerun.job().name());
+        String confirm = Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24));
+        assertTrue(confirm.contains("Re-run the job \u201ctest\u201d"), confirm);
+
+        Effect.RerunJob effect = assertInstanceOf(Effect.RerunJob.class, model.update(Command.OPEN));
+        assertEquals(2, effect.jobId());
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "a second Enter does not re-run it twice");
+
+        Effect.LoadJobs reload =
+                assertInstanceOf(Effect.LoadJobs.class, model.onJobRerun(effect.requestId(), "Started test again"));
+        assertEquals(103, reload.runId());
+        RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        assertEquals("test", run.selected().orElseThrow().name());
+        assertEquals(
+                Optional.of("Started test again"),
+                model.state().open().work().actions().notice());
+    }
+
+    @Test
+    void escOnTheRerunGoesBackToTheRunAndARefusalSaysWhy() {
+        AppModel model = onRun();
+        model.update(Command.REPLY);
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+
+        model.update(Command.REPLY);
+        Effect.RerunJob effect = assertInstanceOf(Effect.RerunJob.class, model.update(Command.OPEN));
+        model.onJobRerunRefused(effect.requestId(), "Resource not accessible by integration");
+
+        RepoPopup.RerunJob rerun =
+                assertInstanceOf(RepoPopup.RerunJob.class, popup(model).orElseThrow());
+        assertEquals(Optional.of("Not started again: Resource not accessible by integration"), rerun.failure());
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter does not retry a refused re-run");
     }
 
     @Test

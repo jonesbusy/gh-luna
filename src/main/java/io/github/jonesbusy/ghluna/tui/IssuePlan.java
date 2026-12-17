@@ -56,7 +56,8 @@ public final class IssuePlan {
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     COPILOT_REVIEW,
-                    APPROVE_RUNS -> Optional.of(operation.label() + " is for pull requests");
+                    APPROVE_RUNS,
+                    RERUN_CHECK -> Optional.of(operation.label() + " is for pull requests");
         };
     }
 

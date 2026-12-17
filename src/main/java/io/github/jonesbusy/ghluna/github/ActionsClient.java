@@ -27,8 +27,8 @@ import java.util.stream.Collectors;
 
 /**
  * GitHub Actions of one repository: its workflows, their recent runs, the jobs and steps of a run, and the log of a
- * job. Its two writes run a workflow that has a {@code workflow_dispatch} trigger, and approve a run GitHub holds for a
- * maintainer, each once the user confirmed it.
+ * job. Its writes run a workflow that has a {@code workflow_dispatch} trigger, approve a run GitHub holds for a
+ * maintainer, and re-run a job, each once the user confirmed it.
  */
 @Singleton
 public class ActionsClient {
@@ -185,6 +185,14 @@ public class ActionsClient {
      */
     public void approve(RepoRef repo, long runId) throws IOException {
         http.send("POST", "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/approve", Optional.empty());
+    }
+
+    /**
+     * Blocking. Runs a finished job again, after the user confirmed it: GitHub starts a new attempt of its run with that
+     * job, and the jobs it needs.
+     */
+    public void rerunJob(RepoRef repo, long jobId) throws IOException {
+        http.send("POST", "/repos/" + repo.fullName() + "/actions/jobs/" + jobId + "/rerun", Optional.empty());
     }
 
     private static String encode(String value) {

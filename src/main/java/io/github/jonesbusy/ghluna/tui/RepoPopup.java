@@ -20,10 +20,38 @@ import java.util.regex.Pattern;
 
 /**
  * A popup over a repository tab: the branch picker or the file viewer over the overview, the new issue popup over the
- * issues tab, the workflow picker, a run, the run-workflow form and the approval of a held run over the actions tab, or
- * a release over the releases tab. One at a time.
+ * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
+ * the actions tab, or a release over the releases tab. One at a time.
  */
 public sealed interface RepoPopup {
+
+    /**
+     * The re-run of a finished job of a run, proposed with R in the run popup and waiting for Enter. Esc goes back to the
+     * run, as it was.
+     *
+     * @param back the run popup it came from, and goes back to
+     * @param failure why GitHub refused the re-run
+     * @param running the request of the re-run once Enter confirmed it
+     */
+    record RerunJob(Run back, RunJob job, Optional<String> failure, Optional<Long> running) implements RepoPopup {
+
+        static RerunJob of(Run back, RunJob job) {
+            return new RerunJob(back, job, Optional.empty(), Optional.empty());
+        }
+
+        RerunJob withFailure(String message) {
+            return new RerunJob(back, job, Optional.of(message), Optional.empty());
+        }
+
+        RerunJob started(long id) {
+            return new RerunJob(back, job, Optional.empty(), Optional.of(id));
+        }
+
+        /** Whether the confirmation waits for Enter: nothing failed or runs. */
+        public boolean proposed() {
+            return failure.isEmpty() && running.isEmpty();
+        }
+    }
 
     /**
      * The approval of a run GitHub holds for a maintainer: its pull request and the files that pull request changes
@@ -381,7 +409,7 @@ public sealed interface RepoPopup {
             return failure.isPresent() ? List.of(IssueTemplate.blank()) : List.of();
         }
 
-        /** The contact links, listed after the templates: Enter opens one in the browser. */
+        /** The contact links, listed after the templates: o opens one in the browser. */
         public List<IssueTemplates.Link> links() {
             return templates.map(IssueTemplates::links).orElse(List.of());
         }
