@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.JobLog;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -608,6 +609,7 @@ public final class AppModel {
             case EDIT_LABELS ->
                 popupAllowed() ? openLabels() : !state.helpVisible() && onItemList() ? openBulkLabels() : Effect.NONE;
             case VIEW_DIFF -> popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
+            case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : Effect.NONE;
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
             case DRAFT ->
@@ -896,6 +898,7 @@ public final class AppModel {
             case PullPopup.Labels labels -> labelsCommand(labels, command);
             case PullPopup.Diff diff -> diffCommand(diff, command, this::setDiff, () -> setPopup(Optional.empty()));
             case PullPopup.Commits commits -> commitsCommand(commits, command);
+            case PullPopup.Links links -> linksCommand(links, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
@@ -1090,6 +1093,101 @@ public final class AppModel {
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The key J: the one linked item in this repository opens at once; several, or one elsewhere, open the list to
+     * choose from. Nothing changes on GitHub.
+     */
+    private Effect openLinked() {
+        DetailScreen detail = state.open().work().detail().orElseThrow();
+        if (detail.proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        if (detail.running().isPresent()) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        boolean pull = detail instanceof PullScreen;
+        Optional<List<Linked>> linked = detail.linked();
+        if (linked.isEmpty()) {
+            String part = pull ? "the linked issues" : "the linked pull requests";
+            String reason = (pull
+                            ? state.open().work().pull().orElseThrow().failure(PullScreen.Part.LINKED)
+                            : state.open().work().issue().orElseThrow().failure(IssueScreen.Part.LINKED))
+                    .map(message -> "Cannot read " + part + ": " + message)
+                    .orElse("Still asking GitHub for " + part);
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, reason))));
+            return Effect.NONE;
+        }
+        List<Linked> items = linked.get();
+        if (items.isEmpty()) {
+            updateDetail(current -> current.withNote(Optional.of(
+                    Note.info(pull ? "This pull request closes no issue" : "No pull request closes this issue"))));
+            return Effect.NONE;
+        }
+        if (items.size() == 1 && items.getFirst().repo().equals(state.open().repo())) {
+            return follow(items.getFirst());
+        }
+        return setPopup(Optional.of(new PullPopup.Links(items, 0)));
+    }
+
+    /** The linked items popup: Enter opens the one under the cursor here, o on GitHub. */
+    private Effect linksCommand(PullPopup.Links links, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(links.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(links.moved(1)));
+            case HOME, PAGE_UP -> setPopup(Optional.of(links.moved(-FAR)));
+            case END, PAGE_DOWN -> setPopup(Optional.of(links.moved(FAR)));
+            case OPEN -> links.chosen().map(this::follow).orElse(Effect.NONE);
+            case OPEN_BROWSER ->
+                links.chosen()
+                        .map(Linked::url)
+                        .filter(url -> !url.isBlank())
+                        .<Effect>map(Effect.OpenUrl::new)
+                        .orElse(Effect.NONE);
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * Opens a linked pull request or issue in place of the one on screen, which waits behind it: Esc comes back to it.
+     * One in another repository opens on GitHub only, with o.
+     */
+    private Effect follow(Linked item) {
+        OpenRepo open = state.open();
+        if (!item.repo().equals(open.repo())) {
+            updateDetail(current -> current.withPopup(Optional.empty())
+                    .withNote(Optional.of(Note.info(item.reference(open.repo())
+                            + " is in another repository: J, then o, opens it on GitHub"))));
+            return Effect.NONE;
+        }
+        DetailScreen from = open.work().detail().orElseThrow();
+        Optional<DetailScreen> back = Optional.of(
+                from.withPopup(Optional.empty()).withNote(Optional.empty()).withProposed(Optional.empty()));
+        return show(
+                item.kind() == WorkItem.Kind.PULL_REQUEST
+                        ? PullScreen.opening(item.number(), from.fromDashboard())
+                                .withBack(back)
+                        : IssueScreen.opening(item.number(), from.fromDashboard())
+                                .withBack(back));
+    }
+
+    /**
+     * Puts a pull request or an issue on screen, on its own tab, and reads all of it: one opened by J, or the one it
+     * left, which Esc brings back. A screen kept behind another may have missed answers, so it is read again.
+     */
+    private Effect show(DetailScreen screen) {
+        OpenRepo open = state.open();
+        RepoWork work = open.work();
+        setOpen(open.withWork(
+                switch (screen) {
+                    case PullScreen pull -> work.withSection(Section.PULLS).withPull(Optional.of(pull));
+                    case IssueScreen issue -> work.withSection(Section.ISSUES).withIssue(Optional.of(issue));
+                }));
+        return screen instanceof PullScreen ? loadPull(PullScreen.Part.all()) : loadIssue(IssueScreen.Part.all());
     }
 
     private Optional<String> pullUrl() {
@@ -4227,19 +4325,22 @@ public final class AppModel {
     }
 
     /**
-     * Esc closes a proposal first, then the pull request or issue: back to its tab, or to the dashboard when it was
-     * opened from there.
+     * Esc closes a proposal first, then the pull request or issue: back to the one J left for it, to its tab, or to the
+     * dashboard when it was opened from there.
      */
-    private void closeDetail() {
+    private Effect closeDetail() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
         if (detail.proposed().isPresent()) {
             updateDetail(current -> current.withProposed(Optional.empty()));
-            return;
+            return Effect.NONE;
         }
         // The running change is only known to this screen: leaving it would drop its result or apply it elsewhere
         if (detail.running().isPresent()) {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
-            return;
+            return Effect.NONE;
+        }
+        if (detail.back().isPresent()) {
+            return show(detail.back().get());
         }
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
@@ -4247,6 +4348,7 @@ public final class AppModel {
             state = new AppState(
                     state.home(), state.home(), state.open(), state.picker(), state.dashboard(), state.inbox(), false);
         }
+        return Effect.NONE;
     }
 
     /**
@@ -4407,6 +4509,10 @@ public final class AppModel {
 
     public void onPullComments(long requestId, int number, List<Comment> comments) {
         updatePullPart(number, pull -> pull.withComments(requestId, comments));
+    }
+
+    public void onPullLinked(long requestId, int number, List<Linked> linked) {
+        updatePullPart(number, pull -> pull.withLinked(requestId, linked));
     }
 
     public void onPullChecks(long requestId, int number, PullDetail.Checks checks) {
@@ -4642,6 +4748,10 @@ public final class AppModel {
         updateIssuePart(number, issue -> issue.withComments(requestId, comments));
     }
 
+    public void onIssueLinked(long requestId, int number, List<Linked> linked) {
+        updateIssuePart(number, issue -> issue.withLinked(requestId, linked));
+    }
+
     public void onIssueFailure(long requestId, int number, IssueScreen.Part part, String message) {
         updateIssuePart(number, issue -> issue.withFailure(requestId, part, message));
     }
@@ -4783,8 +4893,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY && state.open().work().detailOpen()) {
-            closeDetail();
-            return Effect.NONE;
+            return closeDetail();
         }
         if (state.screen() == Screen.REPOSITORY && state.open().proposed().isPresent()) {
             setOpen(state.open().withProposed(Optional.empty()));

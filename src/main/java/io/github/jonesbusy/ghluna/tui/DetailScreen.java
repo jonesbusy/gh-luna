@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.util.List;
 import java.util.Optional;
@@ -47,4 +48,12 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
     DetailScreen withNote(Optional<Note> value);
 
     DetailScreen withPopup(Optional<PullPopup> value);
+
+    /** What J may open from here: the issues a pull request closes, or the pull requests that close an issue. */
+    Optional<List<Linked>> linked();
+
+    /** The pull request or issue J left for this one, which Esc goes back to. */
+    Optional<DetailScreen> back();
+
+    DetailScreen withBack(Optional<DetailScreen> value);
 }

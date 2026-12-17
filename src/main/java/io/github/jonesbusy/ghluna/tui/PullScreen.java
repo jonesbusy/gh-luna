@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDetail.Checks;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -26,6 +27,8 @@ import java.util.Set;
  * @param cursor the row under the cursor in the conversation: the description, then the comments
  * @param popup the title editor, the label picker or the diff, over the screen
  * @param updatedAt when the last read of the screen finished: every part it asked for had answered
+ * @param linked the issues the pull request closes when it merges
+ * @param back the pull request or issue J left for this one: Esc goes back to it
  */
 public record PullScreen(
         int number,
@@ -41,7 +44,9 @@ public record PullScreen(
         Optional<Note> note,
         Optional<PullPopup> popup,
         boolean fromDashboard,
-        Optional<Instant> updatedAt)
+        Optional<Instant> updatedAt,
+        Optional<List<Linked>> linked,
+        Optional<DetailScreen> back)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. The checks need the head commit, so they follow the head. */
@@ -49,7 +54,8 @@ public record PullScreen(
         HEAD,
         REVIEWS,
         COMMENTS,
-        CHECKS;
+        CHECKS,
+        LINKED;
 
         public static Set<Part> all() {
             return EnumSet.allOf(Part.class);
@@ -59,6 +65,7 @@ public record PullScreen(
     public PullScreen {
         reviews = reviews.map(List::copyOf);
         comments = comments.map(List::copyOf);
+        linked = linked.map(List::copyOf);
         failures = Map.copyOf(failures);
         loading = Map.copyOf(loading);
     }
@@ -78,6 +85,8 @@ public record PullScreen(
                 Optional.empty(),
                 Optional.empty(),
                 fromDashboard,
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -119,7 +128,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                Optional.of(value));
+                Optional.of(value),
+                linked,
+                back);
     }
 
     /** Whether GitHub has been asked for the part and has not answered yet. What was shown before stays meanwhile. */
@@ -159,7 +170,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -198,7 +211,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public PullScreen withReviews(long requestId, List<Review> value) {
@@ -219,7 +234,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
@@ -241,7 +258,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public PullScreen withChecks(long requestId, Checks value) {
@@ -262,18 +281,65 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
-    /** Every part at once, as one answer to {@code requestId}. */
+    /** Every part at once, as one answer to {@code requestId}. A detail carries no link: it closes no issue. */
     public PullScreen withDetail(long requestId, PullDetail value) {
         return withHead(requestId, value.pull())
                 .withReviews(requestId, value.reviews())
                 .withComments(requestId, value.comments())
-                .withChecks(requestId, value.checks());
+                .withChecks(requestId, value.checks())
+                .withLinked(requestId, List.of());
     }
 
     /** A part could not be read. What was shown before stays, with the reason next to it. */
+    public PullScreen withLinked(long requestId, List<Linked> value) {
+        if (!awaits(Part.LINKED, requestId)) {
+            return this;
+        }
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                cleared(Part.LINKED),
+                done(Part.LINKED, loading),
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                Optional.of(value),
+                back);
+    }
+
+    @Override
+    public PullScreen withBack(Optional<DetailScreen> value) {
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                value);
+    }
+
     public PullScreen withFailure(long requestId, Part part, String message) {
         if (!awaits(part, requestId)) {
             return this;
@@ -294,7 +360,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     @Override
@@ -313,7 +381,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
@@ -331,7 +401,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
@@ -349,7 +421,9 @@ public record PullScreen(
                 note,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public PullScreen withNote(Optional<Note> value) {
@@ -367,7 +441,9 @@ public record PullScreen(
                 value,
                 popup,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     public PullScreen withPopup(Optional<PullPopup> value) {
@@ -385,7 +461,9 @@ public record PullScreen(
                 note,
                 value,
                 fromDashboard,
-                updatedAt);
+                updatedAt,
+                linked,
+                back);
     }
 
     /**
@@ -409,6 +487,7 @@ public record PullScreen(
             case PullPopup.Compose compose -> compose.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
             case PullPopup.Commits ignored -> Optional.<PullChange>empty();
+            case PullPopup.Links ignored -> Optional.<PullChange>empty();
             case PullPopup.Checks checks -> checks.change();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();

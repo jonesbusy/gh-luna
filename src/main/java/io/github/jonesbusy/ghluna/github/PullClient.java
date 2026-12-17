@@ -54,6 +54,9 @@ public class PullClient {
     /** Changed files and repository labels per request: one page, the most GitHub returns at once. */
     public static final int PAGE_LIMIT = 100;
 
+    /** Linked pull requests and issues read per item: a few in practice. */
+    public static final int LINKED_LIMIT = 10;
+
     private static final ObjectMapper JSON = GitHubHttp.JSON;
 
     private static final String PULLS = "pulls";
@@ -486,6 +489,73 @@ public class PullClient {
                     instant(commit.path("author"), "date")));
         });
         return list;
+    }
+
+    /**
+     * Blocking. The issues the pull request closes when it merges, from a closing keyword or a link made by hand: the
+     * first {@link #LINKED_LIMIT}. Only GraphQL lists them.
+     */
+    public List<Linked> closingIssues(RepoRef repo, int number) throws IOException {
+        return linked(repo, number, """
+                query($owner: String!, $name: String!, $number: Int!, $limit: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    item: pullRequest(number: $number) {
+                      links: closingIssuesReferences(first: $limit) {
+                        nodes { number title state url repository { nameWithOwner } }
+                      }
+                    }
+                  }
+                }""", WorkItem.Kind.ISSUE);
+    }
+
+    /**
+     * Blocking. The pull requests that close the issue, open, merged or closed: the first {@link #LINKED_LIMIT}. Only
+     * GraphQL lists them.
+     */
+    public List<Linked> closingPulls(RepoRef repo, int number) throws IOException {
+        return linked(repo, number, """
+                query($owner: String!, $name: String!, $number: Int!, $limit: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    item: issue(number: $number) {
+                      links: closedByPullRequestsReferences(first: $limit, includeClosedPrs: true) {
+                        nodes { number title state url repository { nameWithOwner } }
+                      }
+                    }
+                  }
+                }""", WorkItem.Kind.PULL_REQUEST);
+    }
+
+    private List<Linked> linked(RepoRef repo, int number, String query, WorkItem.Kind kind) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("number", number);
+        variables.put("limit", LINKED_LIMIT);
+        JsonNode nodes = graphql(query, variables)
+                .path("data")
+                .path("repository")
+                .path("item")
+                .path("links")
+                .path("nodes");
+        List<Linked> links = new ArrayList<>();
+        nodes.forEach(node -> {
+            Optional<RepoRef> owner = RepoRef.parse(text(node.path("repository"), "nameWithOwner"));
+            int linkedNumber = node.path("number").asInt(0);
+            if (owner.isPresent() && linkedNumber > 0) {
+                links.add(new Linked(
+                        kind,
+                        owner.get(),
+                        linkedNumber,
+                        text(node, "title"),
+                        switch (text(node, "state")) {
+                            case "MERGED" -> WorkItem.State.MERGED;
+                            case "CLOSED" -> WorkItem.State.CLOSED;
+                            default -> WorkItem.State.OPEN;
+                        },
+                        text(node, "url")));
+            }
+        });
+        return links;
     }
 
     /** Blocking. The files one commit changes, with their patches, in GitHub's order. */

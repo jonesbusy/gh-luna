@@ -105,6 +105,11 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   `←` `→` jump between files, and `o` opens the files tab on GitHub. It shows the first 100 files; a binary file, or
   one too large for GitHub to send, says so.
+- **Linked issues:** the issues the pull request closes when it merges show under its title, each with its state:
+  those GitHub links from a closing keyword in the description (`Fixes #12`) or by hand in the sidebar. A bare `#12`
+  mention is not a link. `J` opens the linked issue; with several, or one in another repository, it lists them to
+  choose from (`o` there opens one on GitHub). `Esc` comes back to the pull request. An issue in another repository
+  opens on GitHub only.
 - **Commits:** `Tab` in the diff lists the commits of the pull request, oldest first (the first 100), with their short
   hash, headline, author and age. Enter on a commit shows its own diff, laid out as the whole diff is; `Esc` goes back
   to the commits, and `Tab` back to the whole diff. `o` opens the commit on GitHub.
@@ -154,6 +159,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 - **Issue screen:** its title, its state (open, or closed as completed or not planned), author, labels, assignees and
   link, then its description and the latest 30 comments, newest first. `e`, `l`, `i` and `u` work as on a pull request.
+- **Linked pull requests:** the pull requests that close the issue, open, merged or closed, show under its labels. `J`
+  opens one, as on a [pull request](#pull-requests), and `Esc` comes back to the issue.
 - **New issue from a template:** `n` on the issues tab lists the repository's issue templates (issue forms and
   Markdown templates in `.github/ISSUE_TEMPLATE`, or the owner's `.github` repository when it has none), then the blank
   issue when the repository allows one, then its contact links, which `o` opens in the browser. An issue form becomes the Markdown GitHub writes from

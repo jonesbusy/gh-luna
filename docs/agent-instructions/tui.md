@@ -21,6 +21,10 @@
   popup waits behind the confirmation, as the Copilot popup does. `PullPlan.updateOffer` puts `b` in the status bar
   only where GitHub says the branch is behind.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
+  `J` follows a link (`DetailScreen.linked`, the `LINKED` part of either screen): the issues a pull request closes, or
+  the pull requests that close an issue. One in the same repository opens at once; otherwise `PullPopup.Links` lists
+  them. The new screen keeps the one it left in `back`, and Esc puts that back (`AppModel.show`) and reads it again,
+  since its answers were dropped meanwhile. Tab leaves the whole trail.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. The workflow
   runs GitHub holds for a maintainer (`PullDetail.Checks.approval`) are listed above the checks; `a` there puts them in

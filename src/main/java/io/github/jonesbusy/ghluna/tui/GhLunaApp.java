@@ -714,6 +714,14 @@ public final class GhLunaApp extends ToolkitApp {
                     },
                     message -> () -> model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message));
         }
+        if (parts.contains(PullScreen.Part.LINKED)) {
+            part(
+                    () -> {
+                        var linked = pulls.closingIssues(load.repo(), number);
+                        return () -> model.onPullLinked(id, number, linked);
+                    },
+                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.LINKED, message));
+        }
         if (parts.contains(PullScreen.Part.HEAD)) {
             Thread.ofVirtual().name("gh-luna-pull").start(() -> {
                 PullRequest head;
@@ -752,6 +760,14 @@ public final class GhLunaApp extends ToolkitApp {
                         return () -> model.onIssueHead(id, issue);
                     },
                     message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message));
+        }
+        if (load.parts().contains(IssueScreen.Part.LINKED)) {
+            part(
+                    () -> {
+                        var linked = pulls.closingPulls(load.repo(), number);
+                        return () -> model.onIssueLinked(id, number, linked);
+                    },
+                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message));
         }
         if (load.parts().contains(IssueScreen.Part.COMMENTS)) {
             part(

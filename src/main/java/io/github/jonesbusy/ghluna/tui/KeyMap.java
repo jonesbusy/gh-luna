@@ -374,6 +374,33 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /**
+     * A pull request or an issue with linked items: J goes to them, next to Esc since both move between screens and
+     * the bar keeps its first hints. Reached from another one with J, Esc goes back to it: {@code back} names it.
+     */
+    public static List<Hint> withLinked(List<Hint> hints, boolean linked, Optional<String> back) {
+        List<Hint> next = new ArrayList<>(hints.stream()
+                .map(hint -> back.isPresent()
+                                && hint.key().equals("esc")
+                                && hint.label().startsWith("back")
+                        ? new Hint("esc", "back to " + back.get())
+                        : hint)
+                .toList());
+        if (linked) {
+            int esc = next.stream().map(Hint::key).toList().indexOf("esc");
+            next.add(esc + 1, new Hint("J", "linked"));
+        }
+        return List.copyOf(next);
+    }
+
+    /** The linked items popup: Enter opens one here, o on GitHub. */
+    public static final List<Hint> LINKS_HINTS = List.of(
+            new Hint("↑↓", "choose"),
+            new Hint("enter", "open"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     /** A pull request or an issue opened from the inbox: Esc goes back there, and its hint says so. */
     public static List<Hint> backToInbox(List<Hint> hints) {
         return hints.stream()
@@ -812,7 +839,7 @@ public final class KeyMap {
     }
 
     public static final List<Hint> ALL_HINTS = List.of(
-            new Hint("↑ ↓ j k", "Move the selection"),
+            new Hint("↑ ↓ j k J", "Move the selection; J: linked pull or issue"),
             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d N p", "Dashboard, inbox, or the repository list"),
@@ -1039,6 +1066,9 @@ public final class KeyMap {
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;
+        }
+        if (event.isChar('J')) {
+            return Command.LINKED;
         }
         if (event.isChar('k')) {
             return Command.MOVE_UP;

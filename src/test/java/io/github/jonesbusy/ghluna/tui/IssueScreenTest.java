@@ -103,6 +103,8 @@ class IssueScreenTest {
         model.onIssueHead(id, IssueFixtures.open());
         assertTrue(issue(model).updatedAt().isEmpty());
         model.onIssueComments(id, 7, COMMENTS);
+        assertTrue(issue(model).updatedAt().isEmpty(), "the linked pull requests are still on their way");
+        model.onIssueLinked(id, 7, List.of());
         assertTrue(issue(model).updatedAt().isPresent());
         assertFalse(issue(model).busy());
     }
