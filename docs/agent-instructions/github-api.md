@@ -61,8 +61,8 @@
   about a change under `.github/`; unreadable files are unknown, never "no change". A run from a fork lists no pull
   request, so the actions tab finds it with `GET .../pulls?head={fork owner}:{branch}`. There is no re-run and no
   cancel: adding one is a write, so update the scope in `docs/features.md#what-gh-luna-writes` first.
-- The inbox is in `NotificationsClient`: `GET /notifications` (one page of 50, `all=true` unless the user asks for
-  unread only), and three writes on a thread, each after its confirmation: mark read (`PATCH
+- The inbox is in `NotificationsClient`: `GET /notifications` (one page of 50, unread only until the user asks for
+  the read ones with `all=true`), and three writes on a thread, each after its confirmation: mark read (`PATCH
   /notifications/threads/{id}`), mark done (`DELETE /notifications/threads/{id}`) and unsubscribe (`DELETE
   .../threads/{id}/subscription`). A thread id must be digits before it goes in a path. A 403 or 404 on the list is
   `InboxRefused`, which says that fine-grained tokens cannot read notifications. There is no "mark unread" and no undo

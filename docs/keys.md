@@ -36,7 +36,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change |
-| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: unread threads only, or the read ones too |
+| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list the read threads too, or unread ones only again |
 
 ## Pull requests and issues
 

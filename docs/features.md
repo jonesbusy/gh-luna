@@ -26,7 +26,7 @@ first; `h` shows them.
 
 ## Inbox
 
-Your GitHub notifications, newest first: the inbox you see on github.com/notifications. `N` opens it, and so does `Tab`
+Your unread GitHub notifications, newest first: the inbox you see on github.com/notifications. `N` opens it, and so does `Tab`
 from the dashboard. The header counts the unread threads once the inbox has been read: when gh-luna starts on the
 dashboard, or the first time you open the inbox. `r` reads it again; nothing is polled in the background.
 
@@ -38,8 +38,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
   marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
   the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can.
-- **Unread only:** `c` asks GitHub for unread threads only, and `c` again lists the read ones too. `/` filters and `S`
-  sorts, see [Filtering and sorting](configuration.md#filtering-and-sorting).
+- **Unread first:** the inbox lists unread threads only at first, as GitHub's does. `c` lists the read ones too, and
+  `c` again goes back to unread only. `/` filters and `S` sorts, see
+  [Filtering and sorting](configuration.md#filtering-and-sorting).
 - **Limits:** gh-luna reads the latest 50 threads. The inbox needs a classic token with the `notifications` or `repo`
   scope, which `gh auth login` grants: GitHub refuses notifications to fine-grained tokens. See
   [authentication](configuration.md#authentication).

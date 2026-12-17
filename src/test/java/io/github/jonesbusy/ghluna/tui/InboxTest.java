@@ -59,6 +59,10 @@ class InboxTest {
 
     /** Started on the dashboard: the inbox is read with it. */
     private static AppModel started() {
+        return started(List.of(REVIEW, MENTION, RELEASE));
+    }
+
+    private static AppModel started(List<Notification> threads) {
         AppModel model = new AppModel(
                 new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         Effect start = model.start();
@@ -68,12 +72,16 @@ class InboxTest {
                         .map(effect -> ((Effect.LoadInbox) effect).requestId())
                         .findFirst()
                         .orElseThrow();
-        model.onInbox(id, List.of(REVIEW, MENTION, RELEASE));
+        model.onInbox(id, threads);
         return model;
     }
 
     private static AppModel inbox() {
-        AppModel model = started();
+        return inbox(List.of(REVIEW, MENTION, RELEASE));
+    }
+
+    private static AppModel inbox(List<Notification> threads) {
+        AppModel model = started(threads);
         assertEquals(Effect.NONE, model.update(Command.SHOW_INBOX));
         return model;
     }
@@ -97,7 +105,7 @@ class InboxTest {
                 new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         assertInstanceOf(Effect.Load.class, model.start());
         Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.SHOW_INBOX));
-        assertFalse(load.unreadOnly());
+        assertTrue(load.unreadOnly(), "unread threads only at first, as on GitHub");
         assertEquals(Screen.INBOX, model.state().screen());
         assertEquals(Screen.INBOX, model.state().home());
 
@@ -252,11 +260,14 @@ class InboxTest {
     }
 
     @Test
-    void cListsUnreadThreadsOnlyAndReadsAgain() {
+    void cListsTheReadThreadsTooThenUnreadOnlyAgain() {
         AppModel model = inbox();
-        Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
-        assertTrue(load.unreadOnly());
         assertTrue(model.state().inbox().unreadOnly());
+        Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        assertFalse(load.unreadOnly());
+        assertFalse(model.state().inbox().unreadOnly());
+        load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        assertTrue(load.unreadOnly());
     }
 
     @Test
@@ -308,7 +319,7 @@ class InboxTest {
 
     @Test
     void inbox80x24() throws IOException {
-        AppModel model = inbox();
+        AppModel model = inbox(List.of(REVIEW, MENTION));
         model.update(Command.MOVE_DOWN);
         model.update(Command.MARK);
         ScreensGoldenTest.assertGolden("inbox-80x24.txt", model, 80, 24);
@@ -316,13 +327,21 @@ class InboxTest {
 
     @Test
     void inboxDoneAwaitingEnter80x24() throws IOException {
-        AppModel model = inbox();
+        AppModel model = inbox(List.of(REVIEW, MENTION));
         model.update(Command.EDIT_TITLE);
         ScreensGoldenTest.assertGolden("inbox-done-80x24.txt", model, 80, 24);
     }
 
     @Test
     void inboxOnASmallTerminal60x16() throws IOException {
-        ScreensGoldenTest.assertGolden("inbox-60x16.txt", inbox(), 60, 16);
+        ScreensGoldenTest.assertGolden("inbox-60x16.txt", inbox(List.of(REVIEW, MENTION)), 60, 16);
+    }
+
+    @Test
+    void inboxWithTheReadThreadsToo80x24() throws IOException {
+        AppModel model = inbox();
+        Effect.LoadInbox load = (Effect.LoadInbox) model.update(Command.CHANGE_SCOPE);
+        model.onInbox(load.requestId(), List.of(REVIEW, MENTION, RELEASE));
+        ScreensGoldenTest.assertGolden("inbox-all-80x24.txt", model, 80, 24);
     }
 }

@@ -25,7 +25,7 @@ import java.util.function.Predicate;
  * @param failure why GitHub could not list them
  * @param signIn whether there is no token to ask with
  * @param loading whether a read is on its way; the threads read before stay on screen meanwhile
- * @param unreadOnly whether GitHub is asked for unread threads only ({@code c}); otherwise read ones come too
+ * @param unreadOnly whether GitHub is asked for unread threads only, as at first; {@code c} lists the read ones too
  * @param cursor the row under the cursor, among the rows the filter keeps
  * @param filter the keyword typed after {@code /}; its stale flag and order are not used here
  * @param sort the order of the rows
@@ -158,7 +158,7 @@ public record Inbox(
                 Optional.empty(),
                 false,
                 false,
-                false,
+                true,
                 0,
                 ListFilter.initial(),
                 InboxSort.NEWEST,

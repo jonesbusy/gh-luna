@@ -38,7 +38,7 @@ confirm it.
 ## Features
 
 - **Dashboard:** your pull requests, review requests, and everything assigned to you, in one screen.
-- **Inbox:** your GitHub notifications. Open a thread on its screen, mark it read or done, or unsubscribe from it.
+- **Inbox:** your unread GitHub notifications. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a read-only file viewer.
 - **Pull requests:** reviews, checks, diff, comments. Approve, merge (with auto-merge), toggle draft, or ask Copilot
