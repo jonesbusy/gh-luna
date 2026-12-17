@@ -411,6 +411,7 @@ public record PullScreen(
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
             case PullPopup.Copilot copilot -> copilot.change();
+            case PullPopup.Update update -> update.change();
         });
     }
 

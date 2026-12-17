@@ -545,6 +545,35 @@ class PullClientTest {
     }
 
     @Test
+    void updateBranchRebasesOnlyTheHeadTheUserSaw() throws IOException {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply("POST", "/graphql", 200, "{\"data\":{}}");
+        client(Optional.of(TOKEN)).updateBranch(REPO, 42, "abc123", UpdateMethod.REBASE);
+        assertTrue(lastBody.contains("updatePullRequestBranch"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"PR_abc\""), lastBody);
+        assertTrue(lastBody.contains("\"method\":\"REBASE\""), lastBody);
+        assertTrue(lastBody.contains("\"head\":\"abc123\""), lastBody);
+    }
+
+    @Test
+    void updateBranchWithoutAHeadShaSendsNothing() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> client(Optional.of(TOKEN)).updateBranch(REPO, 42, "", UpdateMethod.MERGE));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void aRefusedBranchUpdateCarriesGitHubsReason() {
+        reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Rebase failed: conflicts\"}]}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).updateBranch(REPO, 42, "abc123", UpdateMethod.REBASE));
+        assertEquals("Rebase failed: conflicts", failure.getMessage());
+    }
+
+    @Test
     void aRefusedDraftChangeCarriesGitHubsReason() {
         reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
         reply(

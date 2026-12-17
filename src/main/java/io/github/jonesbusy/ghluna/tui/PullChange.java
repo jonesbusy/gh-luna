@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.RunApproval;
+import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +50,9 @@ public sealed interface PullChange {
      * is asked again of the app that created it.
      */
     record RerunCheck(String name, Optional<Long> jobId, long checkRunId) implements PullChange {}
+
+    /** How the update popup brings the base branch into the pull request's branch. */
+    record UpdateBranch(UpdateMethod method) implements PullChange {}
 
     /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
     record Merge(MergeMethod method) implements PullChange {}

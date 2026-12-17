@@ -45,7 +45,7 @@ confirm it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a read-only file viewer.
 - **Pull requests:** reviews, checks, diff, comments. Approve (or withdraw your approval), merge (with auto-merge),
-  toggle draft, re-run a flaky check, or ask Copilot for a review.
+  update the branch (merge commit or rebase), toggle draft, re-run a flaky check, or ask Copilot for a review.
 - **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a

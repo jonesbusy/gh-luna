@@ -53,6 +53,7 @@ public sealed interface Action {
         VIEW_DIFF,
         /** C: every check of a pull request's head commit, and the log of a GitHub Actions job among them. */
         CHECKS,
+        /** b: the branch picker on the overview; on a pull request, the popup that updates its branch. */
         BRANCHES,
         SHOW_PICKER,
         SHOW_DASHBOARD,

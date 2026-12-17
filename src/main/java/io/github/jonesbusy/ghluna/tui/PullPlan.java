@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.util.ArrayList;
 import java.util.List;
@@ -138,6 +139,9 @@ public final class PullPlan {
             return Optional.of("Copilot reviews open pull requests only: " + name + " is "
                     + (pull.state() == WorkItem.State.MERGED ? "merged" : "closed"));
         }
+        if (operation == PullOperation.UPDATE_BRANCH) {
+            return updateRefusal(pull, name);
+        }
         // GitHub lets a closed or merged pull request be renamed, relabelled, commented on and assigned
         if (operation.edit()) {
             return Optional.empty();
@@ -205,6 +209,31 @@ public final class PullPlan {
         return Optional.empty();
     }
 
+    /**
+     * The branch of an open pull request can take its base branch, unless they conflict. Whether it is behind is not
+     * always known, as GitHub says "behind" only where branch protection asks for an up-to-date branch: GitHub
+     * answers the rest.
+     */
+    private static Optional<String> updateRefusal(PullRequest pull, String name) {
+        if (pull.state() != WorkItem.State.OPEN) {
+            return Optional.of(
+                    pull.state() == WorkItem.State.MERGED
+                            ? name + " is already merged"
+                            : name + " is closed: reopen it on GitHub first");
+        }
+        if (conflicts(pull)) {
+            return Optional.of(name + " conflicts with " + pull.base() + ": resolve the conflicts first");
+        }
+        return Optional.empty();
+    }
+
+    /** Whether the status bar offers b: GitHub says the pull request must take its base branch before it merges. */
+    public static boolean updateOffer(Optional<PullDetail> detail) {
+        return detail.filter(value -> "behind".equals(value.pull().mergeState()))
+                        .isPresent()
+                && refusal(detail, PullOperation.UPDATE_BRANCH).isEmpty();
+    }
+
     /** Auto-merge waits on a requirement: offered only where one is missing and the repository allows it. */
     private static Optional<String> autoMergeRefusal(PullRequest pull, String name) {
         if (pull.autoMerge().isPresent()) {
@@ -253,6 +282,7 @@ public final class PullPlan {
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";
             case AUTO_MERGE -> "Merge #" + pull.number() + " once the required reviews and checks pass?";
             case DISABLE_AUTO_MERGE -> "Turn off auto-merge for #" + pull.number() + "?";
+            case UPDATE_BRANCH -> "Update #" + pull.number() + " with " + pull.base() + "?";
             case MARK_READY -> "Mark #" + pull.number() + " ready for review?";
             case CONVERT_TO_DRAFT ->
                 "Convert #" + pull.number() + " to a draft? It cannot merge until it is marked ready again.";
@@ -274,7 +304,18 @@ public final class PullPlan {
 
     /** The question for a rename or a label change, naming what it writes. */
     public static String question(PullDetail detail, PullChange change) {
+        if (change instanceof PullChange.UpdateBranch update) {
+            return updateQuestion(detail.pull(), update.method());
+        }
         return question(detail.pull().number(), change);
+    }
+
+    /** A rebase rewrites the pull request's commits: the question says so, as a local copy then needs a reset. */
+    private static String updateQuestion(PullRequest pull, UpdateMethod method) {
+        String ask = "Update #" + pull.number() + " with " + pull.base() + " " + method.words() + "?";
+        return method == UpdateMethod.REBASE
+                ? ask + " Its commits get new shas: reset any local copy of " + pull.head() + " afterwards."
+                : ask;
     }
 
     /** The question for a rename or a label change of #{@code number}, pull request or issue. */
@@ -302,6 +343,8 @@ public final class PullPlan {
             case PullChange.Merge merge ->
                 "Merge #" + number + " " + merge.method().words() + "?";
             case PullChange.CopilotReview review -> copilotQuestion(number, review);
+            case PullChange.UpdateBranch update ->
+                "Update #" + number + " " + update.method().words() + "?";
             case PullChange.ApproveRuns runs -> RunApprovalText.question(runs.approval());
             case PullChange.RerunCheck check ->
                 "Re-run the check \u201c" + check.name() + "\u201d of #" + number + " on the same commit?";
