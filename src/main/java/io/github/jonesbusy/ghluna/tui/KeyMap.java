@@ -254,8 +254,9 @@ public final class KeyMap {
 
     /**
      * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a change
-     * proposed on the marked items. a, m and x appear only once something is marked; i and u act on the marked items, or
-     * on the one under the cursor, so u shows on the assigned tile and i elsewhere until something is marked.
+     * proposed on the marked items. a, m, x, i and u act on the marked items, or on the one under the cursor: a and m come
+     * first once something is marked, after Enter otherwise. u shows on the assigned tile and i elsewhere until something
+     * is marked.
      */
     public static List<Hint> dashboardHints(boolean marked, boolean proposed) {
         return dashboardHints(marked, proposed, false);
@@ -298,7 +299,12 @@ public final class KeyMap {
             hints.add(new Hint("esc", "clear"));
         }
         hints.add(new Hint("enter", "open"));
-        // After Enter: the bar drops the middle hints first, and x on the cursor's item is less common than opening it
+        // After Enter: the bar drops the middle hints first, and a change on the cursor's item is less common than
+        // opening it
+        if (!marked) {
+            hints.add(new Hint("a", "approve"));
+            hints.add(new Hint("m", "merge"));
+        }
         hints.add(new Hint("x", "close"));
         hints.add(new Hint("t", "draft/ready"));
         hints.add(new Hint("l", "labels"));
@@ -455,13 +461,11 @@ public final class KeyMap {
                 reset,
                 branches,
                 delete,
-                true,
                 false);
     }
 
     /**
-     * As above. {@code marked} is whether the list on screen has marks, which a and m act on; {@code escClears} is
-     * whether Esc first clears the marks or the last bulk note rather than going back.
+     * As above. {@code escClears} is whether Esc first clears the marks or the last bulk note rather than going back.
      */
     public static List<Hint> repositoryTabHints(
             Section section,
@@ -476,7 +480,6 @@ public final class KeyMap {
             boolean reset,
             boolean branches,
             Optional<String> delete,
-            boolean marked,
             boolean escClears) {
         List<Hint> hints = new ArrayList<>();
         // On the overview, the operations it offers come before tab: the header already shows the tabs
@@ -539,7 +542,7 @@ public final class KeyMap {
             hints.add(new Hint("c", closed ? "open only" : "show closed"));
             if (section == Section.PULLS) {
                 hints.add(new Hint("space", "mark"));
-                hints.add(marked ? new Hint("a m x", "approve, merge or close") : new Hint("x", "close"));
+                hints.add(new Hint("a m x", "approve, merge or close"));
                 hints.add(new Hint("t", "draft/ready"));
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));

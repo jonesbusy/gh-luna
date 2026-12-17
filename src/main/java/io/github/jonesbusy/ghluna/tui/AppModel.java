@@ -2146,14 +2146,22 @@ public final class AppModel {
                 && state.open().work().pull().isEmpty();
     }
 
-    /** a, m or x on the dashboard: proposes the change on every marked pull request, for Enter to confirm. */
+    /**
+     * a, m or A on the dashboard: proposes the change on every marked pull request, or on the one under the cursor when
+     * nothing is marked, for Enter to confirm.
+     */
     private Effect proposeBulk(PullOperation operation) {
         Dashboard.Bulk bulk = state.dashboard().bulk();
         if (bulk.running().isPresent()) {
             return refuseBulk(WAIT);
         }
         if (bulk.marked().isEmpty()) {
-            return refuseBulk("Mark pull requests with space first");
+            Optional<WorkItem> item = state.dashboard().selected().map(Dashboard.Row::item);
+            if (item.isEmpty()) {
+                return refuseBulk("Nothing selected");
+            }
+            Optional<String> refusal = cursorRefusal(item.get(), operation);
+            return refusal.isPresent() ? refuseBulk(refusal.get()) : proposeOn(operation, List.of(item.get()));
         }
         if (bulk.marked().stream().anyMatch(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)) {
             return refuseBulk(operation.label() + " is for pull requests: unmark the issues first");
@@ -2369,15 +2377,39 @@ public final class AppModel {
         };
     }
 
+    /**
+     * a, m or A on the pull requests tab: proposes the change on the marked pull requests, or on the one under the cursor
+     * when nothing is marked, for Enter to confirm.
+     */
     private Effect proposeRepoBulk(PullOperation operation) {
         if (state.open().work().bulk().running().isPresent()) {
             return refuseRepoBulk(WAIT);
         }
         List<WorkItem> marked = repoMarks();
-        if (marked.isEmpty()) {
-            return refuseRepoBulk("Mark pull requests with space first");
+        if (!marked.isEmpty()) {
+            return proposeRepoOn(operation, marked);
         }
-        return proposeRepoOn(operation, marked);
+        Optional<WorkItem> item = state.open().work().pane().flatMap(Pane::selected);
+        if (item.isEmpty()) {
+            return refuseRepoBulk("Nothing selected");
+        }
+        Optional<String> refusal = cursorRefusal(item.get(), operation);
+        return refusal.isPresent() ? refuseRepoBulk(refusal.get()) : proposeRepoOn(operation, List.of(item.get()));
+    }
+
+    /**
+     * Why a pull request change cannot be proposed on the item under the cursor, from what the list shows of it. The run
+     * reads each pull request again and checks the rest.
+     */
+    private static Optional<String> cursorRefusal(WorkItem item, PullOperation operation) {
+        if (item.kind() != WorkItem.Kind.PULL_REQUEST) {
+            return Optional.of("#" + item.number() + " is an issue: " + operation.label() + " is for pull requests");
+        }
+        if (item.state() != WorkItem.State.OPEN) {
+            return Optional.of("#" + item.number() + " is already "
+                    + (item.state() == WorkItem.State.MERGED ? "merged" : "closed"));
+        }
+        return Optional.empty();
     }
 
     private Effect proposeRepoAssignment(PullOperation operation) {

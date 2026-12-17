@@ -57,15 +57,22 @@ class RepoBulkTest {
     }
 
     @Test
-    void approveWithNothingMarkedAsksForAMarkFirst() {
+    void approveAndMergeWithNothingMarkedProposeThePullRequestUnderTheCursor() {
         AppModel model = pulls();
+        selectPull(model, 43);
 
         model.update(Command.APPROVE);
+        Dashboard.Bulk.Proposal approve =
+                model.state().open().work().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.APPROVE, approve.operation());
+        assertEquals(List.of(43), approve.items().stream().map(WorkItem::number).toList());
 
-        assertTrue(model.state().open().work().bulk().proposed().isEmpty());
-        assertEquals(
-                "Mark pull requests with space first",
-                model.state().open().work().bulk().note().orElseThrow().text());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.MERGE);
+        Dashboard.Bulk.Proposal merge =
+                model.state().open().work().bulk().proposed().orElseThrow();
+        assertEquals(PullOperation.MERGE, merge.operation());
+        assertEquals(List.of(43), merge.items().stream().map(WorkItem::number).toList());
     }
 
     @Test
