@@ -49,7 +49,7 @@ on the marked items, or the one under the cursor.
 | `A` | Withdraw your approval of pull requests: GitHub dismisses it and asks for your review again, so each one is back in *Review requested* |
 | `m` | Pull request: open the merge popup (merge commit, squash, rebase, auto-merge with one of them, admin merge, or turning auto-merge off). In a list: merge the marked pull requests, never as an admin |
 | `x` | Close pull requests without merging, or issues as completed. On the proposal, `x` again switches an issue between completed and not planned |
-| `t` | Open pull request: mark the draft ready for review, or convert it to a draft |
+| `t` | Mark drafts ready for review, or convert pull requests to drafts. In a list, the marked pull requests must be all drafts or all ready |
 | `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive) |
 | `i` / `u` | Add / remove yourself as an assignee. Other assignees stay |
 | `l` | Edit labels: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked labels |

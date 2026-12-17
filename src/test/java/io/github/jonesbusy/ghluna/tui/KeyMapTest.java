@@ -216,6 +216,24 @@ class KeyMapTest {
     }
 
     @Test
+    void tChangesTheDraftStateFromThePullRequestListsButNotTheIssuesTab() {
+        List<String> pulls =
+                KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "dashboard").stream()
+                        .map(KeyMap.Hint::key)
+                        .toList();
+        List<String> issues =
+                KeyMap.repositoryTabHints(Section.ISSUES, Optional.empty(), false, false, "dashboard").stream()
+                        .map(KeyMap.Hint::key)
+                        .toList();
+        List<String> dashboard = KeyMap.dashboardHints(false, false).stream()
+                .map(KeyMap.Hint::key)
+                .toList();
+        assertTrue(pulls.contains("t"), pulls.toString());
+        assertFalse(issues.contains("t"), issues.toString());
+        assertTrue(dashboard.contains("t"), dashboard.toString());
+    }
+
+    @Test
     void nOpensANewIssueOnlyOnTheIssuesTab() {
         assertEquals(Command.FORK, KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('n'), KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.EDIT));
