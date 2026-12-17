@@ -47,7 +47,10 @@
   writes. A new write needs a user confirmation on a repository screen and an update to the scope in `docs/features.md#what-gh-luna-writes`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it past branch protection from an
   admin or a ruleset bypass actor. The screen offers it only when the merge is blocked and the token's user can
-  bypass: `permissions.admin` of the base repository, otherwise GraphQL's `viewerCanMergeAsAdmin`, asked by
+  bypass: `permissions.admin` of the base repository when the pull request carries it, otherwise the rulesets of the
+  base branch (`GET .../rules/branches/{base}`, then `GET .../rulesets/{id}` for each): every one must give
+  `current_user_can_bypass` as `always`, `pull_requests_only` or `exempt`. GraphQL's `viewerCanMergeAsAdmin` is the
+  last resort, for classic branch protection: it is false for a bypass limited to pull requests. All of it is asked by
   `PullClient.pull` only for an open, blocked pull request.
 - The merge popup reads the repository's merge settings with `GET /repos/{repo}` (`PullClient.mergeSettings`), next to
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.

@@ -206,6 +206,36 @@ class PullClientTest {
     }
 
     @Test
+    void aRulesetBypassLimitedToPullRequestsOffersTheAdminMerge() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"node_id":"PR_abc","title":"t","state":"open","mergeable":true,
+                 "mergeable_state":"blocked","user":{"login":"alice"},"head":{"ref":"h","sha":"s"},
+                 "base":{"ref":"release/1.x","repo":{}}}""");
+        reply("GET", "/repos/octocat/gh-luna/rules/branches/release/1.x", 200, """
+                [{"type":"pull_request","ruleset_id":7},{"type":"deletion","ruleset_id":7},
+                 {"type":"required_status_checks","ruleset_id":8}]""");
+        reply("GET", "/repos/octocat/gh-luna/rulesets/7", 200, "{\"current_user_can_bypass\":\"pull_requests_only\"}");
+        reply("GET", "/repos/octocat/gh-luna/rulesets/8", 200, "{\"current_user_can_bypass\":\"always\"}");
+        assertTrue(client(Optional.of(TOKEN)).pull(REPO, 42).adminAccess());
+        assertFalse(requests.contains("POST /graphql"), requests.toString());
+    }
+
+    @Test
+    void oneRulesetTheUserCannotBypassLeavesTheAnswerToGraphql() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"node_id":"PR_abc","title":"t","state":"open","mergeable":true,
+                 "mergeable_state":"blocked","user":{"login":"alice"},"head":{"ref":"h","sha":"s"},
+                 "base":{"ref":"main","repo":{}}}""");
+        reply("GET", "/repos/octocat/gh-luna/rules/branches/main", 200, """
+                [{"type":"pull_request","ruleset_id":7},{"type":"required_signatures","ruleset_id":9}]""");
+        reply("GET", "/repos/octocat/gh-luna/rulesets/7", 200, "{\"current_user_can_bypass\":\"always\"}");
+        reply("GET", "/repos/octocat/gh-luna/rulesets/9", 200, "{\"current_user_can_bypass\":\"never\"}");
+        reply("POST", "/graphql", 200, "{\"data\":{\"node\":{\"viewerCanMergeAsAdmin\":false}}}");
+        assertFalse(client(Optional.of(TOKEN)).pull(REPO, 42).adminAccess());
+        assertTrue(requests.contains("POST /graphql"), requests.toString());
+    }
+
+    @Test
     void whenGitHubCannotTellWhetherTheUserMayBypassNoAdminMergeIsOffered() throws IOException {
         reply("GET", PULL, 200, """
                 {"number":42,"node_id":"PR_abc","title":"t","state":"open","mergeable":true,
