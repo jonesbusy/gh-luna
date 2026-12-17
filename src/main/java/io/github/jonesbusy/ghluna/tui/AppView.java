@@ -3096,11 +3096,6 @@ public final class AppView {
                                             .isEmpty()
                                     ? Optional.of("delete fork")
                                     : Optional.empty()),
-                    open.work().bulk().marked().stream()
-                            .anyMatch(item -> item.kind()
-                                    == (open.work().section() == Section.ISSUES
-                                            ? WorkItem.Kind.ISSUE
-                                            : WorkItem.Kind.PULL_REQUEST)),
                     open.work().bulk().escapable());
             return open.work().section() == Section.ACTIONS
                             && open.work()

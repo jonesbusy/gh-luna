@@ -172,13 +172,11 @@ class KeyMapTest {
     }
 
     @Test
-    void theDashboardOffersApproveAndMergeOnlyForMarkedPullRequests() {
+    void theDashboardOffersApproveAndMergeOnTheCursorOrTheMarks() {
         List<String> unmarked = KeyMap.dashboardHints(false, false).stream()
                 .map(KeyMap.Hint::key)
                 .toList();
-        assertTrue(unmarked.contains("space"));
-        assertFalse(unmarked.contains("a"));
-        assertFalse(unmarked.contains("m"));
+        assertTrue(unmarked.containsAll(List.of("space", "a", "m")), unmarked.toString());
 
         List<String> marked = KeyMap.dashboardHints(true, false).stream()
                 .map(KeyMap.Hint::key)
@@ -245,7 +243,7 @@ class KeyMapTest {
     }
 
     @Test
-    void thePullRequestsTabOffersApproveAndMergeOnlyOnMarks() {
+    void thePullRequestsTabOffersApproveMergeAndCloseOnTheCursorOrTheMarks() {
         List<KeyMap.Hint> bare = KeyMap.repositoryTabHints(
                 Section.PULLS,
                 Optional.empty(),
@@ -259,10 +257,8 @@ class KeyMapTest {
                 false,
                 false,
                 Optional.empty(),
-                false,
                 false);
-        List<String> keys = bare.stream().map(KeyMap.Hint::key).toList();
-        assertTrue(keys.contains("x") && !keys.contains("a m x"), keys.toString());
+        assertTrue(bare.stream().map(KeyMap.Hint::key).toList().contains("a m x"));
         assertEquals(new KeyMap.Hint("esc", "back to dashboard"), bare.get(1));
 
         List<KeyMap.Hint> marked = KeyMap.repositoryTabHints(
@@ -278,9 +274,7 @@ class KeyMapTest {
                 false,
                 false,
                 Optional.empty(),
-                true,
                 true);
-        assertTrue(marked.stream().map(KeyMap.Hint::key).toList().contains("a m x"));
         assertEquals(new KeyMap.Hint("esc", "clear"), marked.get(1));
     }
 
