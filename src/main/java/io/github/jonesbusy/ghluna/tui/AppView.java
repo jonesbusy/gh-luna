@@ -4543,7 +4543,7 @@ public final class AppView {
                 position += "  from column " + (file.column() + 1);
             }
         }
-        elements.add(lineElement(line(" ↑↓ scroll · ←→ shift · esc close" + position, theme.label())));
+        elements.add(lineElement(line(" ↑↓ scroll · ←→ shift · e edit · esc close" + position, theme.label())));
         return dialog(
                         " " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ",
                         elements.toArray(Element[]::new))

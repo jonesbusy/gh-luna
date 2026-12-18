@@ -91,7 +91,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 - **File navigator:** for a cloned repository, the overview shows the working tree as git lists it (tracked and
   untracked files, without `.git` and what `.gitignore` excludes). Enter on a file shows it, read-only, with syntax
-  colours for common languages; files over 1 MB, binary files and files that are not UTF-8 are not shown.
+  colours for common languages; files over 1 MB, binary files and files that are not UTF-8 are not shown. `e` opens
+  the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the
@@ -287,4 +288,4 @@ The full list of writes:
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.
 
-It never edits a comment, comments on the diff, reopens anything, cancels a run, or re-runs a whole workflow. The file viewer never writes.
+It never edits a comment, comments on the diff, reopens anything, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.

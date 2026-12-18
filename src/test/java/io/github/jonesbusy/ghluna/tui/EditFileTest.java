@@ -1,0 +1,83 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.nio.file.Path;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** On the overview of a clone, e opens the file under the cursor, or the one in the viewer, in the user's editor. */
+class EditFileTest {
+
+    @Test
+    void eOnAFileOfTheOverviewOpensTheEditor() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        // README.md is the second row, after the src folder
+        model.update(Command.MOVE_DOWN);
+        Effect.EditFile edit = assertInstanceOf(Effect.EditFile.class, model.update(Command.EDIT_TITLE));
+        assertEquals(new Effect.EditFile(CloneFixtures.CLONE, "README.md"), edit);
+    }
+
+    @Test
+    void eOnAFolderDoesNothing() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        assertEquals(Effect.NONE, model.update(Command.EDIT_TITLE));
+    }
+
+    @Test
+    void eInTheFileViewerOpensTheEditorOnThatFile() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), "old\n");
+        assertEquals(new Effect.EditFile(CloneFixtures.CLONE, "README.md"), model.update(Command.EDIT_TITLE));
+    }
+
+    @Test
+    void backFromTheEditorTheViewerAndTheCloneAreReadAgain() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), "old\n");
+
+        Effect.Batch batch = assertInstanceOf(
+                Effect.Batch.class, model.onEdited(CloneFixtures.CLONE, "README.md", Optional.empty()));
+        Effect.ReadFile again = batch.effects().stream()
+                .filter(Effect.ReadFile.class::isInstance)
+                .map(Effect.ReadFile.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals("README.md", again.path());
+        assertTrue(
+                batch.effects().stream()
+                        .filter(Effect.Batch.class::isInstance)
+                        .flatMap(reload -> ((Effect.Batch) reload).effects().stream())
+                        .anyMatch(Effect.LoadRepo.class::isInstance),
+                "the clone is read again");
+        model.onFile(again.requestId(), "new\n");
+        assertEquals(
+                Optional.of("new\n"),
+                ((RepoPopup.File) model.state().repoPopup().orElseThrow()).text());
+    }
+
+    @Test
+    void anEditorThatFailsIsReported() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onEdited(CloneFixtures.CLONE, "README.md", Optional.of("Cannot start vi: not found"));
+        AppState.OpenRepo.Note note = model.state().open().note().orElseThrow();
+        assertEquals("Cannot start vi: not found", note.text());
+        assertFalse(note.ok());
+    }
+
+    @Test
+    void anAnswerForAnotherCloneIsIgnored() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        assertEquals(Effect.NONE, model.onEdited(Path.of("/elsewhere"), "README.md", Optional.of("failed")));
+        assertTrue(model.state().open().note().isEmpty());
+    }
+}

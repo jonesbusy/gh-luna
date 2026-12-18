@@ -212,6 +212,7 @@ public final class KeyMap {
             new Hint("esc", "clear or close"));
 
     public static final List<Hint> FILE_HINTS = List.of(
+            new Hint("e", "edit"),
             new Hint("↑↓", "scroll"),
             new Hint("pgup/dn", "page"),
             new Hint("←→", "shift"),
@@ -594,6 +595,7 @@ public final class KeyMap {
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
             hints.add(new Hint("enter", "open"));
+            hints.add(new Hint("e", "edit"));
             hints.add(new Hint("←→", "fold"));
         }
         // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious

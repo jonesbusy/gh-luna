@@ -293,6 +293,12 @@ public final class AppModel {
         record ReadFile(long requestId, Path checkout, String path) implements Effect {}
 
         /**
+         * Hands the terminal to the user's editor on {@code path} of the clone at {@code checkout}, then reports back
+         * through {@link #onEdited}. gh-luna writes nothing itself: the editor does.
+         */
+        record EditFile(Path checkout, String path) implements Effect {}
+
+        /**
          * Forks {@code repo} into {@code target}, the user or one of their organisations, after the user confirmed it.
          * Reported through {@link #onRepoActionDone}.
          */
@@ -694,7 +700,7 @@ public final class AppModel {
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
             case DELETE, SAVE -> Effect.NONE;
-            case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : Effect.NONE;
+            case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS ->
                 popupAllowed() ? openLabels() : !state.helpVisible() && onItemList() ? openBulkLabels() : Effect.NONE;
             case VIEW_DIFF ->
@@ -4348,8 +4354,52 @@ public final class AppModel {
             case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
             case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
             case CLOSE_OVERLAY, OPEN -> setRepoPopup(Optional.empty());
+            case EDIT_TITLE -> editFile(file.path());
             default -> Effect.NONE;
         };
+    }
+
+    /** The key e on the overview of a clone: the file under the cursor in the user's editor. A folder does nothing. */
+    private Effect editSelectedFile() {
+        return state.open()
+                .work()
+                .files()
+                .selected()
+                .filter(row -> !row.node().directory())
+                .map(row -> editFile(row.node().path()))
+                .orElse(Effect.NONE);
+    }
+
+    private Effect editFile(String path) {
+        return state.open()
+                .path()
+                .<Effect>map(checkout -> new Effect.EditFile(checkout, path))
+                .orElse(Effect.NONE);
+    }
+
+    /**
+     * Back from the editor: the clone is read again for its changes, and the file viewer, when it shows the file, reads
+     * it again. A failure to start the editor, or an editor that failed, is reported.
+     */
+    public Effect onEdited(Path checkout, String path, Optional<String> failure) {
+        OpenRepo open = state.open();
+        if (state.screen() != Screen.REPOSITORY
+                || open == null
+                || !open.path().filter(checkout::equals).isPresent()) {
+            return Effect.NONE;
+        }
+        if (failure.isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, failure.get()))));
+        }
+        List<Effect> effects = new ArrayList<>();
+        if (open.work().popup().orElse(null) instanceof RepoPopup.File file
+                && file.path().equals(path)) {
+            effects.add(openFile(path));
+        }
+        if (!isBusy(state.open()) && !state.open().progress().busy()) {
+            effects.add(reloadRepo());
+        }
+        return effects.isEmpty() ? Effect.NONE : new Effect.Batch(effects);
     }
 
     /** Columns ← and → shift a file sideways. */

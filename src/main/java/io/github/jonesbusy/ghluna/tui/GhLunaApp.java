@@ -47,6 +47,7 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
+import io.github.jonesbusy.ghluna.process.Editor;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
@@ -67,8 +68,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -97,6 +100,18 @@ public final class GhLunaApp extends ToolkitApp {
     private final ReleasesClient releases;
     private final NotificationsClient notifications;
     private final AppView view;
+    private final Editor editor = Editor.system();
+
+    private static final String JLINE_PROVIDER = "org.jline.terminal.provider";
+
+    /** The file handed to the editor: set before the screen stops, cleared once it is back. */
+    private volatile AppModel.Effect.EditFile editing;
+
+    /** Results that came back while the editor had the terminal, run once the screen is back. */
+    private final Queue<Runnable> held = new ConcurrentLinkedQueue<>();
+
+    private Optional<String> editorFailure = Optional.empty();
+    private boolean started;
 
     public GhLunaApp(
             AppModel model,
@@ -143,11 +158,39 @@ public final class GhLunaApp extends ToolkitApp {
                 .build();
     }
 
-    /** Hands a result to the render thread. A call still running when the app quits finds no runner: it is dropped. */
+    /**
+     * Hands a result to the render thread. While the editor has the terminal, it waits for the screen to come back. A
+     * call still running when the app quits finds no runner: it is dropped.
+     */
     private void post(Runnable action) {
+        if (editing != null) {
+            held.add(action);
+            return;
+        }
         ToolkitRunner ui = runner();
         if (ui != null) {
             ui.runOnRenderThread(action);
+        }
+    }
+
+    /**
+     * Runs the screen. TamboUI cannot lend its terminal to another program while it reads the keys, so the screen stops
+     * for the editor and starts again on the same model once the editor exits.
+     */
+    @Override
+    public void run() throws Exception {
+        // On the JVM, JLine's default terminal reads the keys on a thread that outlives it and takes the editor's first
+        // key. The native image has no other terminal than exec, which polls: the JVM uses it too, as Windows cannot
+        if (!System.getProperty("os.name", "").startsWith("Windows")) {
+            System.getProperties().putIfAbsent(JLINE_PROVIDER, "exec");
+        }
+        while (true) {
+            super.run();
+            AppModel.Effect.EditFile edit = editing;
+            if (edit == null) {
+                return;
+            }
+            editorFailure = editor.edit(edit.checkout().resolve(edit.path()), edit.checkout());
         }
     }
 
@@ -155,7 +198,17 @@ public final class GhLunaApp extends ToolkitApp {
     protected void onStart() {
         setWindowTitle("gh-luna");
         runner().eventRouter().addGlobalHandler(this::onEvent);
-        run(model.start());
+        if (!started) {
+            started = true;
+            run(model.start());
+            return;
+        }
+        AppModel.Effect.EditFile edit = editing;
+        editing = null;
+        for (Runnable action = held.poll(); action != null; action = held.poll()) {
+            runner().runOnRenderThread(action);
+        }
+        run(model.onEdited(edit.checkout(), edit.path(), editorFailure));
     }
 
     @Override
@@ -393,6 +446,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-issue-change").start(() -> performIssue(run));
             case AppModel.Effect.LoadBranches load ->
                 Thread.ofVirtual().name("gh-luna-branches").start(() -> loadBranches(load));
+            case AppModel.Effect.EditFile edit -> {
+                editing = edit;
+                quit();
+            }
             case AppModel.Effect.ReadFile read ->
                 Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
             case AppModel.Effect.LoadLabels load ->

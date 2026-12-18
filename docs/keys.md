@@ -55,7 +55,7 @@ on the marked items, or the one under the cursor.
 | `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive) |
 | `i` / `u` | Add / remove yourself as an assignee. Other assignees stay |
 | `l` | Edit labels: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked labels |
-| `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it) |
+| `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it). Overview of a clone, or the file viewer: open the file in your editor (see [Editor](configuration.md#editor)) |
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
@@ -108,7 +108,8 @@ browser either: `o` does.
 
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
   `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes; `Esc` or `Enter` closes).
-- **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines).
+- **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
+  opens it in your editor).
 - **Actions tab:** list the jobs of the run; on a job, show its log.
 - **Inbox:** open a pull request or an issue on its screen (`Esc` comes back). Any other thread opens with `o` only.
   The thread stays unread.
