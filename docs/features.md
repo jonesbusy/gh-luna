@@ -61,8 +61,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Filter and sort every list:** `/` filters with GitHub-style qualifiers (`label:bug -is:draft`), and `S` sorts by
   date, number, title, author, labels, repository or last push. See
   [Filtering and sorting](configuration.md#filtering-and-sorting).
-- **Repository screens:** an overview (local clone, branch, fork), the first 30 open pull requests, the first 30 open
-  issues, the latest GitHub Actions runs and the latest releases. A pull request row shows its labels, author and
+- **Repository screens:** an overview (local clone, branch, fork), every open pull request, every open issue, the
+  latest GitHub Actions runs and the latest releases. The pull requests and issues are read 100 at a time, up to
+  1000; past that, the tab and the overview count end with `+` (`1000+`), and `/` and `S` work on the ones loaded. A pull request row shows its labels, author and
   branch in their own columns, an issue row its labels; the *Selected* tile under the list names every label. `c` on
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too (each tab on its
   own); `c` again goes back to open ones only.

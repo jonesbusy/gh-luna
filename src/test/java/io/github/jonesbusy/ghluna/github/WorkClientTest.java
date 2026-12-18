@@ -50,8 +50,11 @@ class WorkClientTest {
         cache = new ListCache(cacheDir);
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
-            String path = exchange.getRequestURI().getPath();
             String query = exchange.getRequestURI().getQuery();
+            // A later page has its own body and ETag, under the path and its page
+            java.util.regex.Matcher page =
+                    java.util.regex.Pattern.compile("(?:^|&)page=(\\d+)").matcher(query == null ? "" : query);
+            String path = exchange.getRequestURI().getPath() + (page.find() ? "&page=" + page.group(1) : "");
             if (query != null && path.startsWith("/search/")) {
                 queries.add(query);
             }
@@ -170,6 +173,115 @@ class WorkClientTest {
         assertEquals("https://github.com/octocat/gh-luna/pull/42", draft.url());
         assertEquals(GH_LUNA, draft.repo());
         assertEquals(WorkItem.State.MERGED, items.get(1).state());
+    }
+
+    /** {@code count} open issues from {@code first} down, as one JSON array. */
+    private static String issuePage(int first, int count) {
+        List<String> issues = new ArrayList<>();
+        for (int number = first; number > first - count; number--) {
+            issues.add(issueJson(number, "Issue " + number, false));
+        }
+        return "[" + String.join(",", issues) + "]";
+    }
+
+    @Test
+    void everyPageOfTheIssuesIsRead() throws IOException {
+        String issues = "/repos/octocat/gh-luna/issues";
+        bodies.put(issues, issuePage(173, WorkClient.PER_PAGE));
+        bodies.put(issues + "&page=2", issuePage(73, 73));
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
+
+        assertEquals(173, last(reports).items().size());
+        assertFalse(last(reports).more(), "the second page was not full: GitHub has no more");
+        assertEquals(1, reports.size(), "the list is reported once, with every page");
+        List<String> asks =
+                asked.stream().filter(path -> path.startsWith(issues)).toList();
+        assertEquals(2, asks.size(), asks.toString());
+        assertTrue(asks.get(0).contains("per_page=" + WorkClient.PER_PAGE), asks.get(0));
+        assertTrue(asks.get(1).contains("page=2"), asks.get(1));
+    }
+
+    @Test
+    void pullRequestsOnTheIssuePagesDoNotStopTheReading() throws IOException {
+        String issues = "/repos/octocat/gh-luna/issues";
+        List<String> first = new ArrayList<>();
+        for (int number = 200; number > 200 - WorkClient.PER_PAGE; number--) {
+            first.add(issueJson(number, "Item " + number, number % 2 == 0));
+        }
+        bodies.put(issues, "[" + String.join(",", first) + "]");
+        bodies.put(issues + "&page=2", issuePage(100, 10));
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
+
+        assertEquals(WorkClient.PER_PAGE / 2 + 10, last(reports).items().size());
+    }
+
+    @Test
+    void theListSaysWhenGitHubHasMoreThanItReads() throws IOException {
+        for (int page = 1; page <= WorkClient.MAX_PAGES + 1; page++) {
+            bodies.put(
+                    PULLS + (page == 1 ? "" : "&page=" + page),
+                    issuePage(10_000 - (page - 1) * WorkClient.PER_PAGE, WorkClient.PER_PAGE));
+        }
+
+        WorkClient.Listed listed = last(pulls(client(Optional.of(TOKEN))));
+
+        assertEquals(WorkClient.MAX_PAGES * WorkClient.PER_PAGE, listed.items().size());
+        assertTrue(listed.more());
+        assertFalse(
+                asked.stream().anyMatch(path -> path.endsWith("page=" + (WorkClient.MAX_PAGES + 1))),
+                "no page past the last one allowed is asked");
+    }
+
+    @Test
+    void anItemThatMovedBetweenPagesIsListedOnce() throws IOException {
+        String issues = "/repos/octocat/gh-luna/issues";
+        bodies.put(issues, issuePage(200, WorkClient.PER_PAGE));
+        // #101 was updated while the pages were read: it shows at the end of the first page and again on the second
+        bodies.put(issues + "&page=2", issuePage(101, 5));
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
+
+        List<Integer> numbers =
+                last(reports).items().stream().map(WorkItem::number).toList();
+        assertEquals(104, numbers.size());
+        assertEquals(numbers.size(), numbers.stream().distinct().count());
+    }
+
+    @Test
+    void aSavedListOfSeveralPagesShowsFirstAndEachPageSendsItsETag() throws IOException {
+        String issues = "/repos/octocat/gh-luna/issues";
+        bodies.put(issues, issuePage(150, WorkClient.PER_PAGE));
+        etags.put(issues, "W/\"p1\"");
+        bodies.put(issues + "&page=2", issuePage(50, 50));
+        etags.put(issues + "&page=2", "W/\"p2\"");
+        WorkClient client = client(Optional.of(TOKEN));
+        client.issues(GH_LUNA, false, true, listed -> {});
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client.issues(GH_LUNA, false, true, reports::add);
+
+        assertEquals(150, reports.get(0).items().size());
+        assertTrue(reports.get(0).savedAt().isPresent(), "the saved pages come first");
+        assertEquals(150, last(reports).items().size());
+        assertEquals(List.of("W/\"p1\"", "W/\"p2\""), ifNoneMatch);
+    }
+
+    @Test
+    void aSearchSaysWhenGitHubFoundMoreThanItsPage() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":45,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + "]}");
+        List<WorkClient.Listed> reports = new ArrayList<>();
+
+        client(Optional.of(TOKEN)).search(WorkClient.Query.MINE, true, reports::add);
+
+        assertTrue(last(reports).more());
     }
 
     @Test

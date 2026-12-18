@@ -119,9 +119,11 @@
 
 - Load the signed-in user's own repositories by default. Other owners load only when the user asks.
 - Repositories arrive 100 per request. Show local clones at once, then add the GitHub list as pages arrive.
-- Lists on a repository screen show the first 30 open items, the actions tab the latest 30 runs, and the releases tab
-  the latest 30 releases. Do not add paging
-  to a new list without asking for it. The actions and releases tabs read their lists the first time they are
+- The pull requests and issues tabs read every page of their list, 100 items a page, up to `WorkClient.MAX_PAGES`
+  (`WorkClient.pages`); each page is saved and asked with its own ETag. A list cut there carries `more`, and its count
+  shows a `+`. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows
+  the latest 30 runs and the releases tab the latest 30 releases. Do not add paging to another list without asking
+  for it. The actions and releases tabs read their lists the first time they are
   shown, not with the repository.
 - Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `WorkClient`

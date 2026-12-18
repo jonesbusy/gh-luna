@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.buffer.Cell;
 import dev.tamboui.style.Modifier;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** Headless frames of the dashboard and the repository tabs, at 80x24 and a fixed clock. */
@@ -130,6 +132,21 @@ class WorkViewTest {
         assertTrue(frame.contains("#43"), frame);
         assertTrue(frame.contains("Change 43"), frame);
         assertTrue(frame.contains("open · pull request · octocat/gh-luna · by octocat"), frame);
+    }
+
+    @Test
+    void aCountHasAPlusOnlyWhenGitHubHasMore() {
+        List<WorkItem> pulls = IntStream.rangeClosed(1, 30)
+                .mapToObj(number -> WorkNavigationTest.pull(GH_LUNA, number))
+                .toList();
+        AppModel model = insideAClone();
+        model.update(Command.TAB_PULLS);
+
+        model.onPulls(model.state().open().requestId(), new Items.Ready(pulls));
+        assertEquals("Pulls 30", activeTab(model), "every open pull request is in: 30 is the total");
+
+        model.onPulls(model.state().open().requestId(), new Items.Ready(pulls, Optional.empty(), true));
+        assertEquals("Pulls 30+", activeTab(model));
     }
 
     @Test

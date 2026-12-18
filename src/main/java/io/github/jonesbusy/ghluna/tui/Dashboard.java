@@ -338,7 +338,7 @@ public record Dashboard(
         if (listed) {
             rows.add(0, item);
         }
-        return new Items.Ready(rows, ready.notice());
+        return new Items.Ready(rows, ready.notice(), ready.more());
     }
 
     public boolean isMarked(WorkItem item) {
