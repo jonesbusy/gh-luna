@@ -13,8 +13,8 @@ import java.util.function.Predicate;
 
 /**
  * The inbox: the signed-in user's GitHub notifications, one list. It is read once at start, so the header can count the
- * unread threads, again with {@code r}, and after a read or a done. A key only proposes a change on the marked threads, or on the one under the
- * cursor; Enter confirms it. Opening a thread changes nothing on GitHub.
+ * unread threads, again with {@code r}, and after a read or a done. A key only proposes a change on the marked threads,
+ * or on the one under the cursor; Enter confirms it. Opening a thread changes nothing on GitHub.
  *
  * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the title, the
  * repository, the number, the reason or the kind, and these qualifiers narrow on one field: {@code repo:},
