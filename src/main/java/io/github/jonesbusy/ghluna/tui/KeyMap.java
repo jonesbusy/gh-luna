@@ -268,13 +268,22 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The commits of the default branch: Enter opens the diff of one. */
+    /** The commits of a branch: Enter opens the diff of one, b chooses another branch. */
     public static final List<Hint> HISTORY_HINTS = List.of(
             new Hint("↑↓", "move"),
             new Hint("enter", "diff"),
+            new Hint("b", "branch"),
             new Hint("o", "browser"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
+
+    /** The branches on GitHub, over the commit history: Enter lists the commits of one, Esc goes back. */
+    public static final List<Hint> GITHUB_BRANCH_HINTS =
+            List.of(new Hint("enter", "history"), new Hint("↑↓", "choose"), new Hint("esc", "back"));
+
+    /** The branches on GitHub, over the overview of a repository that is not cloned. */
+    public static final List<Hint> GITHUB_BRANCH_CLOSE_HINTS =
+            List.of(new Hint("enter", "history"), new Hint("↑↓", "choose"), new Hint("esc", "close"));
 
     /** The diff of one commit: Esc goes back to the commits. */
     public static final List<Hint> COMMIT_DIFF_HINTS = List.of(

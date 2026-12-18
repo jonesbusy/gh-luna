@@ -481,6 +481,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-commit-diff").start(() -> loadCommitDiff(load));
             case AppModel.Effect.LoadHistory load ->
                 Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
+            case AppModel.Effect.LoadGitHubBranches load ->
+                Thread.ofVirtual().name("gh-luna-github-branches").start(() -> loadGitHubBranches(load));
             case AppModel.Effect.LoadRuns load ->
                 Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
             case AppModel.Effect.LoadWorkflows load ->
@@ -1167,6 +1169,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onHistoryFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadGitHubBranches(AppModel.Effect.LoadGitHubBranches load) {
+        try {
+            PullClient.BranchPage page = pulls.branches(load.repo(), load.defaultBranch());
+            post(() -> model.onGitHubBranches(load.requestId(), page));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onGitHubBranchesFailure(load.requestId(), message));
         }
     }
 

@@ -70,7 +70,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Commit history:** `L` on the overview lists the commits of the default branch, newest first, with their short
   hash, headline, author and age, whether the repository is cloned or not. GitHub sends them 100 at a time: once the
   cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
-  `Esc` goes back to the list; `o` opens the commit on GitHub. Only the default branch for now.
+  `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
+- **Branches on GitHub:** `b` in the commit history, or on the overview of a repository that is not cloned, lists the
+  repository's branches on GitHub, the most recently committed first, each with how many commits it is ahead of and
+  behind the default branch. Type to filter; Enter lists the commits of the branch under the cursor. GitHub sends the
+  100 latest branches: a full name typed that none of them has, another branch or a tag, is listed as it is. A clone
+  keeps its own `b`, the picker of its local branches.
 - **Forks:** `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. `s` syncs a fork's
   default branch from upstream. `n` forks another owner's repository into your account or one of your organisations,
   chosen in a popup (your account first). It is refused when the destination already has a repository of that name or

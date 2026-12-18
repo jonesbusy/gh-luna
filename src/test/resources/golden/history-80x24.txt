@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ enter diff · o browser · esc close                                       │─╯
+╰─│ enter diff · b branch · o browser · esc close                            │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  diff  o  browser  esc  close  q  quit                ✓ 13:00
+  ↑↓  move  enter  diff  b  branch  o  browser  esc  close  q  quit     ✓ 13:00

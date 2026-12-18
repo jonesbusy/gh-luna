@@ -24,6 +24,7 @@ import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
+import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -216,6 +217,7 @@ public final class AppView {
                         case RepoPopup.File file -> fileDialog(file, width, height);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.History history -> historyDialog(history, width, height);
+                        case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
                         case RepoPopup.NewPull pull -> newPullDialog(pull, width, height);
                         case RepoPopup.NewIssue issue ->
@@ -3272,6 +3274,8 @@ public final class AppView {
                 case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
                 case RepoPopup.History history ->
                     history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
+                case RepoPopup.GitHubBranches branches ->
+                    branches.back().isPresent() ? KeyMap.GITHUB_BRANCH_HINTS : KeyMap.GITHUB_BRANCH_CLOSE_HINTS;
                 case RepoPopup.Commit commit -> {
                     if (commit.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -3440,8 +3444,11 @@ public final class AppView {
                             ? open.work().closedIssues()
                             : open.work().closedPulls(),
                     RepoPlan.reset(open).isPresent(),
-                    // The picker opens with changes too: a new branch takes them along
-                    RepoPlan.createBranchRefusal(open).isEmpty(),
+                    // The picker opens with changes too: a new branch takes them along. Without a clone, b lists
+                    // GitHub's branches
+                    open.path().isPresent()
+                            ? RepoPlan.createBranchRefusal(open).isEmpty()
+                            : RepoPlan.defaultBranch(open).isPresent(),
                     RepoPlan.deleteCloneOffer(open)
                             .map(ignored -> "delete clone")
                             .or(() -> RepoPlan.deleteForkRefusal(
@@ -5080,6 +5087,82 @@ public final class AppView {
                 .length(Math.min(height - 2, rows.size() + 2));
     }
 
+    /**
+     * The branches on GitHub, the most recently committed first, each with how far it is ahead of and behind the
+     * default branch. A typed name no branch read has is offered too, as GitHub may have it past them.
+     */
+    private Element gitHubBranchesDialog(RepoPopup.GitHubBranches branches, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 60);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(Line.from(
+                Span.styled(" branch  ", theme.label()),
+                Span.styled(
+                        branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+        int visible = Math.max(1, readerRows(height) - 2);
+        branches.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
+        if (branches.branches().isEmpty()) {
+            if (branches.failure().isEmpty()) {
+                rows.add(lineElement(pending("Asking GitHub for the branches")));
+            }
+        } else if (branches.shown().isEmpty()) {
+            rows.add(lineElement(branches.typedName()
+                    .map(name ->
+                            line(" No branch read matches: enter lists " + name + " if GitHub has it", theme.label()))
+                    .orElseGet(() -> line(" No branch matches.", theme.label()))));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            List<Branch> shown = branches.shown();
+            int cursor = branches.clampedCursor();
+            int longest = shown.stream()
+                    .mapToInt(branch -> CharWidth.of(branch.name()))
+                    .max()
+                    .orElse(0);
+            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26));
+            for (int index = 0; index < shown.size(); index++) {
+                Branch branch = shown.get(index);
+                List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
+                spans.add(Span.raw(fit(branch.name(), nameWidth)));
+                spans.add(Span.styled(" " + branchGap(branch, branches.defaultBranch()), theme.label()));
+                if (branches.current().equals(Optional.of(branch.name()))) {
+                    spans.add(Span.styled(" · shown", Style.EMPTY.fg(theme.accent())));
+                }
+                lines.add(selectable(spans, index == cursor, inner));
+            }
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            if (branches.more()) {
+                rows.add(lineElement(line(
+                        " The " + PullClient.PAGE_LIMIT + " latest only: type a full name to list another",
+                        theme.label())));
+            }
+        }
+        rows.add(lineElement(
+                line(" enter history · esc " + (branches.back().isPresent() ? "back" : "close"), theme.label())));
+        return dialog(" Branches on GitHub ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** How far a branch is from the default branch, in words: "3 ahead · 1 behind", "even", or "default". */
+    private static String branchGap(Branch branch, String defaultBranch) {
+        if (branch.name().equals(defaultBranch)) {
+            return "default";
+        }
+        return branch.gap()
+                .map(gap -> {
+                    List<String> parts = new ArrayList<>();
+                    if (gap.ahead() > 0) {
+                        parts.add(gap.ahead() + " ahead");
+                    }
+                    if (gap.behind() > 0) {
+                        parts.add(gap.behind() + " behind");
+                    }
+                    return parts.isEmpty() ? "even with " + defaultBranch : String.join(" · ", parts);
+                })
+                .orElse("no shared history");
+    }
+
     /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
     private Element fileDialog(RepoPopup.File file, int width, int height) {
         Optional<String> language = CodeView.language(file.path());
@@ -5416,7 +5499,7 @@ public final class AppView {
                 history.more() ? " so far" : "",
                 last,
                 " History ",
-                " enter diff · o browser · esc close",
+                " enter diff · b branch · o browser · esc close",
                 width,
                 height);
     }

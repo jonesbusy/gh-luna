@@ -122,6 +122,10 @@
 - The commit history of the overview reads a branch's commits a page of 100 at a time (`GET
   .../commits?sha={branch}`, `PullClient.branchCommits`), the next page only when the cursor reaches the last commit
   read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commitFiles`.
+- The branches on GitHub are one GraphQL query (`PullClient.branches`): the first 100 `refs` under `refs/heads/`, the
+  most recently committed first, each with `compare(headRef: default)`. The branch is the comparison's base, so
+  `aheadBy` is what it is behind by. REST's `/branches` has no counts and would need one `/compare` per branch. Only
+  that page is read: a typed name stands in for the others.
 - The pull requests and issues tabs read every page of their list, 100 items a page, up to `WorkClient.MAX_PAGES`
   (`WorkClient.pages`); each page is saved and asked with its own ETag. A list cut there carries `more`, and its count
   shows a `+`. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows
