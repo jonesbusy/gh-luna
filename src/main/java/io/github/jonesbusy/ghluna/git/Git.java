@@ -30,13 +30,21 @@ public class Git {
 
     private final String executable;
 
+    /** Set on every git command, over the process's own: tests keep git away from the user's configuration. */
+    private final Map<String, String> environment;
+
     @Inject
     public Git() {
         this("git");
     }
 
     Git(String executable) {
+        this(executable, Map.of());
+    }
+
+    Git(String executable, Map<String, String> environment) {
         this.executable = executable;
+        this.environment = Map.copyOf(environment);
     }
 
     /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
@@ -337,7 +345,7 @@ public class Git {
         List<String> command = new ArrayList<>(arguments.size() + 1);
         command.add(executable);
         command.addAll(arguments);
-        Map<String, String> environment = new HashMap<>();
+        Map<String, String> environment = new HashMap<>(this.environment);
         environment.put("GIT_TERMINAL_PROMPT", "0");
         environment.put("GIT_OPTIONAL_LOCKS", "0");
         if (timeout.equals(NETWORK_TIMEOUT) && sshUnconfigured(directory)) {
@@ -372,7 +380,7 @@ public class Git {
             Processes.Result configured = Processes.run(
                     List.of(executable, "config", "--get", "core.sshCommand"),
                     Optional.of(directory),
-                    Map.of(),
+                    environment,
                     false,
                     TIMEOUT);
             return !configured.ok() || configured.output().isBlank();

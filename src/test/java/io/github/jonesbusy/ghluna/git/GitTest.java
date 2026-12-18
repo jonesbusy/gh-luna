@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,24 +20,45 @@ class GitTest {
     @TempDir
     Path dir;
 
-    private final Git git = new Git();
+    /**
+     * git's configuration for these tests alone: the machine's global and system files are never read, so its
+     * identity, signing, hooks or default branch neither help nor break a test.
+     */
+    private Map<String, String> environment;
 
-    private static void run(Path where, String... arguments) throws Exception {
-        List<String> command = new java.util.ArrayList<>(List.of(
-                "git",
-                "-c",
-                "user.name=test",
-                "-c",
-                "user.email=test@example.com",
-                "-c",
-                "commit.gpgsign=false",
-                "-c",
-                "init.defaultBranch=main"));
+    private Git git;
+
+    @BeforeEach
+    void isolateGit() throws IOException {
+        Path config =
+                Files.writeString(Files.createDirectories(dir.resolve("home")).resolve(".gitconfig"), """
+                [user]
+                	name = test
+                	email = test@example.com
+                [commit]
+                	gpgsign = false
+                [tag]
+                	gpgsign = false
+                [init]
+                	defaultBranch = main
+                [core]
+                	hooksPath = /dev/null
+                """);
+        environment = Map.of(
+                "GIT_CONFIG_GLOBAL", config.toString(),
+                "GIT_CONFIG_NOSYSTEM", "1",
+                "HOME", config.getParent().toString(),
+                "XDG_CONFIG_HOME", config.getParent().toString());
+        git = new Git("git", environment);
+    }
+
+    private void run(Path where, String... arguments) throws Exception {
+        List<String> command = new java.util.ArrayList<>(List.of("git"));
         command.addAll(List.of(arguments));
-        Process process = new ProcessBuilder(command)
-                .directory(where.toFile())
-                .redirectErrorStream(true)
-                .start();
+        ProcessBuilder builder =
+                new ProcessBuilder(command).directory(where.toFile()).redirectErrorStream(true);
+        builder.environment().putAll(environment);
+        Process process = builder.start();
         process.getInputStream().readAllBytes();
         assertEquals(0, process.waitFor(), "git " + List.of(arguments));
     }
