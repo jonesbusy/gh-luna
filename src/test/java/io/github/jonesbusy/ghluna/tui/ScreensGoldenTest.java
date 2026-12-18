@@ -775,6 +775,16 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void overviewWithChangesToCommitAndPush80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(GitStatus.parse(List.of(
+                "# branch.head feat/x",
+                "# branch.upstream origin/feat/x",
+                "# branch.ab +1 -0",
+                "1 .M N... 100644 100644 100644 abc abc README.md")));
+        assertGolden("overview-git-steps-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void commitForm80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(LocalGitFlowTest.changed());
         model.update(Command.MOVE_DOWN);

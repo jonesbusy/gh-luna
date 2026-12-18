@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- 2 changed files, 1 untracked file: commit, stash or discard them before upda...
+ 2 changed files, 1 untracked file: commit them (C) or stash them to update
   enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

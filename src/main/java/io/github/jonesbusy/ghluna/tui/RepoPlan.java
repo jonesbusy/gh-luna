@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
@@ -81,7 +82,10 @@ public record RepoPlan(
             return new RepoPlan(
                     Optional.empty(),
                     sync,
-                    Optional.of(changesWords(git) + ": commit, stash or discard them before updating"));
+                    Optional.of(changesWords(git)
+                            + (git.changed() + git.untracked() == 1
+                                    ? ": commit it (C) or stash it to update"
+                                    : ": commit them (C) or stash them to update")));
         }
         String defaultBranch = details.map(RepoInfo.Details::defaultBranch).orElse(git.branch());
         if (git.detached() || !defaultBranch.equals(git.branch())) {
@@ -229,8 +233,9 @@ public record RepoPlan(
         }
         GitStatus git = open.git().orElseThrow();
         if (git.changed() > 0) {
-            return Optional.of(
-                    plural(git.changed(), "changed file") + ": commit, stash or discard them before switching");
+            return Optional.of(plural(git.changed(), "changed file")
+                    + ": commit (C) or stash " + (git.changed() == 1 ? "it" : "them")
+                    + " first, or type a new branch name");
         }
         return Optional.empty();
     }
@@ -313,7 +318,45 @@ public record RepoPlan(
         if (git.ahead() > 0) {
             return Optional.of(plural(git.ahead(), "commit") + " not pushed yet: push them with P first");
         }
-        return Optional.empty();
+        return openPull(open)
+                .map(pull -> "#" + pull.number() + " is already open from " + git.branch()
+                        + ": the pull requests tab has it");
+    }
+
+    /** The open pull request of this repository whose head is the branch checked out, as the list read it. */
+    public static Optional<WorkItem> openPull(AppState.OpenRepo open) {
+        if (open.git().isEmpty() || !(open.work().pulls().items() instanceof Items.Ready ready)) {
+            return Optional.empty();
+        }
+        String branch = open.git().get().branch();
+        return ready.items().stream()
+                .filter(item -> item.state() == WorkItem.State.OPEN)
+                .filter(item -> item.branch().filter(branch::equals).isPresent())
+                .findFirst();
+    }
+
+    /**
+     * The git steps the overview of a clone offers now, for its status bar: commit (of the marked files, or of every
+     * change), push and a new pull request.
+     */
+    public static KeyMap.GitSteps gitSteps(AppState.OpenRepo open, int marked) {
+        if (open.path().isEmpty() || open.git().isEmpty()) {
+            return KeyMap.GitSteps.NONE;
+        }
+        return new KeyMap.GitSteps(
+                commitRefusal(open).isEmpty(),
+                marked,
+                pushRefusal(open).isEmpty(),
+                // A fork's default branch may go to its parent, but n is offered where work happens: on another branch
+                pullRefusal(open).isEmpty() && !onDefaultBranch(open));
+    }
+
+    private static boolean onDefaultBranch(AppState.OpenRepo open) {
+        return open.info().orElse(null) instanceof RepoInfo.Details details
+                && open.git()
+                        .map(GitStatus::branch)
+                        .filter(details.defaultBranch()::equals)
+                        .isPresent();
     }
 
     private static Optional<String> cloneRefusal(AppState.OpenRepo open) {
@@ -341,7 +384,10 @@ public record RepoPlan(
 
     private static RepoPlan updateCurrent(String branch, GitStatus git, Optional<Offer> sync) {
         if (git.upstream().isEmpty()) {
-            return new RepoPlan(Optional.empty(), sync, Optional.of(branch + " has no upstream branch to update from"));
+            return new RepoPlan(
+                    Optional.empty(),
+                    sync,
+                    Optional.of(branch + " has no upstream branch to update from: P pushes it"));
         }
         String upstream = git.upstream().get();
         if (git.ahead() > 0 && git.behind() > 0) {
@@ -363,7 +409,8 @@ public record RepoPlan(
             return new RepoPlan(
                     Optional.empty(),
                     sync,
-                    Optional.of(plural(git.ahead(), "commit") + " on " + branch + " not pushed to " + upstream));
+                    Optional.of(plural(git.ahead(), "commit") + " on " + branch + " not pushed to " + upstream
+                            + ": P pushes " + (git.ahead() == 1 ? "it" : "them")));
         }
         return new RepoPlan(
                 Optional.empty(),

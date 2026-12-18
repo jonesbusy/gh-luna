@@ -3306,7 +3306,8 @@ public final class AppView {
                             ? open.work().closedIssues()
                             : open.work().closedPulls(),
                     RepoPlan.reset(open).isPresent(),
-                    RepoPlan.switchRefusal(open).isEmpty(),
+                    // The picker opens with changes too: a new branch takes them along
+                    RepoPlan.createBranchRefusal(open).isEmpty(),
                     RepoPlan.deleteCloneOffer(open)
                             .map(ignored -> "delete clone")
                             .or(() -> RepoPlan.deleteForkRefusal(
@@ -3314,7 +3315,15 @@ public final class AppView {
                                             .isEmpty()
                                     ? Optional.of("delete fork")
                                     : Optional.empty()),
-                    open.work().bulk().escapable());
+                    open.work().bulk().escapable(),
+                    RepoPlan.gitSteps(
+                            open,
+                            open.work()
+                                    .files()
+                                    .markedAmong(open.git()
+                                            .map(git -> git.files().keySet())
+                                            .orElse(java.util.Set.of()))
+                                    .size()));
             return open.work().section() == Section.ACTIONS
                             && open.work()
                                     .actions()

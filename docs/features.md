@@ -114,7 +114,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the repository (else `origin`), which it then tracks. `n`, on the overview or the pull requests tab, opens a pull
   request from the pushed branch: into the fork's parent by default, or the repository itself (`←` `→` on *Into*),
   with the last commit's title and the pull request template of the clone (else the rest of the commit's message).
-  Each step waits for `Ctrl+S`, then `Enter` in the confirmation, and a refusal says what to do first.
+  Each step waits for `Ctrl+S`, then `Enter` in the confirmation, and a refusal says what to do first. The status
+  bar of the overview leads with the step the clone allows now: `C commit all` (or `commit 2 marked`), `P push`, `n
+  pull request` on a pushed branch with no open pull request, and `space mark` while there is something to commit.
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
   for example), the overview says so and `x` offers to delete the clone from the disk. The popup lists what is lost
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the

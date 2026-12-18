@@ -212,4 +212,57 @@ class LocalGitFlowTest {
         assertEquals(Optional.of("A pull request already exists"), pull.note());
         assertTrue(pull.writing());
     }
+
+    private static List<String> bar(AppModel model) {
+        return AppView.hintsFor(model.state()).stream()
+                .map(hint -> hint.key() + " " + hint.label())
+                .toList();
+    }
+
+    @Test
+    void theBarLeadsWithTheNextGitStep() {
+        // Changes and a commit not pushed: commit and push come right after esc, before the other keys
+        AppModel model = CloneFixtures.insideAClone(GitStatus.parse(List.of(
+                "# branch.head feat/x",
+                "# branch.upstream origin/feat/x",
+                "# branch.ab +1 -0",
+                "1 .M N... 100644 100644 100644 abc abc README.md")));
+        assertEquals(List.of("C commit all", "P push", "space mark"), bar(model).subList(1, 4));
+
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertEquals("C commit 1 marked", bar(model).get(1));
+    }
+
+    @Test
+    void aPushedBranchOffersAPullRequestUntilOneIsOpen() {
+        assertEquals("n pull request", bar(CloneFixtures.insideAClone(pushed())).get(1));
+        // The list has #42 open from the branch feature
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 0, 0, 0));
+        assertTrue(
+                bar(model).stream().noneMatch(hint -> hint.startsWith("n ")),
+                bar(model).toString());
+        model.update(Command.FORK);
+        assertEquals(
+                "#42 is already open from feature: the pull requests tab has it",
+                open(model).note().orElseThrow().text());
+    }
+
+    @Test
+    void theDefaultBranchDoesNotAdvertiseAPullRequest() {
+        RepoInfo.Details fork = new RepoInfo.Details(PullFixtures.GH_LUNA, true, Optional.of(PARENT), "main");
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean(), fork);
+        assertTrue(
+                bar(model).stream().noneMatch(hint -> hint.startsWith("n ")),
+                bar(model).toString());
+        // n still works there: a fork's default branch may go to its parent
+        assertInstanceOf(Effect.LoadPullForm.class, model.update(Command.FORK));
+    }
+
+    @Test
+    void localChangesKeepTheBranchKeyOnTheBar() {
+        AppModel model = CloneFixtures.insideAClone(changed());
+        assertTrue(bar(model).contains("b branch"), bar(model).toString());
+    }
 }

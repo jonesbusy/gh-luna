@@ -537,7 +537,7 @@ class AppModelTest {
         model.update(Command.UPDATE);
         assertTrue(model.state().open().proposed().isEmpty());
         assertFalse(model.state().open().note().orElseThrow().ok());
-        assertTrue(model.state().open().note().orElseThrow().text().contains("before updating"));
+        assertTrue(model.state().open().note().orElseThrow().text().contains("(C) or stash it to update"));
     }
 
     @Test

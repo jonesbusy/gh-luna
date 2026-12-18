@@ -101,7 +101,8 @@
   screen, runs `Editor` (`process`), and starts a new screen on the same model, which `AppModel.onEdited` refreshes.
   Results that arrive meanwhile wait in `GhLunaApp.held`. On the JVM, `GhLunaApp` makes JLine use its exec terminal
   (the native image has no other): JLine's FFM terminal leaves a thread reading the keys that takes the editor's first one.
-- The status bar lists the keys that work on the current screen, most relevant first. On a narrow terminal, "back to
+- The status bar lists the keys that work on the current screen, most relevant first. On the overview of a clone,
+  `RepoPlan.gitSteps` puts the git step allowed now (commit, push, new pull request) right after Esc. On a narrow terminal, "back to
   …" shortens to "back", then the least useful hints go first. Never drop `? help` or `q quit`. What runs and what the
   last change reported take one line above the status bar, only while there is something to say.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
