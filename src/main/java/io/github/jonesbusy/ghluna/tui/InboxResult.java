@@ -20,6 +20,10 @@ public record InboxResult(long requestId, InboxOperation operation, List<Outcome
                 .anyMatch(outcome -> outcome.ok() && outcome.id().equals(id));
     }
 
+    public boolean anySucceeded() {
+        return outcomes.stream().anyMatch(Outcome::ok);
+    }
+
     public boolean allOk() {
         return outcomes.stream().allMatch(Outcome::ok);
     }

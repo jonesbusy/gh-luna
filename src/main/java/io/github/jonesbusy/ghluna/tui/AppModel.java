@@ -5135,17 +5135,22 @@ public final class AppModel {
         }
     }
 
-    /** A change on the inbox has run: it is matched by its id, so it applies even after the user left the inbox. */
+    /**
+     * A change on the inbox has run: it is matched by its id, so it applies even after the user left the inbox. A read
+     * or a done that changed something reads the inbox again, so the page fills up with the threads after it.
+     */
     public Effect onInboxDone(InboxResult result) {
         Inbox inbox = state.inbox();
         boolean current = inbox.triage()
                 .running()
                 .filter(running -> running.requestId() == result.requestId())
                 .isPresent();
-        if (current) {
-            setInbox(inbox.applied(result, new Note(result.allOk(), result.summary())));
+        if (!current) {
+            return Effect.NONE;
         }
-        return Effect.NONE;
+        setInbox(inbox.applied(result, new Note(result.allOk(), result.summary())));
+        boolean listed = result.operation() != InboxOperation.UNSUBSCRIBE;
+        return listed && result.anySucceeded() ? loadInbox() : Effect.NONE;
     }
 
     // Fork and delete on the repository list

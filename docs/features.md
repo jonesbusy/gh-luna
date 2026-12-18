@@ -40,7 +40,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   any thread in your browser; Enter never does. Opening a thread changes nothing: it stays unread, as it was.
 - **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
   marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
-  the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can.
+  the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can. A thread marked
+  read leaves the list too while only unread threads are listed. After a thread is marked read or done, the inbox is
+  read again, so the list matches GitHub's.
 - **Unread first:** the inbox lists unread threads only at first, as GitHub's does. `c` lists the read ones too, and
   `c` again goes back to unread only. `/` filters and `S` sorts, see
   [Filtering and sorting](configuration.md#filtering-and-sorting).

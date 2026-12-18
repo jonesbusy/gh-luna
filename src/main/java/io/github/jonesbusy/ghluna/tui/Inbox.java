@@ -8,11 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
  * The inbox: the signed-in user's GitHub notifications, one list. It is read once at start, so the header can count the
- * unread threads, and again with {@code r}. A key only proposes a change on the marked threads, or on the one under the
+ * unread threads, again with {@code r}, and after a read or a done. A key only proposes a change on the marked threads, or on the one under the
  * cursor; Enter confirms it. Opening a thread changes nothing on GitHub.
  *
  * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the title, the
@@ -305,28 +306,25 @@ public record Inbox(
     }
 
     /**
-     * After a run: threads marked done leave the list and the marks, threads marked read show as read. The summary
-     * goes in the note.
+     * After a run: threads marked done leave the list and the marks, and so do threads marked read when only unread ones
+     * are listed; otherwise they show as read. The summary goes in the note.
      */
     Inbox applied(InboxResult result, Note summary) {
         Optional<Notification> before = selected();
-        List<Notification> next = new ArrayList<>();
-        for (Notification thread : allRows()) {
+        Function<Notification, Optional<Notification>> after = thread -> {
             if (!result.succeeded(thread.id())) {
-                next.add(thread);
-            } else if (result.operation() == InboxOperation.READ) {
-                next.add(thread.read());
-            } else if (result.operation() == InboxOperation.UNSUBSCRIBE) {
-                next.add(thread);
+                return Optional.of(thread);
             }
-        }
-        Triage done = triage.finished(summary);
-        List<Notification> marks = done.marked().stream()
-                .filter(thread -> result.operation() != InboxOperation.DONE || !result.succeeded(thread.id()))
-                .map(thread -> result.operation() == InboxOperation.READ && result.succeeded(thread.id())
-                        ? thread.read()
-                        : thread)
-                .toList();
+            return switch (result.operation()) {
+                case DONE -> Optional.empty();
+                case READ -> unreadOnly ? Optional.empty() : Optional.of(thread.read());
+                case UNSUBSCRIBE -> Optional.of(thread);
+            };
+        };
+        List<Notification> next =
+                allRows().stream().map(after).flatMap(Optional::stream).toList();
+        List<Notification> marks =
+                triage.marked().stream().map(after).flatMap(Optional::stream).toList();
         Inbox changed = new Inbox(
                 requestId,
                 threads.map(ignored -> next),
@@ -337,9 +335,9 @@ public record Inbox(
                 cursor,
                 filter,
                 sort,
-                new Triage(marks, Optional.empty(), Optional.empty(), done.note()),
+                new Triage(marks, Optional.empty(), Optional.empty(), Optional.of(summary)),
                 doneAt);
-        // A thread marked done is gone: the cursor stays where it was, on the next one
+        // A thread that left is gone: the cursor stays where it was, on the next one
         return before.filter(thread -> changed.indexOf(thread.id()) >= 0).isPresent()
                 ? changed.anchored(before)
                 : changed;
