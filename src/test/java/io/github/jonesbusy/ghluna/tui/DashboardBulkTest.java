@@ -260,8 +260,29 @@ class DashboardBulkTest {
         assertEquals(
                 "1 of 2 pull requests merged. Not done: octocat/gh-luna #43: Blocked by branch protection",
                 note.text());
-        // The searches are read again, since the merge changed them
-        find(after, Effect.LoadDashboard.class);
+        // GitHub's search lags behind the merge: reading it now would bring #42 back
+        assertEquals(Effect.NONE, after);
+    }
+
+    @Test
+    void aMergeFromTheRepositoryTabLeavesTheDashboardToo() {
+        AppModel model = dashboard();
+        selectPull(model, 42);
+        model.update(Command.OPEN);
+        // Tab leaves the pull request for its repository's pull requests tab
+        model.update(Command.NEXT_TAB);
+        model.onPulls(
+                model.state().open().listsId(),
+                new Items.Ready(List.of(WorkNavigationTest.pull(GH_LUNA, 42), WorkNavigationTest.pull(GH_LUNA, 43))));
+        model.update(Command.HOME);
+        model.update(Command.MERGE);
+        long run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN))
+                .requestId();
+
+        model.onBulkDone(new BulkResult(
+                run, PullOperation.MERGE, List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Merged #42"))));
+
+        assertEquals(List.of(43), rowNumbers(model));
     }
 
     @Test

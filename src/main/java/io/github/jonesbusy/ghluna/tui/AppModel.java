@@ -53,6 +53,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -217,7 +218,12 @@ public final class AppModel {
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
 
         /** The jobs of a workflow run with their steps, reported through {@link #onJobs}. Read-only. */
-        record LoadJobs(long requestId, RepoRef repo, long runId) implements Effect {}
+        record LoadJobs(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {
+
+            public LoadJobs(long requestId, RepoRef repo, long runId) {
+                this(requestId, repo, runId, Duration.ZERO);
+            }
+        }
 
         /** The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only. */
         record LoadJobLog(long requestId, RepoRef repo, long jobId) implements Effect {}
@@ -1562,14 +1568,10 @@ public final class AppModel {
     /** Opens the repository screen of an upstream or a fork, with its local clone when one was found. Esc goes home. */
     private Effect openUpstream(RepoRef repo) {
         PickerState picker = state.picker();
-        Optional<Path> path = picker.locals().stream()
-                .filter(clone -> clone.repo().equals(repo))
-                .map(LocalClone::path)
-                .findFirst();
         state = new AppState(
                 Screen.REPOSITORY,
                 state.home(),
-                OpenRepo.of(repo, path, picker.root()),
+                OpenRepo.of(repo, localClone(repo), picker.root()),
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
                 state.inbox(),
@@ -2152,6 +2154,9 @@ public final class AppModel {
         if (selected.isEmpty()) {
             return Effect.NONE;
         }
+        if (changeRunsInOpenRepo()) {
+            return Effect.NONE;
+        }
         Entry entry = selected.get();
         OpenRepo open = OpenRepo.of(entry.repo(), entry.path(), picker.root());
         state = new AppState(
@@ -2177,22 +2182,44 @@ public final class AppModel {
         if (row.isEmpty()) {
             return Effect.NONE;
         }
+        if (changeRunsInOpenRepo()) {
+            return refuseBulk(WAIT);
+        }
         WorkItem item = row.get().item();
-        PickerState picker = state.picker();
-        Optional<Path> path = picker.locals().stream()
-                .filter(clone -> clone.repo().equals(item.repo()))
-                .map(LocalClone::path)
-                .findFirst();
-        boolean pull = item.kind() == WorkItem.Kind.PULL_REQUEST;
+        return openDetail(item.repo(), item.number(), item.kind() == WorkItem.Kind.PULL_REQUEST, Screen.DASHBOARD);
+    }
+
+    /**
+     * Opens a pull request or an issue on its own screen, from the dashboard or the inbox, where Esc comes back. Its
+     * repository replaces the open one.
+     */
+    private Effect openDetail(RepoRef repo, int number, boolean pull, Screen from) {
         RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
         work = pull
-                ? work.withPull(Optional.of(PullScreen.opening(item.number(), true)))
-                : work.withIssue(Optional.of(IssueScreen.opening(item.number(), true)));
-        OpenRepo open = OpenRepo.of(item.repo(), path, picker.root()).withWork(work);
-        state = new AppState(
-                Screen.REPOSITORY, Screen.DASHBOARD, open, picker, state.dashboard(), state.inbox(), false);
+                ? work.withPull(Optional.of(PullScreen.opening(number, true)))
+                : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
+        PickerState picker = state.picker();
+        OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
+        state = new AppState(Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), false);
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
+    }
+
+    /** The clone of {@code repo} the scan found, if any. */
+    private Optional<Path> localClone(RepoRef repo) {
+        return state.picker().locals().stream()
+                .filter(clone -> clone.repo().equals(repo))
+                .map(LocalClone::path)
+                .findFirst();
+    }
+
+    /**
+     * Whether a change runs in the open repository. Its result is matched by an id the open repository holds, so
+     * opening another one meanwhile would drop it.
+     */
+    private boolean changeRunsInOpenRepo() {
+        OpenRepo open = state.open();
+        return open != null && (isBusy(open) || open.work().bulk().running().isPresent());
     }
 
     /**
@@ -2730,20 +2757,7 @@ public final class AppModel {
             if (!result.succeeded(item.repo(), item.number())) {
                 return item;
             }
-            return new WorkItem(
-                    item.kind(),
-                    item.repo(),
-                    item.number(),
-                    item.title(),
-                    item.author(),
-                    item.state(),
-                    item.draft(),
-                    item.branch(),
-                    labels,
-                    item.updatedAt(),
-                    item.url(),
-                    item.labelColors(),
-                    item.pinned());
+            return item.withShown(item.title(), item.draft(), labels, item.labelColors());
         };
     }
 
@@ -2754,20 +2768,7 @@ public final class AppModel {
             if (!result.succeeded(item.repo(), item.number())) {
                 return item;
             }
-            return new WorkItem(
-                    item.kind(),
-                    item.repo(),
-                    item.number(),
-                    item.title(),
-                    item.author(),
-                    item.state(),
-                    draft,
-                    item.branch(),
-                    item.labels(),
-                    item.updatedAt(),
-                    item.url(),
-                    item.labelColors(),
-                    item.pinned());
+            return item.withShown(item.title(), draft, item.labels(), item.labelColors());
         };
     }
 
@@ -2782,6 +2783,8 @@ public final class AppModel {
     }
 
     private Effect onRepoBulkDone(BulkResult result, List<String> labels) {
+        // The dashboard lists the same items: it follows as it does after a change on the dashboard
+        setDashboard(changedOnDashboard(state.dashboard(), result, labels));
         OpenRepo open = state.open();
         RepoWork work = open.work();
         Dashboard.Bulk bulk = work.bulk();
@@ -2791,109 +2794,88 @@ public final class AppModel {
             Dashboard.Bulk changed = bulk.relabelled(change);
             setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
                     .withIssues(Items.mapped(work.issues().items(), change), now())
-                    .withBulk(changed.finished(changed.marked(), note))));
+                    .withBulk(changed.finished(note))));
             return loadWork();
         }
         if (isAssignment(result.operation())) {
-            setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
+            setOpen(open.withWork(work.withBulk(bulk.finished(note))));
             return Effect.NONE;
         }
         if (isDraftChange(result.operation())) {
             UnaryOperator<WorkItem> change = redrafted(result);
             Dashboard.Bulk changed = bulk.relabelled(change);
             setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
-                    .withBulk(changed.finished(changed.marked(), note))));
+                    .withBulk(changed.finished(note))));
             return loadWork();
         }
         if (result.operation() != PullOperation.APPROVE && result.operation() != PullOperation.UNAPPROVE) {
             // A closed or merged item leaves the open lists now; with closed items shown, the reload
             // brings it back with its new state
-            Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
-            setOpen(open.withWork(work.withPulls(without(work.pulls().items(), result), now())
-                    .withIssues(without(work.issues().items(), result), now())
-                    .withBulk(retainedBulk.finished(retainedBulk.marked(), note))));
+            Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
+            Dashboard.Bulk retainedBulk = bulk.retaining(kept);
+            setOpen(open.withWork(work.withPulls(Items.filtered(work.pulls().items(), kept), now())
+                    .withIssues(Items.filtered(work.issues().items(), kept), now())
+                    .withBulk(retainedBulk.finished(note))));
         } else {
-            setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
+            setOpen(open.withWork(work.withBulk(bulk.finished(note))));
         }
         return loadWork();
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
-        Dashboard dashboard = state.dashboard();
-        Dashboard.Bulk bulk = dashboard.bulk();
+        Dashboard changed = changedOnDashboard(state.dashboard(), result, labels);
         Note note = new Note(result.allOk(), result.summary());
-        // As for an assignment, the search would put the old labels back for a while: the lists change here instead
-        if (result.operation() == PullOperation.RELABEL) {
-            Dashboard changed = dashboard.withRelabelled(relabelled(result, labels));
-            setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
-            return Effect.NONE;
-        }
-        if (isDraftChange(result.operation())) {
-            Dashboard changed = dashboard.withRelabelled(redrafted(result));
-            setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
-            return Effect.NONE;
-        }
-        if (isAssignment(result.operation())) {
-            Dashboard changed = dashboard;
-            for (BulkResult.Outcome outcome : result.outcomes()) {
-                if (outcome.ok()) {
-                    changed = moved(changed, outcome.repo(), outcome.number(), result.operation());
-                }
-            }
-            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), note)));
-            return Effect.NONE;
-        }
-        // As for an assignment, the search lags: a withdrawn approval moves the pull request back to the review tile
-        // here
-        if (result.operation() == PullOperation.UNAPPROVE) {
-            Dashboard changed = dashboard;
-            for (BulkResult.Outcome outcome : result.outcomes()) {
-                if (outcome.ok()) {
-                    changed = reviewAgain(changed, outcome.repo(), outcome.number());
-                }
-            }
-            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), note)));
-            return Effect.NONE;
-        }
-        // A merged pull request is gone from the lists now, not when GitHub's search catches up
-        Dashboard changed = dashboard.withoutItems(
-                item -> result.operation() != PullOperation.APPROVE && result.succeeded(item.repo(), item.number()));
-        setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
-        return loadDashboard(true);
+        setDashboard(changed.withBulk(changed.bulk().finished(note)));
+        return Effect.NONE;
     }
 
-    private static Items without(Items items, BulkResult result) {
-        if (items instanceof Items.Ready ready) {
-            return new Items.Ready(
-                    ready.items().stream()
-                            .filter(item -> !result.succeeded(item.repo(), item.number()))
-                            .toList(),
-                    ready.notice());
+    /**
+     * The dashboard once a change succeeded on some of its items. GitHub's search takes a while to see a change, and a
+     * search read now would bring the old rows back, so the tiles change here instead.
+     */
+    private static Dashboard changedOnDashboard(Dashboard dashboard, BulkResult result, List<String> labels) {
+        if (result.operation() == PullOperation.RELABEL) {
+            return dashboard.withRelabelled(relabelled(result, labels));
         }
-        return items;
+        if (isDraftChange(result.operation())) {
+            return dashboard.withRelabelled(redrafted(result));
+        }
+        Dashboard changed = dashboard;
+        for (BulkResult.Outcome outcome : result.outcomes()) {
+            if (outcome.ok()) {
+                changed = changedOnDashboard(changed, outcome.repo(), outcome.number(), result.operation());
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * One item after a change: an assigned item moves to the assigned tile, an approved pull request to the reviewed
+     * tile and back on a withdrawn approval, and a merged or closed one leaves the dashboard.
+     */
+    private static Dashboard changedOnDashboard(
+            Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
+        Predicate<WorkItem> same =
+                item -> item.number() == number && item.repo().equals(repo);
+        if (leavesTheLists(operation)) {
+            return dashboard.withoutItems(same);
+        }
+        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
+                .flatMap(group -> dashboard.allRows(group).stream())
+                .filter(same)
+                .findFirst();
+        if (item.isEmpty()) {
+            return dashboard;
+        }
+        return switch (operation) {
+            case ASSIGN, UNASSIGN -> dashboard.withAssigned(item.get(), operation == PullOperation.ASSIGN);
+            case APPROVE, UNAPPROVE -> dashboard.withReviewed(item.get(), operation == PullOperation.APPROVE);
+            default -> dashboard;
+        };
     }
 
     private static boolean isAssignment(PullOperation operation) {
         return operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN;
-    }
-
-    /** Moves a pull request the dashboard lists back to the review tile, once the user's approval is withdrawn. */
-    private static Dashboard reviewAgain(Dashboard dashboard, RepoRef repo, int number) {
-        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
-                .flatMap(group -> dashboard.allRows(group).stream())
-                .filter(row -> row.number() == number && row.repo().equals(repo))
-                .findFirst();
-        return item.map(dashboard::withReviewRequested).orElse(dashboard);
-    }
-
-    /** Moves an item the dashboard lists into the assigned tile, or out of it. One it does not list is left to GitHub. */
-    private static Dashboard moved(Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
-        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
-                .flatMap(group -> dashboard.allRows(group).stream())
-                .filter(row -> row.number() == number && row.repo().equals(repo))
-                .findFirst();
-        return item.map(found -> dashboard.withAssigned(found, operation == PullOperation.ASSIGN))
-                .orElse(dashboard);
     }
 
     /**
@@ -3193,6 +3175,14 @@ public final class AppModel {
         return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id));
     }
 
+    /** Reads the runs again once GitHub has had time to start the one just asked for. The notice stays. */
+    private Effect loadRunsLater() {
+        long id = nextId();
+        ActionsTab actions = state.open().work().actions();
+        setActions(actions.requesting(id));
+        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+    }
+
     /** Narrows the actions tab to one workflow, or to every workflow again, and reads its runs. */
     private Effect narrowRuns(Optional<Workflow> workflow) {
         long id = nextId();
@@ -3280,7 +3270,9 @@ public final class AppModel {
             case REFRESH -> {
                 long id = nextId();
                 setRepoPopup(Optional.of(run.requesting(id)));
-                yield new Effect.LoadJobs(id, state.open().repo(), run.run().id());
+                // The run itself comes with the runs: its status shows in the popup's header
+                yield new Effect.Batch(List.of(
+                        new Effect.LoadJobs(id, state.open().repo(), run.run().id()), loadRuns()));
             }
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
@@ -3329,7 +3321,9 @@ public final class AppModel {
         long id = nextId();
         RepoPopup.Run back = rerun.get().back();
         setRepoPopup(Optional.of(back.requesting(id)));
-        return new Effect.LoadJobs(id, state.open().repo(), back.run().id());
+        // Read too early, the jobs and the run would still show the attempt that finished
+        Effect jobs = new Effect.LoadJobs(id, state.open().repo(), back.run().id(), DISPATCH_DELAY);
+        return new Effect.Batch(List.of(jobs, loadRunsLater()));
     }
 
     /** GitHub refused the re-run: the confirmation stays, with GitHub's reason, until Esc goes back to the run. */
@@ -3505,10 +3499,7 @@ public final class AppModel {
                 .actions()
                 .withNotice(Optional.of("Started " + dispatch.get().name() + " on "
                         + dispatch.get().ref() + ". Its run shows in a few seconds.")));
-        long id = nextId();
-        ActionsTab actions = state.open().work().actions();
-        setActions(actions.requesting(id));
-        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+        return loadRunsLater();
     }
 
     /**
@@ -3575,10 +3566,7 @@ public final class AppModel {
         }
         setRepoPopup(Optional.empty());
         setActions(state.open().work().actions().withNotice(Optional.of(message)));
-        long id = nextId();
-        ActionsTab actions = state.open().work().actions();
-        setActions(actions.requesting(id));
-        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+        return loadRunsLater();
     }
 
     /** GitHub refused the approval: the popup stays, with GitHub's reason. */
@@ -3758,8 +3746,17 @@ public final class AppModel {
     }
 
     /** The runs of the actions tab, for the read that asked for them. */
+    /** The runs of the tab. The run popup open over it shows its run as they say it is now. */
     public void onRuns(long requestId, List<WorkflowRun> runs) {
         updateActions(requestId, actions -> actions.withRuns(runs));
+        if (state.open() != null
+                && state.open().work().actions().requestId() == requestId
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Run popup) {
+            runs.stream()
+                    .filter(run -> run.id() == popup.run().id())
+                    .findFirst()
+                    .ifPresent(run -> setRepoPopup(Optional.of(popup.withRun(run))));
+        }
     }
 
     public void onRunsFailure(long requestId, String message) {
@@ -4503,6 +4500,27 @@ public final class AppModel {
 
     public void onPullHead(long requestId, PullRequest head) {
         updatePullPart(head.number(), pull -> pull.withHead(requestId, head));
+        if (state.open()
+                .work()
+                .pull()
+                .flatMap(PullScreen::head)
+                .filter(shown -> shown == head)
+                .isPresent()) {
+            showOnDashboard(
+                    head.number(),
+                    item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors()));
+        }
+    }
+
+    /**
+     * The dashboard row of the pull request or issue on screen takes what a fresh read of it shows: a title, labels or a
+     * draft state changed here would otherwise stay old there until GitHub's search catches up.
+     */
+    private void showOnDashboard(int number, UnaryOperator<WorkItem> change) {
+        RepoRef repo = state.open().repo();
+        setDashboard(state.dashboard()
+                .withRelabelled(
+                        item -> item.number() == number && item.repo().equals(repo) ? change.apply(item) : item));
     }
 
     public void onPullReviews(long requestId, int number, List<Review> reviews) {
@@ -4543,15 +4561,9 @@ public final class AppModel {
         updatePullNumbered(result.number(), pull -> (PullScreen) commented(
                 pull.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
-        RepoRef repo = state.open().repo();
-        if (result.ok() && isAssignment(result.operation())) {
-            setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
-        } else if (result.ok() && result.operation() == PullOperation.UNAPPROVE) {
-            setDashboard(reviewAgain(state.dashboard(), repo, result.number()));
-        } else if (result.ok() && leavesTheLists(result.operation())) {
-            setDashboard(state.dashboard()
-                    .withoutItems(item ->
-                            item.number() == result.number() && item.repo().equals(repo)));
+        if (result.ok()) {
+            setDashboard(
+                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
         }
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
@@ -4744,6 +4756,16 @@ public final class AppModel {
 
     public void onIssueHead(long requestId, Issue head) {
         updateIssuePart(head.number(), issue -> issue.withHead(requestId, head));
+        if (state.open()
+                .work()
+                .issue()
+                .flatMap(IssueScreen::head)
+                .filter(shown -> shown == head)
+                .isPresent()) {
+            showOnDashboard(
+                    head.number(),
+                    item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors()));
+        }
     }
 
     public void onIssueComments(long requestId, int number, List<Comment> comments) {
@@ -4769,13 +4791,9 @@ public final class AppModel {
         updateIssueNumbered(result.number(), issue -> (IssueScreen) commented(
                 issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
-        RepoRef repo = state.open().repo();
-        if (result.ok() && isAssignment(result.operation())) {
-            setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
-        } else if (result.ok() && leavesTheLists(result.operation())) {
-            setDashboard(state.dashboard()
-                    .withoutItems(item ->
-                            item.number() == result.number() && item.repo().equals(repo)));
+        if (result.ok()) {
+            setDashboard(
+                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
         }
         if (result.ok()
                 && (result.operation() == PullOperation.COMMENT
@@ -5060,20 +5078,14 @@ public final class AppModel {
         if (!thread.openable()) {
             return Effect.NONE;
         }
-        int number = thread.number().getAsInt();
-        PickerState picker = state.picker();
-        Optional<Path> path = picker.locals().stream()
-                .filter(clone -> clone.repo().equals(thread.repo()))
-                .map(LocalClone::path)
-                .findFirst();
-        boolean pull = thread.subject() == Notification.Subject.PULL_REQUEST;
-        RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
-        work = pull
-                ? work.withPull(Optional.of(PullScreen.opening(number, true)))
-                : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
-        OpenRepo open = OpenRepo.of(thread.repo(), path, picker.root()).withWork(work);
-        state = new AppState(Screen.REPOSITORY, Screen.INBOX, open, picker, state.dashboard(), state.inbox(), false);
-        return reloadRepo();
+        if (changeRunsInOpenRepo()) {
+            return refuseInbox(WAIT);
+        }
+        return openDetail(
+                thread.repo(),
+                thread.number().getAsInt(),
+                thread.subject() == Notification.Subject.PULL_REQUEST,
+                Screen.INBOX);
     }
 
     /**
@@ -5135,17 +5147,22 @@ public final class AppModel {
         }
     }
 
-    /** A change on the inbox has run: it is matched by its id, so it applies even after the user left the inbox. */
+    /**
+     * A change on the inbox has run: it is matched by its id, so it applies even after the user left the inbox. A read
+     * or a done that changed something reads the inbox again, so the page fills up with the threads after it.
+     */
     public Effect onInboxDone(InboxResult result) {
         Inbox inbox = state.inbox();
         boolean current = inbox.triage()
                 .running()
                 .filter(running -> running.requestId() == result.requestId())
                 .isPresent();
-        if (current) {
-            setInbox(inbox.applied(result, new Note(result.allOk(), result.summary())));
+        if (!current) {
+            return Effect.NONE;
         }
-        return Effect.NONE;
+        setInbox(inbox.applied(result, new Note(result.allOk(), result.summary())));
+        boolean listed = result.operation() != InboxOperation.UNSUBSCRIBE;
+        return listed && result.anySucceeded() ? loadInbox() : Effect.NONE;
     }
 
     // Fork and delete on the repository list

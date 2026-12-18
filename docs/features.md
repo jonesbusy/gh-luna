@@ -40,7 +40,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   any thread in your browser; Enter never does. Opening a thread changes nothing: it stays unread, as it was.
 - **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
   marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
-  the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can.
+  the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can. A thread marked
+  read leaves the list too while only unread threads are listed. After a thread is marked read or done, the inbox is
+  read again, so the list matches GitHub's.
 - **Unread first:** the inbox lists unread threads only at first, as GitHub's does. `c` lists the read ones too, and
   `c` again goes back to unread only. `/` filters and `S` sorts, see
   [Filtering and sorting](configuration.md#filtering-and-sorting).
@@ -190,8 +192,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   one says why) to show the runs of one only; Esc shows every workflow again. Enter on a run lists its jobs, the
   cursor on the first one that failed, with the steps of the job under the cursor.
 - **Re-run a job:** `R` in a run proposes to run the job under the cursor again, as a new attempt of the run on the same
-  commit, and `Enter` confirms. The run's jobs are read again once GitHub accepts it; `r` shows the new attempt as it
-  starts.
+  commit, and `Enter` confirms. The run and its jobs are read again a few seconds after GitHub accepts it, once the
+  new attempt has started; `r` follows it as it runs.
 - **Run a workflow:** `t` runs a workflow that has a `workflow_dispatch` trigger. Its file is read for the trigger's
   inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
@@ -231,6 +233,10 @@ marks.
 - **Labels:** `l` opens the label picker for the marked items, all of one repository. The labels every item has start
   ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent
   as adds and removes per item, so a label added on GitHub since the list was read stays.
+- **The dashboard follows:** a change made from the dashboard, a repository tab, or a pull request or issue screen shows
+  on the dashboard at once. A merged or closed item leaves it, an assigned one moves to the assigned tile, an approved
+  pull request moves to the reviewed tile, and new labels, titles and draft states show on its row. GitHub's search
+  takes a while to see a change, so `r` can briefly show the old rows again.
 
 ## What gh-luna writes
 

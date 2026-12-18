@@ -172,8 +172,8 @@ public record Dashboard(
         }
 
         /** After a run: the marks stay, and the note says what happened. */
-        public Bulk finished(List<WorkItem> left, Note summary) {
-            return new Bulk(left, Optional.empty(), Optional.empty(), Optional.of(summary));
+        public Bulk finished(Note summary) {
+            return new Bulk(marked, Optional.empty(), Optional.empty(), Optional.of(summary));
         }
 
         /**
@@ -305,17 +305,9 @@ public record Dashboard(
      * still loading is left alone; its answer will say.
      */
     public Dashboard withAssigned(WorkItem item, boolean assigned) {
-        if (!(items(Group.ASSIGNED) instanceof Items.Ready ready)) {
-            return this;
-        }
-        List<WorkItem> next = new ArrayList<>(ready.items());
-        next.removeIf(row -> Bulk.sameItem(row, item));
-        if (assigned) {
-            next.add(0, item);
-        }
         return new Dashboard(
                 requestId,
-                replaced(lists, Group.ASSIGNED, new Items.Ready(next, ready.notice())),
+                replaced(lists, Group.ASSIGNED, placed(items(Group.ASSIGNED), item, assigned)),
                 focus,
                 cursors,
                 chosen,
@@ -325,27 +317,28 @@ public record Dashboard(
     }
 
     /**
-     * After a withdrawn approval: the pull request is a review request again now, not when GitHub's search catches up.
-     * Lists still loading are left alone; their answer will say.
+     * After an approval, the pull request leaves the review tile for the reviewed one; after a withdrawn approval, it
+     * goes back. Both happen now, not when GitHub's search catches up. Lists still loading are left alone; their answer
+     * will say.
      */
-    public Dashboard withReviewRequested(WorkItem item) {
+    public Dashboard withReviewed(WorkItem item, boolean reviewed) {
         List<Items> next = new ArrayList<>(lists);
-        if (items(Group.REVIEW) instanceof Items.Ready ready) {
-            List<WorkItem> rows = new ArrayList<>(ready.items());
-            rows.removeIf(row -> Bulk.sameItem(row, item));
-            rows.add(0, item);
-            next.set(Group.REVIEW.ordinal(), new Items.Ready(rows, ready.notice()));
-        }
-        if (items(Group.REVIEWED) instanceof Items.Ready ready) {
-            next.set(
-                    Group.REVIEWED.ordinal(),
-                    new Items.Ready(
-                            ready.items().stream()
-                                    .filter(row -> !Bulk.sameItem(row, item))
-                                    .toList(),
-                            ready.notice()));
-        }
+        next.set(Group.REVIEW.ordinal(), placed(items(Group.REVIEW), item, !reviewed));
+        next.set(Group.REVIEWED.ordinal(), placed(items(Group.REVIEWED), item, reviewed));
         return new Dashboard(requestId, next, focus, cursors, chosen, bulk, filters, progress);
+    }
+
+    /** The list with the item first, or without it. A list still loading is left alone. */
+    private static Items placed(Items items, WorkItem item, boolean listed) {
+        if (!(items instanceof Items.Ready ready)) {
+            return items;
+        }
+        List<WorkItem> rows = new ArrayList<>(ready.items());
+        rows.removeIf(row -> Bulk.sameItem(row, item));
+        if (listed) {
+            rows.add(0, item);
+        }
+        return new Items.Ready(rows, ready.notice());
     }
 
     public boolean isMarked(WorkItem item) {
@@ -380,7 +373,9 @@ public record Dashboard(
     public Dashboard withoutItems(Predicate<WorkItem> gone) {
         return new Dashboard(
                 requestId,
-                lists.stream().map(items -> without(items, gone)).toList(),
+                lists.stream()
+                        .map(items -> Items.filtered(items, gone.negate()))
+                        .toList(),
                 focus,
                 cursors,
                 chosen,
@@ -409,13 +404,6 @@ public record Dashboard(
         List<Items> next = new ArrayList<>(lists);
         next.set(group.ordinal(), value);
         return next;
-    }
-
-    private static Items without(Items items, Predicate<WorkItem> gone) {
-        return items instanceof Items.Ready ready
-                ? new Items.Ready(
-                        ready.items().stream().filter(item -> !gone.test(item)).toList(), ready.notice())
-                : items;
     }
 
     /** Once every list has an answer, a mark on an item no list shows any more is dropped. */

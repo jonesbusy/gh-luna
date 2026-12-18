@@ -172,4 +172,9 @@ public record FilterQuery(List<Term> terms) {
     private static String unquote(String value) {
         return value.replace("\"", "");
     }
+
+    /** Whether {@code text} holds {@code needle}, which a term already gives in lower case. */
+    static boolean contains(String text, String needle) {
+        return text.toLowerCase(Locale.ROOT).contains(needle);
+    }
 }

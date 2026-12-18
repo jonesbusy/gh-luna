@@ -1,10 +1,11 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
+
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -161,9 +162,5 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             case "stale" -> Optional.of(stale(item));
             default -> Optional.empty();
         };
-    }
-
-    private static boolean contains(String text, String needle) {
-        return text.toLowerCase(Locale.ROOT).contains(needle);
     }
 }

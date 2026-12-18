@@ -428,26 +428,34 @@ public final class GhLunaApp extends ToolkitApp {
         if (unknown.isEmpty()) {
             return Set.of();
         }
-        Semaphore slots = new Semaphore(GONE_PARALLELISM);
+        return throttledAll(
+                        unknown,
+                        GONE_PARALLELISM,
+                        repo -> safelyInfo(() -> infos.details(repo)) instanceof RepoInfo.Gone
+                                ? Optional.of(repo)
+                                : Optional.<RepoRef>empty())
+                .stream()
+                .flatMap(Optional::stream)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    /** Runs {@code work} on each item, {@code parallelism} at a time. The results keep the order of the items. */
+    private static <T, R> List<R> throttledAll(List<T> items, int parallelism, Function<T, R> work) {
+        Semaphore slots = new Semaphore(parallelism);
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<CompletableFuture<Optional<RepoRef>>> checks = unknown.stream()
-                    .map(repo -> CompletableFuture.supplyAsync(
+            List<CompletableFuture<R>> pending = items.stream()
+                    .map(item -> CompletableFuture.supplyAsync(
                             () -> {
                                 slots.acquireUninterruptibly();
                                 try {
-                                    return safelyInfo(() -> infos.details(repo)) instanceof RepoInfo.Gone
-                                            ? Optional.of(repo)
-                                            : Optional.<RepoRef>empty();
+                                    return work.apply(item);
                                 } finally {
                                     slots.release();
                                 }
                             },
                             pool))
                     .toList();
-            return checks.stream()
-                    .map(CompletableFuture::join)
-                    .flatMap(Optional::stream)
-                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            return pending.stream().map(CompletableFuture::join).toList();
         }
     }
 
@@ -919,26 +927,13 @@ public final class GhLunaApp extends ToolkitApp {
      * threads were named in.
      */
     private void performInbox(AppModel.Effect.RunInbox run) {
-        Semaphore slots = new Semaphore(BULK_PARALLELISM);
-        List<InboxResult.Outcome> outcomes;
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<CompletableFuture<InboxResult.Outcome>> pending = run.threads().stream()
-                    .map(thread ->
-                            CompletableFuture.supplyAsync(() -> inboxOutcome(slots, run.operation(), thread), pool))
-                    .toList();
-            outcomes = pending.stream().map(CompletableFuture::join).toList();
-        }
+        List<InboxResult.Outcome> outcomes =
+                throttledAll(run.threads(), BULK_PARALLELISM, thread -> inboxOutcome(run.operation(), thread));
         InboxResult done = new InboxResult(run.requestId(), run.operation(), outcomes);
         post(() -> run(model.onInboxDone(done)));
     }
 
-    private InboxResult.Outcome inboxOutcome(Semaphore slots, InboxOperation operation, Notification thread) {
-        try {
-            slots.acquire();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return new InboxResult.Outcome(thread.id(), thread.title(), false, "interrupted");
-        }
+    private InboxResult.Outcome inboxOutcome(InboxOperation operation, Notification thread) {
         try {
             switch (operation) {
                 case READ -> notifications.markRead(thread.id());
@@ -948,8 +943,6 @@ public final class GhLunaApp extends ToolkitApp {
             return new InboxResult.Outcome(thread.id(), thread.title(), true, "");
         } catch (IOException | RuntimeException failure) {
             return new InboxResult.Outcome(thread.id(), thread.title(), false, messageOf(failure));
-        } finally {
-            slots.release();
         }
     }
 
@@ -998,8 +991,13 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadJobs(AppModel.Effect.LoadJobs load) {
         try {
+            if (!load.delay().isZero()) {
+                Thread.sleep(load.delay());
+            }
             List<RunJob> jobs = actions.jobs(load.repo(), load.runId());
             post(() -> model.onJobs(load.requestId(), jobs));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onJobsFailure(load.requestId(), message));
@@ -1367,34 +1365,15 @@ public final class GhLunaApp extends ToolkitApp {
      * keep the order they were marked in.
      */
     private void performBulk(AppModel.Effect.RunBulk run) {
-        Semaphore slots = new Semaphore(BULK_PARALLELISM);
-        List<BulkResult.Outcome> outcomes;
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<CompletableFuture<BulkResult.Outcome>> pending = run.items().stream()
-                    .map(item -> CompletableFuture.supplyAsync(() -> throttled(slots, run, item), pool))
-                    .toList();
-            outcomes = pending.stream().map(CompletableFuture::join).toList();
-        }
+        List<BulkResult.Outcome> outcomes = throttledAll(
+                run.items(),
+                BULK_PARALLELISM,
+                item -> run.operation() == PullOperation.RELABEL
+                        ? relabelOutcome(item, run.labels())
+                        : bulkOutcome(run.operation(), item));
         BulkResult done =
                 new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
         post(() -> run(model.onBulkDone(done, run.labels())));
-    }
-
-    private BulkResult.Outcome throttled(Semaphore slots, AppModel.Effect.RunBulk run, WorkItem item) {
-        try {
-            slots.acquire();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return new BulkResult.Outcome(
-                    item.repo(), item.number(), false, run.operation().label() + " was interrupted");
-        }
-        try {
-            return run.operation() == PullOperation.RELABEL
-                    ? relabelOutcome(item, run.labels())
-                    : bulkOutcome(run.operation(), item);
-        } finally {
-            slots.release();
-        }
     }
 
     /**

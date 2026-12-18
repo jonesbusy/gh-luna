@@ -143,11 +143,15 @@ class InboxTest {
         assertEquals(InboxOperation.DONE, run.operation());
         assertEquals(List.of(REVIEW), run.threads());
 
-        model.onInboxDone(new InboxResult(
-                run.requestId(),
-                InboxOperation.DONE,
-                List.of(new InboxResult.Outcome("101", REVIEW.title(), true, ""))));
+        Effect.LoadInbox reread = assertInstanceOf(
+                Effect.LoadInbox.class,
+                model.onInboxDone(new InboxResult(
+                        run.requestId(),
+                        InboxOperation.DONE,
+                        List.of(new InboxResult.Outcome("101", REVIEW.title(), true, "")))));
+        assertTrue(reread.unreadOnly());
         Inbox inbox = model.state().inbox();
+        assertTrue(inbox.loading(), "read again, so the page fills up behind the thread that left");
         assertEquals(List.of(MENTION, RELEASE), inbox.allRows());
         assertEquals(MENTION, inbox.selected().orElseThrow());
         assertTrue(inbox.triage().note().orElseThrow().ok());
@@ -183,6 +187,28 @@ class InboxTest {
         assertEquals(List.of(REVIEW), proposal.threads());
 
         Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+        assertInstanceOf(
+                Effect.LoadInbox.class,
+                model.onInboxDone(new InboxResult(
+                        run.requestId(),
+                        InboxOperation.READ,
+                        List.of(new InboxResult.Outcome("101", REVIEW.title(), true, "")))));
+        // Only unread threads are listed: the one marked read leaves the list and the marks, as r would show it
+        Inbox inbox = model.state().inbox();
+        assertEquals(List.of(MENTION, RELEASE), inbox.allRows());
+        assertEquals(List.of(RELEASE), inbox.triage().marked());
+        assertEquals(1, inbox.unread());
+    }
+
+    @Test
+    void markingReadWhileReadThreadsAreListedKeepsTheThreadAsRead() {
+        AppModel model = inbox();
+        Effect.LoadInbox all = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        assertFalse(all.unreadOnly());
+        model.onInbox(all.requestId(), List.of(REVIEW, MENTION, RELEASE));
+
+        model.update(Command.ASSIGN);
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
         model.onInboxDone(new InboxResult(
                 run.requestId(),
                 InboxOperation.READ,
@@ -191,6 +217,20 @@ class InboxTest {
         assertEquals(3, inbox.allRows().size());
         assertFalse(inbox.allRows().getFirst().unread());
         assertEquals(1, inbox.unread());
+    }
+
+    @Test
+    void aChangeThatFailedEverywhereDoesNotReadTheInboxAgain() {
+        AppModel model = inbox();
+        model.update(Command.EDIT_TITLE);
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+        assertEquals(
+                Effect.NONE,
+                model.onInboxDone(new InboxResult(
+                        run.requestId(),
+                        InboxOperation.DONE,
+                        List.of(new InboxResult.Outcome("101", REVIEW.title(), false, "Not Found")))));
+        assertEquals(3, model.state().inbox().allRows().size());
     }
 
     @Test

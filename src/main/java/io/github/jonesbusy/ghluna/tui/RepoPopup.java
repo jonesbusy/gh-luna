@@ -230,6 +230,10 @@ public sealed interface RepoPopup {
             return new Run(id, run, jobs, Optional.empty(), cursor, log);
         }
 
+        Run withRun(WorkflowRun value) {
+            return new Run(requestId, value, jobs, failure, cursor, log);
+        }
+
         Run moved(int delta) {
             int last = Math.max(0, jobs.map(List::size).orElse(0) - 1);
             return new Run(requestId, run, jobs, failure, Math.min(Math.max(cursor + delta, 0), last), log);

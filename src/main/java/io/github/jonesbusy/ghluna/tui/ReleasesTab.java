@@ -1,8 +1,9 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
+
 import io.github.jonesbusy.ghluna.github.Release;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -169,9 +170,5 @@ public record ReleasesTab(
                 };
             default -> Optional.empty();
         };
-    }
-
-    private static boolean contains(String text, String needle) {
-        return text.toLowerCase(Locale.ROOT).contains(needle);
     }
 }
