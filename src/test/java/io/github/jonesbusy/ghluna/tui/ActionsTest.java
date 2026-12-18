@@ -337,6 +337,7 @@ class ActionsTest {
                 new PullActionResult(run.requestId(), PullOperation.RERUN_CHECK, 42, true, "Asked GitHub"));
         Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
         assertEquals(java.util.Set.of(PullScreen.Part.CHECKS), reload.parts());
+        assertEquals(AppModel.DISPATCH_DELAY, reload.delay(), "the check starts again a moment after GitHub answers");
     }
 
     @Test

@@ -703,6 +703,18 @@ public final class GhLunaApp extends ToolkitApp {
      * need the head commit, so they follow the head when both are asked for.
      */
     private void loadPull(AppModel.Effect.LoadPull load) {
+        if (!load.delay().isZero()) {
+            Thread.ofVirtual().name("gh-luna-pull").start(() -> {
+                try {
+                    Thread.sleep(load.delay());
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                loadPull(load.now());
+            });
+            return;
+        }
         long id = load.requestId();
         int number = load.number();
         Set<PullScreen.Part> parts = load.parts();

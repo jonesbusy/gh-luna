@@ -114,13 +114,29 @@ public final class AppModel {
         /**
          * Parts of one pull request, each read on its own and reported as it arrives: {@link #onPullHead}, {@link
          * #onPullReviews}, {@link #onPullComments}, {@link #onPullChecks}, or {@link #onPullFailure}. The checks follow the
-         * head when both are asked for; alone, they read {@code headSha}.
+         * head when both are asked for; alone, they read {@code headSha}. The parts are read after {@code delay}.
          */
-        record LoadPull(long requestId, RepoRef repo, int number, Set<PullScreen.Part> parts, Optional<String> headSha)
+        record LoadPull(
+                long requestId,
+                RepoRef repo,
+                int number,
+                Set<PullScreen.Part> parts,
+                Optional<String> headSha,
+                Duration delay)
                 implements Effect {
 
             public LoadPull {
                 parts = Set.copyOf(parts);
+            }
+
+            public LoadPull(
+                    long requestId, RepoRef repo, int number, Set<PullScreen.Part> parts, Optional<String> headSha) {
+                this(requestId, repo, number, parts, headSha, Duration.ZERO);
+            }
+
+            /** The same read, at once. */
+            public LoadPull now() {
+                return new LoadPull(requestId, repo, number, parts, headSha);
             }
         }
 
@@ -2941,10 +2957,21 @@ public final class AppModel {
     }
 
     private Effect loadPull(Set<PullScreen.Part> parts, long id) {
+        return loadPull(parts, id, Duration.ZERO);
+    }
+
+    private Effect loadPull(Set<PullScreen.Part> parts, long id, Duration delay) {
         updatePull(pull -> pull.requesting(parts, id));
         PullScreen pull = state.open().work().pull().orElseThrow();
         return new Effect.LoadPull(
-                id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha));
+                id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha), delay);
+    }
+
+    /** Reads the checks again once GitHub has had time to start the runs just approved or asked for. */
+    private Effect loadChecksLater() {
+        return state.open().work().pull().isPresent()
+                ? loadPull(EnumSet.of(PullScreen.Part.CHECKS), nextId(), DISPATCH_DELAY)
+                : Effect.NONE;
     }
 
     /** The pull requests and issues of the repository, read again after a merge or a close changed them. */
@@ -4621,7 +4648,7 @@ public final class AppModel {
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
-            case APPROVE_RUNS, RERUN_CHECK -> loadPull(EnumSet.of(PullScreen.Part.CHECKS));
+            case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
