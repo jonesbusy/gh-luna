@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -42,5 +43,44 @@ class GitStatusTest {
     void aDetachedHeadIsSaidSo() {
         GitStatus status = GitStatus.parse(List.of("# branch.oid 1f2e3d", "# branch.head (detached)"));
         assertTrue(status.detached());
+    }
+
+    @Test
+    void eachChangedFileKeepsItsChange() {
+        GitStatus status = GitStatus.parse(List.of(
+                "# branch.head main",
+                "1 .M N... 100644 100644 100644 abc abc src/Main.java",
+                "1 A. N... 000000 100644 100644 000 abc src/New File.java",
+                "1 AM N... 000000 100644 100644 000 abc docs/draft.md",
+                "1 .D N... 100644 100644 000000 abc abc old.txt",
+                "1 D. N... 100644 000000 000000 abc 000 gone.txt",
+                "2 R. N... 100644 100644 100644 abc abc R100 src/Renamed.java\tsrc/Before.java",
+                "u UU N... 100644 100644 100644 100644 a b c conflict.txt",
+                "? notes/todo.txt"));
+        assertEquals(
+                Map.of(
+                        "src/Main.java", FileChange.MODIFIED,
+                        "src/New File.java", FileChange.ADDED,
+                        "docs/draft.md", FileChange.ADDED,
+                        "old.txt", FileChange.DELETED,
+                        "gone.txt", FileChange.DELETED,
+                        "src/Renamed.java", FileChange.RENAMED,
+                        "conflict.txt", FileChange.CONFLICTED,
+                        "notes/todo.txt", FileChange.UNTRACKED),
+                status.files());
+        assertEquals(List.of("gone.txt", "old.txt"), status.deleted());
+        assertEquals(7, status.changed());
+        assertEquals(1, status.untracked());
+    }
+
+    @Test
+    void aFolderHasChangesWhenAFileUnderItHasOne() {
+        GitStatus status = GitStatus.parse(List.of("1 .M N... 100644 100644 100644 abc abc src/main/App.java"));
+        assertTrue(status.changedUnder("src"));
+        assertTrue(status.changedUnder("src/main"));
+        assertFalse(status.changedUnder("sr"));
+        assertFalse(status.changedUnder("src/main/App.java"));
+        assertEquals(Optional.of(FileChange.MODIFIED), status.change("src/main/App.java"));
+        assertEquals(Optional.empty(), status.change("src"));
     }
 }

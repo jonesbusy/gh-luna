@@ -1,6 +1,8 @@
 package io.github.jonesbusy.ghluna.git;
 
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.process.Processes;
+import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
@@ -37,8 +39,17 @@ public class Git {
         this.executable = executable;
     }
 
+    /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
     public GitStatus status(Path repository) throws IOException {
-        return GitStatus.parse(run(repository, List.of("status", "--porcelain=v2", "--branch")));
+        return GitStatus.parse(run(
+                repository,
+                List.of(
+                        "-c",
+                        "core.quotePath=false",
+                        "status",
+                        "--porcelain=v2",
+                        "--branch",
+                        "--untracked-files=all")));
     }
 
     /** Without a fetch, {@link #status} counts "behind" against the last fetch only. */
@@ -191,6 +202,42 @@ public class Git {
                 .filter(line -> !line.isBlank())
                 .distinct()
                 .toList();
+    }
+
+    /**
+     * What the working tree changes against the last commit, staged or not, then each untracked file as a new one. Read
+     * only: nothing is staged. An untracked file too large or not text has no patch.
+     */
+    public List<FileDiff> diff(Path repository) throws IOException {
+        List<FileDiff> files = new ArrayList<>(LocalDiff.parse(run(
+                repository,
+                List.of(
+                        "-c",
+                        "core.quotePath=false",
+                        "diff",
+                        "HEAD",
+                        "--no-color",
+                        "--no-ext-diff",
+                        "--no-textconv",
+                        "--find-renames"))));
+        List<String> untracked = run(
+                        repository, List.of("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"))
+                .stream()
+                .filter(line -> !line.isBlank())
+                .sorted()
+                .toList();
+        for (String path : untracked) {
+            files.add(LocalDiff.untracked(path, readable(repository, path)));
+        }
+        return files;
+    }
+
+    private static Optional<String> readable(Path repository, String path) {
+        try {
+            return Optional.of(CloneFiles.read(repository, path));
+        } catch (IOException notText) {
+            return Optional.empty();
+        }
     }
 
     /** The destination must not exist yet. */

@@ -90,6 +90,55 @@ class GitTest {
     }
 
     @Test
+    void theStatusNamesTheChangeOfEachFile() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Files.writeString(clone.resolve("keep.txt"), "keep\n");
+        Files.writeString(clone.resolve("drop.txt"), "drop\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "more");
+        Files.writeString(clone.resolve("README.md"), "two\n");
+        Files.delete(clone.resolve("drop.txt"));
+        run(clone, "mv", "keep.txt", "kept.txt");
+        Files.writeString(clone.resolve("staged.txt"), "new\n");
+        run(clone, "add", "staged.txt");
+        Files.createDirectories(clone.resolve("new dir"));
+        Files.writeString(clone.resolve("new dir/é.txt"), "new\n");
+
+        GitStatus status = git.status(clone);
+        assertEquals(
+                java.util.Map.of(
+                        "README.md", FileChange.MODIFIED,
+                        "drop.txt", FileChange.DELETED,
+                        "kept.txt", FileChange.RENAMED,
+                        "staged.txt", FileChange.ADDED,
+                        "new dir/é.txt", FileChange.UNTRACKED),
+                status.files());
+        assertTrue(git.files(clone).contains("new dir/é.txt"));
+    }
+
+    @Test
+    void theDiffShowsEveryChangeAndTheUntrackedFiles() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Files.writeString(clone.resolve("README.md"), "one\ntwo\n");
+        Files.writeString(clone.resolve("staged.txt"), "new\n");
+        run(clone, "add", "staged.txt");
+        Files.writeString(clone.resolve("notes.txt"), "a\nb\nc\n");
+
+        java.util.Map<String, io.github.jonesbusy.ghluna.github.FileDiff> byPath = new java.util.HashMap<>();
+        git.diff(clone).forEach(file -> byPath.put(file.path(), file));
+        assertEquals(java.util.Set.of("README.md", "staged.txt", "notes.txt"), byPath.keySet());
+        assertEquals("modified", byPath.get("README.md").status());
+        assertEquals(1, byPath.get("README.md").additions());
+        assertEquals("added", byPath.get("staged.txt").status());
+        assertEquals(3, byPath.get("notes.txt").additions());
+        assertEquals(
+                "@@ -1 +1,2 @@\n one\n+two", byPath.get("README.md").patch().orElseThrow());
+        assertTrue(git.status(clone).change("staged.txt").isPresent(), "the diff stages nothing new");
+    }
+
+    @Test
     void newFilesAndLocalCommitsShowInTheStatus() throws Exception {
         Path clone = dir.resolve("clone");
         git.clone(source().toString(), clone);

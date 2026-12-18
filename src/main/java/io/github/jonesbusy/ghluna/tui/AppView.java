@@ -19,6 +19,7 @@ import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
+import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -208,6 +209,7 @@ public final class AppView {
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches -> branchDialog(branches, width, height);
                         case RepoPopup.File file -> fileDialog(file, width, height);
+                        case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.NewIssue issue ->
                             newIssueDialog(issue, state.open().repo(), width, height);
                         case RepoPopup.Workflows workflows -> workflowsDialog(workflows, state.open(), width, height);
@@ -700,7 +702,7 @@ public final class AppView {
             parts.add(spacer());
         } else {
             int room = Math.max(1, bodyRows - factRows - activity.size() - TILE_ROWS);
-            parts.add(fileTile(files, width - TILE_COLUMNS, room));
+            parts.add(fileTile(files, open.git(), width - TILE_COLUMNS, room));
         }
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
@@ -710,11 +712,12 @@ public final class AppView {
 
     /**
      * The clone's files as a tree, drawn here rather than by TamboUI's tree so each part has its colour: the guides and
-     * arrows stay quiet, folders stand out from files, and dotfiles step back. The cursor's row is kept in view.
+     * arrows stay quiet, folders stand out from files, and dotfiles step back. A changed file carries its letter, and a
+     * folder that holds one a dot. The cursor's row is kept in view.
      */
-    private Element fileTile(FileTree files, int inner, int room) {
+    private Element fileTile(FileTree files, Optional<GitStatus> git, int inner, int room) {
         List<Line> rows = new ArrayList<>();
-        treeLines(files.root().children(), "", true, files, rows);
+        treeLines(files.root().children(), "", true, files, git, rows);
         int cursor = files.clampedCursor();
         List<Line> shown = new ArrayList<>();
         for (int index = 0; index < rows.size(); index++) {
@@ -733,8 +736,24 @@ public final class AppView {
         return hidden ? theme.label().bold() : Style.EMPTY.fg(theme.accent()).bold();
     }
 
+    /** New files in green, changed ones in yellow, deleted and conflicted ones in red. */
+    private Style changeStyle(FileChange change) {
+        Color color = switch (change) {
+            case ADDED, UNTRACKED -> theme.success();
+            case MODIFIED, RENAMED -> theme.warning();
+            case DELETED, CONFLICTED -> theme.error();
+        };
+        return Style.EMPTY.fg(color).bold();
+    }
+
     /** One line per row of {@link FileTree#rows()}, in the same order: a node, then its children when it is open. */
-    private void treeLines(List<FileTree.Node> nodes, String indent, boolean top, FileTree files, List<Line> lines) {
+    private void treeLines(
+            List<FileTree.Node> nodes,
+            String indent,
+            boolean top,
+            FileTree files,
+            Optional<GitStatus> git,
+            List<Line> lines) {
         for (int index = 0; index < nodes.size(); index++) {
             FileTree.Node node = nodes.get(index);
             boolean last = index == nodes.size() - 1;
@@ -747,12 +766,17 @@ public final class AppView {
             if (node.directory()) {
                 spans.add(Span.styled(open ? "▼ " : "▶ ", Style.EMPTY.fg(open ? theme.accent() : theme.muted())));
                 spans.add(Span.styled(node.name() + "/", treeStyle(node.name() + "/")));
+                if (git.filter(status -> status.changedUnder(node.path())).isPresent()) {
+                    spans.add(Span.styled(" •", Style.EMPTY.fg(theme.warning())));
+                }
             } else {
                 spans.add(Span.styled(node.name(), treeStyle(node.name())));
+                git.flatMap(status -> status.change(node.path()))
+                        .ifPresent(change -> spans.add(Span.styled(" " + change.letter(), changeStyle(change))));
             }
             lines.add(Line.from(spans));
             if (open) {
-                treeLines(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, lines);
+                treeLines(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, git, lines);
             }
         }
     }
@@ -3094,6 +3118,7 @@ public final class AppView {
             return switch (state.repoPopup().get()) {
                 case RepoPopup.Branches ignored -> KeyMap.BRANCH_HINTS;
                 case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
+                case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
@@ -4655,23 +4680,59 @@ public final class AppView {
      * → jump between files.
      */
     private Element diffDialog(PullPopup.Diff diff, PullScreen pull, int width, int height) {
-        List<Element> elements = new ArrayList<>();
-        int visible = diffRows(height, diff);
-        String position = "";
         String subject = diff.commit()
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha())
                 .orElse(" #" + pull.number());
+        String keys = diff.commit().isPresent()
+                ? " ↑↓ scroll · ←→ file · esc back"
+                : " ↑↓ scroll · ←→ file · tab commits · esc close";
+        String title = diff.commit()
+                .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
+                .orElse(" Diff ");
+        return diffDialog(diff, subject, title, keys, true, "Asking GitHub for the changed files", width, height);
+    }
+
+    /** The changes of the clone against its last commit, in the pull request's diff popup. */
+    private Element localDiffDialog(RepoPopup.Changes changes, int width, int height) {
+        return diffDialog(
+                changes.diff(),
+                " Against the last commit",
+                " Local changes ",
+                " ↑↓ scroll · ←→ file · esc close",
+                false,
+                "Asking git for the changes",
+                width,
+                height);
+    }
+
+    /**
+     * @param onGitHub whether the files are a pull request's, which GitHub lists a page at a time and shows when they
+     *     have no patch here
+     */
+    private Element diffDialog(
+            PullPopup.Diff diff,
+            String subject,
+            String title,
+            String keys,
+            boolean onGitHub,
+            String asking,
+            int width,
+            int height) {
+        List<Element> elements = new ArrayList<>();
+        int visible = diffRows(height, diff);
+        String position = "";
         if (diff.files().isPresent()) {
             List<FileDiff> files = diff.files().get();
             int additions = files.stream().mapToInt(FileDiff::additions).sum();
             int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
-            String more = diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
+            String more =
+                    onGitHub && diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
             elements.add(lineElement(line(
                     subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions + " -"
                             + deletions,
                     theme.label())));
             List<DiffText.Row> rows =
-                    DiffText.layout(files, readerTextWidth(width)).rows();
+                    DiffText.layout(files, readerTextWidth(width), onGitHub).rows();
             int start = Math.min(Math.max(0, diff.scroll()), Math.max(0, rows.size() - visible));
             int end = Math.min(rows.size(), start + visible);
             List<Line> text = new ArrayList<>();
@@ -4684,18 +4745,12 @@ public final class AppView {
             elements.add(lineElement(line(subject, theme.label())));
             elements.add(lines(List.of(diff.failure()
                     .map(message -> failure("Cannot read the files: " + message))
-                    .orElseGet(() -> pending("Asking GitHub for the changed files")))));
+                    .orElseGet(() -> pending(asking)))));
         }
         diff.failure()
                 .filter(ignored -> diff.files().isPresent())
                 .ifPresent(message -> elements.add(lineElement(failure(message))));
-        String keys = diff.commit().isPresent()
-                ? " ↑↓ scroll · ←→ file · esc back"
-                : " ↑↓ scroll · ←→ file · tab commits · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
-        String title = diff.commit()
-                .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
-                .orElse(" Diff ");
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())

@@ -289,6 +289,9 @@ public final class AppModel {
         /** Lists the clone's branches for the branch picker, reported through {@link #onBranches}. Read-only. */
         record LoadBranches(long requestId, Path checkout) implements Effect {}
 
+        /** Reads what the clone changes for its diff, reported through {@link #onLocalDiff}. Read-only. */
+        record LoadLocalDiff(long requestId, Path checkout) implements Effect {}
+
         /** Reads one file of the clone for the file viewer, reported through {@link #onFile}. Read-only. */
         record ReadFile(long requestId, Path checkout, String path) implements Effect {}
 
@@ -706,7 +709,7 @@ public final class AppModel {
             case VIEW_DIFF ->
                 state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.VISIBILITY)
-                        : popupAllowed() && pullOpen() ? openDiff() : Effect.NONE;
+                        : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
             case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : Effect.NONE;
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
@@ -995,7 +998,8 @@ public final class AppModel {
             case PullPopup.Body body -> bodyCommand(body, command);
             case PullPopup.Compose compose -> composeCommand(compose, command);
             case PullPopup.Labels labels -> labelsCommand(labels, command);
-            case PullPopup.Diff diff -> diffCommand(diff, command, this::setDiff, () -> setPopup(Optional.empty()));
+            case PullPopup.Diff diff ->
+                diffCommand(diff, command, true, this::setDiff, () -> setPopup(Optional.empty()));
             case PullPopup.Commits commits -> commitsCommand(commits, command);
             case PullPopup.Links links -> linksCommand(links, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
@@ -1132,8 +1136,13 @@ public final class AppModel {
      * @param close what Esc and Enter do
      */
     private Effect diffCommand(
-            PullPopup.Diff diff, Command command, Function<PullPopup.Diff, Effect> set, Supplier<Effect> close) {
-        DiffText.Layout layout = DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width));
+            PullPopup.Diff diff,
+            Command command,
+            boolean onGitHub,
+            Function<PullPopup.Diff, Effect> set,
+            Supplier<Effect> close) {
+        DiffText.Layout layout =
+                DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width), onGitHub);
         int visible = AppView.diffRows(height, diff);
         int last = layout.rows().size() - visible;
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
@@ -1162,6 +1171,7 @@ public final class AppModel {
             return diffCommand(
                     commits.diff().get(),
                     command,
+                    true,
                     diff -> setPopup(Optional.of(commits.withDiff(Optional.of(diff)))),
                     () -> setPopup(Optional.of(commits.withDiff(Optional.empty()))));
         }
@@ -3208,6 +3218,58 @@ public final class AppModel {
         return new Effect.ReadFile(id, open.path().orElseThrow(), path);
     }
 
+    /** The key v on the overview of a clone: what it changes, read from git each time. Nothing is staged. */
+    private Effect openLocalDiff() {
+        OpenRepo open = state.open();
+        if (open.path().isEmpty() || open.proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withNote(Optional.empty())
+                .withWork(open.work().withPopup(Optional.of(RepoPopup.Changes.loading(id)))));
+        return new Effect.LoadLocalDiff(id, open.path().get());
+    }
+
+    /** The changes of the clone: the diff opens at the file under the cursor in the tree, when that one changed. */
+    public void onLocalDiff(long requestId, List<FileDiff> files) {
+        Optional<String> selected = state.open() == null
+                ? Optional.empty()
+                : state.open().work().files().selected().map(row -> row.node().path());
+        updateRepoPopup(requestId, RepoPopup.Changes.class, changes -> {
+            PullPopup.Diff diff = changes.diff().withFiles(files);
+            int index = selected.map(
+                            path -> files.stream().map(FileDiff::path).toList().indexOf(path))
+                    .orElse(-1);
+            if (index < 0) {
+                return new RepoPopup.Changes(diff);
+            }
+            DiffText.Layout layout = DiffText.layout(files, AppView.readerTextWidth(width), false);
+            int last = layout.rows().size() - AppView.diffRows(height, diff);
+            return new RepoPopup.Changes(diff.scrolledTo(layout.fileStarts().get(index), last));
+        });
+    }
+
+    public void onLocalDiffFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Changes.class,
+                changes -> new RepoPopup.Changes(changes.diff().withFailure(message)));
+    }
+
+    /** The diff of the clone: the keys of the pull request's diff, without its commits or GitHub. */
+    private Effect localDiffCommand(RepoPopup.Changes changes, Command command) {
+        return switch (command) {
+            case NEXT_TAB, PREVIOUS_TAB, OPEN_BROWSER -> Effect.NONE;
+            default ->
+                diffCommand(
+                        changes.diff(),
+                        command,
+                        false,
+                        diff -> setRepoPopup(Optional.of(new RepoPopup.Changes(diff))),
+                        () -> setRepoPopup(Optional.empty()));
+        };
+    }
+
     public void onBranches(long requestId, List<String> branches) {
         updateRepoPopup(requestId, RepoPopup.Branches.class, picker -> picker.withBranches(branches));
     }
@@ -3239,6 +3301,7 @@ public final class AppModel {
                 .filter(popup -> switch (popup) {
                     case RepoPopup.Branches branches -> branches.requestId() == requestId;
                     case RepoPopup.File file -> file.requestId() == requestId;
+                    case RepoPopup.Changes changes -> changes.diff().requestId() == requestId;
                     case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
                     case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
                     case RepoPopup.Run run -> run.requestId() == requestId;
@@ -3260,6 +3323,7 @@ public final class AppModel {
         return switch (popup) {
             case RepoPopup.Branches branches -> branchCommand(branches, command);
             case RepoPopup.File file -> fileCommand(file, command);
+            case RepoPopup.Changes changes -> localDiffCommand(changes, command);
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
@@ -4455,11 +4519,16 @@ public final class AppModel {
         }
     }
 
-    /** The files git lists in the clone: the open folders and the cursor stay where they were. */
+    /**
+     * The files git lists in the clone, with the deleted ones the status names, so a deletion shows in the tree. The open
+     * folders and the cursor stay where they were.
+     */
     public void onFiles(long requestId, List<String> paths) {
         if (isCurrent(requestId)) {
+            List<String> all = new ArrayList<>(paths);
+            state.open().git().ifPresent(git -> all.addAll(git.deleted()));
             RepoWork work = state.open().work();
-            setOpen(state.open().withWork(work.withFiles(work.files().withPaths(paths))));
+            setOpen(state.open().withWork(work.withFiles(work.files().withPaths(all))));
         }
     }
 

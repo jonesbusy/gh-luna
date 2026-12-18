@@ -236,6 +236,14 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The diff of the clone against its last commit. */
+    public static final List<Hint> LOCAL_DIFF_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("←→", "file"),
+            new Hint("pgup/dn", "page"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     /** The commits of the pull request: Enter opens the diff of one, Tab goes back to the whole diff. */
     public static final List<Hint> COMMITS_HINTS = List.of(
             new Hint("↑↓", "move"),
@@ -596,6 +604,7 @@ public final class KeyMap {
             hints.add(new Hint("↑↓", "files"));
             hints.add(new Hint("enter", "open"));
             hints.add(new Hint("e", "edit"));
+            hints.add(new Hint("v", "diff"));
             hints.add(new Hint("←→", "fold"));
         }
         // After refresh: when the bar is narrow, the list keys go before refresh does; the arrows are the most obvious

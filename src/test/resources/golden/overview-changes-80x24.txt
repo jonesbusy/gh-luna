@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 2   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   3 changed files, 1 untracked file, not committed                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      fork of upstream/gh-luna                                           │
+│ Default   main                                                               │
+│ Open      2 pull requests · 1 issue                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Files 9 ─────────────────────────────────────────────────────────────────────╮
+│ ▼ src/ •                                                                     │
+│ ├─▼ main/ •                                                                  │
+│ │ └─▼ java/ •                                                                │
+│ │   ├─Api.java A                                                             │
+│ │   ├─App.java                                                               │
+│ │   └─Draft.java U                                                           │
+│ └─▶ test/                                                                    │
+│ README.md M                                                                  │
+│ pom.xml D                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ 3 changed files, 1 untracked file: commit, stash or discard them before upda...
+  esc  back  s  sync fork  w  reset  f  upstream  ?  help  q  quit      ✓ 13:00

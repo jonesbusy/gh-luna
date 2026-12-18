@@ -48,7 +48,13 @@ public final class DiffText {
 
     private DiffText() {}
 
+    /** The files of a pull request: a file without a patch points to GitHub. */
     public static Layout layout(List<FileDiff> files, int width) {
+        return layout(files, width, true);
+    }
+
+    /** @param onGitHub whether the files are on GitHub, where a file without a patch can still be seen */
+    public static Layout layout(List<FileDiff> files, int width, boolean onGitHub) {
         int room = Math.max(8, width);
         List<Row> rows = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
@@ -68,7 +74,8 @@ public final class DiffText {
             String header = "▌ " + file.path() + renamed + "  +" + file.additions() + " -" + file.deletions();
             CommentText.split(header, room).forEach(part -> rows.add(new Row(part, Kind.FILE)));
             if (file.patch().isEmpty() || file.patch().get().isEmpty()) {
-                CommentText.wrap(noPatch(file), "", "", room).forEach(part -> rows.add(new Row(part, Kind.NOTE)));
+                CommentText.wrap(noPatch(file, onGitHub), "", "", room)
+                        .forEach(part -> rows.add(new Row(part, Kind.NOTE)));
                 continue;
             }
             for (String raw : file.patch().get().replace("\r", "").split("\n", -1)) {
@@ -93,11 +100,12 @@ public final class DiffText {
         return line.startsWith("\\") ? Kind.NOTE : Kind.CONTEXT;
     }
 
-    private static String noPatch(FileDiff file) {
+    private static String noPatch(FileDiff file, boolean onGitHub) {
         if ("renamed".equals(file.status()) && file.additions() == 0 && file.deletions() == 0) {
             return "Renamed without changes.";
         }
-        return "No text diff: a binary file, or too large to show here. Press o to see it on GitHub.";
+        String text = "No text diff: a binary file, or too large to show here.";
+        return onGitHub ? text + " Press o to see it on GitHub." : text;
     }
 
     /** One letter per status, as git shows it, so the index reads without colour. */

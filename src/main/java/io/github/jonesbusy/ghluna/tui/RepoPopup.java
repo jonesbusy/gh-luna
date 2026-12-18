@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * A popup over a repository tab: the branch picker or the file viewer over the overview, the new issue popup over the
+ * A popup over a repository tab: the branch picker, the file viewer or the diff of the clone over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
  * the actions tab, or a release over the releases tab. One at a time.
  */
@@ -93,7 +93,22 @@ public sealed interface RepoPopup {
 
     /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
     default boolean readOnly() {
-        return this instanceof File || this instanceof Workflows || this instanceof Run || this instanceof ReleasePage;
+        return this instanceof File
+                || this instanceof Changes
+                || this instanceof Workflows
+                || this instanceof Run
+                || this instanceof ReleasePage;
+    }
+
+    /**
+     * What the clone changes against its last commit, staged or not, with its untracked files: the pull request's diff
+     * popup, read from git each time it opens.
+     */
+    record Changes(PullPopup.Diff diff) implements RepoPopup {
+
+        static Changes loading(long requestId) {
+            return new Changes(PullPopup.Diff.loading(requestId));
+        }
     }
 
     /**
