@@ -452,6 +452,8 @@ class ScreensGoldenTest {
         AppModel model = IssueFixtures.opened(
                 IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), "It crashes **every** time."),
                 List.of(
+                        PullFixtures.comment("Copilot", "Looks like a null check", "2026-12-12T12:30:00Z"),
+                        PullFixtures.comment("dependabot[bot]", "Bumps picocli to 4.8", "2026-12-12T12:10:00Z"),
                         PullFixtures.comment("gina", "Closing in favour of #9", "2026-12-12T12:00:00Z"),
                         PullFixtures.comment("frank", "Still broken on 1.2", "2026-12-12T10:00:00Z"),
                         PullFixtures.comment(
@@ -460,8 +462,6 @@ class ScreensGoldenTest {
                                         + "4. Watch it crash\n5. Read the log\n6. Cry",
                                 "2026-12-12T09:00:00Z"),
                         PullFixtures.comment("erin", "Fixed on main?", "2026-12-11T09:00:00Z")));
-        model.update(Command.MOVE_DOWN);
-        model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
         assertGolden("issue-long-conversation-80x24.txt", model, 80, 24);
     }

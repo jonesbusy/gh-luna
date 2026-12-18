@@ -2175,6 +2175,30 @@ public final class AppView {
         return plural(String.valueOf(count), "comment");
     }
 
+    /** The sign before Copilot's name. */
+    static final String COPILOT_SIGN = "✦";
+
+    /** The sign before a bot's name. */
+    static final String BOT_SIGN = "⚙";
+
+    /**
+     * The author of an entry in the reference colour, with a sign before Copilot or a bot, whose {@code [bot]} suffix
+     * the sign replaces. A hidden comment's author stays muted, as its text is folded.
+     */
+    private List<Span> authorSpans(String login, boolean hidden) {
+        String lower = login.toLowerCase(Locale.ROOT);
+        boolean bot = lower.endsWith("[bot]");
+        String name = bot ? login.substring(0, login.length() - "[bot]".length()) : login;
+        Optional<String> sign = lower.startsWith("copilot")
+                ? Optional.of(COPILOT_SIGN)
+                : bot ? Optional.of(BOT_SIGN) : Optional.empty();
+        Style style = hidden ? theme.label() : referenceStyle().bold();
+        List<Span> spans = new ArrayList<>();
+        sign.ifPresent(value -> spans.add(Span.styled(value + " ", theme.label())));
+        spans.add(Span.styled(name, style));
+        return spans;
+    }
+
     /**
      * The slice of {@code lines} that holds the entry from {@code start} to {@code end} whole, near the middle. It
      * begins on one of the {@code heads} where it can, so no entry shows without its author.
@@ -2203,8 +2227,8 @@ public final class AppView {
     private List<Line> entryLines(
             Comment comment, boolean description, boolean selected, int inner, int limit, boolean airy, Instant now) {
         boolean hidden = !description && comment.moderation().hidden();
-        List<Span> heading = new ArrayList<>(
-                List.of(marker(selected), Span.styled(comment.author(), hidden ? theme.label() : Style.EMPTY.bold())));
+        List<Span> heading = new ArrayList<>(List.of(marker(selected)));
+        heading.addAll(authorSpans(comment.author(), hidden));
         List<String> facts = new ArrayList<>();
         if (description) {
             // A pull request's description carries no date of its own: its age is the pull request's
