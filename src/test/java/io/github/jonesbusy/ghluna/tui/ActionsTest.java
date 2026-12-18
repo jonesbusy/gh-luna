@@ -733,6 +733,37 @@ class ActionsTest {
     }
 
     @Test
+    void aWorkflowStartedOutsideTheNarrowedOneNarrowsTheTabToItSoItsRunShows() {
+        AppModel model = onActions();
+        Workflow ci = new Workflow(7, "CI", "ci.yml", "active", "");
+        Workflow release = new Workflow(9, "Release", "release.yml", "active", "");
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(load.requestId(), List.of(ci, release));
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadRuns narrowed = assertInstanceOf(Effect.LoadRuns.class, model.update(Command.OPEN));
+        assertEquals(Optional.of(7L), narrowed.workflowId());
+        model.onRuns(narrowed.requestId(), List.of(runs().getFirst()));
+
+        load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(load.requestId(), List.of(ci, release));
+        model.update(Command.END);
+        Effect.LoadDispatch form = assertInstanceOf(Effect.LoadDispatch.class, model.update(Command.DRAFT));
+        model.onDispatchForm(form.requestId(), Optional.of(new WorkflowDispatch(release, List.of())));
+        model.update(Command.SAVE);
+        Effect.Dispatch sent = assertInstanceOf(Effect.Dispatch.class, model.update(Command.OPEN));
+
+        Effect.LoadRuns reload = assertInstanceOf(Effect.LoadRuns.class, model.onDispatched(sent.requestId()));
+
+        assertEquals(Optional.of(9L), reload.workflowId(), "the runs of the workflow just started");
+        assertTrue(reload.delay().isPositive());
+        ActionsTab actions = model.state().open().work().actions();
+        assertEquals(Optional.of(release), actions.workflow());
+        assertTrue(actions.notice().orElseThrow().startsWith("Started Release on main"));
+        model.onRuns(reload.requestId(), List.of(runs().getFirst()));
+        assertEquals(1, model.state().open().work().actions().rows().size());
+    }
+
+    @Test
     void actionsFiltered80x24() throws IOException {
         AppModel model = onActions();
         model.update(Command.START_FILTER);

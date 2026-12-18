@@ -3487,18 +3487,24 @@ public final class AppModel {
         return new Effect.Dispatch(id, state.open().repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs());
     }
 
-    /** GitHub accepted the run: the popup closes, and the runs are read again once GitHub has had time to start it. */
+    /**
+     * GitHub accepted the run: the popup closes, and the runs are read again once GitHub has had time to start it. A
+     * tab narrowed to another workflow narrows to the one just started, so its run shows.
+     */
     public Effect onDispatched(long requestId) {
         Optional<RepoPopup.Dispatch> dispatch = runningDispatch(requestId);
         if (dispatch.isEmpty()) {
             return Effect.NONE;
         }
         setRepoPopup(Optional.empty());
-        setActions(state.open()
-                .work()
-                .actions()
-                .withNotice(Optional.of("Started " + dispatch.get().name() + " on "
-                        + dispatch.get().ref() + ". Its run shows in a few seconds.")));
+        ActionsTab actions = state.open().work().actions();
+        long started = dispatch.get().workflowId();
+        if (actions.workflow().filter(workflow -> workflow.id() != started).isPresent()) {
+            Optional<Workflow> workflow = dispatch.get().form().map(WorkflowDispatch::workflow);
+            actions = actions.narrowedTo(workflow.filter(found -> found.id() == started), actions.requestId());
+        }
+        setActions(actions.withNotice(Optional.of("Started " + dispatch.get().name() + " on "
+                + dispatch.get().ref() + ". Its run shows in a few seconds.")));
         return loadRunsLater();
     }
 

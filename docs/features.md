@@ -198,7 +198,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
   `Ctrl+S` proposes the run and `Enter` starts it. A required input left empty, or a number input that is not a
-  number, keeps the run from being proposed.
+  number, keeps the run from being proposed. The runs are read again a few seconds later; a tab narrowed to another
+  workflow narrows to the one just started, so its new run shows.
 - **Approve a held run:** a run GitHub holds for a maintainer shows `✗ action required`. `a` on it finds its open pull
   request from the fork's branch, then asks for confirmation with the same warning as the
   [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull
