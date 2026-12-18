@@ -3044,9 +3044,18 @@ public final class AppView {
             return "Create the branch " + name + " from " + from + " and switch to it?"
                     + (git.clean() ? "" : " Your changes come along.");
         }
+        if (operation == RepoOperation.UPDATE_DEFAULT) {
+            String branch = RepoPlan.defaultBranch(open).orElse("the default branch");
+            String current = open.git().map(GitStatus::branch).orElse("the current branch");
+            return "Update " + branch + " from its upstream, staying on " + current + "?";
+        }
         if (operation == RepoOperation.DELETE_BRANCH) {
             return deletionOf(open)
-                    .map(deletion -> "Delete " + deletion.branch() + " " + deletion.where() + "?")
+                    .map(choice -> "Delete "
+                            + (choice.deletions().size() == 1
+                                    ? choice.deletions().getFirst().branch()
+                                    : choice.deletions().size() + " branches")
+                            + " " + choice.where() + "?")
                     .orElse("Delete the branch?");
         }
         if (operation == RepoOperation.SWITCH_BRANCH) {
@@ -4688,8 +4697,8 @@ public final class AppView {
                 Span.styled(rest, Style.EMPTY.bold()));
     }
 
-    /** The way to delete a branch picked in the picker, while its deletion waits for Enter. */
-    private static Optional<BranchDeletion> deletionOf(AppState.OpenRepo open) {
+    /** The way to delete the branches picked in the picker, while their deletion waits for Enter. */
+    private static Optional<RepoPopup.Branches.Choice> deletionOf(AppState.OpenRepo open) {
         return open.work()
                 .popup()
                 .filter(RepoPopup.Branches.class::isInstance)
@@ -4697,14 +4706,35 @@ public final class AppView {
                 .flatMap(RepoPopup.Branches.Deletion::selected);
     }
 
-    /** Under the question to delete a branch: the commits it loses, and what a remote deletion does on GitHub. */
+    /**
+     * Under the question to delete branches: each branch and where it goes when there are several, the commits they
+     * lose, and what a remote deletion does on GitHub.
+     */
     private List<Line> deletionCautions(AppState.OpenRepo open) {
         List<Line> lines = new ArrayList<>();
-        Optional<RepoPopup.Branches.Deletion> deletion = open.work()
+        Optional<RepoPopup.Branches.Choice> choice = deletionOf(open);
+        List<BranchDeletion> deletions =
+                choice.map(RepoPopup.Branches.Choice::deletions).orElse(List.of());
+        if (deletions.size() > 1) {
+            int longest = deletions.stream()
+                    .limit(6)
+                    .mapToInt(deletion -> CharWidth.of(deletion.branch()))
+                    .max()
+                    .orElse(0);
+            deletions.stream()
+                    .limit(6)
+                    .forEach(deletion -> lines.add(
+                            line("  " + pad(deletion.branch(), longest + 1) + " " + deletion.where(), theme.label())));
+            if (deletions.size() > 6) {
+                lines.add(line("  … " + (deletions.size() - 6) + " more", theme.label()));
+            }
+        }
+        int lost = open.work()
                 .popup()
                 .filter(RepoPopup.Branches.class::isInstance)
-                .flatMap(popup -> ((RepoPopup.Branches) popup).deletion());
-        int lost = deletion.map(RepoPopup.Branches.Deletion::lostBySelected).orElse(0);
+                .flatMap(popup -> ((RepoPopup.Branches) popup).deletion())
+                .map(RepoPopup.Branches.Deletion::lostBySelected)
+                .orElse(0);
         if (lost > 0) {
             lines.add(line(
                     "✗ " + plural(String.valueOf(lost), "commit") + " on no other branch or tag: "
@@ -4713,9 +4743,12 @@ public final class AppView {
         } else {
             lines.add(line("✓ Every commit stays on another branch or tag.", Style.EMPTY.fg(theme.success())));
         }
-        if (deletionOf(open).flatMap(BranchDeletion::remote).isPresent()) {
-            lines.add(
-                    line("! An open pull request from this branch closes on GitHub.", Style.EMPTY.fg(theme.warning())));
+        if (choice.flatMap(RepoPopup.Branches.Choice::remote).isPresent()) {
+            lines.add(line(
+                    deletions.size() == 1
+                            ? "! An open pull request from this branch closes on GitHub."
+                            : "! An open pull request from any of these branches closes on GitHub.",
+                    Style.EMPTY.fg(theme.warning())));
         }
         return lines;
     }
@@ -4737,14 +4770,17 @@ public final class AppView {
         return spans;
     }
 
-    /** The ways to delete one branch, each with the commits it would lose once git has counted them. */
+    /** The ways to delete one or more branches, each with the commits it would lose once git has counted them. */
     private Element deletionDialog(RepoPopup.Branches.Deletion deletion, int width, int height) {
         int inner = Math.min(readerTextWidth(width), 60);
         List<Element> rows = new ArrayList<>();
+        List<String> names = deletion.branches().stream().map(GitBranch::name).toList();
+        boolean several = names.size() > 1;
+        String label = several ? " " + names.size() + " branches  " : " branch  ";
         rows.add(lineElement(Line.from(
-                Span.styled(" branch  ", theme.label()),
+                Span.styled(label, theme.label()),
                 Span.styled(
-                        deletion.branch().name(),
+                        fit(String.join(", ", names), Math.max(4, inner - label.length() - 1)),
                         Style.EMPTY.fg(theme.reference()).bold()))));
         deletion.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
         if (deletion.choices().isEmpty()) {
@@ -4756,9 +4792,12 @@ public final class AppView {
             List<Line> lines = new ArrayList<>();
             int cursor = deletion.clampedCursor();
             for (int index = 0; index < deletion.choices().size(); index++) {
-                BranchDeletion choice = deletion.choices().get(index);
+                RepoPopup.Branches.Choice choice = deletion.choices().get(index);
                 List<Span> spans =
                         new ArrayList<>(List.of(marker(index == cursor), Span.raw("Delete " + choice.where())));
+                if (several) {
+                    spans.add(Span.styled(" · " + choice.deletions().size() + " branches", theme.label()));
+                }
                 if (deletion.lost().isPresent()) {
                     int lost = deletion.lost().get().get(index);
                     spans.add(
@@ -4773,7 +4812,7 @@ public final class AppView {
             window(lines, cursor, Math.max(1, readerRows(height) - 2)).forEach(row -> rows.add(lineElement(row)));
         }
         rows.add(lineElement(line(" enter delete, after a confirmation · esc back", theme.label())));
-        return dialog(" Delete a branch ", rows.toArray(Element[]::new))
+        return dialog(several ? " Delete branches " : " Delete a branch ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.error())
                 .width(Math.min(readerWidth(width), inner + 4))
@@ -4808,12 +4847,19 @@ public final class AppView {
                     .mapToInt(branch -> CharWidth.of(branch.name()))
                     .max()
                     .orElse(0);
-            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26));
+            boolean marks = !branches.marked().isEmpty();
+            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26 - (marks ? 2 : 0)));
             for (int index = 0; index < shown.size(); index++) {
                 GitBranch branch = shown.get(index);
                 boolean current = branch.name().equals(branches.current());
-                List<Span> spans =
-                        new ArrayList<>(List.of(marker(index == cursor), Span.raw(fit(branch.name(), nameWidth))));
+                List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
+                // Once a branch is marked, every row keeps a column for the mark so the names stay aligned
+                if (marks) {
+                    spans.add(Span.styled(
+                            branches.marked().contains(branch.name()) ? "● " : "  ",
+                            Style.EMPTY.fg(theme.accent()).bold()));
+                }
+                spans.add(Span.raw(fit(branch.name(), nameWidth)));
                 spans.addAll(branchPlaces(branch, current));
                 lines.add(selectable(spans, index == cursor, inner));
             }
@@ -4830,7 +4876,10 @@ public final class AppView {
         rows.add(lineElement(line(
                 branches.onNew()
                         ? " enter create · esc clear, then close"
-                        : " enter switch · del delete · esc clear, then close",
+                        : branches.marked().isEmpty()
+                                ? " enter switch · space mark · del delete · esc clear, then close"
+                                : " space mark · del delete "
+                                        + branches.marked().size() + " marked · esc clear, then close",
                 theme.label())));
         return dialog(" Switch, create or delete a branch ", rows.toArray(Element[]::new))
                 .rounded()

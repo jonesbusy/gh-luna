@@ -25,8 +25,8 @@ confirm it.
 - **Inbox:** your unread GitHub notifications. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
-  Create a branch, commit the files you mark, push, and open a pull request from it. Clean up branches, here and on
-  the remote, once they are merged. From the list, sync forks, delete your forks or the clones of
+  Create a branch, commit the files you mark, push, and open a pull request from it. Clean up branches, several at
+  once, here and on the remote, and update the default branch without leaving yours. From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, or change visibility, on one repository or up to 20 marked ones.
 - **Pull requests:** reviews, checks, diff, commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
   update the branch (merge commit or rebase), toggle draft, re-run a flaky check, or ask Copilot for a review.

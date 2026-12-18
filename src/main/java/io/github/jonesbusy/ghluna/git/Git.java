@@ -73,6 +73,50 @@ public class Git {
         return lastLine(run(repository, List.of("pull", "--ff-only"), NETWORK_TIMEOUT), "Pulled.");
     }
 
+    /**
+     * Brings {@code branch} up to its upstream without checking it out: the working tree and the branch checked out stay
+     * as they are. Only a fast-forward: git refuses when the branch has commits its upstream lacks. The checked-out
+     * branch is pulled instead.
+     */
+    public String updateBranch(Path repository, String branch) throws IOException {
+        if (branch.isBlank() || branch.startsWith("-")) {
+            throw new IOException("Not a branch name: " + branch);
+        }
+        if (branch.equals(status(repository).branch())) {
+            return pull(repository);
+        }
+        String local = "refs/heads/" + branch;
+        String before;
+        try {
+            before = lastLine(run(repository, List.of("rev-parse", "--verify", "--quiet", local)), "");
+        } catch (IOException missing) {
+            throw new IOException("No local branch " + branch + ": switch to it with u first", missing);
+        }
+        String remote = config(repository, "branch." + branch + ".remote");
+        String merge = config(repository, "branch." + branch + ".merge");
+        if (remote.isEmpty() || remote.equals(".") || remote.startsWith("-") || !merge.startsWith("refs/")) {
+            throw new IOException(branch + " does not track a remote branch: nothing to update it from");
+        }
+        run(repository, List.of("fetch", "--quiet", remote, merge + ":" + local), NETWORK_TIMEOUT);
+        String after = lastLine(run(repository, List.of("rev-parse", "--verify", "--quiet", local)), "");
+        String upstream = remote + "/" + merge.substring(merge.startsWith("refs/heads/") ? "refs/heads/".length() : 0);
+        if (after.equals(before)) {
+            return branch + " is already up to date with " + upstream + ".";
+        }
+        String count = lastLine(run(repository, List.of("rev-list", "--count", before + ".." + after)), "0");
+        return "Updated " + branch + " from " + upstream + ": " + count
+                + (count.equals("1") ? " new commit." : " new commits.");
+    }
+
+    /** A value of the clone's git configuration, empty when unset. */
+    private String config(Path repository, String key) {
+        try {
+            return lastLine(run(repository, List.of("config", "--get", key)), "");
+        } catch (IOException unset) {
+            return "";
+        }
+    }
+
     /** Checks out {@code branch}. Git creates a local branch from the remote one when only the remote has it. */
     public String switchTo(Path repository, String branch) throws IOException {
         if (branch.isBlank() || branch.startsWith("-")) {
@@ -214,11 +258,13 @@ public class Git {
     }
 
     /**
-     * The commits that only the refs {@code deletion} removes still reach: no other branch, remote branch, tag or the
-     * checked-out commit has them, so the deletion loses them.
+     * The commits that only the refs {@code deletions} remove still reach: no other branch, remote branch, tag or the
+     * checked-out commit has them, so the deletions lose them. Counted together: two branches that share commits lose
+     * them only when both go.
      */
-    public int lostCommits(Path repository, BranchDeletion deletion) throws IOException {
-        List<String> deleted = deletion.refs();
+    public int lostCommits(Path repository, List<BranchDeletion> deletions) throws IOException {
+        List<String> deleted =
+                deletions.stream().flatMap(deletion -> deletion.refs().stream()).toList();
         List<String> present =
                 run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")).stream()
                         .map(String::strip)
@@ -242,6 +288,35 @@ public class Git {
         } catch (NumberFormatException unexpected) {
             throw new IOException("git rev-list gave no count: " + count, unexpected);
         }
+    }
+
+    /**
+     * Deletes each branch in turn, as {@link #deleteBranch} does: a branch that fails does not stop the others. Fails
+     * with what was deleted and why the first failure happened when any branch is left.
+     */
+    public String deleteBranches(Path repository, List<BranchDeletion> deletions) throws IOException {
+        if (deletions.size() == 1) {
+            return deleteBranch(repository, deletions.getFirst());
+        }
+        int deleted = 0;
+        List<String> failed = new ArrayList<>();
+        String reason = "";
+        for (BranchDeletion deletion : deletions) {
+            try {
+                deleteBranch(repository, deletion);
+                deleted++;
+            } catch (IOException failure) {
+                failed.add(deletion.branch());
+                if (reason.isEmpty()) {
+                    reason = deletion.branch() + ": " + failure.getMessage();
+                }
+            }
+        }
+        if (!failed.isEmpty()) {
+            throw new IOException("deleted " + deleted + " of " + deletions.size() + " branches, "
+                    + String.join(", ", failed) + " left (" + reason + ")");
+        }
+        return "Deleted " + deleted + " branches.";
     }
 
     /**

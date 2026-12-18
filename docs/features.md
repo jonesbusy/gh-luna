@@ -102,7 +102,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the
   error says how to fix it.
 - **Git on a clone:** `u` updates the branch, or switches to the default branch and updates it, without merge
-  commits. `b` picks any local or remote branch, filtered as you type, to switch to and update. `w` resets the branch
+  commits. `U` updates the default branch from its upstream while you stay on your branch, with your changes left as
+  they are: a fast-forward only, refused when the default branch has commits its upstream lacks. `b` picks any local or remote branch, filtered as you type, to switch to and update. `w` resets the branch
   to its upstream (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped,
   untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is
   refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
@@ -119,12 +120,15 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   pull request` on a pushed branch with no open pull request, and `space mark` while there is something to commit.
 - **Branch cleanup:** the branch picker (`b`) says where each branch lives: `local`, or `current` for the one checked
   out, then each remote that has it, and `! gone` when its remote branch was deleted (every fetch prunes the remote
-  branches deleted since the last one). `Delete` on a branch lists the ways to delete it: the local branch, its copy
-  on one remote, or both. Next to each, git counts the commits that no other branch, remote branch or tag has, which
-  the deletion loses. `Enter` proposes the one under the cursor, and the confirmation names what is lost, in red, and
-  warns that deleting a remote branch closes an open pull request from it. The repository's default branch is never
-  offered, and the branch checked out can only go on a remote. A remote branch goes first: when the remote refuses,
-  the local branch stays. The picker opens again afterwards, so you can delete the next one.
+  branches deleted since the last one). `space` marks branches, even across filters, and `Delete` lists the ways to
+  delete the marked ones, or the one under the cursor: the local branches, their copies on one remote, or both. A
+  branch takes part only where it lives. Next to each way, git counts the commits that no other branch, remote branch
+  or tag has, which the deletion loses (branches deleted together are counted together). `Enter` proposes the one
+  under the cursor, and the confirmation lists each branch, names what is lost, in red, and warns that deleting a
+  remote branch closes an open pull request from it. The repository's default branch is never offered, and the branch
+  checked out can only go on a remote. A remote branch goes first: when the remote refuses, the local branch stays.
+  One branch that fails does not stop the others, and the note says which are left. The picker opens again
+  afterwards.
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
   for example), the overview says so and `x` offers to delete the clone from the disk. The popup lists what is lost
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
@@ -291,8 +295,9 @@ marks.
 The full list of writes:
 
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, commit the
-  marked files or every change (git's hooks run), push the branch, reset a clone to its upstream, delete a branch
-  (never the default branch, nor the one checked out) locally, on a remote (`git push --delete`), or both,
+  marked files or every change (git's hooks run), push the branch, reset a clone to its upstream, fast-forward the
+  default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote
+  (`git push --delete`), or both,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted).
 - **Repositories:** sync forks, fork a repository, delete your own forks (never a repository that is not a fork, and

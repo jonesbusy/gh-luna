@@ -247,8 +247,8 @@ public record RepoPlan(
     }
 
     /**
-     * Why Delete cannot offer to delete {@code branch}: empty when it can. The default branch is never deleted, so
-     * GitHub must have named it; the checked-out branch can only go on a remote.
+     * Why {@code branch} cannot be marked or deleted: empty when it can. The default branch is never deleted, so GitHub
+     * must have named it. The checked-out branch can only go on a remote, which the ways to delete it take care of.
      */
     public static Optional<String> deleteBranchRefusal(AppState.OpenRepo open, GitBranch branch) {
         Optional<String> clone = cloneRefusal(open);
@@ -258,11 +258,11 @@ public record RepoPlan(
         if (open.info().isEmpty()) {
             return Optional.of("Still asking GitHub for the default branch, which is never deleted");
         }
-        String defaultBranch = open.info().get() instanceof RepoInfo.Details details ? details.defaultBranch() : "";
-        if (defaultBranch.isBlank()) {
+        Optional<String> defaultBranch = defaultBranch(open);
+        if (defaultBranch.isEmpty()) {
             return Optional.of("GitHub did not name the default branch, which is never deleted: refresh with r");
         }
-        if (branch.name().equals(defaultBranch)) {
+        if (branch.name().equals(defaultBranch.get())) {
             return Optional.of(branch.name() + " is the default branch: gh-luna does not delete it");
         }
         if (branch.name().equals(open.git().orElseThrow().branch())
@@ -270,6 +270,28 @@ public record RepoPlan(
             return Optional.of("You are on " + branch.name() + ": switch to another branch to delete it");
         }
         return Optional.empty();
+    }
+
+    /** The repository's default branch, once GitHub has named it. */
+    public static Optional<String> defaultBranch(AppState.OpenRepo open) {
+        return open.info()
+                .filter(RepoInfo.Details.class::isInstance)
+                .map(info -> ((RepoInfo.Details) info).defaultBranch())
+                .filter(name -> !name.isBlank());
+    }
+
+    /** Why U cannot update the default branch now: empty when it can. Changes in the clone do not matter. */
+    public static Optional<String> updateDefaultRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (open.info().isEmpty()) {
+            return Optional.of("Still asking GitHub for the default branch");
+        }
+        return defaultBranch(open).isPresent()
+                ? Optional.empty()
+                : Optional.of("GitHub did not name the default branch: refresh with r");
     }
 
     /** Why C cannot commit now, in words: empty when it can. */

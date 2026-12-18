@@ -8,9 +8,9 @@
 │ │  local-only      local                               │ │
 │ │  main            current · origin · upstream         │ │
 │ │  renovate/maven  origin                              │ │
-╰─│ enter switch · del delete · esc clear, then close    │─╯
+╰─│ enter switch · space mark · del delete · esc clear...│─╯
 ╭ ╰──────────────────────────────────────────────────────╯─╮
 │ ▶ src/                                                   │
 ╰──────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  type  to filter  ↑↓  choose  del  delete  esc  close     ✓
+  enter  switch  space  mark  ↑↓  choose  esc  close       ✓

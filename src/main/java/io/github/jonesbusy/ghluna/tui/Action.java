@@ -22,6 +22,7 @@ public sealed interface Action {
         FOLD,
         UNFOLD,
         UPDATE,
+        UPDATE_DEFAULT,
         SYNC_FORK,
         APPROVE,
         UNAPPROVE,

@@ -454,6 +454,8 @@ class KeyMapTest {
         assertEquals(Command.DELETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DELETE), KeyMap.Mode.EDIT));
         // The branch picker types its filter, and Delete deletes the branch under the cursor
         assertEquals(Command.DELETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DELETE), KeyMap.Mode.FILTER));
+        assertEquals(Command.UPDATE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.UPDATE_DEFAULT, KeyMap.actionFor(KeyEvent.ofChar('U'), KeyMap.Mode.BROWSE));
         assertEquals(Command.BACKSPACE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.EDIT));
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.EDIT));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.EDIT));

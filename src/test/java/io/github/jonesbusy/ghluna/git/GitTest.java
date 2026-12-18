@@ -299,8 +299,8 @@ class GitTest {
         run(clone, "commit", "--quiet", "-m", "work");
         run(clone, "switch", "--quiet", "main");
 
-        assertEquals(0, git.lostCommits(clone, new BranchDeletion("merged", true, Optional.empty())));
-        assertEquals(1, git.lostCommits(clone, new BranchDeletion("work", true, Optional.empty())));
+        assertEquals(0, git.lostCommits(clone, List.of(new BranchDeletion("merged", true, Optional.empty()))));
+        assertEquals(1, git.lostCommits(clone, List.of(new BranchDeletion("work", true, Optional.empty()))));
     }
 
     @Test
@@ -315,9 +315,9 @@ class GitTest {
         git.push(clone, "origin");
         run(clone, "switch", "--quiet", "main");
 
-        assertEquals(0, git.lostCommits(clone, new BranchDeletion("work", true, Optional.empty())));
-        assertEquals(0, git.lostCommits(clone, new BranchDeletion("work", false, Optional.of("origin"))));
-        assertEquals(1, git.lostCommits(clone, new BranchDeletion("work", true, Optional.of("origin"))));
+        assertEquals(0, git.lostCommits(clone, List.of(new BranchDeletion("work", true, Optional.empty()))));
+        assertEquals(0, git.lostCommits(clone, List.of(new BranchDeletion("work", false, Optional.of("origin")))));
+        assertEquals(1, git.lostCommits(clone, List.of(new BranchDeletion("work", true, Optional.of("origin")))));
     }
 
     @Test
@@ -352,6 +352,95 @@ class GitTest {
         assertEquals(
                 "Deleted work locally.", git.deleteBranch(clone, new BranchDeletion("work", true, Optional.empty())));
         assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+    }
+
+    @Test
+    void twoBranchesThatShareCommitsLoseThemOnlyTogether() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "-c", "one");
+        Files.writeString(clone.resolve("work.txt"), "work\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "work");
+        run(clone, "branch", "two");
+        run(clone, "switch", "--quiet", "main");
+
+        BranchDeletion one = new BranchDeletion("one", true, Optional.empty());
+        BranchDeletion two = new BranchDeletion("two", true, Optional.empty());
+        assertEquals(0, git.lostCommits(clone, List.of(one)));
+        assertEquals(1, git.lostCommits(clone, List.of(one, two)));
+    }
+
+    @Test
+    void severalBranchesAreDeletedAndAFailureDoesNotStopTheOthers() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "a");
+        run(clone, "branch", "b");
+
+        assertEquals(
+                "Deleted 2 branches.",
+                git.deleteBranches(
+                        clone,
+                        List.of(
+                                new BranchDeletion("a", true, Optional.empty()),
+                                new BranchDeletion("feature", false, Optional.of("origin")))));
+        IOException partly = assertThrows(
+                IOException.class,
+                () -> git.deleteBranches(
+                        clone,
+                        List.of(
+                                new BranchDeletion("missing", true, Optional.empty()),
+                                new BranchDeletion("b", true, Optional.empty()))));
+
+        assertTrue(partly.getMessage().startsWith("deleted 1 of 2 branches, missing left"), partly.getMessage());
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+    }
+
+    @Test
+    void theDefaultBranchIsUpdatedWithoutLeavingTheCurrentOne() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(clone.resolve("mine.txt"), "not committed\n");
+        Files.writeString(source.resolve("README.md"), "two\n");
+        run(source, "commit", "--quiet", "-am", "second");
+
+        assertEquals("Updated main from origin/main: 1 new commit.", git.updateBranch(clone, "main"));
+        assertEquals("work", git.status(clone).branch());
+        assertEquals("not committed\n", Files.readString(clone.resolve("mine.txt")));
+        assertEquals("main is already up to date with origin/main.", git.updateBranch(clone, "main"));
+    }
+
+    @Test
+    void aDefaultBranchWithItsOwnCommitsIsNotUpdatedOverThem() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(clone.resolve("local.txt"), "local\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "local");
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(source.resolve("README.md"), "two\n");
+        run(source, "commit", "--quiet", "-am", "second");
+
+        assertThrows(IOException.class, () -> git.updateBranch(clone, "main"));
+    }
+
+    @Test
+    void aBranchThatTracksNothingIsNotUpdated() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "solo");
+
+        IOException refused = assertThrows(IOException.class, () -> git.updateBranch(clone, "solo"));
+        assertEquals("solo does not track a remote branch: nothing to update it from", refused.getMessage());
+        assertThrows(IOException.class, () -> git.updateBranch(clone, "absent"));
     }
 
     @Test

@@ -831,9 +831,13 @@ public final class GhLunaApp extends ToolkitApp {
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.CREATE_BRANCH, true, message, Optional.empty());
                 }
+                case UPDATE_DEFAULT -> {
+                    String message = git.updateBranch(operation.path().orElseThrow(), operation.defaultBranch());
+                    yield new OperationResult(
+                            operation.requestId(), RepoOperation.UPDATE_DEFAULT, true, message, Optional.empty());
+                }
                 case DELETE_BRANCH -> {
-                    String message = git.deleteBranch(
-                            operation.path().orElseThrow(), operation.deletion().orElseThrow());
+                    String message = git.deleteBranches(operation.path().orElseThrow(), operation.deletions());
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.DELETE_BRANCH, true, message, Optional.empty());
                 }
@@ -1009,7 +1013,7 @@ public final class GhLunaApp extends ToolkitApp {
     private void countLostCommits(AppModel.Effect.CountLostCommits count) {
         try {
             List<Integer> lost = new ArrayList<>();
-            for (BranchDeletion choice : count.choices()) {
+            for (List<BranchDeletion> choice : count.choices()) {
                 lost.add(git.lostCommits(count.checkout(), choice));
             }
             post(() -> model.onLostCommits(count.requestId(), lost));

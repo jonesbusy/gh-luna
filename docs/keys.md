@@ -80,8 +80,10 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | --- | --- |
 | `c` | Overview of a repository not yet cloned: clone it into the scanned folder |
 | `u` | Overview of a clone: update the branch (pull, or switch to the default branch and pull) |
+| `U` | Overview of a clone: update the default branch from its upstream without leaving the branch you are on (fast-forward only; on the default branch, as `u`). Elsewhere, as `u` |
 | `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes |
-| `Delete` | Branch picker: the ways to delete the branch under the cursor (locally, on a remote, or both), each with the commits it would lose. `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch |
+| `space` | Branch picker: mark the branch under the cursor for a deletion, or unmark it. Never the default branch |
+| `Delete` | Branch picker: the ways to delete the marked branches, or the one under the cursor (locally, on a remote, or both), each with the commits it would lose. `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch |
 | `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
 | `C` | Overview of a clone: commit the marked files, or every change when none is marked. Write the message (`Tab` moves to the details), `Ctrl+S` proposes the commit, `Enter` confirms. Git's hooks run |
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |

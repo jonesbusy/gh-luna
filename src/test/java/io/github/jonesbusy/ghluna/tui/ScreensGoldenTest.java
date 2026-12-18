@@ -613,6 +613,38 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void bulkBranchDeletion80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(
+                load.requestId(),
+                List.of(
+                        new GitBranch("feature/login", true, List.of("origin"), true),
+                        GitBranch.local("local-only"),
+                        new GitBranch("main", true, List.of("origin"), false),
+                        new GitBranch("renovate/maven", false, List.of("origin"), false)));
+        model.update(new Action.Type(' '));
+        model.update(new Action.Type(' '));
+        model.update(Command.MOVE_DOWN);
+        model.update(new Action.Type(' '));
+        assertGolden("overview-branches-marked-80x24.txt", model, 80, 24);
+        Effect.CountLostCommits count = (Effect.CountLostCommits) model.update(Command.DELETE);
+        model.onLostCommits(count.requestId(), List.of(1, 0, 1));
+        model.update(Command.END);
+        assertGolden("overview-branches-delete-marked-80x24.txt", model, 80, 24);
+        model.update(Command.OPEN);
+        assertGolden("overview-branches-delete-marked-confirm-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void updateDefaultBranchAwaitingEnter80x24() throws IOException {
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 0, 0, 0));
+        model.update(Command.UPDATE_DEFAULT);
+        assertGolden("overview-update-default-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void resetAwaitingEnter80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 1, 0, 2, 1));
         model.update(Command.RESET);

@@ -206,10 +206,10 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     public static final List<Hint> BRANCH_HINTS = List.of(
-            new Hint("type", "to filter"),
-            new Hint("↑↓", "choose"),
             new Hint("enter", "switch"),
+            new Hint("space", "mark"),
             new Hint("del", "delete"),
+            new Hint("↑↓", "choose"),
             new Hint("esc", "close"));
 
     public static final List<Hint> BRANCH_DELETE_HINTS =
@@ -943,7 +943,7 @@ public final class KeyMap {
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o y", "Open on GitHub; releases: copy a link"),
-            new Hint("u s b w P", "Update, sync, branch, reset, push; workflow"),
+            new Hint("u U s b w P", "Update, default, sync, branch, reset, push"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
             new Hint("c", "Comment; scope, clone, or show closed"),
@@ -1088,9 +1088,12 @@ public final class KeyMap {
             return Command.START_FILTER;
         }
         // u updates the clone on the overview, and unassigns on a pull request or the dashboard: the model tells them
-        // apart
-        if (event.isChar('u') || event.isChar('U')) {
+        // apart. U updates the default branch on the overview, and unassigns elsewhere as u does
+        if (event.isChar('u')) {
             return Command.UPDATE;
+        }
+        if (event.isChar('U')) {
+            return Command.UPDATE_DEFAULT;
         }
         if (event.isChar('s')) {
             return Command.SYNC_FORK;
