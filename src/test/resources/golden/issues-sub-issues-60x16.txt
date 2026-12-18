@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls   Issues 4   Actions   Releases
+╭ Issues 4 ────────────────────────────────────────────────╮
+│   ● #31    [3/4] Better repos...           open      11d │
+│   ● #106   ↳#31 Block a remot...           open      11d │
+│   ● #108   Better issues list              open      11d │
+│ › ● #7     Crash on start        bug       open      11d │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────╮
+│ #7  Crash on start  bug                                  │
+│ open · issue · octocat/gh-luna · by bob · 11d ago        │
+│ https://github.com/octocat/gh-luna/issues/7              │
+╰──────────────────────────────────────────────────────────╯
+  tab  actions  esc  back  r  refresh  ?  help  q  quit    ✓

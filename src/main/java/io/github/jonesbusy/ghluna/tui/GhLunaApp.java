@@ -955,7 +955,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (load.parts().contains(IssueScreen.Part.LINKED)) {
             part(
                     () -> {
-                        var linked = pulls.closingPulls(load.repo(), number);
+                        var linked = pulls.issueLinks(load.repo(), number);
                         return () -> model.onIssueLinked(id, number, linked);
                     },
                     message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message));

@@ -57,6 +57,9 @@ public class PullClient {
     /** Linked pull requests and issues read per item: a few in practice. */
     public static final int LINKED_LIMIT = 10;
 
+    /** Sub-issues read per issue: GitHub allows a hundred, the popup scrolls. */
+    public static final int SUB_ISSUES_LIMIT = 50;
+
     private static final ObjectMapper JSON = GitHubHttp.JSON;
 
     private static final String PULLS = "pulls";
@@ -509,20 +512,42 @@ public class PullClient {
     }
 
     /**
-     * Blocking. The pull requests that close the issue, open, merged or closed: the first {@link #LINKED_LIMIT}. Only
-     * GraphQL lists them.
+     * Blocking. What GitHub links to the issue: its parent, its sub-issues (the first {@link #SUB_ISSUES_LIMIT}), then
+     * the pull requests that close it, open, merged or closed (the first {@link #LINKED_LIMIT}). Only GraphQL lists
+     * them all.
      */
-    public List<Linked> closingPulls(RepoRef repo, int number) throws IOException {
-        return linked(repo, number, """
-                query($owner: String!, $name: String!, $number: Int!, $limit: Int!) {
-                  repository(owner: $owner, name: $name) {
-                    item: issue(number: $number) {
-                      links: closedByPullRequestsReferences(first: $limit, includeClosedPrs: true) {
-                        nodes { number title state url repository { nameWithOwner } }
-                      }
-                    }
-                  }
-                }""", WorkItem.Kind.PULL_REQUEST);
+    public List<Linked> issueLinks(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("number", number);
+        variables.put("limit", LINKED_LIMIT);
+        variables.put("subLimit", SUB_ISSUES_LIMIT);
+        JsonNode item = graphql("""
+                        query($owner: String!, $name: String!, $number: Int!, $limit: Int!, $subLimit: Int!) {
+                          repository(owner: $owner, name: $name) {
+                            item: issue(number: $number) {
+                              parent { number title state url repository { nameWithOwner } }
+                              subIssues(first: $subLimit) {
+                                nodes { number title state url repository { nameWithOwner } }
+                              }
+                              links: closedByPullRequestsReferences(first: $limit, includeClosedPrs: true) {
+                                nodes { number title state url repository { nameWithOwner } }
+                              }
+                            }
+                          }
+                        }""", variables).path("data").path("repository").path("item");
+        List<Linked> links = new ArrayList<>();
+        linkOf(item.path("parent"), WorkItem.Kind.ISSUE, Linked.Relation.PARENT).ifPresent(links::add);
+        item.path("subIssues")
+                .path("nodes")
+                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.SUB_ISSUE)
+                        .ifPresent(links::add));
+        item.path("links")
+                .path("nodes")
+                .forEach(node -> linkOf(node, WorkItem.Kind.PULL_REQUEST, Linked.Relation.CLOSED_BY)
+                        .ifPresent(links::add));
+        return links;
     }
 
     private List<Linked> linked(RepoRef repo, int number, String query, WorkItem.Kind kind) throws IOException {
@@ -538,24 +563,30 @@ public class PullClient {
                 .path("links")
                 .path("nodes");
         List<Linked> links = new ArrayList<>();
-        nodes.forEach(node -> {
-            Optional<RepoRef> owner = RepoRef.parse(text(node.path("repository"), "nameWithOwner"));
-            int linkedNumber = node.path("number").asInt(0);
-            if (owner.isPresent() && linkedNumber > 0) {
-                links.add(new Linked(
-                        kind,
-                        owner.get(),
-                        linkedNumber,
-                        text(node, "title"),
-                        switch (text(node, "state")) {
-                            case "MERGED" -> WorkItem.State.MERGED;
-                            case "CLOSED" -> WorkItem.State.CLOSED;
-                            default -> WorkItem.State.OPEN;
-                        },
-                        text(node, "url")));
-            }
-        });
+        Linked.Relation relation = kind == WorkItem.Kind.ISSUE ? Linked.Relation.CLOSES : Linked.Relation.CLOSED_BY;
+        nodes.forEach(node -> linkOf(node, kind, relation).ifPresent(links::add));
         return links;
+    }
+
+    /** One linked item, or empty when the node is missing or broken. */
+    private static Optional<Linked> linkOf(JsonNode node, WorkItem.Kind kind, Linked.Relation relation) {
+        Optional<RepoRef> owner = RepoRef.parse(text(node.path("repository"), "nameWithOwner"));
+        int number = node.path("number").asInt(0);
+        if (owner.isEmpty() || number <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new Linked(
+                kind,
+                owner.get(),
+                number,
+                text(node, "title"),
+                switch (text(node, "state")) {
+                    case "MERGED" -> WorkItem.State.MERGED;
+                    case "CLOSED" -> WorkItem.State.CLOSED;
+                    default -> WorkItem.State.OPEN;
+                },
+                text(node, "url"),
+                relation));
     }
 
     /** Blocking. The files one commit changes, with their patches, in GitHub's order. */

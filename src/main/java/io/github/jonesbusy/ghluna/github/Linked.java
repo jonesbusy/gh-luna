@@ -4,18 +4,44 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.Objects;
 
 /**
- * A pull request or an issue GitHub links to the one on screen: an issue the pull request closes when it merges, or a
- * pull request that closes the issue. GitHub links them from a closing keyword in the description or by hand in the
- * sidebar; a bare mention is not a link. The linked item may live in another repository.
+ * A pull request or an issue GitHub links to the one on screen: an issue the pull request closes when it merges, a pull
+ * request that closes the issue, or the issue's parent or one of its sub-issues. GitHub links them from a closing
+ * keyword in the description or by hand in the sidebar; a bare mention is not a link. The linked item may live in
+ * another repository.
  */
-public record Linked(WorkItem.Kind kind, RepoRef repo, int number, String title, WorkItem.State state, String url) {
+public record Linked(
+        WorkItem.Kind kind,
+        RepoRef repo,
+        int number,
+        String title,
+        WorkItem.State state,
+        String url,
+        Relation relation) {
+
+    /** How the item relates to the one on screen. */
+    public enum Relation {
+        /** An issue the pull request on screen closes. */
+        CLOSES,
+        /** A pull request that closes the issue on screen. */
+        CLOSED_BY,
+        /** The parent of the issue on screen. */
+        PARENT,
+        /** A sub-issue of the issue on screen. */
+        SUB_ISSUE
+    }
 
     public Linked {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(repo, "repo");
         Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(relation, "relation");
         title = title == null ? "" : title;
         url = url == null ? "" : url;
+    }
+
+    /** A closing link: an issue a pull request closes, or a pull request that closes an issue. */
+    public Linked(WorkItem.Kind kind, RepoRef repo, int number, String title, WorkItem.State state, String url) {
+        this(kind, repo, number, title, state, url, kind == WorkItem.Kind.ISSUE ? Relation.CLOSES : Relation.CLOSED_BY);
     }
 
     /** {@code #12} in its own repository, {@code owner/name#12} in another one. */

@@ -8,6 +8,7 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
@@ -433,6 +434,32 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void issueWithAParentAndSubIssues80x24() throws IOException {
+        AppModel model = IssueFixtures.linkedIssue(familyLinks());
+        assertGolden("issue-family-80x24.txt", model, 80, 24);
+        model.update(Command.LINKED);
+        assertGolden("issue-family-links-80x24.txt", model, 80, 24);
+    }
+
+    private static List<Linked> familyLinks() {
+        return List.of(
+                relation(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 31, "Better repository screen", WorkItem.State.OPEN),
+                        Linked.Relation.PARENT),
+                relation(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 104, "File explorer", WorkItem.State.CLOSED),
+                        Linked.Relation.SUB_ISSUE),
+                relation(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 106, "Block a remote", WorkItem.State.OPEN),
+                        Linked.Relation.SUB_ISSUE),
+                PullFixtures.linked(WorkItem.Kind.PULL_REQUEST, 42, "Add the thing", WorkItem.State.MERGED));
+    }
+
+    private static Linked relation(Linked item, Linked.Relation relation) {
+        return new Linked(item.kind(), item.repo(), item.number(), item.title(), item.state(), item.url(), relation);
+    }
+
+    @Test
     void issue80x24() throws IOException {
         AppModel model = IssueFixtures.opened(
                 IssueFixtures.issue(
@@ -760,6 +787,44 @@ class ScreensGoldenTest {
                 true);
         model.onIssues(id, new Items.Ready(List.of(pinned, IssueFixtures.item())));
         assertGolden("issues-pinned-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void issuesWithParentsAndSubIssues80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_ISSUES);
+        long id = model.state().open().listsId();
+        WorkItem parent = familyItem(31, "Better repository screen", new Family(Optional.empty(), 4, 3));
+        WorkItem child = familyItem(
+                106,
+                "Block a remote to avoid an accidental push",
+                new Family(Optional.of(new Family.Parent(PullFixtures.GH_LUNA, 31)), 0, 0));
+        WorkItem elsewhere = familyItem(
+                108,
+                "Better issues list",
+                new Family(Optional.of(new Family.Parent(new RepoRef("octocat", "roadmap"), 2)), 2, 0));
+        model.onIssues(id, new Items.Ready(List.of(parent, child, elsewhere, IssueFixtures.item())));
+        model.update(Command.MOVE_DOWN);
+        assertGolden("issues-sub-issues-80x24.txt", model, 80, 24);
+        assertGolden("issues-sub-issues-60x16.txt", model, 60, 16);
+    }
+
+    private static WorkItem familyItem(int number, String title, Family family) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                PullFixtures.GH_LUNA,
+                number,
+                title,
+                "alice",
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                List.of(),
+                Instant.parse("2026-12-01T10:00:00Z"),
+                "https://github.com/octocat/gh-luna/issues/" + number,
+                Map.of(),
+                false,
+                family);
     }
 
     @Test

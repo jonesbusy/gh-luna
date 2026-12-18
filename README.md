@@ -31,7 +31,7 @@ confirm it.
 - **Pull requests:** reviews, checks, diff, commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
   update the branch (merge commit or rebase), toggle draft, re-run a flaky check, or ask Copilot for a review.
 - **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates. `J` jumps
-  between an issue and the pull requests that close it.
+  between an issue, its parent and sub-issues, and the pull requests that close it.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.

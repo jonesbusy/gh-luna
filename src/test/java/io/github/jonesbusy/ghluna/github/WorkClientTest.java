@@ -216,6 +216,31 @@ class WorkClientTest {
     }
 
     @Test
+    void issuesKnowTheirParentAndTheirSubIssues() throws IOException {
+        String parent = issueJson(31, "Better repositories", false)
+                .replace("\"labels\":[]", "\"labels\":[],\"sub_issues_summary\":{\"total\":4,\"completed\":3}");
+        String child = issueJson(104, "Better file explorer", false)
+                .replace(
+                        "\"labels\":[]",
+                        "\"labels\":[],\"parent_issue_url\":\"https://api.github.com/repos/octocat/other/issues/9\"");
+        bodies.put(
+                "/repos/octocat/gh-luna/issues",
+                "[" + parent + "," + child + "," + issueJson(7, "Crash on resize", false) + "]");
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
+        List<WorkItem> items = last(reports).items();
+
+        assertEquals(new Family(Optional.empty(), 4, 3), items.get(0).family());
+        assertEquals(
+                new Family(Optional.of(new Family.Parent(new RepoRef("octocat", "other"), 9)), 0, 0),
+                items.get(1).family());
+        assertEquals(
+                "octocat/other#9", items.get(1).family().parent().orElseThrow().reference(GH_LUNA));
+        assertEquals(Family.NONE, items.get(2).family());
+    }
+
+    @Test
     void pinnedIssuesComeFirstEvenWhenNotRecentlyUpdated() throws IOException {
         bodies.put(
                 "/repos/octocat/gh-luna/issues",

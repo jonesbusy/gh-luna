@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
@@ -52,6 +53,38 @@ class ListQualifierTest {
             List.of(),
             Instant.parse("2026-12-10T00:00:00Z"),
             "u");
+
+    @Test
+    void subIssuesAndParentsHaveTheirOwnQualifiers() {
+        WorkItem parent = family(10, new Family(Optional.empty(), 2, 1));
+        WorkItem child = family(11, new Family(Optional.of(new Family.Parent(LUNA, 10)), 0, 0));
+        List<WorkItem> items = List.of(parent, child, ISSUE);
+        assertEquals(List.of(11), numbers(new ListFilter("is:sub-issue", false, false, READ).apply(items)));
+        assertEquals(List.of(10), numbers(new ListFilter("is:parent", false, false, READ).apply(items)));
+        assertEquals(List.of(3), numbers(new ListFilter("-is:sub-issue -is:parent", false, false, READ).apply(items)));
+    }
+
+    private static WorkItem family(int number, Family family) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                LUNA,
+                number,
+                "Roadmap",
+                "jdoe",
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                List.of(),
+                Instant.parse("2026-12-10T00:00:00Z"),
+                "u",
+                java.util.Map.of(),
+                false,
+                family);
+    }
+
+    private static List<Integer> numbers(List<WorkItem> items) {
+        return items.stream().map(WorkItem::number).toList();
+    }
 
     private static List<Integer> kept(String keyword) {
         ListFilter filter = new ListFilter(keyword, false, false, READ);

@@ -708,21 +708,46 @@ class PullClientTest {
     }
 
     @Test
-    void closingPullsListsMergedAndClosedPullRequestsToo() throws IOException {
+    void issueLinksListTheParentTheSubIssuesThenThePullRequests() throws IOException {
         reply("POST", "/graphql", 200, """
-                {"data":{"repository":{"item":{"links":{"nodes":[
-                  {"number":42,"title":"Fix it","state":"MERGED","url":"u42",
-                   "repository":{"nameWithOwner":"octocat/gh-luna"}},
-                  {"number":40,"title":"First try","state":"CLOSED","url":"u40",
-                   "repository":{"nameWithOwner":"octocat/gh-luna"}}
-                ]}}}}}""");
-        List<Linked> links = client(Optional.of(TOKEN)).closingPulls(REPO, 7);
+                {"data":{"repository":{"item":{
+                  "parent":{"number":31,"title":"Better repositories","state":"OPEN","url":"u31",
+                    "repository":{"nameWithOwner":"octocat/gh-luna"}},
+                  "subIssues":{"nodes":[
+                    {"number":104,"title":"File explorer","state":"CLOSED","url":"u104",
+                     "repository":{"nameWithOwner":"octocat/gh-luna"}}
+                  ]},
+                  "links":{"nodes":[
+                    {"number":42,"title":"Fix it","state":"MERGED","url":"u42",
+                     "repository":{"nameWithOwner":"octocat/gh-luna"}},
+                    {"number":40,"title":"First try","state":"CLOSED","url":"u40",
+                     "repository":{"nameWithOwner":"octocat/gh-luna"}}
+                  ]}}}}}""");
+        List<Linked> links = client(Optional.of(TOKEN)).issueLinks(REPO, 7);
         assertEquals(
-                List.of(WorkItem.State.MERGED, WorkItem.State.CLOSED),
+                List.of(
+                        Linked.Relation.PARENT,
+                        Linked.Relation.SUB_ISSUE,
+                        Linked.Relation.CLOSED_BY,
+                        Linked.Relation.CLOSED_BY),
+                links.stream().map(Linked::relation).toList());
+        assertEquals(
+                List.of(31, 104, 42, 40), links.stream().map(Linked::number).toList());
+        assertEquals(
+                List.of(WorkItem.State.OPEN, WorkItem.State.CLOSED, WorkItem.State.MERGED, WorkItem.State.CLOSED),
                 links.stream().map(Linked::state).toList());
-        assertEquals(WorkItem.Kind.PULL_REQUEST, links.getFirst().kind());
+        assertEquals(WorkItem.Kind.ISSUE, links.get(1).kind());
+        assertEquals(WorkItem.Kind.PULL_REQUEST, links.get(2).kind());
         assertTrue(lastBody.contains("closedByPullRequestsReferences"), lastBody);
         assertTrue(lastBody.contains("includeClosedPrs: true"), lastBody);
+        assertTrue(lastBody.contains("subIssues(first: $subLimit)"), lastBody);
+    }
+
+    @Test
+    void anIssueWithoutAParentListsOnlyWhatItHas() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{"parent":null,"subIssues":{"nodes":[]},"links":{"nodes":[]}}}}}""");
+        assertEquals(List.of(), client(Optional.of(TOKEN)).issueLinks(REPO, 7));
     }
 
     @Test

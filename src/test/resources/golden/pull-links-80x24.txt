@@ -7,8 +7,8 @@
 │ Merge     ✓ Ready to merge                                                   │
 │ Reviews   none yet                                                           │
 ╰───╭ Issues #42 closes ───────────────────────────────────────────────────╮───╯
-╭ Ch│  ● #7  Crash on start                                                │───╮
-│ No│› ✓ #9  Login loop                                                    │   │
+╭ Ch│  ● #7               Crash on start                                   │───╮
+│ No│› ✓ #9               Login loop                                       │   │
 ╰───│  ● octocat/other#3  Upstream bug                                     │───╯
 ╭ Co│                                                                      │───╮
 │ › │  enter  open    o  browser    esc  close                             │── │
