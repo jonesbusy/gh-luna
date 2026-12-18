@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ Path      not cloned yet                                 │
+│ ╭ Branches on GitHub ──────────────────────────────────╮ │
+│ │ branch  ▏                                            │ │
+╰─│› feat/picker  3 ahead · 1 behind                     │─╯
+╭ │  main         default                                │─╮
+│ │  fix/typo     12 behind                              │ │
+│ │  docs/old     even with main                         │ │
+│ │  orphan       no shared history                      │ │
+╰─│ The 100 latest only: type a full name to list another│─╯
+  │ enter history · esc close                            │
+  ╰──────────────────────────────────────────────────────╯
+
+
+  enter  history  ↑↓  choose  esc  close                   ⋯

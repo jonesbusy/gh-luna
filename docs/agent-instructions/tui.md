@@ -54,7 +54,10 @@
   files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull
   requests tab). `L` (`Command.HISTORY`, which is `EDIT_LABELS` off the overview) opens `RepoPopup.History` on any
   overview, cloned or not: the default branch's commits in a `PullPopup.Commits`, newest first; a move onto the last
-  commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
+  commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. `b`
+  there opens `RepoPopup.GitHubBranches` (also `b` on an overview that is not cloned): GitHub's branches with
+  `Branch.Gap`, read-only, filtered as typed (`AppState.filtering`); it keeps the history in `back` for Esc, and Enter
+  opens a new `History` of the branch chosen, or of the full name typed when no branch read has it. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
   `confirmDialog` runs. `RepoPlan.commitRefusal`, `pushRefusal` and `pullRefusal` say why a step must wait. `P`
   proposes `RepoOperation.PUSH` on a repository and shows the list elsewhere. On the issues tab, `n` opens the new issue popup
   (`RepoPopup.NewIssue`): the template chooser, then the editor (`NewIssue.Draft`, a title and a `TextEdit`; Tab moves

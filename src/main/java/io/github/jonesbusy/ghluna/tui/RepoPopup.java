@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
@@ -23,8 +24,8 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone or the commits of the default
- * branch over the overview, the new issue popup over the
+ * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone, the commits of a branch or
+ * the branches on GitHub over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
  * the actions tab, or a release over the releases tab. One at a time.
  */
@@ -101,6 +102,7 @@ public sealed interface RepoPopup {
         return this instanceof File
                 || this instanceof Changes
                 || this instanceof History
+                || this instanceof GitHubBranches
                 || this instanceof Workflows
                 || this instanceof Run
                 || this instanceof ReleasePage;
@@ -157,6 +159,117 @@ public sealed interface RepoPopup {
         boolean wantsMore() {
             int read = commits.commits().map(List::size).orElse(0);
             return more && reading.isEmpty() && read > 0 && commits.cursor() == read - 1;
+        }
+    }
+
+    /**
+     * The branches of the repository on GitHub, cloned or not, filtered by what the user types: Enter lists the commits
+     * of the one under the cursor, or of the typed name when no branch read has it. Read-only.
+     *
+     * @param requestId id of the branch read: an answer with another id is dropped
+     * @param defaultBranch the branch the others are counted against
+     * @param branches the branches read, the most recently committed first; empty while GitHub is asked
+     * @param more whether GitHub has branches after the ones read
+     * @param back the commit history the picker was opened from, shown again by Esc
+     */
+    record GitHubBranches(
+            long requestId,
+            String defaultBranch,
+            Optional<List<Branch>> branches,
+            boolean more,
+            String filter,
+            int cursor,
+            Optional<String> failure,
+            Optional<History> back)
+            implements RepoPopup {
+
+        public GitHubBranches {
+            branches = branches.map(List::copyOf);
+        }
+
+        static GitHubBranches loading(long requestId, String defaultBranch, Optional<History> back) {
+            return new GitHubBranches(requestId, defaultBranch, Optional.empty(), false, "", 0, Optional.empty(), back);
+        }
+
+        /** The branch whose commits the history shows, marked in the list. */
+        public Optional<String> current() {
+            return back.map(History::branch);
+        }
+
+        /** The branches whose name contains the filter, ignoring case. */
+        public List<Branch> shown() {
+            String needle = filter.toLowerCase(Locale.ROOT);
+            return branches.orElse(List.of()).stream()
+                    .filter(branch -> branch.name().toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, shown().size() - 1));
+        }
+
+        public Optional<Branch> selected() {
+            List<Branch> shown = shown();
+            return shown.isEmpty() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
+        }
+
+        /**
+         * The typed name, once the branches are read, when none of them matches it and it holds no space: GitHub may
+         * still have it past the ones read, or as a tag.
+         */
+        public Optional<String> typedName() {
+            String name = filter.strip();
+            if (branches.isEmpty()
+                    || name.isEmpty()
+                    || name.chars().anyMatch(Character::isWhitespace)
+                    || !shown().isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(name);
+        }
+
+        /** What Enter lists the commits of: the branch under the cursor, or the typed name. */
+        public Optional<String> chosen() {
+            return selected().map(Branch::name).or(this::typedName);
+        }
+
+        /** The branches read, the cursor on the history's branch when the list has it. */
+        GitHubBranches withPage(PullClient.BranchPage page) {
+            int at = current()
+                    .map(name ->
+                            page.branches().stream().map(Branch::name).toList().indexOf(name))
+                    .orElse(-1);
+            return new GitHubBranches(
+                    requestId,
+                    defaultBranch,
+                    Optional.of(page.branches()),
+                    page.more(),
+                    filter,
+                    Math.max(0, at),
+                    Optional.empty(),
+                    back);
+        }
+
+        GitHubBranches withFailure(String message) {
+            return new GitHubBranches(
+                    requestId, defaultBranch, branches, more, filter, cursor, Optional.of(message), back);
+        }
+
+        GitHubBranches withFilter(String value) {
+            return new GitHubBranches(requestId, defaultBranch, branches, more, value, 0, failure, back);
+        }
+
+        GitHubBranches moved(int delta) {
+            int last = Math.max(0, shown().size() - 1);
+            return new GitHubBranches(
+                    requestId,
+                    defaultBranch,
+                    branches,
+                    more,
+                    filter,
+                    Math.min(Math.max(clampedCursor() + delta, 0), last),
+                    failure,
+                    back);
         }
     }
 

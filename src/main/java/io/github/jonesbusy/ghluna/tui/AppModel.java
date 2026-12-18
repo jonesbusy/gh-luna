@@ -199,6 +199,12 @@ public final class AppModel {
         record LoadHistory(long requestId, RepoRef repo, String branch, int page) implements Effect {}
 
         /**
+         * The branches of the repository on GitHub, counted against {@code defaultBranch}, reported through
+         * {@link #onGitHubBranches}. Read-only.
+         */
+        record LoadGitHubBranches(long requestId, RepoRef repo, String defaultBranch) implements Effect {}
+
+        /**
          * The latest workflow runs, of every workflow or of {@code workflowId}, reported through {@link #onRuns}.
          * Read-only.
          */
@@ -796,7 +802,11 @@ public final class AppModel {
             case BRANCHES ->
                 popupAllowed() && pullOpen()
                         ? openUpdate()
-                        : onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
+                        : onOverview() && !state.helpVisible()
+                                ? state.open().path().isPresent()
+                                        ? openBranches()
+                                        : openGitHubBranches(Optional.empty())
+                                : Effect.NONE;
             case PULL_BRANCH ->
                 popupAllowed() && pullOpen()
                         ? openUpdate()
@@ -2031,6 +2041,9 @@ public final class AppModel {
                 default -> {}
             }
             return Effect.NONE;
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.GitHubBranches branches) {
+            return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
@@ -3928,6 +3941,7 @@ public final class AppModel {
                     case RepoPopup.ReleasePage ignored -> false;
                     case RepoPopup.RerunJob ignored -> false;
                     case RepoPopup.History history -> history.commits().requestId() == requestId;
+                    case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -3953,6 +3967,7 @@ public final class AppModel {
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
             case RepoPopup.History history -> historyCommand(history, command);
+            case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
         };
     }
 
@@ -3970,9 +3985,13 @@ public final class AppModel {
             setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
             return Effect.NONE;
         }
+        return openHistory(branch.get());
+    }
+
+    private Effect openHistory(String branch) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.History.loading(id, branch.get())));
-        return new Effect.LoadHistory(id, open.repo(), branch.get(), 1);
+        setRepoPopup(Optional.of(RepoPopup.History.loading(id, branch)));
+        return new Effect.LoadHistory(id, state.open().repo(), branch, 1);
     }
 
     /**
@@ -4001,6 +4020,7 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
+            case BRANCHES -> openGitHubBranches(Optional.of(history));
             case MOVE_UP -> moveHistory(history, -1);
             case MOVE_DOWN -> moveHistory(history, 1);
             case PAGE_UP -> moveHistory(history, -DEFAULT_PAGE_ROWS);
@@ -4034,6 +4054,71 @@ public final class AppModel {
         long id = nextId();
         setRepoPopup(Optional.of(moved.reading(id)));
         return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+    }
+
+    /**
+     * The key b on the overview of a repository that is not cloned, or in the commit history: the branches on GitHub,
+     * to choose the one whose commits the history lists.
+     */
+    private Effect openGitHubBranches(Optional<RepoPopup.History> back) {
+        OpenRepo open = state.open();
+        Optional<String> branch = RepoPlan.defaultBranch(open);
+        if (branch.isEmpty()) {
+            setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.GitHubBranches.loading(id, branch.get(), back)));
+        return new Effect.LoadGitHubBranches(id, open.repo(), branch.get());
+    }
+
+    /**
+     * The branches on GitHub: typing filters, Enter lists the commits of the branch under the cursor, Esc clears the
+     * filter, then goes back to the history it was opened from, or closes.
+     */
+    private Effect gitHubBranchesCommand(RepoPopup.GitHubBranches branches, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(branches.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(branches.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(branches.moved(-page)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(branches.moved(page)));
+            case HOME -> setRepoPopup(Optional.of(branches.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(branches.moved(FAR)));
+            case BACKSPACE ->
+                branches.filter().isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(branches.withFilter(branches.filter()
+                                .substring(
+                                        0,
+                                        branches.filter()
+                                                .offsetByCodePoints(
+                                                        branches.filter().length(), -1)))));
+            case CLOSE_OVERLAY ->
+                !branches.filter().isEmpty()
+                        ? setRepoPopup(Optional.of(branches.withFilter("")))
+                        : setRepoPopup(branches.back());
+            case OPEN -> {
+                Optional<String> chosen = branches.chosen();
+                if (chosen.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                // The history already lists that branch: it comes back as it was, the cursor where it was
+                yield chosen.equals(branches.current()) ? setRepoPopup(branches.back()) : openHistory(chosen.get());
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The branches on GitHub, for the picker that asked for them. */
+    public void onGitHubBranches(long requestId, PullClient.BranchPage page) {
+        updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withPage(page));
+    }
+
+    public void onGitHubBranchesFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withFailure(message));
     }
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */

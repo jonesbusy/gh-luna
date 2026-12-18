@@ -722,6 +722,39 @@ class PullClientTest {
     }
 
     @Test
+    void branchesCountHowFarEachBranchIsAheadOfAndBehindTheDefaultBranch() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":true},"nodes":[
+                  {"name":"feat/x","compare":{"aheadBy":4,"behindBy":2}},
+                  {"name":"main","compare":{"aheadBy":0,"behindBy":0}},
+                  {"name":"orphan","compare":null}]}}}}""");
+
+        PullClient.BranchPage page = client(Optional.of(TOKEN)).branches(REPO, "main");
+
+        // The branch is the base of GitHub's comparison: aheadBy counts what the default branch has over it
+        assertEquals(
+                List.of(
+                        new Branch("feat/x", Optional.of(new Branch.Gap(2, 4))),
+                        new Branch("main", Optional.of(new Branch.Gap(0, 0))),
+                        new Branch("orphan", Optional.empty())),
+                page.branches());
+        assertTrue(page.more());
+        assertTrue(lastBody.contains("refs/heads/"), lastBody);
+        assertTrue(lastBody.contains("\"base\":\"main\""), lastBody);
+        assertTrue(lastBody.contains("\"limit\":100"), lastBody);
+    }
+
+    @Test
+    void branchesReportGitHubsReason() {
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Could not resolve to a Repository\"}]}");
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).branches(REPO, "main"));
+
+        assertEquals("Could not resolve to a Repository", failure.getMessage());
+    }
+
+    @Test
     void closingIssuesListsTheIssuesAPullRequestCloses() throws IOException {
         reply("POST", "/graphql", 200, """
                 {"data":{"repository":{"item":{"links":{"nodes":[

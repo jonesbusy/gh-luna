@@ -511,6 +511,58 @@ public class PullClient {
         return new CommitPage(list, response.link().filter(GitHubHttp::hasNext).isPresent());
     }
 
+    /**
+     * The branches of a repository, the most recently committed first.
+     *
+     * @param more whether GitHub has branches after them
+     */
+    public record BranchPage(List<Branch> branches, boolean more) {
+
+        public BranchPage {
+            branches = List.copyOf(branches);
+        }
+    }
+
+    /**
+     * Blocking. The first {@link #PAGE_LIMIT} branches of a repository on GitHub, the most recently committed first, each
+     * with how far it is ahead of and behind {@code defaultBranch}. Only GraphQL counts them all in one request.
+     */
+    public BranchPage branches(RepoRef repo, String defaultBranch) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("base", defaultBranch);
+        variables.put("limit", PAGE_LIMIT);
+        JsonNode refs = graphql("""
+                        query($owner: String!, $name: String!, $base: String!, $limit: Int!) {
+                          repository(owner: $owner, name: $name) {
+                            refs(refPrefix: "refs/heads/", first: $limit,
+                                 orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {
+                              pageInfo { hasNextPage }
+                              nodes { name compare(headRef: $base) { aheadBy behindBy } }
+                            }
+                          }
+                        }""", variables).path("data").path("repository").path("refs");
+        List<Branch> branches = new ArrayList<>();
+        refs.path("nodes").forEach(node -> {
+            String name = text(node, "name");
+            if (name.isBlank()) {
+                return;
+            }
+            // The branch is the base of the comparison: the default branch's lead is what the branch lacks
+            JsonNode compare = node.path("compare");
+            Optional<Branch.Gap> gap =
+                    compare.path("aheadBy").isInt() && compare.path("behindBy").isInt()
+                            ? Optional.of(new Branch.Gap(
+                                    compare.path("behindBy").asInt(),
+                                    compare.path("aheadBy").asInt()))
+                            : Optional.empty();
+            branches.add(new Branch(name, gap));
+        });
+        return new BranchPage(
+                branches, refs.path("pageInfo").path("hasNextPage").asBoolean(false));
+    }
+
     private static Commit commit(JsonNode node) {
         JsonNode commit = node.path("commit");
         String message = text(commit, "message").strip();
