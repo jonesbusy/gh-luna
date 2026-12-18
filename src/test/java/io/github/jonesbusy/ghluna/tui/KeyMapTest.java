@@ -311,7 +311,10 @@ class KeyMapTest {
         assertEquals(Command.COMPLETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.FILTER));
         assertEquals(
                 Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT), KeyMap.Mode.FILTER));
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.CONTEXT));
+        // Where a name or a phrase is typed, Tab is the popup's own: the fork deletion includes or skips blocked forks
+        assertEquals(Command.COMPLETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.CONTEXT));
+        assertEquals(
+                Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB, KeyModifiers.SHIFT), KeyMap.Mode.CONTEXT));
         // In an editor, Tab moves between its fields: the new issue's title and description
         assertEquals(Command.NEXT_TAB, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.EDIT));
         assertEquals(

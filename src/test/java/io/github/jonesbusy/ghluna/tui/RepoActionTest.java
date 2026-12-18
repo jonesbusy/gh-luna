@@ -25,7 +25,7 @@ class RepoActionTest {
     private static final RepoRef MINE = new RepoRef("octocat", "gh-luna");
 
     /** The list in the everything scope: someone else's repository, the user's fork, and the user's own repository. */
-    private static AppModel list() {
+    static AppModel list() {
         AppModel model = new AppModel(
                 new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         long id = ((Effect.Load) model.start()).requestId();
@@ -42,7 +42,7 @@ class RepoActionTest {
     }
 
     /** Moves the cursor to the row of {@code repo}. */
-    private static void select(AppModel model, RepoRef repo) {
+    static void select(AppModel model, RepoRef repo) {
         model.update(Command.HOME);
         for (int step = 0; step < 20; step++) {
             if (model.state()
@@ -57,11 +57,11 @@ class RepoActionTest {
         throw new AssertionError("Not in the list: " + repo);
     }
 
-    private static RepoAction popup(AppModel model) {
+    static RepoAction popup(AppModel model) {
         return model.state().repoAction().orElseThrow();
     }
 
-    private static void type(AppModel model, String text) {
+    static void type(AppModel model, String text) {
         text.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
     }
 
@@ -127,10 +127,16 @@ class RepoActionTest {
     void xDeletesTheUsersForkOnlyOnceItsNameIsTyped() {
         AppModel model = list();
         select(model, MY_FORK);
-        model.update(Command.CLOSE);
-        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        Effect.CheckForks check = assertInstanceOf(Effect.CheckForks.class, model.update(Command.CLOSE));
+        RepoAction.Bulk delete = assertInstanceOf(RepoAction.Bulk.class, popup(model));
         assertTrue(delete.typing());
         assertTrue(model.state().typingRepoName());
+        type(model, "octocat/fork");
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "nothing runs before GitHub listed the pull requests");
+        model.update(Command.CLOSE_OVERLAY);
+
+        check = assertInstanceOf(Effect.CheckForks.class, model.update(Command.CLOSE));
+        model.onForkChecked(check.requestId(), MY_FORK, List.of(), Optional.empty());
 
         type(model, "octocat/for");
         assertEquals(Effect.NONE, model.update(Command.OPEN), "a partial name never deletes");
@@ -139,10 +145,13 @@ class RepoActionTest {
         model.update(Command.BACKSPACE);
         type(model, "k");
 
-        Effect.DeleteFork run = assertInstanceOf(Effect.DeleteFork.class, model.update(Command.OPEN));
-        assertEquals(MY_FORK, run.repo());
+        Effect.ChangeRepos run = assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN));
+        assertEquals(RepoAction.Change.DELETE_FORKS, run.change());
+        assertEquals(List.of(RepoAction.Target.of(MY_FORK)), run.targets());
         assertEquals("octocat", run.login());
-        assertInstanceOf(Effect.Load.class, model.onRepoActionDone(run.requestId(), true, "Deleted octocat/fork"));
+        assertFalse(run.force(), "GitHub is asked again just before, unless the user included forks with pulls");
+        model.onRepoChangeStep(run.requestId(), MY_FORK, true, "Deleted on GitHub.");
+        assertInstanceOf(Effect.Load.class, model.onRepoActionDone(run.requestId(), true, "Done."));
     }
 
     /** Opens {@code repo} from the list, on its overview, with GitHub's answer about it. */
@@ -161,17 +170,18 @@ class RepoActionTest {
     void xOnTheOverviewOfTheUsersForkDeletesItThenReadsItAgain() {
         AppModel model = overview(MY_FORK, true);
         assertEquals(AppState.Screen.REPOSITORY, model.state().screen());
-        model.update(Command.CLOSE);
-        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        Effect.CheckForks check = assertInstanceOf(Effect.CheckForks.class, model.update(Command.CLOSE));
+        RepoAction.Bulk delete = assertInstanceOf(RepoAction.Bulk.class, popup(model));
         assertTrue(delete.typing());
-        assertTrue(delete.folder().isEmpty());
+        model.onForkChecked(check.requestId(), MY_FORK, List.of(), Optional.empty());
 
         type(model, "octocat/fork");
-        Effect.DeleteFork run = assertInstanceOf(Effect.DeleteFork.class, model.update(Command.OPEN));
-        assertEquals(MY_FORK, run.repo());
+        Effect.ChangeRepos run = assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN));
+        assertEquals(List.of(RepoAction.Target.of(MY_FORK)), run.targets());
 
-        Effect.Batch after = assertInstanceOf(
-                Effect.Batch.class, model.onRepoActionDone(run.requestId(), true, "Deleted octocat/fork"));
+        model.onRepoChangeStep(run.requestId(), MY_FORK, true, "Deleted on GitHub.");
+        Effect.Batch after =
+                assertInstanceOf(Effect.Batch.class, model.onRepoActionDone(run.requestId(), true, "Done."));
         assertTrue(after.effects().stream().anyMatch(Effect.Load.class::isInstance));
         assertTrue(after.effects().stream()
                 .flatMap(effect -> effect instanceof Effect.Batch batch ? batch.effects().stream() : Stream.of(effect))
@@ -182,7 +192,7 @@ class RepoActionTest {
     void xOnTheOverviewOfARepositoryThatIsNotAForkIsRefused() {
         AppModel model = overview(MINE, false);
         model.update(Command.CLOSE);
-        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        RepoAction delete = popup(model);
         assertTrue(delete.finished());
         assertTrue(delete.outcome().orElseThrow().text().contains("not a fork"));
     }
@@ -202,7 +212,7 @@ class RepoActionTest {
 
         model.update(Command.CLOSE);
 
-        RepoAction.Delete delete = assertInstanceOf(RepoAction.Delete.class, popup(model));
+        RepoAction delete = popup(model);
         assertTrue(delete.finished());
         assertTrue(delete.outcome().orElseThrow().text().contains("not a fork"));
     }
@@ -240,7 +250,7 @@ class RepoActionTest {
         assertTrue(popup(model).running().isPresent());
     }
 
-    private static String frame(AppModel model, int width, int height) {
+    static String frame(AppModel model, int width, int height) {
         AppView view = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
         return Frames.toPlainText(Frames.render(view.render(model.state(), width, height), width, height));
     }
@@ -263,7 +273,9 @@ class RepoActionTest {
     void theDeletePopupWarnsAndShowsWhatIsTyped() {
         AppModel model = list();
         select(model, MY_FORK);
-        model.update(Command.CLOSE);
+        Effect.CheckForks check = (Effect.CheckForks) model.update(Command.CLOSE);
+        assertTrue(frame(model, 80, 24).contains("Asking GitHub for open pull requests"));
+        model.onForkChecked(check.requestId(), MY_FORK, List.of(), Optional.empty());
         type(model, "octo");
         String frame = frame(model, 80, 24);
         assertTrue(frame.contains("Delete octocat/fork on GitHub?"), frame);

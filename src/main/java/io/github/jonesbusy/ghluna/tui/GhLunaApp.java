@@ -223,21 +223,92 @@ public final class GhLunaApp extends ToolkitApp {
         post(() -> run(model.onRepoActionDone(fork.requestId(), done, text)));
     }
 
-    /** Deletes the user's own fork: the one place a repository is deleted, after its name was typed. */
-    private void deleteFork(AppModel.Effect.DeleteFork delete) {
-        boolean ok;
-        String message;
-        try {
-            infos.deleteFork(delete.repo(), delete.login());
-            ok = true;
-            message = "Deleted " + delete.repo().fullName() + ". A local clone of it stays as it is.";
-        } catch (IOException | RuntimeException failure) {
-            ok = false;
-            message = "Delete failed: " + messageOf(failure);
+    /** Asks GitHub for the open pull requests of each fork, one at a time, each answer shown as it comes. */
+    private void checkForks(AppModel.Effect.CheckForks check) {
+        for (RepoRef fork : check.forks()) {
+            List<String> pulls = List.of();
+            Optional<String> error = Optional.empty();
+            try {
+                pulls = infos.openPulls(fork);
+            } catch (IOException | RuntimeException failure) {
+                error = Optional.of(messageOf(failure));
+            }
+            List<String> found = pulls;
+            Optional<String> reason = error;
+            post(() -> run(model.onForkChecked(check.requestId(), fork, found, reason)));
         }
-        boolean done = ok;
-        String text = message;
-        post(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
+    }
+
+    /**
+     * Runs a confirmed change on each repository in turn: one that fails is reported and the next one still runs.
+     * Every deletion checks its target again first, as a single one does.
+     */
+    private void changeRepos(AppModel.Effect.ChangeRepos change) {
+        int changed = 0;
+        for (RepoAction.Target target : change.targets()) {
+            boolean ok;
+            String message;
+            try {
+                message = changeRepo(change, target);
+                ok = true;
+                changed++;
+            } catch (IOException | RuntimeException failure) {
+                ok = false;
+                message = messageOf(failure);
+            }
+            boolean done = ok;
+            String text = message;
+            post(() -> run(model.onRepoChangeStep(change.requestId(), target.repo(), done, text)));
+        }
+        int total = change.targets().size();
+        boolean all = changed == total;
+        String summary = all
+                ? (total == 1 ? "Done." : "All " + total + " done.")
+                : changed + " of " + total + " done: each failure says why.";
+        post(() -> run(model.onRepoActionDone(change.requestId(), all, summary)));
+    }
+
+    private String changeRepo(AppModel.Effect.ChangeRepos change, RepoAction.Target target) throws IOException {
+        RepoRef repo = target.repo();
+        return switch (change.change()) {
+            case SYNC_FORKS -> {
+                RepoInfo info = safelyInfo(() -> infos.details(repo));
+                if (!(info instanceof RepoInfo.Details details) || !details.fork()) {
+                    throw new IOException("GitHub does not describe " + repo.fullName() + " as a fork");
+                }
+                yield infos.syncFork(repo, details.defaultBranch());
+            }
+            case DELETE_FORKS -> {
+                // Asked again just before: a pull request opened since the popup showed must not close unseen
+                if (!change.force()) {
+                    List<String> pulls = infos.openPulls(repo);
+                    if (!pulls.isEmpty()) {
+                        throw new IOException("Kept: open pull requests " + String.join(", ", pulls));
+                    }
+                }
+                infos.deleteFork(repo, change.login());
+                yield "Deleted on GitHub.";
+            }
+            case DELETE_CLONES ->
+                removeClone(new AppModel.Effect.DeleteClone(
+                        change.requestId(), repo, target.folder().orElseThrow(), change.root()));
+            case ARCHIVE -> {
+                infos.setArchived(repo, true);
+                yield "Archived.";
+            }
+            case UNARCHIVE -> {
+                infos.setArchived(repo, false);
+                yield "Unarchived.";
+            }
+            case MAKE_PUBLIC -> {
+                infos.setVisibility(repo, false);
+                yield "Public now.";
+            }
+            case MAKE_PRIVATE -> {
+                infos.setVisibility(repo, true);
+                yield "Private now.";
+            }
+        };
     }
 
     /**
@@ -360,8 +431,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-forks").start(() -> findForks(find));
             case AppModel.Effect.CreateFork fork ->
                 Thread.ofVirtual().name("gh-luna-fork").start(() -> createFork(fork));
-            case AppModel.Effect.DeleteFork delete ->
-                Thread.ofVirtual().name("gh-luna-delete").start(() -> deleteFork(delete));
+            case AppModel.Effect.CheckForks check ->
+                Thread.ofVirtual().name("gh-luna-check-forks").start(() -> checkForks(check));
+            case AppModel.Effect.ChangeRepos change ->
+                Thread.ofVirtual().name("gh-luna-change-repos").start(() -> changeRepos(change));
             case AppModel.Effect.DeleteClone delete ->
                 Thread.ofVirtual().name("gh-luna-delete-clone").start(() -> deleteClone(delete));
             case AppModel.Effect.OpenUrl open ->

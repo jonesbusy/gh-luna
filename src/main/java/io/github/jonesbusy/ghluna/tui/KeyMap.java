@@ -38,20 +38,21 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * The picker's bar: f when the selected repository is a fork, n when it can be forked (another owner's), and x when
-     * it is the user's own fork, which can be deleted.
+     * The picker's bar: f when the selected repository is a fork, n when it can be forked (another owner's), then the
+     * changes {@link ListPlan} would propose for the marked repositories or the selected one.
      */
-    public static List<Hint> pickerHints(boolean upstream, boolean forkable, boolean deletable) {
+    public static List<Hint> pickerHints(boolean upstream, boolean forkable, boolean markable, List<Hint> changes) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("enter", "open"));
+        hints.addAll(changes);
+        if (markable) {
+            hints.add(new Hint("space", "mark"));
+        }
         if (upstream) {
             hints.add(new Hint("f", "upstream"));
         }
         if (forkable) {
             hints.add(new Hint("n", "fork"));
-        }
-        if (deletable) {
-            hints.add(new Hint("x", "delete fork"));
         }
         hints.add(new Hint("tab", "dashboard"));
         hints.add(new Hint("/", "filter"));
@@ -59,6 +60,18 @@ public final class KeyMap {
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
+    /**
+     * The bar of a change on repositories of the list: Enter once confirmed, and Tab where forks with open pull requests
+     * can be included or left out.
+     */
+    public static List<Hint> bulkHints(String enter, Optional<String> tab) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("enter", enter));
+        tab.ifPresent(label -> hints.add(new Hint("tab", label)));
+        hints.add(new Hint("esc", "cancel"));
         return List.copyOf(hints);
     }
 
@@ -848,13 +861,13 @@ public final class KeyMap {
             new Hint("o y", "Open on GitHub; releases: copy a link"),
             new Hint("u s b w", "Update, sync, branch, reset; actions: workflow"),
             new Hint("← →", "Fold or unfold a group or folder"),
-            new Hint("/ S", "Filter (esc clears), or choose an order"),
-            new Hint("h", "Show or hide items idle for a month"),
+            new Hint("/ S h", "Filter, sort, or show items idle a month"),
             new Hint("c", "Comment; scope, clone, or show closed"),
             new Hint("r R H", "Refresh; on a comment: reply, hide or delete"),
             new Hint("f F", "Open the upstream, or your fork"),
-            new Hint("n x", "Fork or delete a fork; issues tab: new issue"),
-            new Hint("space", "Mark an item for a bulk change"),
+            new Hint("n x", "Fork; delete forks or gone clones; new issue"),
+            new Hint("a v", "List: archive, or change visibility"),
+            new Hint("space", "Mark for a bulk change (list: 20 at most)"),
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
@@ -883,6 +896,10 @@ public final class KeyMap {
             // In an editor, Tab moves between its fields: the new issue editor has a title and a description
             if (mode == Mode.EDIT) {
                 return event.hasShift() ? Command.PREVIOUS_TAB : Command.NEXT_TAB;
+            }
+            // In a popup that takes a typed confirmation, Tab includes or leaves out the forks with open pull requests
+            if (mode == Mode.CONTEXT && !event.hasShift()) {
+                return Command.COMPLETE;
             }
             if (mode != Mode.BROWSE) {
                 return Command.NONE;

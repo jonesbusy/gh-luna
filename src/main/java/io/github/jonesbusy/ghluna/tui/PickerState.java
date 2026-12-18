@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -38,6 +39,7 @@ import java.util.Set;
  * @param gone local clones whose repository GitHub answered "not found" for, in the latest load
  * @param sort the order of the repositories inside each group
  * @param remembered clones made or found since the latest load started, which its scan may have missed
+ * @param marked repositories marked with space for a change on several at once, at most {@link #MAX_MARKS}
  */
 public record PickerState(
         Path root,
@@ -55,7 +57,11 @@ public record PickerState(
         int cursor,
         Set<RepoRef> gone,
         RepoSort sort,
-        List<LocalClone> remembered) {
+        List<LocalClone> remembered,
+        List<RepoRef> marked) {
+
+    /** The most repositories one change may act on: a bulk change runs one call or one deletion per repository. */
+    public static final int MAX_MARKS = 20;
 
     /**
      * The scope dialog.
@@ -95,6 +101,7 @@ public record PickerState(
         gone = Set.copyOf(gone);
         sort = sort == null ? RepoSort.NAME : sort;
         remembered = remembered == null ? List.of() : List.copyOf(remembered);
+        marked = marked == null ? List.of() : List.copyOf(marked);
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
@@ -114,6 +121,7 @@ public record PickerState(
                 0,
                 Set.of(),
                 RepoSort.NAME,
+                List.of(),
                 List.of());
     }
 
@@ -134,7 +142,8 @@ public record PickerState(
                 0,
                 Set.of(),
                 sort,
-                List.of());
+                List.of(),
+                marked);
     }
 
     /** GitHub's "not found" for local clones of this load: their rows say the repository is gone. */
@@ -155,7 +164,8 @@ public record PickerState(
                 cursor,
                 value,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     /** The scan's answer, with the clones remembered since the load started that it did not find yet. */
@@ -181,7 +191,8 @@ public record PickerState(
                 cursor,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     /** A clone made or found here: listed now, and kept when the running scan answers without it. */
@@ -194,7 +205,7 @@ public record PickerState(
         kept.add(clone);
         return new PickerState(
                 root, requestId, scanned, list, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, gone, sort, kept);
+                cursor, gone, sort, kept, marked);
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -214,7 +225,8 @@ public record PickerState(
                 cursor,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     public PickerState withOwners(RepoListing.Owners found) {
@@ -234,7 +246,8 @@ public record PickerState(
                 cursor,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     public PickerState withContext(Context value) {
@@ -254,7 +267,8 @@ public record PickerState(
                 cursor,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     public PickerState withScope(RepoScope value) {
@@ -274,7 +288,8 @@ public record PickerState(
                 0,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                List.of());
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
@@ -294,7 +309,8 @@ public record PickerState(
                 newCursor,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     public PickerState withFolded(Set<String> value) {
@@ -314,7 +330,8 @@ public record PickerState(
                 cursor,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     public PickerState withCursor(int newCursor) {
@@ -334,7 +351,8 @@ public record PickerState(
                 newCursor,
                 gone,
                 sort,
-                remembered);
+                remembered,
+                marked);
     }
 
     /** A new order keeps the cursor on the repository it was on. */
@@ -356,7 +374,8 @@ public record PickerState(
                 cursor,
                 gone,
                 value,
-                remembered);
+                remembered,
+                marked);
         if (before.isEmpty()) {
             return next;
         }
@@ -367,6 +386,58 @@ public record PickerState(
             }
         }
         return next;
+    }
+
+    /**
+     * Marks or unmarks {@code repo}. A mark past {@link #MAX_MARKS} is refused: the list stays as it was.
+     */
+    public PickerState toggled(RepoRef repo) {
+        List<RepoRef> next = new ArrayList<>(marked);
+        if (!next.remove(repo)) {
+            if (next.size() >= MAX_MARKS) {
+                return this;
+            }
+            next.add(repo);
+        }
+        return withMarked(next);
+    }
+
+    public PickerState withMarked(List<RepoRef> value) {
+        return new PickerState(
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                sort,
+                remembered,
+                value);
+    }
+
+    public boolean isMarked(RepoRef repo) {
+        return marked.contains(repo);
+    }
+
+    /**
+     * What a bulk change acts on: the marked repositories still in the list, in the order they were marked, or the one
+     * under the cursor when none is marked. A mark hidden by the filter still counts: the confirmation names each.
+     */
+    public List<Entry> targets() {
+        if (marked.isEmpty()) {
+            return selected().stream().toList();
+        }
+        Map<RepoRef, Entry> byRepo = new LinkedHashMap<>();
+        entries().forEach(entry -> byRepo.putIfAbsent(entry.repo(), entry));
+        return marked.stream().map(byRepo::get).filter(Objects::nonNull).toList();
     }
 
     /** Signed-in user, when GitHub has answered. */

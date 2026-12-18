@@ -74,6 +74,11 @@
   (`BulkLabels`, held in `Dashboard.Bulk.labels` and shown by `AppState.bulkLabels()`): the ticked labels are what each
   item ends with, Enter proposes `RELABEL` with them in `Proposal.labels`, and the picker waits behind the confirmation
   so Esc goes back to it. Keep the same confirm-first rule for any new change.
+- On the repository list, `space` marks up to `PickerState.MAX_MARKS` repositories. `s`, `x`, `a` and `v` go through
+  `ListPlan`, which proposes a `RepoAction.Change` for the marks (or the cursor) or refuses it with the reason; the
+  status bar offers a key only where `ListPlan.offer` would not refuse. `RepoAction.Bulk` is the popup: a fork
+  deletion first runs `Effect.CheckForks`, then any change hard to take back waits for `Bulk.phrase()` to be typed.
+  `Effect.ChangeRepos` runs the targets one after the other and reports each through `onRepoChangeStep`.
 - `/` filters the list on screen, `h` shows or hides stale items and `S` opens the sort popup (`AppState.SortMenu`), with one `ListFilter`
   per dashboard tile and per repository tab (the picker keeps its own filter and `RepoSort`). The keyword is parsed by
   `FilterQuery`; a new qualifier goes in the list's matcher, in its `QUALIFIERS` (suggested while typing) and in the table in `docs/configuration.md`. The pull request screen loads

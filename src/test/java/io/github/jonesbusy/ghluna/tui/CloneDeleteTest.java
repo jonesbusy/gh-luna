@@ -81,8 +81,9 @@ class CloneDeleteTest {
     void xOnARepositoryGitHubStillHasNeverDeletesTheClone() {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 1, 0, 0, 0));
         model.update(Command.CLOSE);
-        RepoAction.Delete delete = popup(model);
-        assertTrue(delete.folder().isEmpty());
+        RepoAction.Bulk delete = assertInstanceOf(
+                RepoAction.Bulk.class, model.state().repoAction().orElseThrow());
+        assertEquals(RepoAction.Change.DELETE_FORKS, delete.change(), "x asks to delete the fork, not the clone");
         assertTrue(delete.finished(), "not the user's fork: refused");
         assertTrue(model.state().open().proposed().isEmpty());
     }
@@ -101,7 +102,7 @@ class CloneDeleteTest {
         AppModel model = CloneFixtures.insideAClone(
                 new GitStatus("main", Optional.of("origin/main"), 1, 0, 0, 0), new RepoInfo.Unavailable("offline"));
         model.update(Command.CLOSE);
-        assertTrue(popup(model).folder().isEmpty());
+        assertInstanceOf(RepoAction.Bulk.class, model.state().repoAction().orElseThrow(), "never the clone");
         assertFalse(RepoPlan.cloneGone(model.state().open()));
     }
 

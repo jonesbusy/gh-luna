@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  open  f  upstream  x  delete fork  ?  help  q  quit          ✓ 3 repos
+  enter  open  s  sync fork  x  delete fork  ?  help  q  quit         ✓ 3 repos
