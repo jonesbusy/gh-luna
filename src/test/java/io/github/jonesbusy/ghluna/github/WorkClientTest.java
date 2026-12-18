@@ -253,6 +253,26 @@ class WorkClientTest {
     }
 
     @Test
+    void aReadAfterAChangeDoesNotPutTheSavedPinnedIssuesBack() throws IOException {
+        bodies.put("/repos/octocat/gh-luna/issues", "[" + issueJson(7, "Crash on resize", false) + "]");
+        bodies.put("/graphql", """
+                {"data":{"repository":{"pinnedIssues":{"nodes":[
+                  {"issue":{"number":3,"title":"Roadmap","state":"OPEN",
+                    "updatedAt":"2025-01-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/3",
+                    "author":null,"labels":{"nodes":[]}}}]}}}}""");
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, listed -> {});
+
+        // #3 was closed here: GitHub no longer pins it, and the list read after the change must not show it first
+        bodies.put("/graphql", "{\"data\":{\"repository\":{\"pinnedIssues\":{\"nodes\":[]}}}}");
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, false, reports::add);
+        for (WorkClient.Listed listed : reports) {
+            assertEquals(
+                    List.of(7), listed.items().stream().map(WorkItem::number).toList());
+        }
+    }
+
+    @Test
     void aFailedPinnedRequestLeavesTheListAsGitHubOrdersIt() throws IOException {
         bodies.put(
                 "/repos/octocat/gh-luna/issues",

@@ -109,16 +109,18 @@ public class WorkClient {
     /**
      * Blocking. Pull requests are left out: GitHub's issue listing includes them. The open pinned issues come first, as
      * on GitHub, even when they are not among the most recently updated. The REST listing does not say which issues
-     * are pinned, so one GraphQL request asks after the list is read. When it fails, the saved pinned issues are used.
-     * With {@code closed}, closed issues are listed too, the most recently updated first. {@code showSaved} is as for
-     * the pull requests.
+     * are pinned, so one GraphQL request asks after the list is read. When it fails, the saved pinned issues are used,
+     * except without {@code showSaved}: after a change, a saved one may have been closed since. With {@code closed},
+     * closed issues are listed too, the most recently updated first. {@code showSaved} is as for the pull requests.
      */
     public void issues(RepoRef repo, boolean closed, boolean showSaved, Consumer<Listed> reporter) throws IOException {
         Token token = http.token();
         String pinnedKey = "/graphql#pinnedIssues/" + repo.fullName();
-        List<WorkItem> saved = cache.read(token, pinnedKey)
-                .map(entry -> pinnedOf(entry.body(), repo))
-                .orElse(List.of());
+        List<WorkItem> saved = showSaved
+                ? cache.read(token, pinnedKey)
+                        .map(entry -> pinnedOf(entry.body(), repo))
+                        .orElse(List.of())
+                : List.of();
         AtomicReference<Listed> last = new AtomicReference<>();
         list(
                 "/repos/" + repo.fullName() + "/issues?state=" + (closed ? "all" : "open")
