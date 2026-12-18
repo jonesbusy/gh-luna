@@ -190,6 +190,24 @@ class AssignmentTest {
     }
 
     @Test
+    void anotherItemDoesNotOpenWhileAChangeRunsSoItsResultStillLands() {
+        AppModel model = dashboard();
+        model.update(Command.OPEN);
+        model.onPullDetail(model.state().open().requestId(), PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.ASSIGN);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+
+        model.update(Command.SHOW_DASHBOARD);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertTrue(note(model).contains("Wait"), note(model));
+
+        model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.ASSIGN, 42, true, "Assigned"));
+        assertEquals(List.of(42, 7), numbers(model, Dashboard.Group.ASSIGNED));
+    }
+
+    @Test
     void uOnAPullRequestProposesUnassignNotAnUpdate() {
         AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
 

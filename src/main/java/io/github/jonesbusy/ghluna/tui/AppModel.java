@@ -1562,14 +1562,10 @@ public final class AppModel {
     /** Opens the repository screen of an upstream or a fork, with its local clone when one was found. Esc goes home. */
     private Effect openUpstream(RepoRef repo) {
         PickerState picker = state.picker();
-        Optional<Path> path = picker.locals().stream()
-                .filter(clone -> clone.repo().equals(repo))
-                .map(LocalClone::path)
-                .findFirst();
         state = new AppState(
                 Screen.REPOSITORY,
                 state.home(),
-                OpenRepo.of(repo, path, picker.root()),
+                OpenRepo.of(repo, localClone(repo), picker.root()),
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
                 state.inbox(),
@@ -2152,6 +2148,9 @@ public final class AppModel {
         if (selected.isEmpty()) {
             return Effect.NONE;
         }
+        if (changeRunsInOpenRepo()) {
+            return Effect.NONE;
+        }
         Entry entry = selected.get();
         OpenRepo open = OpenRepo.of(entry.repo(), entry.path(), picker.root());
         state = new AppState(
@@ -2177,22 +2176,44 @@ public final class AppModel {
         if (row.isEmpty()) {
             return Effect.NONE;
         }
+        if (changeRunsInOpenRepo()) {
+            return refuseBulk(WAIT);
+        }
         WorkItem item = row.get().item();
-        PickerState picker = state.picker();
-        Optional<Path> path = picker.locals().stream()
-                .filter(clone -> clone.repo().equals(item.repo()))
-                .map(LocalClone::path)
-                .findFirst();
-        boolean pull = item.kind() == WorkItem.Kind.PULL_REQUEST;
+        return openDetail(item.repo(), item.number(), item.kind() == WorkItem.Kind.PULL_REQUEST, Screen.DASHBOARD);
+    }
+
+    /**
+     * Opens a pull request or an issue on its own screen, from the dashboard or the inbox, where Esc comes back. Its
+     * repository replaces the open one.
+     */
+    private Effect openDetail(RepoRef repo, int number, boolean pull, Screen from) {
         RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
         work = pull
-                ? work.withPull(Optional.of(PullScreen.opening(item.number(), true)))
-                : work.withIssue(Optional.of(IssueScreen.opening(item.number(), true)));
-        OpenRepo open = OpenRepo.of(item.repo(), path, picker.root()).withWork(work);
-        state = new AppState(
-                Screen.REPOSITORY, Screen.DASHBOARD, open, picker, state.dashboard(), state.inbox(), false);
+                ? work.withPull(Optional.of(PullScreen.opening(number, true)))
+                : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
+        PickerState picker = state.picker();
+        OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
+        state = new AppState(Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), false);
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
+    }
+
+    /** The clone of {@code repo} the scan found, if any. */
+    private Optional<Path> localClone(RepoRef repo) {
+        return state.picker().locals().stream()
+                .filter(clone -> clone.repo().equals(repo))
+                .map(LocalClone::path)
+                .findFirst();
+    }
+
+    /**
+     * Whether a change runs in the open repository. Its result is matched by an id the open repository holds, so
+     * opening another one meanwhile would drop it.
+     */
+    private boolean changeRunsInOpenRepo() {
+        OpenRepo open = state.open();
+        return open != null && (isBusy(open) || open.work().bulk().running().isPresent());
     }
 
     /**
@@ -5060,20 +5081,14 @@ public final class AppModel {
         if (!thread.openable()) {
             return Effect.NONE;
         }
-        int number = thread.number().getAsInt();
-        PickerState picker = state.picker();
-        Optional<Path> path = picker.locals().stream()
-                .filter(clone -> clone.repo().equals(thread.repo()))
-                .map(LocalClone::path)
-                .findFirst();
-        boolean pull = thread.subject() == Notification.Subject.PULL_REQUEST;
-        RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
-        work = pull
-                ? work.withPull(Optional.of(PullScreen.opening(number, true)))
-                : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
-        OpenRepo open = OpenRepo.of(thread.repo(), path, picker.root()).withWork(work);
-        state = new AppState(Screen.REPOSITORY, Screen.INBOX, open, picker, state.dashboard(), state.inbox(), false);
-        return reloadRepo();
+        if (changeRunsInOpenRepo()) {
+            return refuseInbox(WAIT);
+        }
+        return openDetail(
+                thread.repo(),
+                thread.number().getAsInt(),
+                thread.subject() == Notification.Subject.PULL_REQUEST,
+                Screen.INBOX);
     }
 
     /**
