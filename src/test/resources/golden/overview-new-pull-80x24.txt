@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ New pull request from feat/x ────────────────────────────────────────────╮─╮
+│ │ Title                                                                    │ │
+│ │ Add a key                                                                │ │
+│ │ Description · line 1 of 4                                                │ │
+╰─│ ## Problem                                                               │─╯
+╭ │                                                                          │─╮
+│ │ ## Change                                                                │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ Into  octocat/gh-luna                                                    │ │
+│ │ Base  main  from feat/x                                                  │ │
+│ │ ctrl+s done, then enter to open · tab next field · esc back              │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ctrl+s  done  tab  next field  esc  back                              ✓ 13:00

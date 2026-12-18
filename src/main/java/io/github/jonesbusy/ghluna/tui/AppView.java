@@ -210,6 +210,8 @@ public final class AppView {
                         case RepoPopup.Branches branches -> branchDialog(branches, width, height);
                         case RepoPopup.File file -> fileDialog(file, width, height);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
+                        case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
+                        case RepoPopup.NewPull pull -> newPullDialog(pull, width, height);
                         case RepoPopup.NewIssue issue ->
                             newIssueDialog(issue, state.open().repo(), width, height);
                         case RepoPopup.Workflows workflows -> workflowsDialog(workflows, state.open(), width, height);
@@ -770,6 +772,10 @@ public final class AppView {
                     spans.add(Span.styled(" •", Style.EMPTY.fg(theme.warning())));
                 }
             } else {
+                if (files.marked().contains(node.path())
+                        && git.flatMap(status -> status.change(node.path())).isPresent()) {
+                    spans.add(Span.styled("● ", Style.EMPTY.fg(theme.accent()).bold()));
+                }
                 spans.add(Span.styled(node.name(), treeStyle(node.name())));
                 git.flatMap(status -> status.change(node.path()))
                         .ifPresent(change -> spans.add(Span.styled(" " + change.letter(), changeStyle(change))));
@@ -3022,6 +3028,20 @@ public final class AppView {
         if (operation == RepoOperation.RESET) {
             return RepoPlan.reset(open).map(RepoPlan.Offer::text).orElse("Reset the clone") + "?";
         }
+        if (operation == RepoOperation.PUSH) {
+            return RepoPlan.pushWords(open) + "?";
+        }
+        if (operation == RepoOperation.CREATE_BRANCH) {
+            String name = open.work()
+                    .popup()
+                    .filter(RepoPopup.Branches.class::isInstance)
+                    .flatMap(popup -> ((RepoPopup.Branches) popup).chosen())
+                    .orElse("the branch");
+            GitStatus git = open.git().orElseThrow();
+            String from = git.detached() ? "the checked-out commit" : git.branch();
+            return "Create the branch " + name + " from " + from + " and switch to it?"
+                    + (git.clean() ? "" : " Your changes come along.");
+        }
         if (operation == RepoOperation.SWITCH_BRANCH) {
             String to = open.work()
                     .popup()
@@ -3119,6 +3139,23 @@ public final class AppView {
                 case RepoPopup.Branches ignored -> KeyMap.BRANCH_HINTS;
                 case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
                 case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
+                case RepoPopup.Commit commit -> {
+                    if (commit.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    yield commit.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.COMMIT_HINTS;
+                }
+                case RepoPopup.NewPull pull -> {
+                    if (pull.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (pull.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield pull.writing()
+                            ? KeyMap.NEW_PULL_HINTS
+                            : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
+                }
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
@@ -3923,6 +3960,22 @@ public final class AppView {
                 if (!draft.extras().isEmpty()) {
                     question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
                 }
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Commit commit && commit.proposed()) {
+                String files = commit.paths().isEmpty()
+                        ? "every change (" + plural(String.valueOf(commit.count()), "file") + ")"
+                        : plural(String.valueOf(commit.count()), "marked file");
+                question.add(questionLine("Commit " + files + " on " + commit.branch() + ": \u201c"
+                        + commit.message().title().text().strip() + "\u201d?"));
+                commit.paths().stream().limit(6).forEach(path -> question.add(line("  " + path, theme.label())));
+                if (commit.paths().size() > 6) {
+                    question.add(line("  … " + (commit.paths().size() - 6) + " more", theme.label()));
+                }
+            } else if (work.popup().orElse(null) instanceof RepoPopup.NewPull pull && pull.proposed()) {
+                RepoRef into = pull.chosen().map(RepoPopup.NewPull.Target::repo).orElse(open.repo());
+                question.add(questionLine("Open the pull request \u201c"
+                        + pull.message().title().text().strip()
+                        + "\u201d in " + into.fullName() + ", from " + pull.head() + " into "
+                        + pull.base().text().strip() + "?"));
             } else if (work.popup().orElse(null) instanceof RepoPopup.ApproveRun approve && approve.proposed()) {
                 RunApproval approval = approve.approval().orElseThrow();
                 question.add(questionLine(RunApprovalText.question(approval)));
@@ -4470,6 +4523,128 @@ public final class AppView {
                 .length(height - 2);
     }
 
+    /** The commit form: the subject on one line, the details under it, then the files that go in. */
+    private Element commitDialog(RepoPopup.Commit commit, AppState.OpenRepo open, int width, int height) {
+        int room = bodyTextWidth(width);
+        RepoPopup.Message message = commit.message();
+        boolean onTitle = commit.focus() == RepoPopup.Field.TITLE;
+        List<Line> files = new ArrayList<>();
+        Optional<GitStatus> git = open.git();
+        List<String> shown = commit.paths().isEmpty()
+                ? git.map(status -> status.files().keySet().stream().sorted().toList())
+                        .orElse(List.of())
+                : commit.paths();
+        int fileRows = Math.min(shown.size(), Math.max(1, (height - 14) / 3));
+        for (String path : shown.subList(0, fileRows)) {
+            String letter = git.flatMap(status -> status.change(path))
+                    .map(FileChange::letter)
+                    .orElse(" ");
+            Style style = git.flatMap(status -> status.change(path))
+                    .map(this::changeStyle)
+                    .orElse(theme.label());
+            files.add(Line.from(Span.raw(" "), Span.styled(letter, style), Span.raw(" " + fit(path, room - 3))));
+        }
+        if (shown.size() > fileRows) {
+            files.add(line(" … " + (shown.size() - fileRows) + " more", theme.label()));
+        }
+        EditorRows body = editorRows(message.body(), room, !onTitle);
+        int bodyRows = Math.max(1, height - 2 - 6 - files.size() - 1);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(
+                line(" Message", onTitle ? Style.EMPTY.fg(theme.accent()).bold() : theme.label())));
+        elements.add(lineElement(titleLine(message.title(), room, onTitle)));
+        elements.add(lineElement(line(
+                " Details",
+                onTitle ? theme.label() : Style.EMPTY.fg(theme.accent()).bold())));
+        elements.add(lines(window(body.rows(), body.cursorRow(), bodyRows)));
+        String which = commit.paths().isEmpty()
+                ? " Every change · " + plural(String.valueOf(commit.count()), "file")
+                        + " (space in the tree marks some)"
+                : " Marked · " + plural(String.valueOf(commit.count()), "file");
+        elements.add(lineElement(line(which, theme.label())));
+        elements.add(lines(files, files.size()));
+        elements.add(lineElement(formFooter(
+                commit.running().isPresent(),
+                "Committing",
+                message.discarding(),
+                commit.note(),
+                " ctrl+s done, then enter to commit · tab message or details · esc back")));
+        return dialog(" Commit on " + commit.branch() + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /** The new pull request form: the title, the description, where it goes and the branch it merges into. */
+    private Element newPullDialog(RepoPopup.NewPull pull, int width, int height) {
+        int room = bodyTextWidth(width);
+        String heading = " New pull request from " + pull.branch() + " ";
+        if (!pull.writing() && !pull.proposed() && pull.running().isEmpty()) {
+            Line state = pull.failure()
+                    .map(message -> failure("Cannot start the pull request: " + message))
+                    .orElseGet(() -> pending("Reading the template and the branches"));
+            return dialog(heading, lineElement(padded(state)))
+                    .rounded()
+                    .borderColor(theme.accent())
+                    .width(readerWidth(width))
+                    .length(3);
+        }
+        RepoPopup.Message message = pull.message();
+        RepoPopup.Field focus = pull.focus();
+        EditorRows body = editorRows(message.body(), room, focus == RepoPopup.Field.BODY);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(line(" Title", fieldStyle(focus == RepoPopup.Field.TITLE))));
+        elements.add(lineElement(titleLine(message.title(), room, focus == RepoPopup.Field.TITLE)));
+        elements.add(lineElement(line(
+                " Description · line " + (message.body().row() + 1) + " of "
+                        + message.body().lines().size(),
+                fieldStyle(focus == RepoPopup.Field.BODY))));
+        elements.add(lines(window(body.rows(), body.cursorRow(), Math.max(1, height - 2 - 8))));
+        List<RepoPopup.NewPull.Target> targets = pull.targets().orElse(List.of());
+        String into = pull.chosen().map(target -> target.repo().fullName()).orElse("");
+        String others = targets.size() > 1 ? "  ← → " + (targets.size() - 1) + " other" : "";
+        elements.add(lineElement(Line.from(
+                Span.styled(" Into  ", fieldStyle(focus == RepoPopup.Field.TARGET)),
+                Span.styled(into, Style.EMPTY.fg(theme.reference()).bold()),
+                Span.styled(others, theme.label()))));
+        List<Span> base = new ArrayList<>();
+        base.add(Span.styled(" Base ", fieldStyle(focus == RepoPopup.Field.BASE)));
+        base.addAll(titleLine(pull.base(), Math.max(8, room / 2), focus == RepoPopup.Field.BASE)
+                .spans());
+        base.add(Span.styled("  from " + pull.head(), theme.label()));
+        elements.add(lineElement(Line.from(base)));
+        elements.add(lineElement(formFooter(
+                pull.running().isPresent(),
+                "Opening the pull request",
+                message.discarding(),
+                pull.note(),
+                " ctrl+s done, then enter to open · tab next field · esc back")));
+        return dialog(heading, elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    private Style fieldStyle(boolean focused) {
+        return focused ? Style.EMPTY.fg(theme.accent()).bold() : theme.label();
+    }
+
+    /** The last line of a form: what runs, the second Esc to drop edits, the last refusal, or the keys. */
+    private Line formFooter(boolean running, String what, boolean discarding, Optional<String> note, String keys) {
+        if (running) {
+            return padded(pending(what));
+        }
+        if (discarding) {
+            return warningLine("Esc again drops what you typed; ctrl+s keeps it");
+        }
+        if (note.isPresent()) {
+            return Line.from(Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()), Span.raw(note.get()));
+        }
+        return line(keys, theme.label());
+    }
+
     /** A title on one line, scrolled sideways so the cursor stays in view; the cursor shows only with focus. */
     private Line titleLine(PullPopup.Title title, int room, boolean cursor) {
         if (!cursor) {
@@ -4501,11 +4676,12 @@ public final class AppView {
                 Span.styled(
                         branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
         int visible = Math.max(1, readerRows(height) - 1);
-        if (branches.failure().isPresent()) {
-            rows.add(lineElement(failure(branches.failure().get())));
-        } else if (branches.branches().isEmpty()) {
-            rows.add(lineElement(pending("Asking git for the branches")));
-        } else if (branches.shown().isEmpty()) {
+        branches.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
+        if (branches.branches().isEmpty()) {
+            if (branches.failure().isEmpty()) {
+                rows.add(lineElement(pending("Asking git for the branches")));
+            }
+        } else if (branches.rows() == 0) {
             rows.add(lineElement(line(" No branch matches.", theme.label())));
         } else {
             List<Line> lines = new ArrayList<>();
@@ -4522,10 +4698,20 @@ public final class AppView {
                         index == cursor,
                         inner));
             }
+            branches.newName()
+                    .ifPresent(name -> lines.add(selectable(
+                            List.of(
+                                    marker(branches.onNew()),
+                                    Span.styled("+ new branch ", Style.EMPTY.fg(theme.success())),
+                                    Span.styled(fit(name, Math.max(4, inner - 18)), Style.EMPTY.bold())),
+                            branches.onNew(),
+                            inner)));
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
-        rows.add(lineElement(line(" enter switch · esc clear, then close", theme.label())));
-        return dialog(" Switch branch ", rows.toArray(Element[]::new))
+        rows.add(lineElement(line(
+                branches.onNew() ? " enter create · esc clear, then close" : " enter switch · esc clear, then close",
+                theme.label())));
+        return dialog(" Switch or create a branch ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(Math.min(readerWidth(width), inner + 4))

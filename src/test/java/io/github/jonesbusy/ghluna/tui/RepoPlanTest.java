@@ -146,4 +146,51 @@ class RepoPlanTest {
         assertFalse(plan.update().isPresent());
         assertEquals("Reading the clone", plan.blocked().orElseThrow());
     }
+
+    @Test
+    void aCommitNeedsAChangeAndABranch() {
+        assertEquals(
+                Optional.of("Nothing to commit: the clone has no change"),
+                RepoPlan.commitRefusal(cloned(onMain(0, 0, 0, 0))));
+        assertEquals(Optional.empty(), RepoPlan.commitRefusal(cloned(onMain(0, 0, 0, 1))));
+        assertEquals(
+                Optional.of("Not on a branch: create one with b first"),
+                RepoPlan.commitRefusal(cloned(new GitStatus(GitStatus.DETACHED, Optional.empty(), 0, 0, 1, 0))));
+    }
+
+    @Test
+    void aPushNeedsCommitsOrANewBranch() {
+        assertEquals(
+                Optional.of("Nothing to push: main matches origin/main"),
+                RepoPlan.pushRefusal(cloned(onMain(0, 0, 1, 0))));
+        assertEquals(Optional.empty(), RepoPlan.pushRefusal(cloned(onMain(2, 0, 0, 0))));
+        assertEquals(
+                Optional.of("origin/main has 1 commit this branch does not: update it first"),
+                RepoPlan.pushRefusal(cloned(onMain(2, 1, 0, 0))));
+        AppState.OpenRepo fresh = cloned(new GitStatus("feat/x", Optional.empty(), 0, 0, 0, 0));
+        assertEquals(Optional.empty(), RepoPlan.pushRefusal(fresh));
+        assertEquals("Push the new branch feat/x to octocat/gh-luna and track it there", RepoPlan.pushWords(fresh));
+        assertEquals("Push 2 commits on main to origin/main", RepoPlan.pushWords(cloned(onMain(2, 0, 0, 0))));
+    }
+
+    @Test
+    void aPullRequestNeedsAPushedBranchOtherThanTheDefault() {
+        AppState.OpenRepo onDefault = cloned(onMain(0, 0, 0, 0)).withInfo(details(false));
+        assertEquals(
+                Optional.of("On the default branch main: create a branch with b first"),
+                RepoPlan.pullRefusal(onDefault));
+        // A fork's default branch can go to the parent
+        assertEquals(
+                Optional.empty(),
+                RepoPlan.pullRefusal(cloned(onMain(0, 0, 0, 0)).withInfo(details(true))));
+        AppState.OpenRepo unpushed =
+                cloned(new GitStatus("feat/x", Optional.empty(), 0, 0, 0, 0)).withInfo(details(false));
+        assertEquals(Optional.of("feat/x is not on GitHub yet: push it with P first"), RepoPlan.pullRefusal(unpushed));
+        AppState.OpenRepo ahead = cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 1, 0, 0, 0))
+                .withInfo(details(false));
+        assertEquals(Optional.of("1 commit not pushed yet: push them with P first"), RepoPlan.pullRefusal(ahead));
+        assertEquals(
+                Optional.of("Still asking GitHub about octocat/gh-luna"),
+                RepoPlan.pullRefusal(cloned(onMain(0, 0, 0, 0))));
+    }
 }

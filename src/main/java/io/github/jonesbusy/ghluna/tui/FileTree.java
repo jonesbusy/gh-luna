@@ -11,12 +11,18 @@ import java.util.TreeMap;
 
 /**
  * The files of the local clone as a tree, the folders that are open, and the row under the cursor. Built from the
- * paths git lists, so ignored files and {@code .git} never appear. The cursor is clamped when read.
+ * paths git lists, so ignored files and {@code .git} never appear. The cursor is clamped when read. {@code marked} holds
+ * the changed files space marked for a commit.
  */
-public record FileTree(Node root, Set<String> expanded, int cursor) {
+public record FileTree(Node root, Set<String> expanded, int cursor, Set<String> marked) {
 
     public FileTree {
         expanded = Set.copyOf(expanded);
+        marked = Set.copyOf(marked);
+    }
+
+    public FileTree(Node root, Set<String> expanded, int cursor) {
+        this(root, expanded, cursor, Set.of());
     }
 
     /** A file or a folder. {@code path} is relative to the clone, with {@code /} between names. */
@@ -52,7 +58,7 @@ public record FileTree(Node root, Set<String> expanded, int cursor) {
                 at.directory |= folder;
             }
         }
-        return new FileTree(top.build("", ""), expanded, cursor);
+        return new FileTree(top.build("", ""), expanded, cursor, marked);
     }
 
     public boolean isEmpty() {
@@ -86,7 +92,7 @@ public record FileTree(Node root, Set<String> expanded, int cursor) {
 
     public FileTree moved(int delta) {
         int last = Math.max(0, rows().size() - 1);
-        return new FileTree(root, expanded, Math.min(Math.max(clampedCursor() + delta, 0), last));
+        return new FileTree(root, expanded, Math.min(Math.max(clampedCursor() + delta, 0), last), marked);
     }
 
     /** Left: closes the open folder under the cursor, or else moves to the folder that holds the row. */
@@ -107,7 +113,7 @@ public record FileTree(Node root, Set<String> expanded, int cursor) {
         List<Row> rows = rows();
         for (int index = 0; index < rows.size(); index++) {
             if (rows.get(index).node().path().equals(parent)) {
-                return new FileTree(root, expanded, index);
+                return new FileTree(root, expanded, index, marked);
             }
         }
         return this;
@@ -143,7 +149,42 @@ public record FileTree(Node root, Set<String> expanded, int cursor) {
         } else {
             next.remove(path);
         }
-        return new FileTree(root, next, clampedCursor());
+        return new FileTree(root, next, clampedCursor(), marked);
+    }
+
+    /**
+     * Space: marks the changed file under the cursor, or unmarks it. On a folder, marks every changed file under it, or
+     * unmarks them all when they all are. A file without a change is never marked.
+     */
+    public FileTree toggledMark(Set<String> changed) {
+        Optional<Row> row = selected();
+        if (row.isEmpty()) {
+            return this;
+        }
+        Node node = row.get().node();
+        String prefix = node.path() + "/";
+        List<String> paths = changed.stream()
+                .filter(path -> node.directory() ? path.startsWith(prefix) : path.equals(node.path()))
+                .toList();
+        if (paths.isEmpty()) {
+            return this;
+        }
+        Set<String> next = new HashSet<>(marked);
+        if (next.containsAll(paths)) {
+            paths.forEach(next::remove);
+        } else {
+            next.addAll(paths);
+        }
+        return new FileTree(root, expanded, cursor, next);
+    }
+
+    /** The marks of the files still changed, sorted: a file committed or reverted elsewhere drops out. */
+    public List<String> markedAmong(Set<String> changed) {
+        return marked.stream().filter(changed::contains).sorted().toList();
+    }
+
+    public FileTree withoutMarks() {
+        return new FileTree(root, expanded, cursor, Set.of());
     }
 
     private static final class Builder {

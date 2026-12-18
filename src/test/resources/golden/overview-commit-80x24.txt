@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Commit on feat/x ────────────────────────────────────────────────────────╮─╮
+│ │ Message                                                                  │ │
+│ │ Fix the readme                                                           │ │
+│ │ Details                                                                  │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ Marked · 1 file                                                          │ │
+│ │ M README.md                                                              │ │
+╰─│ ctrl+s done, then enter to commit · tab message or details · esc back    │─╯
+ 1╰──────────────────────────────────────────────────────────────────────────╯ng
+  ctrl+s  done  tab  message or details  esc  back                      ✓ 13:00

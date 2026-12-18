@@ -58,6 +58,8 @@ public sealed interface Action {
         LINKED,
         /** C: every check of a pull request's head commit, and the log of a GitHub Actions job among them. */
         CHECKS,
+        /** P: pushes the clone's branch on the overview; the repository list elsewhere, as p. */
+        PUSH,
         /** b: the branch picker on the overview; on a pull request, the popup that updates its branch. */
         BRANCHES,
         SHOW_PICKER,

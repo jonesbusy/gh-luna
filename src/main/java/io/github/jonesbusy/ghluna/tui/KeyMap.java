@@ -236,6 +236,14 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The commit form: Ctrl+S proposes the commit, which Enter then confirms. */
+    public static final List<Hint> COMMIT_HINTS =
+            List.of(new Hint("ctrl+s", "done"), new Hint("tab", "message or details"), new Hint("esc", "back"));
+
+    /** The new pull request form: Tab goes through its fields, ← → switch the target on its row. */
+    public static final List<Hint> NEW_PULL_HINTS =
+            List.of(new Hint("ctrl+s", "done"), new Hint("tab", "next field"), new Hint("esc", "back"));
+
     /** The diff of the clone against its last commit. */
     public static final List<Hint> LOCAL_DIFF_HINTS = List.of(
             new Hint("↑↓", "scroll"),
@@ -873,15 +881,15 @@ public final class KeyMap {
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o y", "Open on GitHub; releases: copy a link"),
-            new Hint("u s b w", "Update, sync, branch, reset; actions: workflow"),
+            new Hint("u s b w P", "Update, sync, branch, reset, push; workflow"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
             new Hint("c", "Comment; scope, clone, or show closed"),
             new Hint("r R H", "Refresh; on a comment: reply, hide or delete"),
             new Hint("f F", "Open the upstream, or your fork"),
-            new Hint("n x", "Fork; delete forks or gone clones; new issue"),
+            new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
             new Hint("a v", "List: archive, or change visibility"),
-            new Hint("space", "Mark for a bulk change (list: 20 at most)"),
+            new Hint("space C", "Mark for a bulk change or a commit; commit"),
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
@@ -989,8 +997,12 @@ public final class KeyMap {
         if (event.isChar('?')) {
             return Command.TOGGLE_HELP;
         }
-        if (event.isChar('p') || event.isChar('P')) {
+        if (event.isChar('p')) {
             return Command.SHOW_PICKER;
+        }
+        // P pushes the clone on the overview; the model shows the repository list with it everywhere else
+        if (event.isChar('P')) {
+            return Command.PUSH;
         }
         if (event.isChar('d') || event.isChar('D')) {
             return Command.SHOW_DASHBOARD;

@@ -370,6 +370,12 @@ public record AppState(
         if (repoPopup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.writing()) {
             return true;
         }
+        if (repoPopup().orElse(null) instanceof RepoPopup.Commit commit && commit.writing()) {
+            return true;
+        }
+        if (repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
+            return true;
+        }
         return detailPopup()
                 .filter(popup -> popup instanceof PullPopup.Title
                         || popup instanceof PullPopup.Body

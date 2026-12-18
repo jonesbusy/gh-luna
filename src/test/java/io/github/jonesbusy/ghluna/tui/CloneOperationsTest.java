@@ -124,11 +124,16 @@ class CloneOperationsTest {
     }
 
     @Test
-    void localChangesRefuseTheSwitch() {
+    void localChangesRefuseTheSwitchInThePicker() {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 0, 0, 2, 0));
-        assertEquals(Effect.NONE, model.update(Command.BRANCHES));
-        assertTrue(model.state().repoPopup().isEmpty());
-        assertTrue(open(model).note().orElseThrow().text().startsWith("2 changed files"));
+        // The picker opens: a new branch takes the changes along, only a switch refuses them
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(load.requestId(), List.of("feature", "main"));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(open(model).proposed().isEmpty());
+        RepoPopup.Branches branches =
+                (RepoPopup.Branches) model.state().repoPopup().orElseThrow();
+        assertTrue(branches.failure().orElseThrow().startsWith("2 changed files"));
     }
 
     @Test

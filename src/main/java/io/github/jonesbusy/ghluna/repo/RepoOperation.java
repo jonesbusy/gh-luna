@@ -13,7 +13,11 @@ public enum RepoOperation {
     /** Make the checked-out branch match its upstream, dropping local changes and commits not pushed. */
     RESET("Reset"),
     /** Check out a branch the user picked, then update it when it has an upstream. */
-    SWITCH_BRANCH("Switch branch");
+    SWITCH_BRANCH("Switch branch"),
+    /** Create a branch the user named from the checked-out commit, and switch to it. */
+    CREATE_BRANCH("Create branch"),
+    /** Push the checked-out branch, and track it on the remote when it is new there. */
+    PUSH("Push");
 
     private final String label;
 

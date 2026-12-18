@@ -31,6 +31,7 @@ import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.NotificationsClient;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
@@ -54,6 +55,7 @@ import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.CloneRemover;
 import io.github.jonesbusy.ghluna.repo.CloneUrls;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
+import io.github.jonesbusy.ghluna.repo.PullTemplate;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
@@ -64,6 +66,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -450,6 +453,12 @@ public final class GhLunaApp extends ToolkitApp {
                 editing = edit;
                 quit();
             }
+            case AppModel.Effect.CommitChanges commit ->
+                Thread.ofVirtual().name("gh-luna-commit").start(() -> commit(commit));
+            case AppModel.Effect.LoadPullForm load ->
+                Thread.ofVirtual().name("gh-luna-pull-form").start(() -> loadPullForm(load));
+            case AppModel.Effect.CreatePull create ->
+                Thread.ofVirtual().name("gh-luna-new-pull").start(() -> createPull(create));
             case AppModel.Effect.LoadLocalDiff load ->
                 Thread.ofVirtual().name("gh-luna-local-diff").start(() -> loadLocalDiff(load));
             case AppModel.Effect.ReadFile read ->
@@ -812,6 +821,18 @@ public final class GhLunaApp extends ToolkitApp {
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.SWITCH_BRANCH, true, message, Optional.empty());
                 }
+                case CREATE_BRANCH -> {
+                    String message = git.createBranch(
+                            operation.path().orElseThrow(), operation.branch().orElseThrow());
+                    yield new OperationResult(
+                            operation.requestId(), RepoOperation.CREATE_BRANCH, true, message, Optional.empty());
+                }
+                case PUSH -> {
+                    Path clone = operation.path().orElseThrow();
+                    String message = git.push(clone, pushRemote(clone, operation.repo()));
+                    yield new OperationResult(
+                            operation.requestId(), RepoOperation.PUSH, true, message, Optional.empty());
+                }
                 case SYNC_FORK -> {
                     String message = infos.syncFork(operation.repo(), operation.defaultBranch());
                     yield new OperationResult(
@@ -973,6 +994,63 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             post(() -> model.onBranchesFailure(load.requestId(), message));
         }
+    }
+
+    private void commit(AppModel.Effect.CommitChanges commit) {
+        try {
+            String id = git.commit(commit.checkout(), commit.message(), commit.paths());
+            String files = commit.paths().isEmpty()
+                    ? "every change"
+                    : commit.paths().size() == 1
+                            ? commit.paths().getFirst()
+                            : commit.paths().size() + " files";
+            String text = "Committed " + files + (id.isEmpty() ? "" : " as " + id) + ".";
+            post(() -> run(model.onCommitted(commit.requestId(), text)));
+        } catch (IOException | RuntimeException failure) {
+            String message = "Commit failed: " + messageOf(failure);
+            post(() -> model.onCommitRefused(commit.requestId(), message));
+        }
+    }
+
+    /** The parent's default branch from GitHub, the template and the last commit from the clone. */
+    private void loadPullForm(AppModel.Effect.LoadPullForm load) {
+        try {
+            List<RepoPopup.NewPull.Target> targets = new ArrayList<>();
+            if (load.parent().isPresent()) {
+                RepoRef parent = load.parent().get();
+                String branch = infos.details(parent) instanceof RepoInfo.Details details
+                        ? details.defaultBranch()
+                        : load.defaultBranch();
+                targets.add(new RepoPopup.NewPull.Target(parent, branch));
+            }
+            targets.add(new RepoPopup.NewPull.Target(load.repo(), load.defaultBranch()));
+            Optional<String> template = PullTemplate.read(load.checkout());
+            Optional<String> last = git.lastMessage(load.checkout());
+            post(() -> model.onPullForm(load.requestId(), targets, template, last));
+        } catch (RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onPullFormFailure(load.requestId(), message));
+        }
+    }
+
+    private void createPull(AppModel.Effect.CreatePull create) {
+        try {
+            PullDraft.Created created = pulls.createPull(create.repo(), create.draft());
+            post(() -> run(model.onPullCreated(create.requestId(), create.repo(), created)));
+        } catch (IOException | RuntimeException failure) {
+            String message = "GitHub did not open the pull request: " + messageOf(failure);
+            post(() -> model.onPullRefused(create.requestId(), message));
+        }
+    }
+
+    /** The remote whose address names the repository on screen, else origin: a new branch is pushed there. */
+    private String pushRemote(Path clone, RepoRef repo) {
+        return finder.remotes().read(clone).stream()
+                .filter(remote ->
+                        GitHubRemotes.fromUrl(remote.url()).filter(repo::equals).isPresent())
+                .map(GitHubRemotes.Remote::name)
+                .findFirst()
+                .orElse("origin");
     }
 
     private void loadLocalDiff(AppModel.Effect.LoadLocalDiff load) {
