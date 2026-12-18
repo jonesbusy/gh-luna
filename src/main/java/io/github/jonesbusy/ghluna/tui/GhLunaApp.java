@@ -35,6 +35,7 @@ import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.ReactionTally;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
@@ -950,7 +951,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (load.parts().contains(IssueScreen.Part.HEAD)) {
             part(
                     () -> {
-                        Issue issue = pulls.issue(load.repo(), number);
+                        Issue issue = withMyReactions(pulls.issue(load.repo(), number));
                         return () -> model.onIssueHead(id, issue);
                     },
                     message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message));
@@ -1394,7 +1395,26 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 },
                 Thread::startVirtualThread);
-        return pulls.pull(repo, number).withSettings(settings.join());
+        CompletableFuture<Optional<ReactionTally>> reactions =
+                CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
+        PullRequest pull = pulls.pull(repo, number).withSettings(settings.join());
+        return reactions.join().map(pull::withReactions).orElse(pull);
+    }
+
+    /** The issue with the reactions on its description that are the user's, which REST does not say. */
+    private Issue withMyReactions(Issue issue) {
+        return descriptionReactions(issue.repo(), issue.number())
+                .map(issue::withReactions)
+                .orElse(issue);
+    }
+
+    /** The reactions on a description, with the user's own. Empty when GitHub cannot say: the screen shows none. */
+    private Optional<ReactionTally> descriptionReactions(RepoRef repo, int number) {
+        try {
+            return Optional.of(pulls.reactions(repo, number, Optional.empty()).tally());
+        } catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
     }
 
     private static MergeMethod method(Optional<PullChange> change) {

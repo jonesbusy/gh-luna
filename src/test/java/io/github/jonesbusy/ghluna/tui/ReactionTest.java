@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,9 +95,11 @@ class ReactionTest {
         assertEquals(
                 Optional.of(new PullChange.Reactions("IC_a", "dave's comment", List.of(Reaction.HOORAY), List.of())),
                 run.change());
-        assertEquals(
-                Effect.NONE,
+        // The description and the comments are read again, so the new reactions show under them
+        Effect.LoadPull reload = assertInstanceOf(
+                Effect.LoadPull.class,
                 model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.REACT, 42, true, "Done")));
+        assertEquals(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS), reload.parts());
     }
 
     @Test
@@ -172,9 +175,10 @@ class ReactionTest {
         model.update(Command.OPEN);
         Effect.RunIssue run = assertInstanceOf(Effect.RunIssue.class, model.update(Command.OPEN));
         assertEquals(PullOperation.REACT, run.operation());
-        assertEquals(
-                Effect.NONE,
+        Effect.LoadIssue reload = assertInstanceOf(
+                Effect.LoadIssue.class,
                 model.onIssueActionDone(new PullActionResult(run.requestId(), PullOperation.REACT, 7, true, "Done")));
+        assertEquals(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS), reload.parts());
     }
 
     @Test

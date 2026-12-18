@@ -38,6 +38,7 @@ import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Reaction;
+import io.github.jonesbusy.ghluna.github.ReactionTally;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
@@ -2341,6 +2342,7 @@ public final class AppView {
         }
         if (rows.isEmpty()) {
             lines.add(Line.from(gutter, Span.styled(description ? "(no description)" : "(no text)", theme.label())));
+            reactionLine(comment.reactions(), width).ifPresent(spans -> lines.add(withGutter(gutter, spans)));
             return lines;
         }
         boolean cut = rows.size() > limit;
@@ -2355,7 +2357,45 @@ public final class AppView {
             lines.add(
                     Line.from(gutter, Span.styled("… " + more + " more line" + (more == 1 ? "" : "s"), theme.label())));
         }
+        reactionLine(comment.reactions(), width).ifPresent(spans -> lines.add(withGutter(gutter, spans)));
         return lines;
+    }
+
+    private static Line withGutter(Span gutter, List<Span> spans) {
+        List<Span> all = new ArrayList<>(List.of(gutter));
+        all.addAll(spans);
+        return Line.from(all);
+    }
+
+    /**
+     * The reactions under an entry, as GitHub shows them: each emoji with its count, the user's own in the accent and
+     * bold. Those that do not fit in {@code width} are left out. Empty when nobody reacted.
+     */
+    private Optional<List<Span>> reactionLine(ReactionTally tally, int width) {
+        if (tally.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Span> spans = new ArrayList<>();
+        int used = 0;
+        for (Reaction reaction : Reaction.values()) {
+            int count = tally.count(reaction);
+            if (count == 0) {
+                continue;
+            }
+            String chip = reaction.emoji() + " " + count;
+            int chipWidth = CharWidth.of(chip);
+            int gap = spans.isEmpty() ? 0 : 2;
+            if (used + gap + chipWidth > width) {
+                break;
+            }
+            if (gap > 0) {
+                spans.add(Span.raw("  "));
+            }
+            boolean mine = tally.mine().contains(reaction);
+            spans.add(Span.styled(chip, mine ? Style.EMPTY.fg(theme.accent()).bold() : theme.label()));
+            used += gap + chipWidth;
+        }
+        return spans.isEmpty() ? Optional.empty() : Optional.of(spans);
     }
 
     private Style rowStyle(CommentText.Kind kind) {

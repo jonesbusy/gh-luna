@@ -975,6 +975,42 @@ class PullClientTest {
     }
 
     @Test
+    void commentsCarryTheirReactionsWithTheUsersOwn() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7/comments", 200, """
+                [{"id":11,"node_id":"IC_a","user":{"login":"dave"},"created_at":"2026-12-01T10:00:00Z","body":"a",
+                  "reactions":{"total_count":3,"+1":2,"-1":0,"laugh":0,"hooray":0,"confused":0,"heart":0,
+                               "rocket":1,"eyes":0}},
+                 {"id":12,"node_id":"IC_b","user":{"login":"erin"},"created_at":"2026-12-02T10:00:00Z","body":"b",
+                  "reactions":{"total_count":1,"eyes":1}}]
+                """);
+        reply("POST", "/graphql", 200, """
+                {"data":{"nodes":[
+                  {"id":"IC_a","isMinimized":false,"viewerCanMinimize":false,"viewerCanDelete":false,
+                   "reactionGroups":[{"content":"THUMBS_UP","viewerHasReacted":true,"reactors":{"totalCount":2}},
+                                     {"content":"ROCKET","viewerHasReacted":false,"reactors":{"totalCount":1}}]}]}}""");
+        List<Comment> comments = client(Optional.of(TOKEN)).issueComments(REPO, 7);
+        // GitHub said which are the user's on the first; the second keeps the counts REST gave
+        assertEquals(
+                new ReactionTally(Map.of(Reaction.EYES, 1), Set.of()),
+                comments.get(0).reactions());
+        assertEquals(
+                new ReactionTally(Map.of(Reaction.THUMBS_UP, 2, Reaction.ROCKET, 1), Set.of(Reaction.THUMBS_UP)),
+                comments.get(1).reactions());
+        assertTrue(lastBody.contains("reactionGroups"), lastBody);
+    }
+
+    @Test
+    void anIssueCarriesTheReactionsOnItsDescription() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, """
+                {"number":7,"title":"t","state":"open","user":{"login":"bob"},"body":"b",
+                 "reactions":{"total_count":2,"hooray":2}}
+                """);
+        assertEquals(
+                new ReactionTally(Map.of(Reaction.HOORAY, 2), Set.of()),
+                client(Optional.of(TOKEN)).issue(REPO, 7).reactions());
+    }
+
+    @Test
     void reactionsOfTheDescriptionAreReadByNumberWithTheUsersOwn() throws IOException {
         reply("POST", "/graphql", 200, """
                 {"data":{"repository":{"issueOrPullRequest":{"id":"PR_x","viewerCanReact":true,"reactionGroups":[

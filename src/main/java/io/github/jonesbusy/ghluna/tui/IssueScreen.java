@@ -101,7 +101,8 @@ public record IssueScreen(
     @Override
     public List<Comment> conversation() {
         List<Comment> rows = new ArrayList<>();
-        head.ifPresent(issue -> rows.add(new Comment(issue.author(), issue.createdAt(), issue.body(), false)));
+        head.ifPresent(issue -> rows.add(
+                new Comment(issue.author(), issue.createdAt(), issue.body(), false).withReactions(issue.reactions())));
         comments.ifPresent(rows::addAll);
         return rows;
     }

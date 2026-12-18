@@ -25,4 +25,9 @@ public record Reactions(String subjectId, Map<Reaction, Integer> counts, Set<Rea
     public int count(Reaction reaction) {
         return counts.getOrDefault(reaction, 0);
     }
+
+    /** What the conversation shows of them. */
+    public ReactionTally tally() {
+        return new ReactionTally(counts, mine);
+    }
 }

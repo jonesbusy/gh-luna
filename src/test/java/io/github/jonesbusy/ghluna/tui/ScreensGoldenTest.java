@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.Reaction;
+import io.github.jonesbusy.ghluna.github.ReactionTally;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -551,6 +552,20 @@ class ScreensGoldenTest {
         assertGolden("pull-reactions-60x16.txt", model, 60, 16);
         model.update(Command.OPEN);
         assertGolden("pull-reactions-confirm-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void reactionsShowUnderTheDescriptionAndTheComments() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.described("Fixes the login loop.")
+                        .withReactions(new ReactionTally(
+                                Map.of(Reaction.THUMBS_UP, 3, Reaction.HEART, 1, Reaction.ROCKET, 2),
+                                Set.of(Reaction.THUMBS_UP))),
+                List.of(PullFixtures.comment("dave", "Looks good to me", "2026-12-12T09:00:00Z")
+                        .withReactions(new ReactionTally(Map.of(Reaction.HOORAY, 1, Reaction.EYES, 4), Set.of()))),
+                List.of()));
+        assertGolden("pull-reactions-shown-80x24.txt", model, 80, 24);
+        assertGolden("pull-reactions-shown-60x16.txt", model, 60, 16);
     }
 
     @Test

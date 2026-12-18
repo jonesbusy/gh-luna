@@ -144,7 +144,8 @@ public class PullClient {
                 logins(node.path("assignees")),
                 names(node.path("labels")),
                 text(node, "body"),
-                colors(node.path("labels")));
+                colors(node.path("labels")),
+                tally(node.path("reactions")));
     }
 
     /** Blocking. The latest comments of an issue, newest first. */
@@ -829,8 +830,9 @@ public class PullClient {
     }
 
     /**
-     * The comments with whether each is hidden and what the user may do with it, which only GraphQL tells, in one
-     * request. When GitHub cannot answer, the comments still show, as not hidden.
+     * The comments with whether each is hidden, what the user may do with it, and which reactions are the user's, which
+     * only GraphQL tells, in one request. When GitHub cannot answer, the comments still show, as not hidden, with the
+     * counts REST gave.
      */
     private List<Comment> moderated(List<Comment> comments) {
         List<String> ids = comments.stream()
@@ -843,6 +845,7 @@ public class PullClient {
         ObjectNode variables = JSON.createObjectNode();
         ids.forEach(variables.putArray("ids")::add);
         Map<String, Comment.Moderation> found = new LinkedHashMap<>();
+        Map<String, ReactionTally> reacted = new LinkedHashMap<>();
         try {
             JsonNode nodes = graphql("""
                             query($ids: [ID!]!) {
@@ -850,6 +853,9 @@ public class PullClient {
                                 id
                                 ... on Minimizable { isMinimized minimizedReason viewerCanMinimize }
                                 ... on Deletable { viewerCanDelete }
+                                ... on Reactable {
+                                  reactionGroups { content viewerHasReacted reactors { totalCount } }
+                                }
                               }
                             }""", variables).path("data").path("nodes");
             nodes.forEach(node -> {
@@ -862,6 +868,9 @@ public class PullClient {
                                     HideReason.of(text(node, "minimizedReason")),
                                     node.path("viewerCanMinimize").asBoolean(false),
                                     node.path("viewerCanDelete").asBoolean(false)));
+                    if (node.has("reactionGroups")) {
+                        reacted.put(id, groups(node.path("reactionGroups")));
+                    }
                 }
             });
         } catch (IOException | RuntimeException unanswered) {
@@ -870,6 +879,9 @@ public class PullClient {
         return comments.stream()
                 .map(comment -> found.containsKey(comment.nodeId())
                         ? comment.withModeration(found.get(comment.nodeId()))
+                        : comment)
+                .map(comment -> reacted.containsKey(comment.nodeId())
+                        ? comment.withReactions(reacted.get(comment.nodeId()))
                         : comment)
                 .toList();
     }
@@ -936,19 +948,9 @@ public class PullClient {
         if (id.isEmpty()) {
             throw new IOException("GitHub did not find what to react to: refresh with r");
         }
-        Map<Reaction, Integer> counts = new LinkedHashMap<>();
-        Set<Reaction> mine = EnumSet.noneOf(Reaction.class);
-        subject.path("reactionGroups")
-                .forEach(group -> Reaction.of(text(group, "content")).ifPresent(reaction -> {
-                    int count = group.path("reactors").path("totalCount").asInt(0);
-                    if (count > 0) {
-                        counts.put(reaction, count);
-                    }
-                    if (group.path("viewerHasReacted").asBoolean(false)) {
-                        mine.add(reaction);
-                    }
-                }));
-        return new Reactions(id, counts, mine, subject.path("viewerCanReact").asBoolean(true));
+        ReactionTally tally = groups(subject.path("reactionGroups"));
+        return new Reactions(
+                id, tally.counts(), tally.mine(), subject.path("viewerCanReact").asBoolean(true));
     }
 
     /**
@@ -1247,7 +1249,30 @@ public class PullClient {
                 inline,
                 node.path("id").asLong(0),
                 text(node, "node_id"),
-                Comment.Moderation.UNKNOWN);
+                Comment.Moderation.UNKNOWN,
+                tally(node.path("reactions")));
+    }
+
+    /** The counts of a REST answer's {@code reactions} summary. It does not say which are the user's. */
+    static ReactionTally tally(JsonNode summary) {
+        Map<Reaction, Integer> counts = new LinkedHashMap<>();
+        for (Reaction reaction : Reaction.values()) {
+            counts.put(reaction, summary.path(reaction.rest()).asInt(0));
+        }
+        return new ReactionTally(counts, Set.of());
+    }
+
+    /** The counts of GraphQL's {@code reactionGroups}, with the user's own. */
+    private static ReactionTally groups(JsonNode groups) {
+        Map<Reaction, Integer> counts = new LinkedHashMap<>();
+        Set<Reaction> mine = EnumSet.noneOf(Reaction.class);
+        groups.forEach(group -> Reaction.of(text(group, "content")).ifPresent(reaction -> {
+            counts.put(reaction, group.path("reactors").path("totalCount").asInt(0));
+            if (group.path("viewerHasReacted").asBoolean(false)) {
+                mine.add(reaction);
+            }
+        }));
+        return new ReactionTally(counts, mine);
     }
 
     /** A deleted account reads as GitHub shows it: ghost. */

@@ -4,22 +4,29 @@ import java.util.Optional;
 
 /** The reactions GitHub offers on a description or a comment, in the order its picker shows them. */
 public enum Reaction {
-    THUMBS_UP("👍", "thumbs up"),
-    THUMBS_DOWN("👎", "thumbs down"),
-    LAUGH("😄", "laugh"),
-    HOORAY("🎉", "hooray"),
-    CONFUSED("😕", "confused"),
+    THUMBS_UP("👍", "thumbs up", "+1"),
+    THUMBS_DOWN("👎", "thumbs down", "-1"),
+    LAUGH("😄", "laugh", "laugh"),
+    HOORAY("🎉", "hooray", "hooray"),
+    CONFUSED("😕", "confused", "confused"),
     // Without the emoji variation selector: terminals disagree on its width
-    HEART("❤", "heart"),
-    ROCKET("🚀", "rocket"),
-    EYES("👀", "eyes");
+    HEART("❤", "heart", "heart"),
+    ROCKET("🚀", "rocket", "rocket"),
+    EYES("👀", "eyes", "eyes");
 
     private final String emoji;
     private final String words;
+    private final String rest;
 
-    Reaction(String emoji, String words) {
+    Reaction(String emoji, String words, String rest) {
         this.emoji = emoji;
         this.words = words;
+        this.rest = rest;
+    }
+
+    /** The key of its count in the {@code reactions} summary of a REST answer. */
+    public String rest() {
+        return rest;
     }
 
     public String emoji() {

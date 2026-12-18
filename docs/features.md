@@ -245,7 +245,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Reactions:** `+` on the description or a comment (or in the popup that reads it) lists GitHub's eight reactions
   with how many each has, your own ticked. `space` ticks or unticks one, Enter proposes what changed (with nothing
   changed, the reaction under the cursor), and a second Enter adds and removes your reactions. Nobody else's
-  reactions change. On a locked conversation or an archived repository, GitHub does not let you react.
+  reactions change. On a locked conversation or an archived repository, GitHub does not let you react. Under the
+  description and each comment, the conversation shows its reactions as GitHub does (`👍 3  🚀 1`), yours in the
+  accent and bold, and reads them again once your change is made.
 
 ## GitHub Actions
 

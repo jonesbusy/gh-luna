@@ -36,7 +36,11 @@
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
   a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL
   `addReaction` and `removeReaction` (`PullClient.react`, by the subject's `node_id`), after `PullClient.reactions`
-  reads the counts and the user's own (`reactionGroups`, `viewerCanReact`) as the reaction popup opens. On an open
+  reads the counts and the user's own (`reactionGroups`, `viewerCanReact`) as the reaction popup opens. The
+  conversation shows the counts too (`ReactionTally`): REST's `reactions` summary on each comment and on an issue,
+  with the user's own from `reactionGroups` in the query that reads the comments' moderation, and
+  `PullClient.reactions` for the description, read beside the head (`GhLunaApp.descriptionReactions`, never a
+  failure). On an open
   pull request, a Copilot review is requested with `POST .../pulls/{n}/copilot-code-review`
   (`PullClient.requestCopilotReview`, with `review_effort` unless the default is chosen, and the API version that has
   the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
