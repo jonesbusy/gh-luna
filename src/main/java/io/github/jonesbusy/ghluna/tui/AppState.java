@@ -25,7 +25,8 @@ public record AppState(
         Optional<Upstream> upstream,
         Optional<Reader> reader,
         Optional<RepoAction> repoAction,
-        Optional<SortMenu> sortMenu) {
+        Optional<SortMenu> sortMenu,
+        boolean quitAsked) {
 
     public AppState(
             Screen screen,
@@ -46,7 +47,8 @@ public record AppState(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                Optional.empty());
+                Optional.empty(),
+                false);
     }
 
     /**
@@ -127,42 +129,119 @@ public record AppState(
 
     AppState withScreen(Screen value, Screen newHome) {
         return new AppState(
-                value, newHome, open, picker, dashboard, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
+                value,
+                newHome,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked);
     }
 
     AppState withOpen(OpenRepo value) {
         return new AppState(
-                screen, home, value, picker, dashboard, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
+                screen,
+                home,
+                value,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked);
     }
 
     AppState withPicker(PickerState value) {
         return new AppState(
-                screen, home, open, value, dashboard, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
+                screen,
+                home,
+                open,
+                value,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked);
     }
 
     AppState withDashboard(Dashboard value) {
         return new AppState(
-                screen, home, open, picker, value, inbox, helpVisible, upstream, reader, repoAction, sortMenu);
+                screen,
+                home,
+                open,
+                picker,
+                value,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked);
     }
 
     AppState withInbox(Inbox value) {
         return new AppState(
-                screen, home, open, picker, dashboard, value, helpVisible, upstream, reader, repoAction, sortMenu);
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                value,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked);
     }
 
     AppState withHelp(boolean value) {
         return new AppState(
-                screen, home, open, picker, dashboard, inbox, value, upstream, reader, repoAction, sortMenu);
+                screen, home, open, picker, dashboard, inbox, value, upstream, reader, repoAction, sortMenu, quitAsked);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
         return new AppState(
-                screen, home, open, picker, dashboard, inbox, helpVisible, value, reader, repoAction, sortMenu);
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                value,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
         return new AppState(
-                screen, home, open, picker, dashboard, inbox, helpVisible, upstream, reader, value, sortMenu);
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                value,
+                sortMenu,
+                quitAsked);
     }
 
     /** Whether a delete or bulk change popup takes typed text: the name or the phrase that confirms it. */
@@ -175,12 +254,51 @@ public record AppState(
 
     AppState withSortMenu(Optional<SortMenu> value) {
         return new AppState(
-                screen, home, open, picker, dashboard, inbox, helpVisible, upstream, reader, repoAction, value);
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                value,
+                quitAsked);
     }
 
     AppState withReader(Optional<Reader> value) {
         return new AppState(
-                screen, home, open, picker, dashboard, inbox, helpVisible, upstream, value, repoAction, sortMenu);
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                value,
+                repoAction,
+                sortMenu,
+                quitAsked);
+    }
+
+    /** The confirmation that q opens: Enter or q again quits, Esc stays. */
+    AppState withQuitAsked(boolean value) {
+        return new AppState(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                value);
     }
 
     public enum Screen {
@@ -231,6 +349,7 @@ public record AppState(
     /** Whether the help or a dialog covers the screen: a click on what lies under it does nothing. */
     public boolean overlaid() {
         return helpVisible()
+                || quitAsked()
                 || repoAction().isPresent()
                 || upstream().isPresent()
                 || sortMenu().isPresent()

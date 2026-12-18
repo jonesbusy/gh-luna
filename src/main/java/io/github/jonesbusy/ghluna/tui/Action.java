@@ -6,7 +6,10 @@ import java.util.Optional;
 public sealed interface Action {
 
     enum Command implements Action {
+        /** q: asks before quitting. */
         QUIT,
+        /** Ctrl+C: quits at once, from any mode. */
+        EXIT,
         REFRESH,
         TOGGLE_HELP,
         CLOSE_OVERLAY,

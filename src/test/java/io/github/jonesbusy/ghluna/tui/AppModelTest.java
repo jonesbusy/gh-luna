@@ -226,8 +226,58 @@ class AppModelTest {
     }
 
     @Test
-    void quitIsAnEffect() {
-        assertEquals(AppModel.Effect.QUIT, picker().update(Command.QUIT));
+    void quitAsksFirst() {
+        AppModel model = picker();
+        assertEquals(AppModel.Effect.NONE, model.update(Command.QUIT));
+        assertTrue(model.state().quitAsked());
+        assertTrue(model.state().overlaid());
+        assertEquals(AppModel.Effect.QUIT, model.update(Command.OPEN));
+    }
+
+    @Test
+    void qAgainQuits() {
+        AppModel model = picker();
+        model.update(Command.QUIT);
+        assertEquals(AppModel.Effect.QUIT, model.update(Command.QUIT));
+    }
+
+    @Test
+    void escapeCancelsTheQuit() {
+        AppModel model = picker();
+        model.update(Command.QUIT);
+        assertEquals(AppModel.Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertFalse(model.state().quitAsked());
+        assertEquals(Screen.PICKER, model.state().screen());
+    }
+
+    @Test
+    void otherKeysWaitForAnAnswer() {
+        AppModel model = picker();
+        model.update(Command.QUIT);
+        assertEquals(AppModel.Effect.NONE, model.update(Command.SHOW_DASHBOARD));
+        assertEquals(AppModel.Effect.NONE, model.update(new Action.Type('x')));
+        assertEquals(Screen.PICKER, model.state().screen());
+        assertTrue(model.state().quitAsked());
+    }
+
+    @Test
+    void ctrlCQuitsAtOnce() {
+        assertEquals(AppModel.Effect.QUIT, picker().update(Command.EXIT));
+        AppModel model = picker();
+        model.update(Command.TOGGLE_HELP);
+        assertEquals(AppModel.Effect.QUIT, model.update(Command.EXIT));
+    }
+
+    @Test
+    void qFromTheHelpAsksToo() {
+        AppModel model = picker();
+        model.update(Command.TOGGLE_HELP);
+        assertEquals(AppModel.Effect.NONE, model.update(Command.QUIT));
+        assertTrue(model.state().quitAsked());
+    }
+
+    @Test
+    void noneDoesNothing() {
         assertEquals(AppModel.Effect.NONE, picker().update(Command.NONE));
     }
 

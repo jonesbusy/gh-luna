@@ -92,7 +92,7 @@ Then:
 | `/` / `S` | Filter / sort |
 | `o` | Open link |
 | `?` | Help |
-| `q` | Quit |
+| `q` | Quit (asks first; `Ctrl+C` quits at once) |
 
 Other useful commands:
 

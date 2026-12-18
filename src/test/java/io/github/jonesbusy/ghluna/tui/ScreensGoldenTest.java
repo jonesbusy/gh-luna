@@ -123,6 +123,13 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void quitAwaitingEnter80x24() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.QUIT);
+        assertGolden("quit-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void dashboardSortedByNumberWithAQualifiedFilter() throws IOException {
         AppModel model = dashboard();
         model.update(Command.SORT);
