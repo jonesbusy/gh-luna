@@ -11,14 +11,14 @@
 ╰─│ • Add a test for the empty case, which the current tests never reach     │─╯
 ╭ │ 1. Then squash the commits                                               │─╮
 │ │                                                                          │ │
-╰─│ │ Is the cache needed at all?                                            │─╯
-╭ │                                                                          │─╮
+│ │ │ Is the cache needed at all?                                            │ │
+│ │                                                                          │ │
 │ │   int answer = compute(42);                                              │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │                                                                          │ │
-│ │ ↑↓ scroll · R reply · H manage · esc close                               │ │
-╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+╰─│                                                                          │─╯
+  │ ↑↓ scroll · R reply · H manage · esc close                               │
+  ╰──────────────────────────────────────────────────────────────────────────╯
   ↑↓  scroll  R  reply  c  comment  pgup/dn  page  esc  close  q  quit  ✓ 13:00

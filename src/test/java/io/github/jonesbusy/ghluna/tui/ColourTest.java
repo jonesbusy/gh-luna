@@ -69,6 +69,21 @@ class ColourTest {
     }
 
     @Test
+    void commentAuthorsStandOutAndABotWearsASign() {
+        AppModel model = IssueFixtures.opened(
+                IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), "It crashes."),
+                List.of(
+                        PullFixtures.comment("dependabot[bot]", "Bumps picocli", "2026-12-12T12:10:00Z"),
+                        PullFixtures.comment("dave", "Same here", "2026-12-12T09:00:00Z")));
+        Buffer buffer = render(model);
+        assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "dave ·").fg());
+        assertEquals(
+                Optional.of(THEME.reference()), styleOf(buffer, "dependabot ·").fg(), "the sign replaces [bot]");
+        assertEquals(
+                Optional.of(THEME.muted()), styleOf(buffer, AppView.BOT_SIGN).fg());
+    }
+
+    @Test
     void labelsKeepGitHubsColours() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         WorkItem base = IssueFixtures.item();

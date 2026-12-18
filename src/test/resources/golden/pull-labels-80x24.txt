@@ -10,15 +10,15 @@
 ╭ Checks│ Labels of #42 · 1 ticked                                     │───────╮
 │ No che│  [ ] bug                                              -      │       │
 ╰───────│› [x] docs                                             +      │───────╯
-╭ Descri│  [ ] good first issue                                        │───────╮
-│ › (no │  [ ] ui                                                      │       │
-╰───────│ space tick · enter done · esc cancel                         │───────╯
-╭ Commen╰──────────────────────────────────────────────────────────────╯───────╮
+╭ Conver│  [ ] good first issue                                        │───────╮
+│ › alic│  [ ] ui                                                      │────── │
+│   │   │ space tick · enter done · esc cancel                         │       │
+│   │ (n╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
 │ No comments yet.                                                             │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
   ↑↓  choose  space  tick  enter  done  esc  cancel  q  quit            ✓ 13:00

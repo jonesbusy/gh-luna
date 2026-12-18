@@ -9,16 +9,16 @@
 ╭ Checks│  Hide as spam                                                │───────╮
 │ No che│  Hide as abuse                                               │       │
 ╰───────│  Hide as off-topic                                           │───────╯
-╭ Descri│  Hide as outdated                                            │───────╮
-│   (no │  Hide as duplicate                                           │       │
-╰───────│  Hide as resolved                                            │───────╯
-╭ Commen│› Delete                                                      │───────╮
-│ › dave│                                                              │  4h   │
-│       │  ↑↓  choose    enter  select    esc  cancel                  │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+╭ Conver│  Hide as outdated                                            │───────╮
+│   alic│  Hide as duplicate                                           │────── │
+│   │   │  Hide as resolved                                            │       │
+│   │ (n│› Delete                                                      │       │
+│       │                                                              │       │
+│ › dave│  ↑↓  choose    enter  select    esc  cancel                  │────── │
+│   │   ╰──────────────────────────────────────────────────────────────╯       │
+│   │ Buy cheap watches                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
   ↑↓  choose  enter  select  esc  cancel  q  quit                       ✓ 13:00

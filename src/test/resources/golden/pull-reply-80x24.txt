@@ -11,14 +11,14 @@
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
-╰─│                                                                          │─╯
-╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ctrl+s done, then enter to post · enter new line · esc cancel            │ │
-╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s done, then enter to post · enter new line · esc cancel            │─╯
+  ╰──────────────────────────────────────────────────────────────────────────╯
   ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00

@@ -11,14 +11,14 @@
 ╰─│ New title for #42                                                        │─╯
 ╭ │ fix: Add the thing                                                       │─╮
 │ │                                                                          │ │
-╰─│ enter done, then enter again to rename · esc cancel                      │─╯
-╭ ╰──────────────────────────────────────────────────────────────────────────╯─╮
-│   dave           Looks good to me                                       4h   │
-│   erin           Nit: rename this                                       1d   │
+│ │ enter done, then enter again to rename · esc cancel                      │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
+│   dave · 4h ago ──────────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Looks good to me                                                         │
+│   │ thanks                                                                   │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+│   erin · 1d ago ──────────────────────────────────────────────────────────── │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   type  the title  ←→  move  enter  done  esc  cancel                   ✓ 13:00

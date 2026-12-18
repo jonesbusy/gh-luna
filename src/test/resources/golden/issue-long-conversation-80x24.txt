@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 1   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Conversation 6 comments ─────────────────────────────────────────────────────╮
+│   bob · opened 2d ago · description ──────────────────────────────────────── │
+│   │                                                                          │
+│   │ It crashes every time.                                                   │
+│                                                                              │
+│ › ✦ Copilot · 30m ago ────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Looks like a null check                                                  │
+│                                                                              │
+│   ⚙ dependabot · 50m ago ─────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Bumps picocli to 4.8                                                     │
+│                                                                              │
+│   gina · 1h ago ──────────────────────────────────────────────────────────── │
+│   │                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  back  x  close  i  assign me  u  unassign me  ?  help  q  quit   ✓ 13:00

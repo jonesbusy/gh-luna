@@ -9,8 +9,8 @@
 ╭ Checks 0 ────────────────────────────────────────────────╮
 │ No checks reported for this commit.                      │
 ╰──────────────────────────────────────────────────────────╯
-╭ Comments 1 ──────────────────────────────────────────────╮
-│ › Descrip... Fixes the login loop.                       │
-│   dave       Looks good to me                       4h   │
+╭ Conversation 1 comment ──────────────────────────────────╮
+│ › alice · description ────────────────────────────────── │
+│   │ Fixes the login loop. …                              │
 ╰──────────────────────────────────────────────────────────╯
   esc  back  a  approve  m  merge  ?  help  q  quit        ✓
