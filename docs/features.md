@@ -116,8 +116,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
   description, and the latest 30 or more conversation comments and the latest 30 diff comments. The description and
   the comments read as one conversation: the description on top, then the comments newest first, as on GitHub, so the
-  latest is in view without scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙` before a bot) and age (a diff
-  comment says "on the diff", a hidden one says why and folds its text), with its first lines laid out from Markdown.
+  latest is in view without scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙`
+  before a bot) and age (a diff comment says "on the diff", a hidden one says why and folds its text), with its first
+  lines laid out from Markdown.
   The tile is only as tall as the conversation, and a long one scrolls with the cursor. Enter on an entry shows it in
   full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
