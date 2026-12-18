@@ -659,7 +659,7 @@ public final class GhLunaApp extends ToolkitApp {
         Optional<String> notice = listed.savedAt()
                 .flatMap(savedAt ->
                         listed.failure().map(reason -> "Saved copy from " + SAVED_AT.format(savedAt) + ": " + reason));
-        return new Items.Ready(listed.items(), notice);
+        return new Items.Ready(listed.items(), notice, listed.more());
     }
 
     @FunctionalInterface

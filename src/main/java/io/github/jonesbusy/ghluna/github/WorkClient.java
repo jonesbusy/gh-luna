@@ -13,27 +13,35 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Read-only lists of pull requests and issues: one repository at a time, or the signed-in user's own work. Each list is
- * one REST request. The GitHub client library refetches every pull request to read its draft flag, so the JSON is read
- * directly.
+ * Read-only lists of pull requests and issues: one repository at a time, or the signed-in user's own work. A
+ * repository's list is read page by page, up to {@link #MAX_PAGES}; a dashboard search is one request. The GitHub client
+ * library refetches every pull request to read its draft flag, so the JSON is read directly.
  *
- * <p>Every list is saved by {@link ListCache}. A saved list is reported first, then GitHub's answer replaces it. The
- * pull request and issue lists send the saved ETag, so an unchanged list costs no rate limit. The search has no ETag,
- * so each dashboard load asks again, and the saved copy only shows while GitHub cannot answer.
+ * <p>Every page is saved by {@link ListCache}. A saved list is reported first, then GitHub's answer replaces it. The
+ * pull request and issue lists send each page's saved ETag, so an unchanged list costs no rate limit. The search has no
+ * ETag, so each dashboard load asks again, and the saved copy only shows while GitHub cannot answer.
  */
 @Singleton
 public class WorkClient {
 
-    /** Items per list. The lists are the first page of GitHub's order, not a full export. */
+    /** Items per dashboard search: the first page of GitHub's order, not a full export. */
     public static final int LIMIT = 30;
+
+    /** Items per page of a repository's list, the most GitHub gives. */
+    static final int PER_PAGE = 100;
+
+    /** Pages read of a repository's list: past this, the list says GitHub has more. */
+    static final int MAX_PAGES = 10;
 
     /**
      * How long a dashboard search is reused without asking GitHub. Search has no ETag and a quota of 30 requests a
@@ -65,9 +73,9 @@ public class WorkClient {
     /**
      * One report of a list. {@code savedAt} is set when the items come from a saved copy. {@code failure} is set when
      * GitHub could not answer, and then the items are that saved copy. A saved copy with no failure is shown while
-     * GitHub is asked, or alone when a recent search is reused.
+     * GitHub is asked, or alone when a recent search is reused. {@code more} says GitHub has items the list leaves out.
      */
-    public record Listed(List<WorkItem> items, Optional<Instant> savedAt, Optional<String> failure) {
+    public record Listed(List<WorkItem> items, Optional<Instant> savedAt, Optional<String> failure, boolean more) {
 
         public Listed {
             items = List.copyOf(items);
@@ -96,12 +104,11 @@ public class WorkClient {
      */
     public void pullRequests(RepoRef repo, boolean closed, boolean showSaved, Consumer<Listed> reporter)
             throws IOException {
-        list(
+        pages(
                 "/repos/" + repo.fullName() + "/pulls?state=" + (closed ? "all" : "open")
-                        + "&sort=updated&direction=desc&per_page=" + LIMIT,
-                Optional.of(repo),
+                        + "&sort=updated&direction=desc&per_page=" + PER_PAGE,
+                repo,
                 Listing.PULLS,
-                Duration.ZERO,
                 showSaved,
                 reporter);
     }
@@ -122,12 +129,11 @@ public class WorkClient {
                         .orElse(List.of())
                 : List.of();
         AtomicReference<Listed> last = new AtomicReference<>();
-        list(
+        pages(
                 "/repos/" + repo.fullName() + "/issues?state=" + (closed ? "all" : "open")
-                        + "&sort=updated&direction=desc&per_page=" + LIMIT,
-                Optional.of(repo),
+                        + "&sort=updated&direction=desc&per_page=" + PER_PAGE,
+                repo,
                 Listing.ISSUES,
-                Duration.ZERO,
                 showSaved,
                 listed -> {
                     last.set(listed);
@@ -232,7 +238,7 @@ public class WorkClient {
         List<Integer> numbers = pinned.stream().map(WorkItem::number).toList();
         List<WorkItem> items = new ArrayList<>(pinned);
         listed.items().stream().filter(item -> !numbers.contains(item.number())).forEach(items::add);
-        return new Listed(items, listed.savedAt(), listed.failure());
+        return new Listed(items, listed.savedAt(), listed.failure(), listed.more());
     }
 
     /**
@@ -254,6 +260,87 @@ public class WorkClient {
     }
 
     /**
+     * Blocking. Every page of a repository's list, from {@code path} on, until a page is not full or {@link #MAX_PAGES}
+     * are read. Each page is saved and asked with its own ETag. The list is reported once all its pages are in: a saved
+     * copy first when {@code showSaved} asks for it, then GitHub's answer. An item that moved between pages while they
+     * were read is listed once. When a page fails, the saved copy is shown with the reason, or the failure is thrown when
+     * there is none.
+     */
+    private void pages(String path, RepoRef repo, Listing listing, boolean showSaved, Consumer<Listed> reporter)
+            throws IOException {
+        Token token = http.token();
+        List<ListCache.Entry> saved = new ArrayList<>();
+        for (int page = 1; page <= MAX_PAGES; page++) {
+            Optional<ListCache.Entry> entry = cache.read(token, pagePath(path, page));
+            if (entry.isEmpty()) {
+                break;
+            }
+            saved.add(entry.get());
+            if (entry.get().body().size() < PER_PAGE) {
+                break;
+            }
+        }
+        if (showSaved && !saved.isEmpty()) {
+            reporter.accept(savedListed(saved, repo, listing, Optional.empty()));
+        }
+        List<JsonNode> bodies = new ArrayList<>();
+        try {
+            for (int page = 1; page <= MAX_PAGES; page++) {
+                Optional<ListCache.Entry> entry =
+                        page <= saved.size() ? Optional.of(saved.get(page - 1)) : Optional.empty();
+                JsonNode body = fetch(token, pagePath(path, page), entry);
+                bodies.add(body);
+                if (body.size() < PER_PAGE) {
+                    break;
+                }
+            }
+        } catch (IOException failure) {
+            if (saved.isEmpty()) {
+                throw failure;
+            }
+            reporter.accept(savedListed(saved, repo, listing, Optional.of(messageOf(failure))));
+            return;
+        }
+        reporter.accept(
+                new Listed(pagedItems(bodies, repo, listing), Optional.empty(), Optional.empty(), full(bodies)));
+    }
+
+    /** The address of one page: the first is {@code path} itself, so its saved copy keeps its name. */
+    private static String pagePath(String path, int page) {
+        return page == 1 ? path : path + "&page=" + page;
+    }
+
+    /** A saved list, as old as its oldest page. */
+    private static Listed savedListed(
+            List<ListCache.Entry> saved, RepoRef repo, Listing listing, Optional<String> failure) {
+        List<JsonNode> bodies = saved.stream().map(ListCache.Entry::body).toList();
+        Instant oldest = saved.stream()
+                .map(ListCache.Entry::confirmedAt)
+                .min(Instant::compareTo)
+                .orElseThrow();
+        return new Listed(pagedItems(bodies, repo, listing), Optional.of(oldest), failure, full(bodies));
+    }
+
+    /** True when every page allowed was read and the last was full: GitHub has more. */
+    private static boolean full(List<JsonNode> bodies) {
+        return bodies.size() == MAX_PAGES && bodies.getLast().size() >= PER_PAGE;
+    }
+
+    /** The items of every page, each once: an item updated while the pages were read can show on two of them. */
+    private static List<WorkItem> pagedItems(List<JsonNode> bodies, RepoRef repo, Listing listing) {
+        List<WorkItem> items = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        for (JsonNode body : bodies) {
+            for (WorkItem item : items(body, Optional.of(repo), listing)) {
+                if (seen.add(item.number())) {
+                    items.add(item);
+                }
+            }
+        }
+        return items;
+    }
+
+    /**
      * {@code reuseFor} is how long a saved answer is returned without asking GitHub: zero means always ask. {@code
      * showSaved} says whether the saved copy is reported before GitHub's answer.
      */
@@ -269,7 +356,10 @@ public class WorkClient {
         Optional<ListCache.Entry> saved = cache.read(token, path);
         if (showSaved) {
             saved.ifPresent(entry -> reporter.accept(new Listed(
-                    itemsOf(entry.body(), repo, listing), Optional.of(entry.confirmedAt()), Optional.empty())));
+                    itemsOf(entry.body(), repo, listing),
+                    Optional.of(entry.confirmedAt()),
+                    Optional.empty(),
+                    more(entry.body()))));
         }
         if (saved.isPresent() && isRecent(saved.get().confirmedAt(), reuseFor)) {
             return;
@@ -284,10 +374,16 @@ public class WorkClient {
             reporter.accept(new Listed(
                     itemsOf(saved.get().body(), repo, listing),
                     Optional.of(saved.get().confirmedAt()),
-                    Optional.of(messageOf(failure))));
+                    Optional.of(messageOf(failure)),
+                    more(saved.get().body())));
             return;
         }
-        reporter.accept(new Listed(itemsOf(body, repo, listing), Optional.empty(), Optional.empty()));
+        reporter.accept(new Listed(itemsOf(body, repo, listing), Optional.empty(), Optional.empty(), more(body)));
+    }
+
+    /** True when a search found more than its page holds. */
+    private static boolean more(JsonNode search) {
+        return search.path("total_count").asInt(0) > search.path("items").size();
     }
 
     /**

@@ -11,11 +11,18 @@ public sealed interface Items permits Items.Loading, Items.Ready, Items.NeedsSig
 
     record Loading() implements Items {}
 
-    /** The items, with a notice when they are a saved copy GitHub could not replace. */
-    record Ready(List<WorkItem> items, Optional<String> notice) implements Items {
+    /**
+     * The items, with a notice when they are a saved copy GitHub could not replace. {@code more} says GitHub has items
+     * the list leaves out.
+     */
+    record Ready(List<WorkItem> items, Optional<String> notice, boolean more) implements Items {
 
         public Ready {
             items = List.copyOf(items);
+        }
+
+        public Ready(List<WorkItem> items, Optional<String> notice) {
+            this(items, notice, false);
         }
 
         public Ready(List<WorkItem> items) {
@@ -31,14 +38,14 @@ public sealed interface Items permits Items.Loading, Items.Ready, Items.NeedsSig
     /** The items with {@code change} applied to each; a list not loaded is left as it is. */
     static Items mapped(Items items, UnaryOperator<WorkItem> change) {
         return items instanceof Ready ready
-                ? new Ready(ready.items().stream().map(change).toList(), ready.notice())
+                ? new Ready(ready.items().stream().map(change).toList(), ready.notice(), ready.more())
                 : items;
     }
 
     /** The items for which {@code keep} holds; a list not loaded is left as it is. */
     static Items filtered(Items items, Predicate<WorkItem> keep) {
         return items instanceof Ready ready
-                ? new Ready(ready.items().stream().filter(keep).toList(), ready.notice())
+                ? new Ready(ready.items().stream().filter(keep).toList(), ready.notice(), ready.more())
                 : items;
     }
 }

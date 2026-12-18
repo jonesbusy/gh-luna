@@ -46,7 +46,6 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
-import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -378,10 +377,10 @@ public final class AppView {
         return runs.size() + (runs.size() == ActionsClient.RUNS_LIMIT ? "+" : "");
     }
 
-    /** The size of a list as a tab or tile shows it: 30+ when GitHub was asked for no more, … while loading. */
+    /** The size of a list as a tab or tile shows it: a plus when GitHub has more than it holds, … while loading. */
     private static String count(Items items) {
         return switch (items) {
-            case Items.Ready ready -> ready.items().size() + (ready.items().size() == WorkClient.LIMIT ? "+" : "");
+            case Items.Ready ready -> ready.items().size() + (ready.more() ? "+" : "");
             case Items.Loading ignored -> "…";
             case Items.NeedsSignIn ignored -> "!";
             case Items.Failed ignored -> "!";
@@ -2595,7 +2594,7 @@ public final class AppView {
      * page.
      */
     private static String tileCount(Dashboard dashboard, Dashboard.Group group) {
-        boolean more = dashboard.allRows(group).size() == WorkClient.LIMIT;
+        boolean more = dashboard.items(group) instanceof Items.Ready ready && ready.more();
         return dashboard.rows(group).size()
                 + (more ? "+" : "")
                 + hiddenNote(dashboard.staleHidden(group))
