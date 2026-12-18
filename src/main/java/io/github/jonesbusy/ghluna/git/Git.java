@@ -60,9 +60,12 @@ public class Git {
                         "--untracked-files=all")));
     }
 
-    /** Without a fetch, {@link #status} counts "behind" against the last fetch only. */
+    /**
+     * Without a fetch, {@link #status} counts "behind" against the last fetch only. The remote branches deleted since
+     * the last fetch are pruned, so a local branch that tracked one reads as gone.
+     */
     public void fetch(Path repository) throws IOException {
-        run(repository, List.of("fetch", "--quiet"), NETWORK_TIMEOUT);
+        run(repository, List.of("fetch", "--quiet", "--prune"), NETWORK_TIMEOUT);
     }
 
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
@@ -149,30 +152,113 @@ public class Git {
     }
 
     /**
-     * The branches to switch to, local and remote, by name: a remote branch reads without its remote, and one that is
-     * also local is listed once. Sorted by name.
+     * The branches to switch to or delete, local and remote, by name: a remote branch reads without its remote, and one
+     * that is also local is listed once, with the remotes that have it. Sorted by name.
      */
-    public List<String> branches(Path repository) throws IOException {
-        return branchNames(
-                run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")));
+    public List<GitBranch> branches(Path repository) throws IOException {
+        return parseBranches(run(
+                repository,
+                List.of(
+                        "for-each-ref",
+                        "--format=%(refname)%09%(upstream:track,nobracket)",
+                        "refs/heads",
+                        "refs/remotes")));
     }
 
-    static List<String> branchNames(List<String> refs) {
-        return refs.stream()
-                .map(String::strip)
-                .map(ref -> {
-                    if (ref.startsWith("refs/heads/")) {
-                        return ref.substring("refs/heads/".length());
-                    }
-                    String remote = ref.startsWith("refs/remotes/") ? ref.substring("refs/remotes/".length()) : "";
-                    int slash = remote.indexOf('/');
-                    return slash < 0 ? "" : remote.substring(slash + 1);
-                })
-                // A name git could read as an option is never offered
-                .filter(name -> !name.isEmpty() && !name.equals("HEAD") && !name.startsWith("-"))
-                .distinct()
+    /** Reads lines of a ref name, a tab, then the local branch's tracking state ("gone" once its upstream is deleted). */
+    static List<GitBranch> parseBranches(List<String> lines) {
+        Map<String, Boolean> local = new HashMap<>();
+        Map<String, Boolean> gone = new HashMap<>();
+        Map<String, List<String>> remotes = new HashMap<>();
+        for (String line : lines) {
+            String stripped = line.strip();
+            if (stripped.isEmpty()) {
+                continue;
+            }
+            int tab = stripped.indexOf('\t');
+            String ref = tab < 0 ? stripped : stripped.substring(0, tab);
+            String track = tab < 0 ? "" : stripped.substring(tab + 1).strip();
+            if (ref.startsWith("refs/heads/")) {
+                String name = ref.substring("refs/heads/".length());
+                if (offered(name)) {
+                    local.put(name, true);
+                    gone.put(name, track.equals("gone"));
+                }
+            } else if (ref.startsWith("refs/remotes/")) {
+                String rest = ref.substring("refs/remotes/".length());
+                int slash = rest.indexOf('/');
+                String name = slash < 0 ? "" : rest.substring(slash + 1);
+                if (offered(name)) {
+                    remotes.computeIfAbsent(name, ignored -> new ArrayList<>()).add(rest.substring(0, slash));
+                }
+            }
+        }
+        List<String> names = new ArrayList<>(local.keySet());
+        remotes.keySet().stream().filter(name -> !local.containsKey(name)).forEach(names::add);
+        return names.stream()
                 .sorted()
+                .map(name -> new GitBranch(
+                        name,
+                        local.containsKey(name),
+                        remotes.getOrDefault(name, List.of()).stream()
+                                .distinct()
+                                .sorted()
+                                .toList(),
+                        gone.getOrDefault(name, false)))
                 .toList();
+    }
+
+    /** A name git could read as an option is never offered, nor a remote's HEAD. */
+    private static boolean offered(String name) {
+        return !name.isEmpty() && !name.equals("HEAD") && !name.startsWith("-");
+    }
+
+    /**
+     * The commits that only the refs {@code deletion} removes still reach: no other branch, remote branch, tag or the
+     * checked-out commit has them, so the deletion loses them.
+     */
+    public int lostCommits(Path repository, BranchDeletion deletion) throws IOException {
+        List<String> deleted = deletion.refs();
+        List<String> present =
+                run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")).stream()
+                        .map(String::strip)
+                        .toList();
+        List<String> going = deleted.stream().filter(present::contains).toList();
+        if (going.isEmpty()) {
+            return 0;
+        }
+        List<String> arguments = new ArrayList<>(List.of("rev-list", "--count"));
+        arguments.addAll(going);
+        arguments.add("--not");
+        for (String ref : present) {
+            if (!ref.isEmpty() && !deleted.contains(ref) && !ref.endsWith("/HEAD")) {
+                arguments.add(ref);
+            }
+        }
+        arguments.addAll(List.of("--tags", "HEAD"));
+        String count = lastLine(run(repository, arguments), "0");
+        try {
+            return Integer.parseInt(count);
+        } catch (NumberFormatException unexpected) {
+            throw new IOException("git rev-list gave no count: " + count, unexpected);
+        }
+    }
+
+    /**
+     * Deletes the branch on its remote first, then here: when the remote refuses, nothing is deleted. The local branch
+     * goes even when no other branch has its commits; {@link #lostCommits} tells how many that loses.
+     */
+    public String deleteBranch(Path repository, BranchDeletion deletion) throws IOException {
+        if (deletion.remote().isPresent()) {
+            run(
+                    repository,
+                    List.of("push", "--quiet", "--delete", deletion.remote().get(), "refs/heads/" + deletion.branch()),
+                    NETWORK_TIMEOUT);
+        }
+        if (deletion.local()) {
+            run(repository, List.of("branch", "--quiet", "-D", "--", deletion.branch()));
+        }
+        return "Deleted " + deletion.branch() + " " + deletion.where() + ".";
     }
 
     /**

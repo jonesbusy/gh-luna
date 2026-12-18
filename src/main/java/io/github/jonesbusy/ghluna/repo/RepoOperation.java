@@ -16,6 +16,8 @@ public enum RepoOperation {
     SWITCH_BRANCH("Switch branch"),
     /** Create a branch the user named from the checked-out commit, and switch to it. */
     CREATE_BRANCH("Create branch"),
+    /** Delete a branch the user picked: the local branch, its copy on a remote, or both. */
+    DELETE_BRANCH("Delete branch"),
     /** Push the checked-out branch, and track it on the remote when it is new there. */
     PUSH("Push");
 

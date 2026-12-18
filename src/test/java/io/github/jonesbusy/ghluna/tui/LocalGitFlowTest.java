@@ -47,7 +47,7 @@ class LocalGitFlowTest {
     void aNewBranchIsProposedFromTheTypedName() {
         AppModel model = CloneFixtures.insideAClone(changed());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("feat/x", "main"));
+        model.onBranches(load.requestId(), CloneFixtures.branches("feat/x", "main"));
         type(model, "feat/new");
         RepoPopup.Branches branches =
                 (RepoPopup.Branches) model.state().repoPopup().orElseThrow();

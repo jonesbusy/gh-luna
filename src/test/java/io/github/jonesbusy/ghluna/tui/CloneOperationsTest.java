@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -81,11 +82,13 @@ class CloneOperationsTest {
     void typingFiltersTheBranchesAndEnterProposesTheSwitch() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("feature/login", "feature/logout", "main"));
+        model.onBranches(load.requestId(), CloneFixtures.branches("feature/login", "feature/logout", "main"));
         type(model, "logo");
         RepoPopup.Branches picker =
                 (RepoPopup.Branches) model.state().repoPopup().orElseThrow();
-        assertEquals(List.of("feature/logout"), picker.shown());
+        assertEquals(
+                List.of("feature/logout"),
+                picker.shown().stream().map(GitBranch::name).toList());
 
         model.update(Command.OPEN);
         assertEquals(Optional.of(RepoOperation.SWITCH_BRANCH), open(model).proposed());
@@ -101,7 +104,7 @@ class CloneOperationsTest {
     void escOnTheSwitchGoesBackToThePickerThenClearsTheFilterThenCloses() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("dev", "main"));
+        model.onBranches(load.requestId(), CloneFixtures.branches("dev", "main"));
         type(model, "d");
         model.update(Command.OPEN);
         model.update(Command.CLOSE_OVERLAY);
@@ -117,7 +120,7 @@ class CloneOperationsTest {
     void theCurrentBranchIsNotProposed() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("main"));
+        model.onBranches(load.requestId(), CloneFixtures.branches("main"));
         model.update(Command.OPEN);
         assertTrue(open(model).proposed().isEmpty());
         assertEquals("Already on main", open(model).note().orElseThrow().text());
@@ -128,7 +131,7 @@ class CloneOperationsTest {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 0, 0, 2, 0));
         // The picker opens: a new branch takes the changes along, only a switch refuses them
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("feature", "main"));
+        model.onBranches(load.requestId(), CloneFixtures.branches("feature", "main"));
         assertEquals(Effect.NONE, model.update(Command.OPEN));
         assertTrue(open(model).proposed().isEmpty());
         RepoPopup.Branches branches =
@@ -142,7 +145,7 @@ class CloneOperationsTest {
         Effect.LoadBranches first = (Effect.LoadBranches) model.update(Command.BRANCHES);
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.BRANCHES);
-        model.onBranches(first.requestId(), List.of("stale"));
+        model.onBranches(first.requestId(), CloneFixtures.branches("stale"));
         assertTrue(((RepoPopup.Branches) model.state().repoPopup().orElseThrow())
                 .branches()
                 .isEmpty());
@@ -152,7 +155,7 @@ class CloneOperationsTest {
     void anotherProposalDropsThePickedBranch() {
         AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 0, 0, 0, 0));
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("dev", "main"));
+        model.onBranches(load.requestId(), CloneFixtures.branches("dev", "main"));
         model.update(Command.OPEN);
         model.update(Command.SYNC_FORK);
         model.update(Command.CLOSE_OVERLAY);

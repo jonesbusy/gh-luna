@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -243,6 +244,32 @@ public record RepoPlan(
     /** Why the branch picker cannot create a branch now: empty when it can. Changes come along to the new branch. */
     public static Optional<String> createBranchRefusal(AppState.OpenRepo open) {
         return cloneRefusal(open);
+    }
+
+    /**
+     * Why Delete cannot offer to delete {@code branch}: empty when it can. The default branch is never deleted, so
+     * GitHub must have named it; the checked-out branch can only go on a remote.
+     */
+    public static Optional<String> deleteBranchRefusal(AppState.OpenRepo open, GitBranch branch) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (open.info().isEmpty()) {
+            return Optional.of("Still asking GitHub for the default branch, which is never deleted");
+        }
+        String defaultBranch = open.info().get() instanceof RepoInfo.Details details ? details.defaultBranch() : "";
+        if (defaultBranch.isBlank()) {
+            return Optional.of("GitHub did not name the default branch, which is never deleted: refresh with r");
+        }
+        if (branch.name().equals(defaultBranch)) {
+            return Optional.of(branch.name() + " is the default branch: gh-luna does not delete it");
+        }
+        if (branch.name().equals(open.git().orElseThrow().branch())
+                && branch.remotes().isEmpty()) {
+            return Optional.of("You are on " + branch.name() + ": switch to another branch to delete it");
+        }
+        return Optional.empty();
     }
 
     /** Why C cannot commit now, in words: empty when it can. */

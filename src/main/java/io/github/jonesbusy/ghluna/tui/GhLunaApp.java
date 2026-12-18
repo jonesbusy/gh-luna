@@ -14,7 +14,9 @@ import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
+import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.CloseReason;
@@ -449,6 +451,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-issue-change").start(() -> performIssue(run));
             case AppModel.Effect.LoadBranches load ->
                 Thread.ofVirtual().name("gh-luna-branches").start(() -> loadBranches(load));
+            case AppModel.Effect.CountLostCommits count ->
+                Thread.ofVirtual().name("gh-luna-lost-commits").start(() -> countLostCommits(count));
             case AppModel.Effect.EditFile edit -> {
                 editing = edit;
                 quit();
@@ -827,6 +831,12 @@ public final class GhLunaApp extends ToolkitApp {
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.CREATE_BRANCH, true, message, Optional.empty());
                 }
+                case DELETE_BRANCH -> {
+                    String message = git.deleteBranch(
+                            operation.path().orElseThrow(), operation.deletion().orElseThrow());
+                    yield new OperationResult(
+                            operation.requestId(), RepoOperation.DELETE_BRANCH, true, message, Optional.empty());
+                }
                 case PUSH -> {
                     Path clone = operation.path().orElseThrow();
                     String message = git.push(clone, pushRemote(clone, operation.repo()));
@@ -988,11 +998,24 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadBranches(AppModel.Effect.LoadBranches load) {
         try {
-            List<String> branches = git.branches(load.checkout());
+            List<GitBranch> branches = git.branches(load.checkout());
             post(() -> model.onBranches(load.requestId(), branches));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onBranchesFailure(load.requestId(), message));
+        }
+    }
+
+    private void countLostCommits(AppModel.Effect.CountLostCommits count) {
+        try {
+            List<Integer> lost = new ArrayList<>();
+            for (BranchDeletion choice : count.choices()) {
+                lost.add(git.lostCommits(count.checkout(), choice));
+            }
+            post(() -> model.onLostCommits(count.requestId(), lost));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onLostCommitsFailure(count.requestId(), message));
         }
     }
 

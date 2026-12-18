@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                  │
+│ Branch    main, up to date with origin/main              │
+│ ╭ Delete a branch ─────────────────────────────────────╮ │
+╰─│ branch  feature/login                                │─╯
+╭ │  Delete locally  ✓ loses nothing                     │─╮
+│ │  Delete on origin  ✓ loses nothing                   │ │
+│ │› Delete locally and on origin  ✗ loses 2 commits     │ │
+│ │ enter delete, after a confirmation · esc back        │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+╭ Files 2 ─────────────────────────────────────────────────╮
+│ ▶ src/                                                   │
+╰──────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  choose  enter  delete  esc  back                     ✓

@@ -1,5 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.BranchDeletion;
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
@@ -266,24 +268,26 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * The branches of the clone to switch to, filtered by what the user types. A typed name no branch has is offered
-     * last, as a new branch.
+     * The branches of the clone to switch to or delete, filtered by what the user types. A typed name no branch has is
+     * offered last, as a new branch.
      *
      * @param requestId id of the branch read: an answer with another id is dropped
-     * @param branches local and remote branch names, without the remote's prefix; empty while git is asked
+     * @param branches local and remote branches by name, without the remote's prefix; empty while git is asked
      * @param current the branch checked out now
      * @param chosen the branch picked with Enter, while its switch or its creation waits for confirmation
      * @param create whether {@code chosen} is a new branch to create
+     * @param deletion the ways to delete a branch, once Delete asks for them
      */
     record Branches(
             long requestId,
-            Optional<List<String>> branches,
+            Optional<List<GitBranch>> branches,
             String current,
             String filter,
             int cursor,
             Optional<String> failure,
             Optional<String> chosen,
-            boolean create)
+            boolean create,
+            Optional<Deletion> deletion)
             implements RepoPopup {
 
         public Branches {
@@ -291,14 +295,23 @@ public sealed interface RepoPopup {
         }
 
         static Branches loading(long requestId, String current) {
-            return new Branches(requestId, Optional.empty(), current, "", 0, Optional.empty(), Optional.empty(), false);
+            return new Branches(
+                    requestId,
+                    Optional.empty(),
+                    current,
+                    "",
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    false,
+                    Optional.empty());
         }
 
         /** The branches whose name contains the filter, ignoring case. */
-        public List<String> shown() {
+        public List<GitBranch> shown() {
             String needle = filter.toLowerCase(Locale.ROOT);
             return branches.orElse(List.of()).stream()
-                    .filter(name -> name.toLowerCase(Locale.ROOT).contains(needle))
+                    .filter(branch -> branch.name().toLowerCase(Locale.ROOT).contains(needle))
                     .toList();
         }
 
@@ -308,7 +321,9 @@ public sealed interface RepoPopup {
             if (branches.isEmpty() || name.isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
                 return Optional.empty();
             }
-            return branches.get().contains(name) ? Optional.empty() : Optional.of(name);
+            return branches.get().stream().anyMatch(branch -> branch.name().equals(name))
+                    ? Optional.empty()
+                    : Optional.of(name);
         }
 
         /** The branches shown, then the new branch when one is offered. */
@@ -326,21 +341,23 @@ public sealed interface RepoPopup {
         }
 
         /** The existing branch under the cursor. */
-        public Optional<String> selected() {
-            List<String> shown = shown();
+        public Optional<GitBranch> selected() {
+            List<GitBranch> shown = shown();
             return shown.isEmpty() || onNew() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
         }
 
-        Branches withBranches(List<String> value) {
-            return new Branches(requestId, Optional.of(value), current, filter, 0, Optional.empty(), chosen, create);
+        Branches withBranches(List<GitBranch> value) {
+            return new Branches(
+                    requestId, Optional.of(value), current, filter, 0, Optional.empty(), chosen, create, deletion);
         }
 
         Branches withFailure(String message) {
-            return new Branches(requestId, branches, current, filter, cursor, Optional.of(message), chosen, create);
+            return new Branches(
+                    requestId, branches, current, filter, cursor, Optional.of(message), chosen, create, deletion);
         }
 
         Branches withFilter(String value) {
-            return new Branches(requestId, branches, current, value, 0, failure, chosen, create);
+            return new Branches(requestId, branches, current, value, 0, failure, chosen, create, deletion);
         }
 
         Branches moved(int delta) {
@@ -353,15 +370,91 @@ public sealed interface RepoPopup {
                     Math.min(Math.max(clampedCursor() + delta, 0), last),
                     failure,
                     chosen,
-                    create);
+                    create,
+                    deletion);
         }
 
         Branches withChosen(Optional<String> value) {
-            return new Branches(requestId, branches, current, filter, cursor, failure, value, false);
+            return new Branches(requestId, branches, current, filter, cursor, failure, value, false, Optional.empty());
         }
 
         Branches creating(String name) {
-            return new Branches(requestId, branches, current, filter, cursor, failure, Optional.of(name), true);
+            return new Branches(
+                    requestId, branches, current, filter, cursor, failure, Optional.of(name), true, Optional.empty());
+        }
+
+        Branches withDeletion(Optional<Deletion> value) {
+            return new Branches(
+                    requestId, branches, current, filter, cursor, Optional.empty(), Optional.empty(), false, value);
+        }
+
+        /**
+         * The ways to delete one branch: here, on one remote, or both. Git counts first what each would lose.
+         *
+         * @param requestId id of the count: an answer with another id is dropped
+         * @param choices one row per way, the local branch first
+         * @param lost per choice, the commits no other branch or tag has; empty while git counts
+         */
+        record Deletion(
+                long requestId,
+                GitBranch branch,
+                List<BranchDeletion> choices,
+                Optional<List<Integer>> lost,
+                int cursor,
+                Optional<String> failure) {
+
+            public Deletion {
+                choices = List.copyOf(choices);
+                lost = lost.map(List::copyOf);
+            }
+
+            /**
+             * Every way to delete {@code branch}: the local branch unless it is checked out, each remote's copy, and
+             * both together.
+             */
+            static Deletion of(long requestId, GitBranch branch, String current) {
+                List<BranchDeletion> choices = new ArrayList<>();
+                boolean local = branch.local() && !branch.name().equals(current);
+                if (local) {
+                    choices.add(new BranchDeletion(branch.name(), true, Optional.empty()));
+                }
+                for (String remote : branch.remotes()) {
+                    choices.add(new BranchDeletion(branch.name(), false, Optional.of(remote)));
+                    if (local) {
+                        choices.add(new BranchDeletion(branch.name(), true, Optional.of(remote)));
+                    }
+                }
+                return new Deletion(requestId, branch, choices, Optional.empty(), 0, Optional.empty());
+            }
+
+            public int clampedCursor() {
+                return Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            }
+
+            /** The choice under the cursor, once git has counted what it loses. */
+            public Optional<BranchDeletion> selected() {
+                return choices.isEmpty() || lost.isEmpty()
+                        ? Optional.empty()
+                        : Optional.of(choices.get(clampedCursor()));
+            }
+
+            /** What the choice under the cursor loses, once counted. */
+            public int lostBySelected() {
+                return lost.map(counts -> counts.get(clampedCursor())).orElse(0);
+            }
+
+            Deletion moved(int delta) {
+                int next = Math.min(Math.max(clampedCursor() + delta, 0), Math.max(0, choices.size() - 1));
+                return new Deletion(requestId, branch, choices, lost, next, failure);
+            }
+
+            Deletion withLost(List<Integer> value) {
+                return new Deletion(requestId, branch, choices, Optional.of(value), cursor, Optional.empty());
+            }
+
+            Deletion withFailure(String message) {
+                return new Deletion(requestId, branch, choices, lost, cursor, Optional.of(message));
+            }
         }
     }
 

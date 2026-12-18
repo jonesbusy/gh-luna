@@ -209,7 +209,11 @@ public final class KeyMap {
             new Hint("type", "to filter"),
             new Hint("↑↓", "choose"),
             new Hint("enter", "switch"),
-            new Hint("esc", "clear or close"));
+            new Hint("del", "delete"),
+            new Hint("esc", "close"));
+
+    public static final List<Hint> BRANCH_DELETE_HINTS =
+            List.of(new Hint("↑↓", "choose"), new Hint("enter", "delete"), new Hint("esc", "back"));
 
     public static final List<Hint> FILE_HINTS = List.of(
             new Hint("e", "edit"),
@@ -1181,6 +1185,10 @@ public final class KeyMap {
     private static Action textKey(KeyEvent event, boolean dialog) {
         if (event.isKey(KeyCode.BACKSPACE)) {
             return Command.BACKSPACE;
+        }
+        // Delete is no text: the branch picker deletes the branch under the cursor with it
+        if (!dialog && event.isKey(KeyCode.DELETE)) {
+            return Command.DELETE;
         }
         // The filter list can still be paged while typing; the dialog has no list to page
         if (!dialog && event.isKey(KeyCode.PAGE_UP)) {
