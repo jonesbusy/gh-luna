@@ -51,6 +51,8 @@ public sealed interface Action {
         REPLY,
         /** H: hide, unhide or delete the comment under the cursor on a pull request or an issue; h elsewhere. */
         MODERATE,
+        /** +: the reaction popup on the description or the comment under the cursor of a pull request or an issue. */
+        REACT,
         /** g: the Copilot popup on a pull request, to ask Copilot for a review. */
         COPILOT,
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */

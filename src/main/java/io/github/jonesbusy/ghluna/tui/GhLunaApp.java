@@ -35,6 +35,8 @@ import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.ReactionTally;
+import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
@@ -469,6 +471,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
+            case AppModel.Effect.LoadReactions load ->
+                Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.LoadDiff load ->
                 Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
             case AppModel.Effect.LoadCommits load ->
@@ -947,7 +951,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (load.parts().contains(IssueScreen.Part.HEAD)) {
             part(
                     () -> {
-                        Issue issue = pulls.issue(load.repo(), number);
+                        Issue issue = withMyReactions(pulls.issue(load.repo(), number));
                         return () -> model.onIssueHead(id, issue);
                     },
                     message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message));
@@ -1111,6 +1115,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onLabelsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadReactions(AppModel.Effect.LoadReactions load) {
+        try {
+            Reactions reactions = pulls.reactions(load.repo(), load.number(), load.commentNodeId());
+            post(() -> model.onReactions(load.requestId(), reactions));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReactionsFailure(load.requestId(), message));
         }
     }
 
@@ -1381,7 +1395,26 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 },
                 Thread::startVirtualThread);
-        return pulls.pull(repo, number).withSettings(settings.join());
+        CompletableFuture<Optional<ReactionTally>> reactions =
+                CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
+        PullRequest pull = pulls.pull(repo, number).withSettings(settings.join());
+        return reactions.join().map(pull::withReactions).orElse(pull);
+    }
+
+    /** The issue with the reactions on its description that are the user's, which REST does not say. */
+    private Issue withMyReactions(Issue issue) {
+        return descriptionReactions(issue.repo(), issue.number())
+                .map(issue::withReactions)
+                .orElse(issue);
+    }
+
+    /** The reactions on a description, with the user's own. Empty when GitHub cannot say: the screen shows none. */
+    private Optional<ReactionTally> descriptionReactions(RepoRef repo, int number) {
+        try {
+            return Optional.of(pulls.reactions(repo, number, Optional.empty()).tally());
+        } catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
     }
 
     private static MergeMethod method(Optional<PullChange> change) {
@@ -1546,6 +1579,13 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 };
             }
+            case REACT -> {
+                if (!(change.orElse(null) instanceof PullChange.Reactions reactions)) {
+                    throw new IllegalStateException("No reaction chosen on #" + number);
+                }
+                pulls.react(reactions.subjectId(), reactions.added(), reactions.removed());
+                yield "Changed your reactions on " + reactions.target() + " on #" + number;
+            }
             case RENAME, RELABEL, EDIT_BODY -> {
                 PullChange edit =
                         change.orElseThrow(() -> new IllegalStateException("Nothing to change on #" + number));
@@ -1573,6 +1613,7 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
                     case PullChange.Moderation ignored ->
                         throw new IllegalStateException("A hidden or deleted comment is not an edit");
+                    case PullChange.Reactions ignored -> throw new IllegalStateException("A reaction is not an edit");
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                     case PullChange.CopilotReview ignored ->
                         throw new IllegalStateException("A Copilot review is not an edit");
@@ -1734,6 +1775,7 @@ public final class GhLunaApp extends ToolkitApp {
                         HIDE_COMMENT,
                         UNHIDE_COMMENT,
                         DELETE_COMMENT,
+                        REACT,
                         COPILOT_REVIEW,
                         APPROVE_RUNS,
                         RERUN_CHECK -> throw new IllegalStateException("Not a bulk change");

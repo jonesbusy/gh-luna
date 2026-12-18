@@ -6,10 +6,13 @@ import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.Reaction;
+import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +22,7 @@ import java.util.TreeSet;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the commits, the merge popup, the comment popup, the Copilot popup, the update popup, the checks popup
+ * label picker, the diff, the commits, the merge popup, the comment popup, the reaction popup, the Copilot popup, the update popup, the checks popup
  * or the linked items.
  * One at a time.
  */
@@ -449,6 +452,93 @@ public sealed interface PullPopup {
                     comment.inline(),
                     comment.author(),
                     choice.reason()));
+        }
+    }
+
+    /**
+     * The reaction popup: GitHub's eight reactions on the description or one comment, with how many each has and the
+     * user's own ticked. Space ticks or unticks, Enter proposes what changed, and the popup waits behind the
+     * confirmation. The reactions are read from GitHub each time it opens.
+     *
+     * @param description whether {@code comment} is the description, which has no comment id
+     */
+    record React(
+            long requestId,
+            Comment comment,
+            boolean description,
+            Optional<Reactions> reactions,
+            Set<Reaction> chosen,
+            int cursor,
+            Optional<String> failure)
+            implements PullPopup {
+
+        public React {
+            chosen = chosen.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(chosen));
+            cursor = Math.min(Math.max(cursor, 0), Reaction.values().length - 1);
+        }
+
+        static React loading(long requestId, Comment comment, boolean description) {
+            return new React(requestId, comment, description, Optional.empty(), Set.of(), 0, Optional.empty());
+        }
+
+        React withReactions(Reactions value) {
+            return new React(requestId, comment, description, Optional.of(value), value.mine(), cursor, failure);
+        }
+
+        React withFailure(String message) {
+            return new React(requestId, comment, description, reactions, chosen, cursor, Optional.of(message));
+        }
+
+        React moved(int delta) {
+            return new React(requestId, comment, description, reactions, chosen, cursor + delta, failure);
+        }
+
+        /** Whether the user may tick a reaction now: GitHub answered and lets them react. */
+        boolean ready() {
+            return failure.isEmpty() && reactions.filter(Reactions::allowed).isPresent();
+        }
+
+        Reaction current() {
+            return Reaction.values()[cursor];
+        }
+
+        React toggled() {
+            if (!ready()) {
+                return this;
+            }
+            Set<Reaction> next = EnumSet.noneOf(Reaction.class);
+            next.addAll(chosen);
+            if (!next.remove(current())) {
+                next.add(current());
+            }
+            return new React(requestId, comment, description, reactions, next, cursor, failure);
+        }
+
+        /** "the description", "alice's comment" or "alice's diff comment". */
+        String target() {
+            if (description) {
+                return "the description";
+            }
+            return comment.author() + "'s " + (comment.inline() ? "diff comment" : "comment");
+        }
+
+        /** The reactions to add and remove, in GitHub's order, or empty when the ticks are what GitHub has. */
+        Optional<PullChange> change() {
+            if (!ready()) {
+                return Optional.empty();
+            }
+            Reactions shown = reactions.orElseThrow();
+            List<Reaction> added = new ArrayList<>();
+            List<Reaction> removed = new ArrayList<>();
+            for (Reaction reaction : Reaction.values()) {
+                boolean ticked = chosen.contains(reaction);
+                if (ticked != shown.mine().contains(reaction)) {
+                    (ticked ? added : removed).add(reaction);
+                }
+            }
+            return added.isEmpty() && removed.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(new PullChange.Reactions(shown.subjectId(), target(), added, removed));
         }
     }
 

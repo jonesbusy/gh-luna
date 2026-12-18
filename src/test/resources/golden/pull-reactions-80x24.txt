@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge ╭ React to a comment on #42 ───────────────────────────────────╮       │
+│ Review│ dave · Buy cheap watches                                     │       │
+╰───────│                                                              │───────╯
+╭ Checks│  [x] 👍 thumbs up   3                                        │───────╮
+│ No che│  [ ] 👎 thumbs down                                          │       │
+╰───────│› [x] 😄 laugh       1 +                                      │───────╯
+╭ Conver│  [ ] 🎉 hooray                                               │───────╮
+│   alic│  [ ] 😕 confused                                             │────── │
+│   │   │  [ ] ❤  heart                                                │       │
+│   │ (n│  [ ] 🚀 rocket                                               │       │
+│       │  [ ] 👀 eyes        1                                        │       │
+│ › dave│                                                              │────── │
+│   │   │  space  tick    enter  done    esc  cancel                   │       │
+│   │ Bu╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+  ↑↓  choose  space  tick  enter  done  esc  cancel  q  quit            ✓ 13:00

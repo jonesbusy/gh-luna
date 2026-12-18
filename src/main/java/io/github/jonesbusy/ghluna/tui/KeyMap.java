@@ -112,6 +112,7 @@ public final class KeyMap {
             new Hint("e", "edit"),
             new Hint("R", "reply"),
             new Hint("c", "comment"),
+            new Hint("+", "react"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
@@ -125,6 +126,7 @@ public final class KeyMap {
             new Hint("R", "reply"),
             new Hint("c", "comment"),
             new Hint("H", "manage"),
+            new Hint("+", "react"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
@@ -134,6 +136,7 @@ public final class KeyMap {
             new Hint("↑↓", "scroll"),
             new Hint("c", "comment"),
             new Hint("H", "manage"),
+            new Hint("+", "react"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
@@ -280,6 +283,14 @@ public final class KeyMap {
     /** The comment popup: Enter proposes the row, which a second Enter confirms. */
     public static final List<Hint> MODERATE_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
+    /** The reaction popup: space ticks a reaction, Enter proposes the change, which a second Enter confirms. */
+    public static final List<Hint> REACT_HINTS = List.of(
+            new Hint("↑↓", "choose"),
+            new Hint("space", "tick"),
+            new Hint("enter", "done"),
+            new Hint("esc", "cancel"),
+            new Hint("q", "quit"));
 
     /** The Copilot popup: Enter proposes the effort, which a second Enter confirms, since a review uses credits. */
     public static final List<Hint> COPILOT_HINTS = List.of(
@@ -828,6 +839,9 @@ public final class KeyMap {
         if (manage) {
             hints.add(new Hint("H", "manage"));
         }
+        if (edit && read) {
+            hints.add(new Hint("+", "react"));
+        }
         if (edit) {
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("C", "checks"));
@@ -894,6 +908,9 @@ public final class KeyMap {
         if (manage) {
             hints.add(new Hint("H", "manage"));
         }
+        if (edit && read) {
+            hints.add(new Hint("+", "react"));
+        }
         if (edit) {
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
@@ -951,7 +968,7 @@ public final class KeyMap {
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
             new Hint("c", "Comment; scope, clone, or show closed"),
-            new Hint("r R H", "Refresh; on a comment: reply, hide or delete"),
+            new Hint("r R H +", "Refresh; on a comment: reply, manage, react"),
             new Hint("s f F", "Sync the fork, open its upstream, or your fork"),
             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
             new Hint("a v", "List: archive, or change visibility"),
@@ -1154,6 +1171,9 @@ public final class KeyMap {
         // H manages a comment on a pull request or an issue; the model shows or hides stale items with it elsewhere
         if (event.isChar('H')) {
             return Command.MODERATE;
+        }
+        if (event.isChar('+')) {
+            return Command.REACT;
         }
         if (event.isChar('g') || event.isChar('G')) {
             return Command.COPILOT;

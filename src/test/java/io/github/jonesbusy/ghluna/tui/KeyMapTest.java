@@ -109,6 +109,19 @@ class KeyMapTest {
     }
 
     @Test
+    void plusReactsAndIsTypedInAnEditor() {
+        assertEquals(Command.REACT, KeyMap.actionFor(KeyEvent.ofChar('+'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('+'), KeyMap.actionFor(KeyEvent.ofChar('+'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void theReactHintNeedsARowAndTheItem() {
+        assertTrue(KeyMap.pullHints(KeyMap.Offers.NONE, false, true, true).contains(new KeyMap.Hint("+", "react")));
+        assertFalse(KeyMap.pullHints(KeyMap.Offers.NONE, false, false, true).contains(new KeyMap.Hint("+", "react")));
+        assertFalse(KeyMap.issueHints(KeyMap.Offers.NONE, false, true, false).contains(new KeyMap.Hint("+", "react")));
+    }
+
+    @Test
     void theManageHintShowsOnlyOnAComment() {
         List<String> onComment = KeyMap.pullHints(KeyMap.Offers.NONE, false, true, true, true, true).stream()
                 .map(KeyMap.Hint::key)

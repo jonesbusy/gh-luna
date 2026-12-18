@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Reviews   none yet                                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Checks 0 ────────────────────────────────────────────────────────────────────╮
+│ No checks reported for this commit.                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Conversation 1 comment ──────────────────────────────────────────────────────╮
+│ › alice · description ────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Fixes the login loop.                                                    │
+│   │ 👍 3  ❤ 1  🚀 2                                                          │
+│                                                                              │
+│   dave · 4h ago ──────────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Looks good to me                                                         │
+│   │ 🎉 1  👀 4                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  esc  back  a  approve  m  merge  x  close  t  draft  ?  help  q  quit ✓ 13:00

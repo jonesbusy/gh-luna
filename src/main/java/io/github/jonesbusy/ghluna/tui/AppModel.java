@@ -17,6 +17,7 @@ import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -176,6 +177,13 @@ public final class AppModel {
 
         /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
         record LoadLabels(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * The reactions on the description of #{@code number}, or on the comment {@code commentNodeId}, reported
+         * through {@link #onReactions}. Read-only.
+         */
+        record LoadReactions(long requestId, RepoRef repo, int number, Optional<String> commentNodeId)
+                implements Effect {}
 
         /** The changed files of a pull request, reported through {@link #onDiff}. Read-only. */
         record LoadDiff(long requestId, RepoRef repo, int number) implements Effect {}
@@ -756,6 +764,7 @@ public final class AppModel {
             case TOGGLE_STALE -> toggleStale();
             case MODERATE ->
                 detailOpen() ? (popupAllowed() ? openModerate(Optional.empty()) : Effect.NONE) : toggleStale();
+            case REACT -> popupAllowed() ? openReactions(Optional.empty()) : Effect.NONE;
             case SORT -> sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
@@ -847,6 +856,7 @@ public final class AppModel {
             case REPLY -> popupAllowed() ? openReply(Optional.of(reader.comment())) : Effect.NONE;
             case MODERATE ->
                 !reader.description() && popupAllowed() ? openModerate(Optional.of(reader.comment())) : Effect.NONE;
+            case REACT -> popupAllowed() ? openReactions(Optional.of(reader)) : Effect.NONE;
             default -> Effect.NONE;
         };
     }
@@ -911,6 +921,94 @@ public final class AppModel {
                         .orElseGet(() -> setPopup(Optional.empty()));
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The key +: the reaction popup for the comment or description in {@code reader}, or for the row under the cursor.
+     * The reactions are read from GitHub as it opens, so the user's own are ticked.
+     */
+    private Effect openReactions(Optional<AppState.Reader> reader) {
+        Optional<DetailScreen> detail = state.open().work().detail();
+        if (detail.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (detailBusy(state.open())) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        List<Comment> rows = detail.get().conversation();
+        if (reader.isEmpty() && rows.isEmpty()) {
+            String what = issueOpen() ? "the issue" : "the pull request";
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
+            return Effect.NONE;
+        }
+        int row = detail.get().clampedCursor();
+        Comment target = reader.map(AppState.Reader::comment).orElseGet(() -> rows.get(row));
+        boolean description = reader.map(AppState.Reader::description)
+                .orElseGet(() -> detail.get().isDescription(row));
+        if (!description && target.nodeId().isBlank()) {
+            updateDetail(current -> current.withNote(
+                    Optional.of(new Note(false, "GitHub gave no id for this comment: refresh with r"))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setReader(Optional.empty());
+        updateDetail(current -> current.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.React.loading(id, target, description))));
+        return new Effect.LoadReactions(
+                id,
+                state.open().repo(),
+                detail.get().number(),
+                description ? Optional.empty() : Optional.of(target.nodeId()));
+    }
+
+    /**
+     * Space ticks the reaction under the cursor; Enter proposes what changed, or the reaction under the cursor when
+     * nothing did, so Enter twice adds one reaction. The popup waits behind the confirmation.
+     */
+    private Effect reactCommand(PullPopup.React react, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(react.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(react.moved(1)));
+            case HOME -> setPopup(Optional.of(react.moved(-FAR)));
+            case END -> setPopup(Optional.of(react.moved(FAR)));
+            case MARK -> setPopup(Optional.of(react.toggled()));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN -> {
+                if (!react.ready()) {
+                    yield setPopup(Optional.empty());
+                }
+                PullPopup.React chosen = react.change().isPresent() ? react : react.toggled();
+                setPopup(Optional.of(chosen));
+                yield finishEdit(chosen.change(), PullOperation.REACT, "Your reactions are unchanged");
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The reactions GitHub has, for the reaction popup that asked for them. */
+    public void onReactions(long requestId, Reactions reactions) {
+        updateReactions(requestId, popup -> popup.withReactions(reactions));
+    }
+
+    public void onReactionsFailure(long requestId, String message) {
+        updateReactions(requestId, popup -> popup.withFailure("Cannot read the reactions: " + message));
+    }
+
+    private void updateReactions(long requestId, UnaryOperator<PullPopup.React> change) {
+        if (state.open() == null) {
+            return;
+        }
+        state.open()
+                .work()
+                .detail()
+                .flatMap(DetailScreen::popup)
+                .filter(PullPopup.React.class::isInstance)
+                .map(PullPopup.React.class::cast)
+                .filter(popup -> popup.requestId() == requestId)
+                .ifPresent(popup -> updateDetail(detail -> detail.withPopup(Optional.of(change.apply(popup)))));
     }
 
     /**
@@ -1072,6 +1170,7 @@ public final class AppModel {
             case PullPopup.Links links -> linksCommand(links, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
+            case PullPopup.React react -> reactCommand(react, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
             case PullPopup.Update update -> updateCommand(update, command);
             case PullPopup.Checks checks -> checksCommand(checks, command);
@@ -5459,6 +5558,8 @@ public final class AppModel {
             case UPDATE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
+            // The reactions show under the description and under each comment
+            case REACT -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS));
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
             case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
@@ -5510,6 +5611,7 @@ public final class AppModel {
                     HIDE_COMMENT,
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
+                    REACT,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
                     RERUN_CHECK -> false;
@@ -5676,6 +5778,9 @@ public final class AppModel {
                 && (result.operation() == PullOperation.COMMENT
                         || result.operation().moderates())) {
             return loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS));
+        }
+        if (result.ok() && result.operation() == PullOperation.REACT) {
+            return loadIssue(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS));
         }
         if (result.ok() && !isAssignment(result.operation())) {
             return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadWork()));

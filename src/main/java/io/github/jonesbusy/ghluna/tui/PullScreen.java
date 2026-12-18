@@ -491,6 +491,7 @@ public record PullScreen(
             case PullPopup.Checks checks -> checks.change();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
+            case PullPopup.React react -> react.change();
             case PullPopup.Copilot copilot -> copilot.change();
             case PullPopup.Update update -> update.change();
         });
@@ -502,7 +503,8 @@ public record PullScreen(
      */
     public List<Comment> conversation() {
         List<Comment> rows = new ArrayList<>();
-        head.ifPresent(pull -> rows.add(new Comment(pull.author(), Instant.EPOCH, pull.body(), false)));
+        head.ifPresent(pull -> rows.add(
+                new Comment(pull.author(), Instant.EPOCH, pull.body(), false).withReactions(pull.reactions())));
         comments.ifPresent(rows::addAll);
         return rows;
     }

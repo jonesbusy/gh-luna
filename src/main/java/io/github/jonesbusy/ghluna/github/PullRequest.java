@@ -11,7 +11,8 @@ import java.util.Optional;
  * {@code body} is the description, in Markdown, empty when there is none. {@code labelColors} holds GitHub's colour of
  * each label, as {@code 0xRRGGBB}. {@code autoMerge} is the method GitHub will merge with once the requirements pass,
  * empty when auto-merge is off; {@code settings} is what the repository allows. {@code adminAccess} says the user may
- * merge past branch protection: an admin of the repository, or a bypass actor of its rulesets.
+ * merge past branch protection: an admin of the repository, or a bypass actor of its rulesets. {@code reactions} are
+ * the reactions on the description.
  */
 public record PullRequest(
         RepoRef repo,
@@ -32,9 +33,11 @@ public record PullRequest(
         String body,
         Map<String, Integer> labelColors,
         Optional<MergeMethod> autoMerge,
-        MergeSettings settings) {
+        MergeSettings settings,
+        ReactionTally reactions) {
 
     public PullRequest {
+        reactions = reactions == null ? ReactionTally.NONE : reactions;
         labelColors = Map.copyOf(labelColors);
         assignees = List.copyOf(assignees);
         labels = List.copyOf(labels);
@@ -82,6 +85,75 @@ public record PullRequest(
                 MergeSettings.UNKNOWN);
     }
 
+    /** A pull request without reactions on its description. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors,
+            Optional<MergeMethod> autoMerge,
+            MergeSettings settings) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                ReactionTally.NONE);
+    }
+
+    /** The same pull request, with {@code value} as the reactions on its description. */
+    public PullRequest withReactions(ReactionTally value) {
+        return new PullRequest(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                value);
+    }
+
     /** The same pull request, with whether the user may merge it past branch protection. */
     public PullRequest withAdminAccess(boolean value) {
         return new PullRequest(
@@ -103,7 +175,8 @@ public record PullRequest(
                 body,
                 labelColors,
                 autoMerge,
-                settings);
+                settings,
+                reactions);
     }
 
     /** The same pull request, with what its repository allows when it merges. */
@@ -127,7 +200,8 @@ public record PullRequest(
                 body,
                 labelColors,
                 autoMerge,
-                value);
+                value,
+                reactions);
     }
 
     /** A pull request whose labels come without GitHub's colours. */
