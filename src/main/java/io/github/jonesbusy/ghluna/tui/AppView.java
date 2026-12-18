@@ -27,6 +27,7 @@ import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
@@ -2001,6 +2002,33 @@ public final class AppView {
         return Optional.of(Line.from(spans));
     }
 
+    private static Optional<List<Linked>> related(Optional<List<Linked>> linked, Linked.Relation relation) {
+        return linked.map(items ->
+                items.stream().filter(item -> item.relation() == relation).toList());
+    }
+
+    /** The sub-issues with how many are closed, then each with its state symbol: GitHub's progress at a glance. */
+    private Optional<Line> subIssuesLine(Optional<List<Linked>> linked, RepoRef from) {
+        List<Linked> items = linked.orElse(List.of());
+        if (items.isEmpty()) {
+            return Optional.empty();
+        }
+        long done = items.stream()
+                .filter(item -> item.state() != WorkItem.State.OPEN)
+                .count();
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.styled("Sub-issues ", theme.label()));
+        spans.add(Span.styled(
+                done + "/" + items.size() + " done",
+                done == items.size() ? Style.EMPTY.fg(theme.success()) : Style.EMPTY));
+        for (Linked item : items) {
+            spans.add(Span.raw("  "));
+            spans.add(Span.styled(linkedIcon(item), linkedStyle(item)));
+            spans.add(Span.styled(item.reference(from), referenceStyle()));
+        }
+        return Optional.of(Line.from(spans));
+    }
+
     /** The state as a symbol, as the lists show it, so it reads without colour too. */
     private static String linkedIcon(Linked item) {
         return switch (item.state()) {
@@ -2360,7 +2388,12 @@ public final class AppView {
         if (!issue.assignees().isEmpty()) {
             lines.add(field("Assignees", String.join(", ", issue.assignees())));
         }
-        linkedLine("Linked", screen.linked(), issue.repo()).ifPresent(lines::add);
+        linkedLine("Parent", related(screen.linked(), Linked.Relation.PARENT), issue.repo())
+                .ifPresent(lines::add);
+        subIssuesLine(related(screen.linked(), Linked.Relation.SUB_ISSUE), issue.repo())
+                .ifPresent(lines::add);
+        linkedLine("Linked", related(screen.linked(), Linked.Relation.CLOSED_BY), issue.repo())
+                .ifPresent(lines::add);
         lines.add(link(issue.url()));
         screen.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
@@ -2718,8 +2751,8 @@ public final class AppView {
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
                 kindIcon(item),
-                Span.styled(number(item), theme.label()),
-                Span.raw(fit(item.title(), Math.max(1, columns.title() - 1 - numberOverflow(item))) + " ")));
+                Span.styled(number(item), theme.label())));
+        spans.addAll(titleSpans(item, columns));
         spans.addAll(labelsAndAuthor(item, columns));
         spans.add(Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
@@ -2766,8 +2799,8 @@ public final class AppView {
         List<Span> spans = new ArrayList<>(List.of(
                 Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                 kindIcon(item),
-                Span.styled(number(item), theme.label()),
-                Span.raw(fit(item.title(), Math.max(1, columns.title() - 1 - numberOverflow(item))) + " ")));
+                Span.styled(number(item), theme.label())));
+        spans.addAll(titleSpans(item, columns));
         spans.addAll(labelsAndAuthor(item, columns));
         // A pull request's branch is a name to act on
         if (pulls) {
@@ -2778,6 +2811,40 @@ public final class AppView {
         spans.add(Span.styled(pad(status, 9), statusStyle(item)));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
         return selectable(spans, selected, inner);
+    }
+
+    /**
+     * The title in its column, after the issue's place among sub-issues: {@code ↳#12} names its parent, {@code [3/4]}
+     * counts its closed sub-issues. The tag takes its cells from the title, so the columns stay in line.
+     */
+    private List<Span> titleSpans(WorkItem item, Columns columns) {
+        int room = Math.max(1, columns.title() - 1 - numberOverflow(item));
+        String tag = familyTag(item);
+        int tagWidth = CharWidth.of(tag);
+        if (tag.isEmpty() || room - tagWidth < MIN_TAGGED_TITLE) {
+            return List.of(Span.raw(fit(item.title(), room) + " "));
+        }
+        return List.of(Span.styled(tag, theme.label()), Span.raw(fit(item.title(), room - tagWidth) + " "));
+    }
+
+    /** The fewest title cells left beside a sub-issue tag: on a narrower row the title wins. */
+    private static final int MIN_TAGGED_TITLE = 8;
+
+    /** {@code ↳#12 } on a sub-issue, {@code [3/4] } on a parent, both on an issue that is both; empty otherwise. */
+    static String familyTag(WorkItem item) {
+        Family family = item.family();
+        StringBuilder tag = new StringBuilder();
+        family.parent()
+                .ifPresent(parent ->
+                        tag.append("↳").append(parent.reference(item.repo())).append(' '));
+        if (family.isParent()) {
+            tag.append('[')
+                    .append(family.subIssuesDone())
+                    .append('/')
+                    .append(family.subIssues())
+                    .append("] ");
+        }
+        return tag.toString();
     }
 
     /** The number in its column, and a space after it even when it is wider than the column. */
@@ -2811,15 +2878,16 @@ public final class AppView {
             heading.add(Span.raw("  "));
             heading.addAll(labelSpans(item.labels(), item.labelColors()));
         }
+        List<String> facts = new ArrayList<>(List.of(kind, item.repo().fullName(), "by " + item.author(), updated));
+        item.family().parent().ifPresent(parent -> facts.add("sub-issue of " + parent.reference(item.repo())));
+        if (item.family().isParent()) {
+            facts.add(item.family().subIssuesDone() + " of " + item.family().subIssues() + " sub-issues closed");
+        }
         List<Line> lines = List.of(
                 Line.from(heading),
                 Line.from(
                         Span.styled(statusWord(item), statusStyle(item).bold()),
-                        Span.styled(
-                                " · "
-                                        + String.join(
-                                                " · ", kind, item.repo().fullName(), "by " + item.author(), updated),
-                                theme.label())),
+                        Span.styled(" · " + String.join(" · ", facts), theme.label())),
                 link(item.url()));
         return fitted("Selected", "", false, lines);
     }
@@ -5135,19 +5203,24 @@ public final class AppView {
         RepoRef from = detail instanceof PullScreen pull
                 ? pull.head().map(PullRequest::repo).orElse(null)
                 : ((IssueScreen) detail).head().map(Issue::repo).orElse(null);
+        List<String> references = links.items().stream()
+                .map(item -> from == null ? "#" + item.number() : item.reference(from))
+                .toList();
+        int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
         List<Line> rows = new ArrayList<>();
         for (int index = 0; index < links.items().size(); index++) {
             Linked item = links.items().get(index);
             boolean selected = index == links.cursor();
-            String reference = from == null ? "#" + item.number() : item.reference(from);
-            rows.add(selectable(
-                    List.of(
-                            marker(selected),
-                            Span.styled(linkedIcon(item), linkedStyle(item)),
-                            Span.styled(reference + "  ", referenceStyle()),
-                            Span.raw(item.title())),
-                    selected,
-                    inner));
+            String reference = pad(references.get(index), referenceWidth + 1);
+            List<Span> spans =
+                    new ArrayList<>(List.of(marker(selected), Span.styled(linkedIcon(item), linkedStyle(item))));
+            // A pull request only lists the issues it closes: the word would say the same on every row
+            if (detail instanceof IssueScreen) {
+                spans.add(Span.styled(pad(relationWord(item.relation()), RELATION_WIDTH), theme.label()));
+            }
+            spans.add(Span.styled(reference, referenceStyle()));
+            spans.add(Span.raw(" " + item.title()));
+            rows.add(selectable(spans, selected, inner));
         }
         int room = Math.max(1, height - 2 - 2 - 2);
         List<Element> elements = new ArrayList<>();
@@ -5162,12 +5235,24 @@ public final class AppView {
                 Span.styled(" close", theme.keyLabel())))));
         String title = detail instanceof PullScreen
                 ? " Issues #" + detail.number() + " closes "
-                : " Pull requests closing #" + detail.number() + " ";
+                : " Linked to #" + detail.number() + " ";
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(Math.min(rows.size(), room) + 2 + 2);
+    }
+
+    private static final int RELATION_WIDTH = 11;
+
+    /** How a linked item relates to the one on screen, in the words GitHub's sidebar uses. */
+    private static String relationWord(Linked.Relation relation) {
+        return switch (relation) {
+            case CLOSES -> "closes";
+            case CLOSED_BY -> "closed by";
+            case PARENT -> "parent";
+            case SUB_ISSUE -> "sub-issue";
+        };
     }
 
     /** The commits of the pull request, oldest first: hash, headline, author and age. */

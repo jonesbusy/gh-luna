@@ -40,6 +40,8 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             "is:merged",
             "is:draft",
             "is:pinned",
+            "is:sub-issue",
+            "is:parent",
             "is:stale",
             "no:label");
 
@@ -159,6 +161,8 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             case "merged" -> Optional.of(item.state() == WorkItem.State.MERGED);
             case "draft" -> Optional.of(item.draft());
             case "pinned" -> Optional.of(item.pinned());
+            case "sub-issue" -> Optional.of(item.family().isSubIssue());
+            case "parent" -> Optional.of(item.family().isParent());
             case "stale" -> Optional.of(stale(item));
             default -> Optional.empty();
         };

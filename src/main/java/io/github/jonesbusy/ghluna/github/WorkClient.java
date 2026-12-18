@@ -175,6 +175,8 @@ public class WorkClient {
                     issue {
                       number title state updatedAt url
                       author { login }
+                      parent { number repository { nameWithOwner } }
+                      subIssuesSummary { total completed }
                       labels(first: 20) { nodes { name color } }
                     }
                   }
@@ -208,7 +210,16 @@ public class WorkClient {
                     Json.instant(issue, "updatedAt"),
                     issue.path("url").asText(""),
                     PullClient.colors(labelNodes),
-                    true));
+                    true,
+                    new Family(
+                            parentOf(
+                                    issue.path("parent")
+                                            .path("repository")
+                                            .path("nameWithOwner")
+                                            .asText(""),
+                                    issue.path("parent").path("number").asInt(0)),
+                            issue.path("subIssuesSummary").path("total").asInt(0),
+                            issue.path("subIssuesSummary").path("completed").asInt(0))));
         }
         return items;
     }
@@ -369,7 +380,35 @@ public class WorkClient {
                 labels,
                 Json.instant(node, "updated_at"),
                 node.path("html_url").asText(""),
-                PullClient.colors(node.path("labels")));
+                PullClient.colors(node.path("labels")),
+                false,
+                pullRequest ? Family.NONE : family(node));
+    }
+
+    /** The parent from {@code parent_issue_url} and the counts of {@code sub_issues_summary}, as the REST API has them. */
+    private static Family family(JsonNode node) {
+        Optional<Family.Parent> parent = Optional.empty();
+        String address = node.path("parent_issue_url").asText("");
+        int repos = address.indexOf("/repos/");
+        int issues = address.lastIndexOf("/issues/");
+        if (repos >= 0 && issues > repos) {
+            try {
+                parent = parentOf(
+                        address.substring(repos + "/repos/".length(), issues),
+                        Integer.parseInt(address.substring(issues + "/issues/".length())));
+            } catch (NumberFormatException broken) {
+                // A parent GitHub names oddly is left out; the item still shows
+            }
+        }
+        JsonNode summary = node.path("sub_issues_summary");
+        return new Family(
+                parent,
+                summary.path("total").asInt(0),
+                summary.path("completed").asInt(0));
+    }
+
+    private static Optional<Family.Parent> parentOf(String fullName, int number) {
+        return number > 0 ? RepoRef.parse(fullName).map(repo -> new Family.Parent(repo, number)) : Optional.empty();
     }
 
     /** Owner and name from the repository address of a search result. */

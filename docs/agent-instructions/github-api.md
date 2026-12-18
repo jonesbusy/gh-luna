@@ -57,8 +57,10 @@
   last resort, for classic branch protection: it is false for a bypass limited to pull requests. All of it is asked by
   `PullClient.pull` only for an open, blocked pull request.
 - Linked items are read with GraphQL, which alone has them: `closingIssuesReferences` of a pull request
-  (`PullClient.closingIssues`) and `closedByPullRequestsReferences` of an issue, closed pull requests included
-  (`PullClient.closingPulls`). They are what GitHub links from a closing keyword or by hand, never a parse of the
+  (`PullClient.closingIssues`), and of an issue its `parent`, its `subIssues` and its `closedByPullRequestsReferences`,
+  closed pull requests included, in one query (`PullClient.issueLinks`). Each `Linked` carries its `Relation`. The
+  lists read an issue's parent and sub-issue counts from the REST fields `parent_issue_url` and `sub_issues_summary`
+  (`WorkItem.family`). They are what GitHub links from a closing keyword or by hand, never a parse of the
   description. Read-only.
 - The merge popup reads the repository's merge settings with `GET /repos/{repo}` (`PullClient.mergeSettings`), next to
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 1   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ Labels    bug                                                                │
+│ Parent    ● #31 Better repository screen                                     │
+│ Sub-issues 1/2 done  ✓ #104  ● #106                                          │
+│ Li╭ Linked to #7 ────────────────────────────────────────────────────────╮   │
+│ ht│› ● parent     #31   Better repository screen                         │   │
+╰───│  ✓ sub-issue  #104  File explorer                                    │───╯
+╭ Co│  ● sub-issue  #106  Block a remote                                   │───╮
+│ › │  ◆ closed by  #42   Add the thing                                    │── │
+│   │                                                                      │   │
+│   │  enter  open    o  browser    esc  close                             │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│ No comments yet.                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+  ↑↓  choose  enter  open  o  browser  esc  close  q  quit              ✓ 13:00

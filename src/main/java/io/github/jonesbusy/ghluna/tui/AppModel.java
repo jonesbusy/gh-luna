@@ -1288,7 +1288,7 @@ public final class AppModel {
         boolean pull = detail instanceof PullScreen;
         Optional<List<Linked>> linked = detail.linked();
         if (linked.isEmpty()) {
-            String part = pull ? "the linked issues" : "the linked pull requests";
+            String part = pull ? "the linked issues" : "the linked issues and pull requests";
             String reason = (pull
                             ? state.open().work().pull().orElseThrow().failure(PullScreen.Part.LINKED)
                             : state.open().work().issue().orElseThrow().failure(IssueScreen.Part.LINKED))
@@ -1299,8 +1299,10 @@ public final class AppModel {
         }
         List<Linked> items = linked.get();
         if (items.isEmpty()) {
-            updateDetail(current -> current.withNote(Optional.of(
-                    Note.info(pull ? "This pull request closes no issue" : "No pull request closes this issue"))));
+            updateDetail(current -> current.withNote(Optional.of(Note.info(
+                    pull
+                            ? "This pull request closes no issue"
+                            : "No parent, sub-issue or pull request is linked to this issue"))));
             return Effect.NONE;
         }
         if (items.size() == 1 && items.getFirst().repo().equals(state.open().repo())) {
