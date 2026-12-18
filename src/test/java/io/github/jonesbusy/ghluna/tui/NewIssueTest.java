@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.nio.file.Path;
@@ -201,6 +203,58 @@ class NewIssueTest {
         assertEquals(77, issue.number());
         assertEquals("Created #77", issue.note().orElseThrow().text());
         assertTrue(model.state().open().work().popup().isEmpty());
+    }
+
+    @Test
+    void anIssueAssignedToTheUserJoinsTheAssignedTileAtOnce() {
+        IssueTemplate mine = new IssueTemplate(
+                "3-task.md", "Task", "A task for me", "", "", List.of("chore"), List.of("Octocat"), Optional.empty());
+        AppModel model = issuesTab();
+        model.onRemote(model.state().picker().requestId(), new RepoListing.Listed("octocat", "test", List.of()));
+        long dashboard = model.state().dashboard().requestId();
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboard(dashboard, group, new Items.Ready(List.of()));
+        }
+        Effect.LoadIssueTemplates load = assertInstanceOf(Effect.LoadIssueTemplates.class, model.update(Command.FORK));
+        model.onIssueTemplates(load.requestId(), new IssueTemplates(List.of(mine), true, List.of(), "octocat/gh-luna"));
+        model.update(Command.OPEN);
+        type(model, "Write the notes");
+        model.update(Command.SAVE);
+        Effect.CreateIssue create = assertInstanceOf(Effect.CreateIssue.class, model.update(Command.OPEN));
+
+        model.onIssueCreated(
+                create.requestId(),
+                new IssueDraft.Created(78, "https://github.com/octocat/gh-luna/issues/78", Optional.empty()));
+
+        List<WorkItem> assigned = model.state().dashboard().rows(Dashboard.Group.ASSIGNED);
+        assertEquals(1, assigned.size());
+        WorkItem item = assigned.getFirst();
+        assertEquals(78, item.number());
+        assertEquals(PullFixtures.GH_LUNA, item.repo());
+        assertEquals("Write the notes", item.title());
+        assertEquals(WorkItem.Kind.ISSUE, item.kind());
+        assertEquals(List.of("chore"), item.labels());
+    }
+
+    @Test
+    void anIssueAssignedToSomeoneElseLeavesTheAssignedTileAlone() {
+        AppModel model = issuesTab();
+        model.onRemote(model.state().picker().requestId(), new RepoListing.Listed("octocat", "test", List.of()));
+        long dashboard = model.state().dashboard().requestId();
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboard(dashboard, group, new Items.Ready(List.of()));
+        }
+        Effect.LoadIssueTemplates load = assertInstanceOf(Effect.LoadIssueTemplates.class, model.update(Command.FORK));
+        model.onIssueTemplates(load.requestId(), TEMPLATES);
+        model.update(Command.OPEN);
+        model.update(Command.SAVE);
+        Effect.CreateIssue create = assertInstanceOf(Effect.CreateIssue.class, model.update(Command.OPEN));
+
+        model.onIssueCreated(
+                create.requestId(),
+                new IssueDraft.Created(79, "https://github.com/octocat/gh-luna/issues/79", Optional.empty()));
+
+        assertTrue(model.state().dashboard().rows(Dashboard.Group.ASSIGNED).isEmpty());
     }
 
     @Test

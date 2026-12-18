@@ -4114,12 +4114,22 @@ public final class AppModel {
         return new Effect.CreateIssue(id, state.open().repo(), draft.get());
     }
 
-    /** GitHub created the issue: the popup closes on it, opened, and the list is read again to show it. */
+    /**
+     * GitHub created the issue: the popup closes on it, opened, and the list is read again to show it. An issue
+     * assigned to the user joins the dashboard's assigned tile now, not when GitHub's search catches up.
+     */
     public Effect onIssueCreated(long requestId, IssueDraft.Created created) {
-        if (runningNewIssue(requestId).isEmpty()) {
+        Optional<RepoPopup.NewIssue> issue = runningNewIssue(requestId);
+        if (issue.isEmpty()) {
             return Effect.NONE;
         }
         OpenRepo open = state.open();
+        issue.get()
+                .draft()
+                .flatMap(RepoPopup.NewIssue.Draft::issue)
+                .filter(draft -> assignsTheUser(draft.assignees()))
+                .ifPresent(draft ->
+                        setDashboard(state.dashboard().withAssigned(createdItem(open.repo(), draft, created), true)));
         String text = "Created #" + created.number()
                 + created.typeDropped()
                         .map(type -> " without the type " + type + ", which GitHub refused")
@@ -4130,6 +4140,28 @@ public final class AppModel {
                 .withIssue(Optional.of(
                         IssueScreen.opening(created.number(), false).withNote(Optional.of(new Note(true, text)))))));
         return new Effect.Batch(List.of(loadIssue(IssueScreen.Part.all()), loadWork()));
+    }
+
+    private boolean assignsTheUser(List<String> assignees) {
+        Optional<String> login = state.picker().login();
+        return login.isPresent() && assignees.stream().anyMatch(login.get()::equalsIgnoreCase);
+    }
+
+    private WorkItem createdItem(RepoRef repo, IssueDraft draft, IssueDraft.Created created) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                repo,
+                created.number(),
+                draft.title(),
+                state.picker().login().orElse(""),
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                draft.labels(),
+                now(),
+                created.url(),
+                Map.of(),
+                false);
     }
 
     /** GitHub refused the issue: the editor comes back with the text as it was, and GitHub's reason under it. */

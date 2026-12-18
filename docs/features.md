@@ -168,7 +168,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   issue when the repository allows one, then its contact links, which `o` opens in the browser. An issue form becomes the Markdown GitHub writes from
   it, one `###` heading per field; what the form shows around a field goes in HTML comments that GitHub does not show.
   `Tab` moves between the title and the description, `Ctrl+S` finishes, and the issue is created with the template's
-  labels, assignees and type, then opens.
+  labels, assignees and type, then opens. When the assignees include you, it joins the dashboard's *Assigned to you*
+  tile at once, before GitHub's search lists it.
 - **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back).
   It works on the issue's screen, on the issues tab, or on the dashboard.
 - **Pinned issues** (at most three) come first in the issues tab in the default order, as on GitHub. Their status
