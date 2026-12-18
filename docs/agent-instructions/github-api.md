@@ -13,7 +13,9 @@
   creation (`POST /repos/{repo}/forks`, with `organization` for an organisation, in `RepoInfoClient.createFork`, after
   checking the destination has no repository of that name and no fork of it), deleting one of the user's own forks
   (`DELETE /repos/{fork}` in `RepoInfoClient.deleteFork`, after GitHub confirms it is a fork owned by the user: never
-  another repository), and on a
+  another repository; `RepoInfoClient.openPulls` lists its open pull requests first, over GraphQL), archiving and
+  unarchiving (`PATCH /repos/{repo}` with `archived`, `RepoInfoClient.setArchived`), changing visibility (`PATCH
+  /repos/{repo}` with `visibility`, `RepoInfoClient.setVisibility`), and on a
   pull request, approve (`POST .../pulls/{n}/reviews`), withdraw the user's approval (`PUT
   .../pulls/{n}/reviews/{id}/dismissals` on their latest approving review, then `POST .../pulls/{n}/requested_reviewers`
   with their own login, in `PullClient.unapprove`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`

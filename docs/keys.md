@@ -35,7 +35,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `/` | Filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `PgUp` `PgDn` `Home` `End` move the list while you type; `Enter` opens and ends typing; `Esc` clears |
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
-| `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change |
+| `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20 |
 | `c` | Repository list: change scope (`local` shows clones only, without asking GitHub). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list the read threads too, or unread ones only again |
 
 ## Pull requests and issues
@@ -81,11 +81,14 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `u` | Overview of a clone: update the branch (pull, or switch to the default branch and pull) |
 | `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
-| `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub |
+| `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub. Repository list: sync the marked forks, or the one under the cursor |
 | `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |
 | `F` | Open your fork of the repository (under your login, then among the first 300 forks; several go to a popup, yours first) |
 | `n` | Repository list, on another owner's repository: fork it into your account or an organisation |
-| `x` | One of your own forks: delete it on GitHub once you type its full name. Clone of a repository GitHub no longer has: delete the clone from the disk once you type the repository's full name |
+| `x` | Your own forks: delete them on GitHub once you type the full name, or the count for several (`delete 3 forks`). Forks with open pull requests are skipped unless `Tab` includes them. Clones of repositories GitHub no longer has: delete them from the disk the same way (`delete 2 clones`) |
+| `a` | Repository list: archive the marked repositories, or the one under the cursor, once you type the name or the count (`archive 3 repositories`). On archived ones, unarchive them (Enter confirms) |
+| `v` | Repository list: make private repositories public, or public ones private, once you type the name or the count (`make 2 repositories public`). Not for forks |
+| `Tab` | Fork deletion popup: include, or skip again, the forks with open pull requests or that GitHub could not check |
 
 ## Actions and releases
 

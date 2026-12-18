@@ -165,12 +165,11 @@ public record AppState(
                 screen, home, open, picker, dashboard, inbox, helpVisible, upstream, reader, value, sortMenu);
     }
 
-    /** Whether the popup that deletes a fork takes typed text: its name, to confirm. */
+    /** Whether a delete or bulk change popup takes typed text: the name or the phrase that confirms it. */
     public boolean typingRepoName() {
         return repoAction
-                .filter(RepoAction.Delete.class::isInstance)
-                .map(RepoAction.Delete.class::cast)
-                .filter(RepoAction.Delete::typing)
+                .filter(action -> action instanceof RepoAction.Delete delete && delete.typing()
+                        || action instanceof RepoAction.Bulk bulk && bulk.typing())
                 .isPresent();
     }
 

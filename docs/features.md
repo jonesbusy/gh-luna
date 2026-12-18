@@ -72,6 +72,20 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   a fork of it. `x` deletes one of your own forks once you type its full name, from the list or from the fork's
   overview; a repository that is not a fork, or that someone else owns, is never deleted. Deleting needs the
   `delete_repo` scope: `gh auth refresh -s delete_repo`.
+- **Changes from the list:** `space` marks up to 20 repositories of the list. `s` syncs forks from upstream, `x`
+  deletes your own forks on GitHub or the clones of repositories GitHub no longer has, `a` archives (or unarchives)
+  and `v` makes private repositories public, or public ones private. Each acts on the marked repositories, or on the
+  one under the cursor when none is marked, and opens a popup that names every repository first. Marks that do not
+  all fit the change (a fork among repositories to archive, archived and active ones together, clones and forks to
+  delete together) are refused with the reason, before GitHub is asked anything.
+- **Confirmation by typing:** deleting, archiving and changing visibility wait until you type the repository's full
+  name, or for several the change and the count (`delete 3 forks`, `archive 4 repositories`,
+  `make 2 repositories public`). A sync or an unarchive changes no data and Enter confirms it. The popup shows what
+  each repository came to as it runs; a failed one stays marked so you can try again.
+- **Forks with open pull requests:** before a fork is deleted, gh-luna lists its open pull requests (from its branches
+  to any repository, and into it) and holds back a fork that has some, or that GitHub could not check. `Tab` in the
+  popup deletes those too, closing their pull requests. Just before each deletion GitHub is asked again, so a pull
+  request opened meanwhile keeps the fork.
 
 ## Local clones
 
@@ -251,9 +265,11 @@ marks.
 The full list of writes:
 
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, reset a clone to its upstream,
-  delete the clone of a repository GitHub no longer has (only once you type its name).
-- **Repositories:** sync a fork, fork a repository, delete one of your own forks (never a repository that is not a
-  fork, and only once you type its name).
+  delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
+  inside is removed, never followed, and only a clone inside the scanned folder is deleted).
+- **Repositories:** sync forks, fork a repository, delete your own forks (never a repository that is not a fork, and
+  only once you type its name or the count; a fork with open pull requests only when you include it), archive or
+  unarchive, make public or private (once you type the name or the count). Up to 20 at once.
 - **Pull requests:** approve, withdraw your approval (dismiss your approving review and request your own review
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), mark a draft

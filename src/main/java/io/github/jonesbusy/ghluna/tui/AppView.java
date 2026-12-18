@@ -58,7 +58,9 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -171,7 +173,7 @@ public final class AppView {
             return stack(screen, help(width, height));
         }
         if (state.repoAction().isPresent()) {
-            return stack(screen, repoActionDialog(state.repoAction().get()));
+            return stack(screen, repoActionDialog(state.repoAction().get(), width, height));
         }
         Optional<Element> confirm = confirmDialog(state, width);
         if (confirm.isPresent()) {
@@ -417,9 +419,19 @@ public final class AppView {
                 : entries(rows)
                         + (picker.sort() == RepoSort.NAME
                                 ? ""
-                                : " · by " + picker.sort().label());
+                                : " · by " + picker.sort().label())
+                        + markedNote(picker);
         return column(contextTile, tile("Repositories", note, true, lines(list)).fill())
                 .fill();
+    }
+
+    /** How many repositories are marked, and when no more can be. */
+    private static String markedNote(PickerState picker) {
+        int marked = picker.marked().size();
+        if (marked == 0) {
+            return "";
+        }
+        return " · " + marked + " marked" + (marked >= PickerState.MAX_MARKS ? " (the most)" : "");
     }
 
     private static long entries(List<PickerState.Row> rows) {
@@ -433,7 +445,9 @@ public final class AppView {
             boolean selected = index == cursor;
             Line row = switch (rows.get(index)) {
                 case PickerState.Row.Header header -> groupHeader(header, selected, inner);
-                case PickerState.Row.Item item -> entryRow(item.entry(), selected, inner);
+                case PickerState.Row.Item item ->
+                    entryRow(
+                            item.entry(), selected, picker.isMarked(item.entry().repo()), inner);
             };
             lines.add(MouseMap.picking(row, Optional.empty(), index));
         }
@@ -586,7 +600,7 @@ public final class AppView {
      * colour. Where
      * it was found goes without saying: the group it sits under says it.
      */
-    private Line entryRow(Entry entry, boolean selected, int inner) {
+    private Line entryRow(Entry entry, boolean selected, boolean marked, int inner) {
         List<Span> flags = new ArrayList<>();
         if (entry.flags().privateRepo()) {
             flags.add(Span.styled("private", Style.EMPTY.fg(theme.restricted())));
@@ -613,7 +627,9 @@ public final class AppView {
                 flags.stream().mapToInt(span -> CharWidth.of(span.content())).sum();
         int nameWidth = Math.max(20, Math.min(48, inner - 4 - flagWidth - 2));
         List<Span> spans = new ArrayList<>(List.of(
-                marker(selected),
+                Span.styled(
+                        (selected ? "›" : " ") + (marked ? "+" : " "),
+                        Style.EMPTY.fg(theme.accent()).bold()),
                 Span.styled(
                         entry.current() ? "● " : "○ ",
                         entry.current() ? Style.EMPTY.fg(theme.success()) : theme.label()),
@@ -2980,6 +2996,12 @@ public final class AppView {
             if (action.finished()) {
                 return KeyMap.DONE_HINTS;
             }
+            if (action instanceof RepoAction.Bulk bulk) {
+                Optional<String> tab = bulk.waitingForChecks() || bulk.blockedCount() == 0
+                        ? Optional.empty()
+                        : Optional.of(bulk.includeBlocked() ? "skip blocked" : "include blocked");
+                return KeyMap.bulkHints(bulk.change().enter(), tab);
+            }
             return action instanceof RepoAction.Fork ? KeyMap.FORK_HINTS : KeyMap.DELETE_HINTS;
         }
         if (state.upstream().isPresent()) {
@@ -3188,7 +3210,16 @@ public final class AppView {
         boolean mine = selected.flatMap(entry -> picker.login().map(entry.repo().owner()::equalsIgnoreCase))
                 .orElse(false);
         boolean known = picker.login().isPresent();
-        return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, fork && mine);
+        List<KeyMap.Hint> changes = new ArrayList<>();
+        Map<ListPlan.Key, String> keys = new LinkedHashMap<>();
+        keys.put(ListPlan.Key.SYNC, "s");
+        keys.put(ListPlan.Key.DELETE, "x");
+        keys.put(ListPlan.Key.ARCHIVE, "a");
+        keys.put(ListPlan.Key.VISIBILITY, "v");
+        keys.forEach((key, letter) -> ListPlan.offer(picker, key)
+                .ifPresent(plan -> changes.add(new KeyMap.Hint(
+                        letter, plan.change().label(plan.targets().size())))));
+        return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, selected.isPresent(), changes);
     }
 
     /** {@code narrow} is what a terminal under {@link #NARROW} columns shows: the symbol alone, one column, so the keys keep their room. */
@@ -3422,7 +3453,10 @@ public final class AppView {
     }
 
     /** The fork or delete popup: what will change, the choice or the name to type, then what GitHub answered. */
-    private Element repoActionDialog(RepoAction action) {
+    private Element repoActionDialog(RepoAction action, int width, int height) {
+        if (action instanceof RepoAction.Bulk bulk) {
+            return bulkDialog(bulk, width, height);
+        }
         List<Element> rows = new ArrayList<>();
         String title;
         switch (action) {
@@ -3473,23 +3507,8 @@ public final class AppView {
                     rows.add(lineElement(pending("Asking GitHub and git again, then deleting")));
                 }
             }
-            case RepoAction.Delete delete -> {
-                title = " Delete fork ";
-                rows.add(lineElement(Line.from(
-                        Span.styled("! ", Style.EMPTY.fg(theme.error()).bold()),
-                        Span.raw("Delete "),
-                        Span.styled(delete.repo().fullName(), referenceStyle().bold()),
-                        Span.raw(" on GitHub?"))));
-                if (delete.outcome().isEmpty()) {
-                    rows.add(lineElement(line(
-                            "It cannot be undone. A local clone stays as it is.", Style.EMPTY.fg(theme.warning()))));
-                    rows.add(lineElement(line("Type its full name to confirm:", theme.label())));
-                    rows.add(lineElement(typedLine(delete)));
-                }
-                if (delete.running().isPresent()) {
-                    rows.add(lineElement(pending("Deleting " + delete.repo().fullName())));
-                }
-            }
+            case RepoAction.Delete delete -> title = " Delete ";
+            case RepoAction.Bulk ignored -> throw new IllegalStateException("drawn by bulkDialog");
         }
         action.outcome().ifPresent(note -> rows.add(lineElement(noteLine(note))));
         return dialog(title, rows.toArray(Element[]::new))
@@ -3500,11 +3519,185 @@ public final class AppView {
     }
 
     private Line typedLine(RepoAction.Delete delete) {
-        Style typed = delete.confirmed() ? Style.EMPTY.fg(theme.error()).bold() : Style.EMPTY;
+        return typedLine(delete.typed(), delete.confirmed(), delete.typing());
+    }
+
+    private Line typedLine(String text, boolean confirmed, boolean typing) {
+        Style typed = confirmed ? Style.EMPTY.fg(theme.error()).bold() : Style.EMPTY;
         return Line.from(
                 Span.styled("> ", Style.EMPTY.fg(theme.accent()).bold()),
-                Span.styled(delete.typed(), typed),
-                Span.styled(delete.typing() ? "▏" : "", Style.EMPTY.fg(theme.accent())));
+                Span.styled(text, typed),
+                Span.styled(typing ? "▏" : "", Style.EMPTY.fg(theme.accent())));
+    }
+
+    /**
+     * A change on repositories of the list: what it does, each repository with what GitHub said about it or what the
+     * change came to, the warnings, then the phrase to type. The repositories take the rows the terminal has left.
+     */
+    private Element bulkDialog(RepoAction.Bulk bulk, int width, int height) {
+        RepoAction.Change change = bulk.change();
+        int count = bulk.targets().size();
+        boolean asking = bulk.outcome().isEmpty() && bulk.running().isEmpty();
+        Style warning = Style.EMPTY.fg(theme.warning());
+        List<Line> head = new ArrayList<>();
+        List<Span> question = new ArrayList<>();
+        if (change.typed()) {
+            question.add(Span.styled("! ", Style.EMPTY.fg(theme.error()).bold()));
+        }
+        String subject = count == 1 ? bulk.repo().fullName() : count + " " + change.nouns(count);
+        Span named = Span.styled(subject, count == 1 ? referenceStyle().bold() : Style.EMPTY.bold());
+        switch (change) {
+            case SYNC_FORKS -> question.addAll(List.of(Span.raw("Sync "), named, Span.raw(" from upstream?")));
+            case DELETE_FORKS -> question.addAll(List.of(Span.raw("Delete "), named, Span.raw(" on GitHub?")));
+            case DELETE_CLONES ->
+                question.addAll(List.of(Span.raw("Delete the local clone of "), named, Span.raw("?")));
+            case ARCHIVE -> question.addAll(List.of(Span.raw("Archive "), named, Span.raw(" on GitHub?")));
+            case UNARCHIVE -> question.addAll(List.of(Span.raw("Unarchive "), named, Span.raw(" on GitHub?")));
+            case MAKE_PUBLIC -> question.addAll(List.of(Span.raw("Make "), named, Span.raw(" public?")));
+            case MAKE_PRIVATE -> question.addAll(List.of(Span.raw("Make "), named, Span.raw(" private?")));
+        }
+        if (change == RepoAction.Change.DELETE_CLONES && count > 1) {
+            question.clear();
+            question.add(Span.styled("! ", Style.EMPTY.fg(theme.error()).bold()));
+            question.addAll(List.of(Span.raw("Delete "), named, Span.raw(" from the disk?")));
+        }
+        head.add(Line.from(question));
+
+        List<Line> tail = new ArrayList<>();
+        if (asking) {
+            switch (change) {
+                case SYNC_FORKS ->
+                    tail.add(line(
+                            "Each default branch takes its upstream's commits. Clones stay as they are.",
+                            theme.label()));
+                case DELETE_FORKS -> {
+                    tail.add(line("It cannot be undone. Local clones stay as they are.", warning));
+                    long blocked = bulk.blockedCount();
+                    if (!bulk.waitingForChecks() && blocked > 0) {
+                        tail.add(
+                                bulk.includeBlocked()
+                                        ? line(
+                                                "Their open pull requests close with them. Tab skips them.",
+                                                Style.EMPTY.fg(theme.error()))
+                                        : line(
+                                                plural(String.valueOf(blocked), "fork")
+                                                        + " with open pull requests, or unchecked, skipped. Tab includes.",
+                                                warning));
+                    }
+                }
+                case DELETE_CLONES -> {
+                    tail.add(line("GitHub has no copy any more: each folder is the last copy of its", warning));
+                    tail.add(line("branches, commits, stashes, changed, untracked and ignored files.", warning));
+                    tail.add(line("It cannot be undone. Links inside are removed, never followed.", theme.label()));
+                }
+                case ARCHIVE -> {
+                    tail.add(line("Archived, a repository is read-only: no push, issue or pull request.", warning));
+                    tail.add(line("a on an archived repository unarchives it.", theme.label()));
+                }
+                case UNARCHIVE -> tail.add(line("They become writable again.", theme.label()));
+                case MAKE_PUBLIC -> {
+                    tail.add(line(
+                            "Anyone can then read the code, its whole history and its issues.",
+                            Style.EMPTY.fg(theme.error())));
+                    tail.add(line("Check that no secret was ever committed: a copy cannot be called back.", warning));
+                }
+                case MAKE_PRIVATE -> {
+                    tail.add(line("Stars and watchers of people without access are lost for good,", warning));
+                    tail.add(line("and the public forks are detached from the repository.", warning));
+                }
+            }
+            if (bulk.waitingForChecks()) {
+                tail.add(pending(
+                        "Asking GitHub for open pull requests, " + bulk.checks().size() + " of " + count));
+            } else if (bulk.chosen().isEmpty()) {
+                tail.add(line("Nothing to delete: Tab includes the forks with open pull requests.", warning));
+            } else if (change.typed()) {
+                tail.add(line("Type " + bulk.phrase() + " to confirm:", theme.label()));
+                tail.add(typedLine(bulk.typed(), bulk.confirmed(), bulk.typing()));
+            }
+        }
+        if (bulk.running().isPresent()) {
+            int reached = Math.min(bulk.results().size() + 1, bulk.chosen().size());
+            tail.add(pending(
+                    change.doing() + ", " + reached + " of " + bulk.chosen().size()));
+        }
+        bulk.outcome().ifPresent(note -> tail.add(noteLine(note)));
+
+        int dialogWidth = Math.min(width, 72);
+        int room = Math.max(1, height - 4 - head.size() - tail.size());
+        List<RepoAction.Target> shown = new ArrayList<>(bulk.targets());
+        if (bulk.outcome().isPresent()) {
+            // The failures first, where they are seen without scrolling
+            shown.sort(Comparator.comparing((RepoAction.Target target) ->
+                    bulk.result(target.repo()).map(AppState.OpenRepo.Note::ok).orElse(true)));
+        }
+        int start = 0;
+        if (shown.size() > room && bulk.running().isPresent()) {
+            start = Math.max(0, Math.min(bulk.results().size() - room / 2, shown.size() - room));
+        }
+        List<Line> targets = new ArrayList<>();
+        int end = Math.min(shown.size(), start + room);
+        if (shown.size() > room) {
+            end = Math.min(shown.size(), start + room - 1);
+        }
+        for (RepoAction.Target target : shown.subList(start, end)) {
+            targets.add(bulkRow(bulk, target, dialogWidth - 4));
+        }
+        if (end < shown.size() || start > 0) {
+            targets.add(line("  … " + (shown.size() - (end - start)) + " more", theme.label()));
+        }
+
+        List<Element> rows = new ArrayList<>();
+        head.forEach(row -> rows.add(lineElement(row)));
+        targets.forEach(row -> rows.add(lineElement(row)));
+        tail.forEach(row -> rows.add(lineElement(row)));
+        return dialog(" " + change.title(count) + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(change.typed() ? theme.error() : theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /** One repository of a bulk change: what the change came to, or what was found before it. */
+    private Line bulkRow(RepoAction.Bulk bulk, RepoAction.Target target, int inner) {
+        RepoRef repo = target.repo();
+        Optional<AppState.OpenRepo.Note> result = bulk.result(repo);
+        boolean skipped = !bulk.waitingForChecks() && !bulk.chosen().contains(target);
+        List<Span> spans = new ArrayList<>();
+        if (result.isPresent()) {
+            spans.add(
+                    result.get().ok()
+                            ? Span.styled("✓ ", Style.EMPTY.fg(theme.success()).bold())
+                            : Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()));
+        } else {
+            spans.add(quiet(skipped ? "– " : "· "));
+        }
+        String name = repo.fullName();
+        spans.add(Span.styled(
+                fit(name, Math.min(CharWidth.of(name), Math.max(12, inner / 2))) + "  ", referenceStyle()));
+        if (result.isPresent()) {
+            spans.add(Span.styled(
+                    result.get().text(), result.get().ok() ? theme.label() : Style.EMPTY.fg(theme.error())));
+        } else if (target.folder().isPresent()) {
+            spans.add(quiet(target.folder().get().toString()));
+        } else if (bulk.change() == RepoAction.Change.DELETE_FORKS) {
+            RepoAction.Check check = bulk.checks().get(repo);
+            if (check == null) {
+                spans.add(quiet("checking pull requests"));
+            } else if (check.error().isPresent()) {
+                spans.add(Span.styled("! not checked: " + check.error().get(), Style.EMPTY.fg(theme.warning())));
+            } else if (!check.pulls().isEmpty()) {
+                spans.add(Span.styled(
+                        "! " + plural(String.valueOf(check.pulls().size()), "open pull request") + ": "
+                                + String.join(", ", check.pulls()),
+                        Style.EMPTY.fg(theme.warning())));
+            } else {
+                spans.add(quiet("no open pull request"));
+            }
+        } else if (skipped) {
+            spans.add(quiet("skipped"));
+        }
+        return Line.from(spans);
     }
 
     /** One comment in full: who wrote it and when, then its text wrapped to the popup, scrolled by the arrows. */

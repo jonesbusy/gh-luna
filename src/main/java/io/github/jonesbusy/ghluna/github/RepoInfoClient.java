@@ -245,6 +245,96 @@ public class RepoInfoClient {
         throw GitHubHttp.failure(response, "/repos/" + fork.fullName());
     }
 
+    /** The most branches of a fork whose pull requests are read: a fork with more is not checked to the end. */
+    static final int BRANCH_LIMIT = 100;
+
+    /**
+     * Blocking. The open pull requests that deleting {@code fork} would close: those from its branches, wherever they
+     * go, and those into it, as {@code owner/name#number}. Refused when the fork has more branches than {@link
+     * #BRANCH_LIMIT}: an answer that read only some of them would say "none" too early.
+     */
+    public List<String> openPulls(RepoRef fork) throws IOException {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        body.put("query", """
+                query($owner: String!, $name: String!, $limit: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    pullRequests(states: OPEN, first: 20) { totalCount nodes { number repository { nameWithOwner } } }
+                    refs(refPrefix: "refs/heads/", first: $limit) {
+                      totalCount
+                      nodes {
+                        associatedPullRequests(states: OPEN, first: 20) {
+                          nodes { number repository { nameWithOwner } }
+                        }
+                      }
+                    }
+                  }
+                }""");
+        ObjectNode variables = body.putObject("variables");
+        variables.put("owner", fork.owner());
+        variables.put("name", fork.name());
+        variables.put("limit", BRANCH_LIMIT);
+        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
+        JsonNode errors = reply.path("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            String message = errors.get(0).path("message").asText("");
+            throw new IOException(message.isEmpty() ? "GitHub did not list the pull requests" : message);
+        }
+        JsonNode repository = reply.path("data").path("repository");
+        if (repository.isMissingNode() || repository.isNull()) {
+            throw new IOException("GitHub cannot find " + fork.fullName());
+        }
+        JsonNode refs = repository.path("refs");
+        if (refs.path("totalCount").asInt(0) > BRANCH_LIMIT) {
+            throw new IOException(fork.fullName() + " has more than " + BRANCH_LIMIT
+                    + " branches: its pull requests were not all checked");
+        }
+        Set<String> pulls = new LinkedHashSet<>();
+        repository.path("pullRequests").path("nodes").forEach(node -> pulls.add(pullName(node)));
+        refs.path("nodes")
+                .forEach(ref ->
+                        ref.path("associatedPullRequests").path("nodes").forEach(node -> pulls.add(pullName(node))));
+        return List.copyOf(pulls);
+    }
+
+    private static String pullName(JsonNode node) {
+        return node.path("repository").path("nameWithOwner").asText("") + "#"
+                + node.path("number").asInt(0);
+    }
+
+    /**
+     * Blocking. Archives {@code repo}, which makes it read-only on GitHub, or with {@code archived} false makes it
+     * writable again. GitHub lets only an admin of the repository do either.
+     */
+    public void setArchived(RepoRef repo, boolean archived) throws IOException {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        body.put("archived", archived);
+        patchRepository(repo, body, archived ? "archive" : "unarchive");
+    }
+
+    /**
+     * Blocking. Makes {@code repo} private, or public with {@code privateRepo} false. GitHub lets only an admin of the
+     * repository do it, and refuses it for a fork.
+     */
+    public void setVisibility(RepoRef repo, boolean privateRepo) throws IOException {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        body.put("visibility", privateRepo ? "private" : "public");
+        patchRepository(repo, body, privateRepo ? "make private" : "make public");
+    }
+
+    private void patchRepository(RepoRef repo, ObjectNode body, String what) throws IOException {
+        String path = "/repos/" + repo.fullName();
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "PATCH", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.ok()) {
+            return;
+        }
+        if (response.status() == 403 || response.status() == 404) {
+            throw new IOException(
+                    "GitHub refused to " + what + " " + repo.fullName() + ": it needs admin rights on the repository");
+        }
+        throw GitHubHttp.failure(response, path);
+    }
+
     private static RepoInfo unavailable(Exception e, Token token) {
         return new RepoInfo.Unavailable(reason(e, token));
     }
