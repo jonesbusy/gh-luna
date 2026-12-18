@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ History ─────────────────────────────────────────────╮─╮
+│ │ main · 20 commits so far                             │ │
+│ │  0000005 Change number 5           bob          5h   │ │
+│ │  0000006 Change number 6           alice        6h   │ │
+╰─│  0000007 Change number 7           bob          7h   │─╯
+╭ │  0000008 Change number 8           alice        8h   │─╮
+│ │  0000009 Change number 9           bob          9h   │ │
+│ │› 0000010 Change number 10          alice       10h   │ │
+│ │  0000011 Change number 11          bob         11h   │ │
+╰─│  0000012 Change number 12          alice       12h   │─╯
+╭ │  0000013 Change number 13          bob         13h   │─╮
+│ │  0000014 Change number 14          alice       14h   │ │
+╰─│ enter diff · o browser · esc close                   │─╯
+ m╰──────────────────────────────────────────────────────╯
+  ↑↓  move  enter  diff  o  browser  esc  close  q  quit   ✓

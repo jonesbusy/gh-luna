@@ -215,6 +215,7 @@ public final class AppView {
                         case RepoPopup.Branches branches -> branchDialog(branches, width, height);
                         case RepoPopup.File file -> fileDialog(file, width, height);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
+                        case RepoPopup.History history -> historyDialog(history, width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
                         case RepoPopup.NewPull pull -> newPullDialog(pull, width, height);
                         case RepoPopup.NewIssue issue ->
@@ -3269,6 +3270,8 @@ public final class AppView {
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
                 case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
+                case RepoPopup.History history ->
+                    history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
                 case RepoPopup.Commit commit -> {
                     if (commit.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -3454,7 +3457,8 @@ public final class AppView {
                                     .markedAmong(open.git()
                                             .map(git -> git.files().keySet())
                                             .orElse(java.util.Set.of()))
-                                    .size()));
+                                    .size()),
+                    RepoPlan.defaultBranch(open).isPresent());
             return open.work().section() == Section.ACTIONS
                             && open.work()
                                     .actions()
@@ -5366,23 +5370,90 @@ public final class AppView {
 
     /** The commits of the pull request, oldest first: hash, headline, author and age. */
     private Element commitsDialog(PullPopup.Commits popup, PullScreen pull, int width, int height) {
+        boolean firstPage = popup.commits().map(List::size).orElse(0) == PullClient.PAGE_LIMIT;
+        return commitList(
+                popup,
+                " #" + pull.number(),
+                firstPage ? " (first page)" : "",
+                Optional.empty(),
+                " Commits ",
+                " enter diff · tab all files · o browser · esc close",
+                width,
+                height);
+    }
+
+    /**
+     * The commits of a branch, newest first, or the diff of one. The list says when GitHub has more, which a move onto
+     * the last commit reads.
+     */
+    private Element historyDialog(RepoPopup.History history, int width, int height) {
+        PullPopup.Commits popup = history.commits();
+        if (popup.diff().isPresent()) {
+            PullPopup.Diff diff = popup.diff().get();
+            String title = diff.commit()
+                    .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
+                    .orElse(" Diff ");
+            String subject = " " + history.branch()
+                    + diff.commit().map(commit -> " · " + commit.shortSha()).orElse("");
+            return diffDialog(
+                    diff,
+                    subject,
+                    title,
+                    " ↑↓ scroll · ←→ file · o browser · esc back",
+                    true,
+                    "Asking GitHub for the changed files",
+                    width,
+                    height);
+        }
+        Optional<Line> last = history.reading().isPresent()
+                ? Optional.of(pending("Asking GitHub for more commits"))
+                : history.more()
+                        ? Optional.of(line("  More on GitHub: move down to read them", theme.label()))
+                        : Optional.empty();
+        return commitList(
+                popup,
+                " " + history.branch(),
+                history.more() ? " so far" : "",
+                last,
+                " History ",
+                " enter diff · o browser · esc close",
+                width,
+                height);
+    }
+
+    /**
+     * A list of commits: hash, headline, author and age.
+     *
+     * @param more said after the count
+     * @param last a row under the commits, such as the read of the next page
+     */
+    private Element commitList(
+            PullPopup.Commits popup,
+            String subject,
+            String more,
+            Optional<Line> last,
+            String title,
+            String keys,
+            int width,
+            int height) {
         int inner = readerWidth(width) - 4;
         Instant now = Instant.now(clock);
         List<Element> elements = new ArrayList<>();
         List<Line> rows = new ArrayList<>();
         int cursorLine = 0;
         if (popup.commits().isEmpty()) {
-            elements.add(lineElement(line(" #" + pull.number(), theme.label())));
+            elements.add(lineElement(line(subject, theme.label())));
             rows.add(popup.failure()
                     .map(message -> failure("Cannot read the commits: " + message))
                     .orElseGet(() -> pending("Asking GitHub for the commits")));
         } else {
             List<Commit> commits = popup.commits().get();
-            String more = commits.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
-            elements.add(lineElement(line(
-                    " #" + pull.number() + " · " + plural(String.valueOf(commits.size()), "commit") + more,
-                    theme.label())));
-            popup.failure().ifPresent(message -> rows.add(failure(message)));
+            elements.add(lineElement(
+                    line(subject + " · " + plural(String.valueOf(commits.size()), "commit") + more, theme.label())));
+            // A failed next page is told under the commits it follows; a failed first read has none
+            if (last.isEmpty()) {
+                popup.failure().ifPresent(message -> rows.add(failure(message)));
+            }
             if (commits.isEmpty()) {
                 rows.add(line("No commits.", theme.label()));
             }
@@ -5408,11 +5479,15 @@ public final class AppView {
                         selected,
                         inner));
             }
+            last.ifPresent(rows::add);
+            if (last.isPresent()) {
+                popup.failure().ifPresent(message -> rows.add(failure(message)));
+            }
         }
         int room = Math.max(1, height - 2 - 2 - 2);
         elements.add(lines(window(rows, cursorLine, room)));
-        elements.add(lineElement(line(" enter diff · tab all files · o browser · esc close", theme.label())));
-        return dialog(" Commits ", elements.toArray(Element[]::new))
+        elements.add(lineElement(line(keys, theme.label())));
+        return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))

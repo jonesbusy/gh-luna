@@ -479,6 +479,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-commits").start(() -> loadCommits(load));
             case AppModel.Effect.LoadCommitDiff load ->
                 Thread.ofVirtual().name("gh-luna-commit-diff").start(() -> loadCommitDiff(load));
+            case AppModel.Effect.LoadHistory load ->
+                Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
             case AppModel.Effect.LoadRuns load ->
                 Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
             case AppModel.Effect.LoadWorkflows load ->
@@ -1155,6 +1157,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onDiffFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadHistory(AppModel.Effect.LoadHistory load) {
+        try {
+            PullClient.CommitPage page = pulls.branchCommits(load.repo(), load.branch(), load.page());
+            post(() -> model.onHistory(load.requestId(), page));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onHistoryFailure(load.requestId(), message));
         }
     }
 

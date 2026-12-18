@@ -67,6 +67,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   branch in their own columns, an issue row its labels; the *Selected* tile under the list names every label. `c` on
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too (each tab on its
   own); `c` again goes back to open ones only.
+- **Commit history:** `L` on the overview lists the commits of the default branch, newest first, with their short
+  hash, headline, author and age, whether the repository is cloned or not. GitHub sends them 100 at a time: once the
+  cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
+  `Esc` goes back to the list; `o` opens the commit on GitHub. Only the default branch for now.
 - **Forks:** `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. `s` syncs a fork's
   default branch from upstream. `n` forks another owner's repository into your account or one of your organisations,
   chosen in a popup (your account first). It is refused when the destination already has a repository of that name or

@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
@@ -22,7 +23,8 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * A popup over a repository tab: the branch picker, the file viewer or the diff of the clone over the overview, the new issue popup over the
+ * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone or the commits of the default
+ * branch over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
  * the actions tab, or a release over the releases tab. One at a time.
  */
@@ -98,6 +100,7 @@ public sealed interface RepoPopup {
     default boolean readOnly() {
         return this instanceof File
                 || this instanceof Changes
+                || this instanceof History
                 || this instanceof Workflows
                 || this instanceof Run
                 || this instanceof ReleasePage;
@@ -111,6 +114,49 @@ public sealed interface RepoPopup {
 
         static Changes loading(long requestId) {
             return new Changes(PullPopup.Diff.loading(requestId));
+        }
+    }
+
+    /**
+     * The commits of a branch, newest first, read a page at a time: the next page is asked once the cursor reaches the
+     * last commit read. Enter opens the diff of one, as the commits of a pull request do.
+     *
+     * @param commits the commits read, the cursor and the diff of one; its request id is the first page's
+     * @param pages the pages read so far
+     * @param more whether GitHub has a page after them
+     * @param reading the read of the next page, while it runs
+     */
+    record History(String branch, PullPopup.Commits commits, int pages, boolean more, Optional<Long> reading)
+            implements RepoPopup {
+
+        static History loading(long requestId, String branch) {
+            return new History(branch, PullPopup.Commits.loading(requestId), 0, false, Optional.empty());
+        }
+
+        /** The commits of the next page after the ones read, the cursor where it was. */
+        History withPage(PullClient.CommitPage page) {
+            List<io.github.jonesbusy.ghluna.github.Commit> all =
+                    new ArrayList<>(commits.commits().orElse(List.of()));
+            all.addAll(page.commits());
+            return new History(branch, commits.withCommits(all), pages + 1, page.more(), Optional.empty());
+        }
+
+        History withFailure(String message) {
+            return new History(branch, commits.withFailure(message), pages, more, Optional.empty());
+        }
+
+        History reading(long requestId) {
+            return new History(branch, commits, pages, more, Optional.of(requestId));
+        }
+
+        History with(PullPopup.Commits value) {
+            return new History(branch, value, pages, more, reading);
+        }
+
+        /** Whether the next page should be asked now: the cursor is on the last commit read and GitHub has more. */
+        boolean wantsMore() {
+            int read = commits.commits().map(List::size).orElse(0);
+            return more && reading.isEmpty() && read > 0 && commits.cursor() == read - 1;
         }
     }
 

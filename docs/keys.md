@@ -91,6 +91,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
 | `n` | Overview of a clone, or the pull requests tab: open a pull request from the pushed branch. A fork's goes to its parent by default (`←` `→` on *Into* switches). The title is the last commit's, the description the pull request template's. `Ctrl+S` proposes it, `Enter` confirms |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
+| `L` | Overview: list the commits of the default branch, newest first, 100 more each time the cursor reaches the last one. `Enter` shows a commit's diff (`Esc` goes back), `o` opens it on GitHub. On a pull request or an issue, as `l` |
 | `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub. Repository list: sync the marked forks, or the one under the cursor |
 | `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |
 | `F` | Open your fork of the repository (under your login, then among the first 300 forks; several go to a popup, yours first) |
@@ -117,6 +118,7 @@ browser either: `o` does.
 
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
   `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes).
+- **Commit history (`L`):** show the diff of the commit under the cursor (`Esc` goes back to the commits).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
   opens it in your editor).
 - **Actions tab:** list the jobs of the run; on a job, show its log.

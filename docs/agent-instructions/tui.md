@@ -52,7 +52,9 @@
   keeps the default and the checked-out branch), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
   the theme's colours), the local diff (`v`, `RepoPopup.Changes`), the commit form (`C`, `RepoPopup.Commit`, of the
   files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull
-  requests tab). Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
+  requests tab). `L` (`Command.HISTORY`, which is `EDIT_LABELS` off the overview) opens `RepoPopup.History` on any
+  overview, cloned or not: the default branch's commits in a `PullPopup.Commits`, newest first; a move onto the last
+  commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
   `confirmDialog` runs. `RepoPlan.commitRefusal`, `pushRefusal` and `pullRefusal` say why a step must wait. `P`
   proposes `RepoOperation.PUSH` on a repository and shows the list elsewhere. On the issues tab, `n` opens the new issue popup
   (`RepoPopup.NewIssue`): the template chooser, then the editor (`NewIssue.Draft`, a title and a `TextEdit`; Tab moves

@@ -481,18 +481,46 @@ public class PullClient {
         JsonNode commits =
                 send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/commits?per_page=" + PAGE_LIMIT, null);
         List<Commit> list = new ArrayList<>();
-        commits.forEach(node -> {
-            JsonNode commit = node.path("commit");
-            String message = text(commit, "message").strip();
-            int end = message.indexOf('\n');
-            String login = text(node.path("author"), "login");
-            list.add(new Commit(
-                    text(node, "sha"),
-                    (end < 0 ? message : message.substring(0, end)).strip(),
-                    login.isEmpty() ? text(commit.path("author"), "name") : login,
-                    instant(commit.path("author"), "date")));
-        });
+        commits.forEach(node -> list.add(commit(node)));
         return list;
+    }
+
+    /**
+     * One page of a branch's commits, newest first.
+     *
+     * @param more whether GitHub has a next page
+     */
+    public record CommitPage(List<Commit> commits, boolean more) {
+
+        public CommitPage {
+            commits = List.copyOf(commits);
+        }
+    }
+
+    /** Blocking. The commits of a branch, newest first: page {@code page} (from 1) of {@link #PAGE_LIMIT}. */
+    public CommitPage branchCommits(RepoRef repo, String branch, int page) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/commits?sha=" + URLEncoder.encode(branch, StandardCharsets.UTF_8)
+                + "&per_page=" + PAGE_LIMIT + "&page=" + Math.max(1, page);
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, path);
+        }
+        List<Commit> list = new ArrayList<>();
+        response.json().forEach(node -> list.add(commit(node)));
+        return new CommitPage(list, response.link().filter(GitHubHttp::hasNext).isPresent());
+    }
+
+    private static Commit commit(JsonNode node) {
+        JsonNode commit = node.path("commit");
+        String message = text(commit, "message").strip();
+        int end = message.indexOf('\n');
+        String login = text(node.path("author"), "login");
+        return new Commit(
+                text(node, "sha"),
+                (end < 0 ? message : message.substring(0, end)).strip(),
+                login.isEmpty() ? text(commit.path("author"), "name") : login,
+                instant(commit.path("author"), "date"));
     }
 
     /**

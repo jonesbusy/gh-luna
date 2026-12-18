@@ -268,6 +268,14 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The commits of the default branch: Enter opens the diff of one. */
+    public static final List<Hint> HISTORY_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("enter", "diff"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     /** The diff of one commit: Esc goes back to the commits. */
     public static final List<Hint> COMMIT_DIFF_HINTS = List.of(
             new Hint("↑↓", "scroll"),
@@ -623,6 +631,41 @@ public final class KeyMap {
             Optional<String> delete,
             boolean escClears,
             GitSteps git) {
+        return repositoryTabHints(
+                section,
+                update,
+                clone,
+                syncFork,
+                homeLabel,
+                hidingStale,
+                upstream,
+                files,
+                closed,
+                reset,
+                branches,
+                delete,
+                escClears,
+                git,
+                false);
+    }
+
+    /** As above. {@code history} is whether L would list the commits of the default branch. */
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream,
+            boolean files,
+            boolean closed,
+            boolean reset,
+            boolean branches,
+            Optional<String> delete,
+            boolean escClears,
+            GitSteps git,
+            boolean history) {
         List<Hint> hints = new ArrayList<>();
         // On the overview, the operations it offers come before tab: the header already shows the tabs
         if (section != Section.OVERVIEW) {
@@ -666,6 +709,9 @@ public final class KeyMap {
                 hints.add(new Hint("f", "upstream"));
             }
             hints.add(new Hint("tab", section.next().label().toLowerCase()));
+            if (history) {
+                hints.add(new Hint("L", "history"));
+            }
         }
         // The actions and releases tabs' own keys go before refresh: the bar is cut from its end
         if (section == Section.ACTIONS) {
@@ -963,7 +1009,7 @@ public final class KeyMap {
             new Hint("d N p", "Dashboard, inbox, or the repository list"),
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-            new Hint("o y", "Open on GitHub; releases: copy a link"),
+            new Hint("o y L", "Open on GitHub, copy a link, commit history"),
             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
@@ -1184,8 +1230,12 @@ public final class KeyMap {
         if (event.isChar('e') || event.isChar('E')) {
             return Command.EDIT_TITLE;
         }
-        if (event.isChar('l') || event.isChar('L')) {
+        if (event.isChar('l')) {
             return Command.EDIT_LABELS;
+        }
+        // L lists the commits of the default branch on the overview; the model edits labels with it elsewhere
+        if (event.isChar('L')) {
+            return Command.HISTORY;
         }
         if (event.isChar('v') || event.isChar('V')) {
             return Command.VIEW_DIFF;

@@ -47,6 +47,8 @@ public sealed interface Action {
         SAVE,
         EDIT_TITLE,
         EDIT_LABELS,
+        /** L: on the overview, the commits of the default branch; elsewhere, as l. */
+        HISTORY,
         /** R: reply to the comment under the cursor on a pull request or an issue; refresh elsewhere. */
         REPLY,
         /** H: hide, unhide or delete the comment under the cursor on a pull request or an issue; h elsewhere. */

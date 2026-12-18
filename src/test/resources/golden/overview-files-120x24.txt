@@ -21,4 +21,4 @@
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  esc  back  u  update  b  branch  s  sync fork  f  upstream  tab  pull requests  r  refresh  ?  help  q  quit  ✓ 13:00
+  esc  back  u  update  b  branch  s  sync fork  f  upstream  tab  pull requests  L  history  ?  help  q  quit  ✓ 13:00

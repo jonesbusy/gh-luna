@@ -197,6 +197,11 @@ final class GitHubHttp {
         return 1;
     }
 
+    /** Whether a {@code Link} header names a {@code rel="next"} page. */
+    static boolean hasNext(String link) {
+        return link.contains("rel=\"next\"");
+    }
+
     private static final Pattern LAST_PAGE = Pattern.compile("[?&]page=(\\d+)");
 
     /**

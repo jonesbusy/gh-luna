@@ -3,7 +3,7 @@ package io.github.jonesbusy.ghluna.github;
 import java.time.Instant;
 
 /**
- * One commit of a pull request, as GitHub lists it.
+ * One commit of a pull request or a branch, as GitHub lists it.
  *
  * @param headline the first line of the message
  * @param author the GitHub login of the author, or the name in the commit when the address matches no account
