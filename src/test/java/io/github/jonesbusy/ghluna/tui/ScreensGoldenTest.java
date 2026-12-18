@@ -731,6 +731,36 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void overviewMarksTheChangedFiles() throws IOException {
+        AppModel model = insideAClone();
+        long id = model.state().open().requestId();
+        model.onGitStatus(
+                id,
+                io.github.jonesbusy.ghluna.git.GitStatus.parse(List.of(
+                        "# branch.head main",
+                        "# branch.upstream origin/main",
+                        "# branch.ab +0 -0",
+                        "1 .M N... 100644 100644 100644 abc abc README.md",
+                        "1 .D N... 100644 100644 000000 abc abc pom.xml",
+                        "1 A. N... 000000 100644 100644 000 abc src/main/java/Api.java",
+                        "? src/main/java/Draft.java")));
+        model.onFiles(
+                id,
+                List.of(
+                        "README.md",
+                        "src/main/java/App.java",
+                        "src/main/java/Api.java",
+                        "src/main/java/Draft.java",
+                        "src/test/java/AppTest.java"));
+        model.update(Command.UNFOLD);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertGolden("overview-changes-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void theFileUnderTheCursorStaysOnScreen() {
         AppModel model = insideAClone();
         List<String> paths = new java.util.ArrayList<>();

@@ -37,8 +37,17 @@ public class Git {
         this.executable = executable;
     }
 
+    /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
     public GitStatus status(Path repository) throws IOException {
-        return GitStatus.parse(run(repository, List.of("status", "--porcelain=v2", "--branch")));
+        return GitStatus.parse(run(
+                repository,
+                List.of(
+                        "-c",
+                        "core.quotePath=false",
+                        "status",
+                        "--porcelain=v2",
+                        "--branch",
+                        "--untracked-files=all")));
     }
 
     /** Without a fetch, {@link #status} counts "behind" against the last fetch only. */

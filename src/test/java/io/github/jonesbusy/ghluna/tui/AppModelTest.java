@@ -568,6 +568,22 @@ class AppModelTest {
     }
 
     @Test
+    void aDeletedFileStaysInTheTree() {
+        AppModel model = openRow(1);
+        long id = model.state().open().requestId();
+        model.onGitStatus(
+                id,
+                io.github.jonesbusy.ghluna.git.GitStatus.parse(
+                        List.of("# branch.head main", "1 D. N... 100644 000000 000000 abc 000 src/Old.java")));
+        model.onFiles(id, List.of("src/App.java"));
+        model.update(Command.UNFOLD);
+        List<String> paths = model.state().open().work().files().rows().stream()
+                .map(row -> row.node().path())
+                .toList();
+        assertEquals(List.of("src", "src/App.java", "src/Old.java"), paths);
+    }
+
+    @Test
     void enterConfirmsAProposalBeforeItOpensAFolder() {
         AppModel model = openRow(1);
         model.onFiles(model.state().open().requestId(), List.of("src/App.java"));

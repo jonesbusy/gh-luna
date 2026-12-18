@@ -4455,11 +4455,16 @@ public final class AppModel {
         }
     }
 
-    /** The files git lists in the clone: the open folders and the cursor stay where they were. */
+    /**
+     * The files git lists in the clone, with the deleted ones the status names, so a deletion shows in the tree. The open
+     * folders and the cursor stay where they were.
+     */
     public void onFiles(long requestId, List<String> paths) {
         if (isCurrent(requestId)) {
+            List<String> all = new ArrayList<>(paths);
+            state.open().git().ifPresent(git -> all.addAll(git.deleted()));
             RepoWork work = state.open().work();
-            setOpen(state.open().withWork(work.withFiles(work.files().withPaths(paths))));
+            setOpen(state.open().withWork(work.withFiles(work.files().withPaths(all))));
         }
     }
 

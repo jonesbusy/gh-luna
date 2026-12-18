@@ -90,6 +90,34 @@ class GitTest {
     }
 
     @Test
+    void theStatusNamesTheChangeOfEachFile() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Files.writeString(clone.resolve("keep.txt"), "keep\n");
+        Files.writeString(clone.resolve("drop.txt"), "drop\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "more");
+        Files.writeString(clone.resolve("README.md"), "two\n");
+        Files.delete(clone.resolve("drop.txt"));
+        run(clone, "mv", "keep.txt", "kept.txt");
+        Files.writeString(clone.resolve("staged.txt"), "new\n");
+        run(clone, "add", "staged.txt");
+        Files.createDirectories(clone.resolve("new dir"));
+        Files.writeString(clone.resolve("new dir/é.txt"), "new\n");
+
+        GitStatus status = git.status(clone);
+        assertEquals(
+                java.util.Map.of(
+                        "README.md", FileChange.MODIFIED,
+                        "drop.txt", FileChange.DELETED,
+                        "kept.txt", FileChange.RENAMED,
+                        "staged.txt", FileChange.ADDED,
+                        "new dir/é.txt", FileChange.UNTRACKED),
+                status.files());
+        assertTrue(git.files(clone).contains("new dir/é.txt"));
+    }
+
+    @Test
     void newFilesAndLocalCommitsShowInTheStatus() throws Exception {
         Path clone = dir.resolve("clone");
         git.clone(source().toString(), clone);

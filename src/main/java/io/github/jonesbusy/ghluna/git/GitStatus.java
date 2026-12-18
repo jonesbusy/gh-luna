@@ -1,6 +1,8 @@
 package io.github.jonesbusy.ghluna.git;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -12,14 +14,46 @@ import java.util.Optional;
  * @param behind commits on the upstream not yet pulled
  * @param changed tracked files with changes, staged or not
  * @param untracked new files git does not track yet
+ * @param files the change of each file that differs from the last commit, by its path relative to the clone
  */
-public record GitStatus(String branch, Optional<String> upstream, int ahead, int behind, int changed, int untracked) {
+public record GitStatus(
+        String branch,
+        Optional<String> upstream,
+        int ahead,
+        int behind,
+        int changed,
+        int untracked,
+        Map<String, FileChange> files) {
 
     /** Branch name git prints for a detached HEAD. */
     public static final String DETACHED = "(detached)";
 
     public GitStatus {
         upstream = upstream == null ? Optional.empty() : upstream;
+        files = files == null ? Map.of() : Map.copyOf(files);
+    }
+
+    public GitStatus(String branch, Optional<String> upstream, int ahead, int behind, int changed, int untracked) {
+        this(branch, upstream, ahead, behind, changed, untracked, Map.of());
+    }
+
+    public Optional<FileChange> change(String path) {
+        return Optional.ofNullable(files.get(path));
+    }
+
+    /** Whether a file under {@code folder}, at any depth, has a change. */
+    public boolean changedUnder(String folder) {
+        String prefix = folder + "/";
+        return files.keySet().stream().anyMatch(path -> path.startsWith(prefix));
+    }
+
+    /** The files deleted from the working tree or the index: git no longer lists them, but the tree shows them. */
+    public List<String> deleted() {
+        return files.entrySet().stream()
+                .filter(entry -> entry.getValue() == FileChange.DELETED)
+                .map(Map.Entry::getKey)
+                .sorted()
+                .toList();
     }
 
     public boolean detached() {
@@ -38,6 +72,7 @@ public record GitStatus(String branch, Optional<String> upstream, int ahead, int
         int behind = 0;
         int changed = 0;
         int untracked = 0;
+        Map<String, FileChange> files = new LinkedHashMap<>();
         for (String line : lines) {
             if (line.startsWith("# branch.head ")) {
                 branch = line.substring("# branch.head ".length()).trim();
@@ -53,10 +88,28 @@ public record GitStatus(String branch, Optional<String> upstream, int ahead, int
                 }
             } else if (line.startsWith("? ")) {
                 untracked++;
-            } else if (line.startsWith("1 ") || line.startsWith("2 ") || line.startsWith("u ")) {
+                files.put(line.substring(2), FileChange.UNTRACKED);
+            } else if (line.startsWith("1 ")) {
                 changed++;
+                pathAfter(line, 8).ifPresent(path -> files.put(path, FileChange.ofOrdinary(line.substring(2, 4))));
+            } else if (line.startsWith("2 ")) {
+                changed++;
+                // Format: "2 XY sub mH mI mW hH hI Xscore path<TAB>origPath"
+                pathAfter(line, 9).ifPresent(paths -> {
+                    int tab = paths.indexOf('\t');
+                    files.put(tab < 0 ? paths : paths.substring(0, tab), FileChange.RENAMED);
+                });
+            } else if (line.startsWith("u ")) {
+                changed++;
+                pathAfter(line, 10).ifPresent(path -> files.put(path, FileChange.CONFLICTED));
             }
         }
-        return new GitStatus(branch, upstream, ahead, behind, changed, untracked);
+        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files);
+    }
+
+    /** The rest of {@code line} after {@code fields} fields separated by one space: the path, which may hold spaces. */
+    private static Optional<String> pathAfter(String line, int fields) {
+        String[] parts = line.split(" ", fields + 1);
+        return parts.length > fields && !parts[fields].isEmpty() ? Optional.of(parts[fields]) : Optional.empty();
     }
 }
