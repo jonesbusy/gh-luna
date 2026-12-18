@@ -1,6 +1,6 @@
 # Text files are stored with LF and checked out with LF, Windows included: the golden frames compare exactly
 * text=auto eol=lf
 
-# Windows batch scripts need CRLF to run reliably (mvnw.cmd)
+#sdada Windows batch scripts need CRLF to run reliably (mvnw.cmd)
 *.cmd text eol=crlf
 *.bat text eol=crlf
