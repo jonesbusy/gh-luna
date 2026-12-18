@@ -233,6 +233,10 @@ marks.
 - **Labels:** `l` opens the label picker for the marked items, all of one repository. The labels every item has start
   ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent
   as adds and removes per item, so a label added on GitHub since the list was read stays.
+- **The dashboard follows:** a change made from the dashboard, a repository tab, or a pull request or issue screen shows
+  on the dashboard at once. A merged or closed item leaves it, an assigned one moves to the assigned tile, an approved
+  pull request moves to the reviewed tile, and new labels, titles and draft states show on its row. GitHub's search
+  takes a while to see a change, so `r` can briefly show the old rows again.
 
 ## What gh-luna writes
 

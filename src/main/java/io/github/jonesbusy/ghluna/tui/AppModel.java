@@ -53,6 +53,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -2751,20 +2752,7 @@ public final class AppModel {
             if (!result.succeeded(item.repo(), item.number())) {
                 return item;
             }
-            return new WorkItem(
-                    item.kind(),
-                    item.repo(),
-                    item.number(),
-                    item.title(),
-                    item.author(),
-                    item.state(),
-                    item.draft(),
-                    item.branch(),
-                    labels,
-                    item.updatedAt(),
-                    item.url(),
-                    item.labelColors(),
-                    item.pinned());
+            return item.withShown(item.title(), item.draft(), labels, item.labelColors());
         };
     }
 
@@ -2775,20 +2763,7 @@ public final class AppModel {
             if (!result.succeeded(item.repo(), item.number())) {
                 return item;
             }
-            return new WorkItem(
-                    item.kind(),
-                    item.repo(),
-                    item.number(),
-                    item.title(),
-                    item.author(),
-                    item.state(),
-                    draft,
-                    item.branch(),
-                    item.labels(),
-                    item.updatedAt(),
-                    item.url(),
-                    item.labelColors(),
-                    item.pinned());
+            return item.withShown(item.title(), draft, item.labels(), item.labelColors());
         };
     }
 
@@ -2803,6 +2778,8 @@ public final class AppModel {
     }
 
     private Effect onRepoBulkDone(BulkResult result, List<String> labels) {
+        // The dashboard lists the same items: it follows as it does after a change on the dashboard
+        setDashboard(changedOnDashboard(state.dashboard(), result, labels));
         OpenRepo open = state.open();
         RepoWork work = open.work();
         Dashboard.Bulk bulk = work.bulk();
@@ -2840,47 +2817,55 @@ public final class AppModel {
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
-        Dashboard dashboard = state.dashboard();
-        Dashboard.Bulk bulk = dashboard.bulk();
+        Dashboard changed = changedOnDashboard(state.dashboard(), result, labels);
         Note note = new Note(result.allOk(), result.summary());
-        // As for an assignment, the search would put the old labels back for a while: the lists change here instead
+        setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
+        return Effect.NONE;
+    }
+
+    /**
+     * The dashboard once a change succeeded on some of its items. GitHub's search takes a while to see a change, and a
+     * search read now would bring the old rows back, so the tiles change here instead.
+     */
+    private static Dashboard changedOnDashboard(Dashboard dashboard, BulkResult result, List<String> labels) {
         if (result.operation() == PullOperation.RELABEL) {
-            Dashboard changed = dashboard.withRelabelled(relabelled(result, labels));
-            setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
-            return Effect.NONE;
+            return dashboard.withRelabelled(relabelled(result, labels));
         }
         if (isDraftChange(result.operation())) {
-            Dashboard changed = dashboard.withRelabelled(redrafted(result));
-            setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
-            return Effect.NONE;
+            return dashboard.withRelabelled(redrafted(result));
         }
-        if (isAssignment(result.operation())) {
-            Dashboard changed = dashboard;
-            for (BulkResult.Outcome outcome : result.outcomes()) {
-                if (outcome.ok()) {
-                    changed = moved(changed, outcome.repo(), outcome.number(), result.operation());
-                }
+        Dashboard changed = dashboard;
+        for (BulkResult.Outcome outcome : result.outcomes()) {
+            if (outcome.ok()) {
+                changed = changedOnDashboard(changed, outcome.repo(), outcome.number(), result.operation());
             }
-            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), note)));
-            return Effect.NONE;
         }
-        // As for an assignment, the search lags: a withdrawn approval moves the pull request back to the review tile
-        // here
-        if (result.operation() == PullOperation.UNAPPROVE) {
-            Dashboard changed = dashboard;
-            for (BulkResult.Outcome outcome : result.outcomes()) {
-                if (outcome.ok()) {
-                    changed = reviewAgain(changed, outcome.repo(), outcome.number());
-                }
-            }
-            setDashboard(changed.withBulk(bulk.finished(bulk.marked(), note)));
-            return Effect.NONE;
+        return changed;
+    }
+
+    /**
+     * One item after a change: an assigned item moves to the assigned tile, an approved pull request to the reviewed
+     * tile and back on a withdrawn approval, and a merged or closed one leaves the dashboard.
+     */
+    private static Dashboard changedOnDashboard(
+            Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
+        Predicate<WorkItem> same =
+                item -> item.number() == number && item.repo().equals(repo);
+        if (leavesTheLists(operation)) {
+            return dashboard.withoutItems(same);
         }
-        // A merged pull request is gone from the lists now, not when GitHub's search catches up
-        Dashboard changed = dashboard.withoutItems(
-                item -> result.operation() != PullOperation.APPROVE && result.succeeded(item.repo(), item.number()));
-        setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
-        return loadDashboard(true);
+        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
+                .flatMap(group -> dashboard.allRows(group).stream())
+                .filter(same)
+                .findFirst();
+        if (item.isEmpty()) {
+            return dashboard;
+        }
+        return switch (operation) {
+            case ASSIGN, UNASSIGN -> dashboard.withAssigned(item.get(), operation == PullOperation.ASSIGN);
+            case APPROVE, UNAPPROVE -> dashboard.withReviewed(item.get(), operation == PullOperation.APPROVE);
+            default -> dashboard;
+        };
     }
 
     private static Items without(Items items, BulkResult result) {
@@ -2896,25 +2881,6 @@ public final class AppModel {
 
     private static boolean isAssignment(PullOperation operation) {
         return operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN;
-    }
-
-    /** Moves a pull request the dashboard lists back to the review tile, once the user's approval is withdrawn. */
-    private static Dashboard reviewAgain(Dashboard dashboard, RepoRef repo, int number) {
-        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
-                .flatMap(group -> dashboard.allRows(group).stream())
-                .filter(row -> row.number() == number && row.repo().equals(repo))
-                .findFirst();
-        return item.map(dashboard::withReviewRequested).orElse(dashboard);
-    }
-
-    /** Moves an item the dashboard lists into the assigned tile, or out of it. One it does not list is left to GitHub. */
-    private static Dashboard moved(Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
-        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
-                .flatMap(group -> dashboard.allRows(group).stream())
-                .filter(row -> row.number() == number && row.repo().equals(repo))
-                .findFirst();
-        return item.map(found -> dashboard.withAssigned(found, operation == PullOperation.ASSIGN))
-                .orElse(dashboard);
     }
 
     /**
@@ -4524,6 +4490,27 @@ public final class AppModel {
 
     public void onPullHead(long requestId, PullRequest head) {
         updatePullPart(head.number(), pull -> pull.withHead(requestId, head));
+        if (state.open()
+                .work()
+                .pull()
+                .flatMap(PullScreen::head)
+                .filter(shown -> shown == head)
+                .isPresent()) {
+            showOnDashboard(
+                    head.number(),
+                    item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors()));
+        }
+    }
+
+    /**
+     * The dashboard row of the pull request or issue on screen takes what a fresh read of it shows: a title, labels or a
+     * draft state changed here would otherwise stay old there until GitHub's search catches up.
+     */
+    private void showOnDashboard(int number, UnaryOperator<WorkItem> change) {
+        RepoRef repo = state.open().repo();
+        setDashboard(state.dashboard()
+                .withRelabelled(
+                        item -> item.number() == number && item.repo().equals(repo) ? change.apply(item) : item));
     }
 
     public void onPullReviews(long requestId, int number, List<Review> reviews) {
@@ -4564,15 +4551,9 @@ public final class AppModel {
         updatePullNumbered(result.number(), pull -> (PullScreen) commented(
                 pull.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
-        RepoRef repo = state.open().repo();
-        if (result.ok() && isAssignment(result.operation())) {
-            setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
-        } else if (result.ok() && result.operation() == PullOperation.UNAPPROVE) {
-            setDashboard(reviewAgain(state.dashboard(), repo, result.number()));
-        } else if (result.ok() && leavesTheLists(result.operation())) {
-            setDashboard(state.dashboard()
-                    .withoutItems(item ->
-                            item.number() == result.number() && item.repo().equals(repo)));
+        if (result.ok()) {
+            setDashboard(
+                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
         }
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
@@ -4765,6 +4746,16 @@ public final class AppModel {
 
     public void onIssueHead(long requestId, Issue head) {
         updateIssuePart(head.number(), issue -> issue.withHead(requestId, head));
+        if (state.open()
+                .work()
+                .issue()
+                .flatMap(IssueScreen::head)
+                .filter(shown -> shown == head)
+                .isPresent()) {
+            showOnDashboard(
+                    head.number(),
+                    item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors()));
+        }
     }
 
     public void onIssueComments(long requestId, int number, List<Comment> comments) {
@@ -4790,13 +4781,9 @@ public final class AppModel {
         updateIssueNumbered(result.number(), issue -> (IssueScreen) commented(
                 issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
-        RepoRef repo = state.open().repo();
-        if (result.ok() && isAssignment(result.operation())) {
-            setDashboard(moved(state.dashboard(), repo, result.number(), result.operation()));
-        } else if (result.ok() && leavesTheLists(result.operation())) {
-            setDashboard(state.dashboard()
-                    .withoutItems(item ->
-                            item.number() == result.number() && item.repo().equals(repo)));
+        if (result.ok()) {
+            setDashboard(
+                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
         }
         if (result.ok()
                 && (result.operation() == PullOperation.COMMENT

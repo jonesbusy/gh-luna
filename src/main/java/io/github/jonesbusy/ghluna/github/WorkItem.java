@@ -42,6 +42,13 @@ public record WorkItem(
         labelColors = Map.copyOf(labelColors);
     }
 
+    /** The item as a newer read shows it: its title, its draft state and its labels. */
+    public WorkItem withShown(String newTitle, boolean newDraft, List<String> newLabels, Map<String, Integer> colors) {
+        return new WorkItem(
+                kind, repo, number, newTitle, author, state, newDraft, branch, newLabels, updatedAt, url, colors,
+                pinned);
+    }
+
     /** An item that is not pinned. */
     public WorkItem(
             Kind kind,
