@@ -8,6 +8,8 @@ public enum RepoOperation {
     UPDATE("Update"),
     /** Check out the default branch, then update it. */
     SWITCH_AND_UPDATE("Switch and update"),
+    /** Bring the checked-out branch up to its upstream, whichever branch it is, when that needs no merge. */
+    PULL("Pull"),
     /** Bring the local default branch up to its upstream without switching to it. */
     UPDATE_DEFAULT("Update default branch"),
     /** Update the fork's default branch from the upstream, on GitHub. */

@@ -8,7 +8,7 @@
 │ │  local-only      local                               │ │
 │ │  main            current · origin · upstream         │ │
 │ │  renovate/maven  origin                              │ │
-╰─│ enter switch · space mark · del delete · esc clear...│─╯
+╰─│ enter switch · space mark · del delete · esc close   │─╯
 ╭ ╰──────────────────────────────────────────────────────╯─╮
 │ ▶ src/                                                   │
 ╰──────────────────────────────────────────────────────────╯

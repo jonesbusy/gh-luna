@@ -23,6 +23,7 @@ public sealed interface Action {
         UNFOLD,
         UPDATE,
         UPDATE_DEFAULT,
+        PULL_BRANCH,
         SYNC_FORK,
         APPROVE,
         UNAPPROVE,

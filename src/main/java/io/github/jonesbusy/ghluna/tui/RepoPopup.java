@@ -500,7 +500,11 @@ public sealed interface RepoPopup {
                     List<GitBranch> branches, String current, boolean local, Optional<String> remote) {
                 List<BranchDeletion> deletions = new ArrayList<>();
                 for (GitBranch branch : branches) {
-                    boolean here = local && branch.local() && !branch.name().equals(current);
+                    // Git refuses to delete a branch another worktree has checked out
+                    boolean here = local
+                            && branch.local()
+                            && !branch.name().equals(current)
+                            && branch.worktree().isEmpty();
                     Optional<String> there = remote.filter(branch.remotes()::contains);
                     if (here || there.isPresent()) {
                         deletions.add(new BranchDeletion(branch.name(), here, there));

@@ -8,9 +8,9 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Delete branches ─────────────────────────────────────────────╮       │
 │ Open  │ 3 branches  feature/login, local-only, renovate/maven        │       │
-╰───────│  Delete locally · 2 branches  ✗ loses 1 commit               │───────╯
-╭ Files │  Delete on origin · 2 branches  ✓ loses nothing              │───────╮
-│ ▶ src/│› Delete locally and on origin · 3 branches  ✗ loses 1 commit │       │
+╰───────│  Delete locally · 2 branches  ✗ unmerged                     │───────╯
+╭ Files │  Delete on origin · 2 branches  ✓ merged                     │───────╮
+│ ▶ src/│› Delete locally and on origin · 3 branches  ✗ unmerged       │       │
 │ README│ enter delete, after a confirmation · esc back                │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

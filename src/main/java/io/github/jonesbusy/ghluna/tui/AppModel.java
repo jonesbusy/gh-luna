@@ -784,6 +784,10 @@ public final class AppModel {
                 popupAllowed() && pullOpen()
                         ? openUpdate()
                         : onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
+            case PULL_BRANCH ->
+                popupAllowed() && pullOpen()
+                        ? openUpdate()
+                        : onOverview() && !state.helpVisible() ? propose(RepoOperation.PULL) : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
@@ -3235,7 +3239,8 @@ public final class AppModel {
         }
         Optional<String> refusal = refusal(open, operation);
         if (refusal.isPresent()) {
-            boolean settled = operation == RepoOperation.RESET && RepoPlan.alreadyReset(open);
+            boolean settled = operation == RepoOperation.RESET && RepoPlan.alreadyReset(open)
+                    || operation == RepoOperation.PULL && RepoPlan.alreadyPulled(open);
             Note note = settled ? Note.info(refusal.get()) : new Note(false, refusal.get());
             setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(note)));
         } else {
@@ -3751,7 +3756,8 @@ public final class AppModel {
     }
 
     public void onLostCommitsFailure(long requestId, String message) {
-        updateDeletion(requestId, deletion -> deletion.withFailure("Cannot tell what the deletion loses: " + message));
+        updateDeletion(
+                requestId, deletion -> deletion.withFailure("Cannot tell whether the work is merged: " + message));
     }
 
     private void updateDeletion(long requestId, UnaryOperator<RepoPopup.Branches.Deletion> change) {
@@ -4947,7 +4953,7 @@ public final class AppModel {
             return setRepoPopup(Optional.of(branches.withFailure(
                     targets.size() == 1
                             ? "You are on " + name + ": switch to another branch to delete it"
-                            : "Nothing to delete: the only local branch marked is the one you are on")));
+                            : "Nothing to delete: the marked branches are checked out, here or in a worktree")));
         }
         setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion))));
         return new Effect.CountLostCommits(
@@ -5064,6 +5070,9 @@ public final class AppModel {
         }
         if (operation == RepoOperation.UPDATE_DEFAULT) {
             return RepoPlan.updateDefaultRefusal(open);
+        }
+        if (operation == RepoOperation.PULL) {
+            return RepoPlan.pullBranchRefusal(open);
         }
         if (operation == RepoOperation.DELETE_BRANCH) {
             return RepoPlan.createBranchRefusal(open)

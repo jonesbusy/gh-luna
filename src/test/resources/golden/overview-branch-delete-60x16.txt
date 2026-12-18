@@ -4,9 +4,9 @@
 │ Branch    main, up to date with origin/main              │
 │ ╭ Delete a branch ─────────────────────────────────────╮ │
 ╰─│ branch  feature/login                                │─╯
-╭ │  Delete locally  ✓ loses nothing                     │─╮
-│ │  Delete on origin  ✓ loses nothing                   │ │
-│ │› Delete locally and on origin  ✗ loses 2 commits     │ │
+╭ │  Delete locally  ✓ merged                            │─╮
+│ │  Delete on origin  ✓ merged                          │ │
+│ │› Delete locally and on origin  ✗ unmerged            │ │
 │ │ enter delete, after a confirmation · esc back        │ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
 ╭ Files 2 ─────────────────────────────────────────────────╮

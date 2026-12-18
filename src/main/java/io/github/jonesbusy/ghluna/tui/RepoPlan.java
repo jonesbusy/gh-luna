@@ -269,6 +269,10 @@ public record RepoPlan(
                 && branch.remotes().isEmpty()) {
             return Optional.of("You are on " + branch.name() + ": switch to another branch to delete it");
         }
+        if (branch.worktree().isPresent() && branch.remotes().isEmpty()) {
+            return Optional.of(branch.name() + " is checked out in another worktree: run "
+                    + branch.worktreeRemoval().orElseThrow() + " first");
+        }
         return Optional.empty();
     }
 
@@ -397,7 +401,54 @@ public record RepoPlan(
                 marked,
                 pushRefusal(open).isEmpty(),
                 // A fork's default branch may go to its parent, but n is offered where work happens: on another branch
-                pullRefusal(open).isEmpty() && !onDefaultBranch(open));
+                pullRefusal(open).isEmpty() && !onDefaultBranch(open),
+                // On the default branch, u already offers the pull
+                pullBranch(open).isPresent() && !onDefaultBranch(open));
+    }
+
+    /**
+     * The B action: bring the checked-out branch, whichever it is, up to its upstream without a merge commit, as u does
+     * on the default branch. Empty, with {@link #pullBranchRefusal} saying why, when there is nothing to pull.
+     */
+    public static Optional<Offer> pullBranch(AppState.OpenRepo open) {
+        if (pullBranchRefusal(open).isPresent()) {
+            return Optional.empty();
+        }
+        GitStatus git = open.git().orElseThrow();
+        return updateCurrent(git.branch(), git, Optional.empty())
+                .update()
+                .map(offer -> new Offer(RepoOperation.PULL, offer.text()));
+    }
+
+    /** Why B cannot pull the checked-out branch now, in words: empty when it can. */
+    public static Optional<String> pullBranchRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (cloneGone(open)) {
+            return Optional.of("GitHub no longer has " + open.repo().fullName() + ": there is nothing to pull from");
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (git.detached()) {
+            return Optional.of("Not on a branch: there is nothing to pull");
+        }
+        if (!git.clean()) {
+            return Optional.of(changesWords(git)
+                    + (git.changed() + git.untracked() == 1
+                            ? ": commit it (C) or stash it to pull"
+                            : ": commit them (C) or stash them to pull"));
+        }
+        RepoPlan plan = updateCurrent(git.branch(), git, Optional.empty());
+        return plan.update().isPresent() ? Optional.empty() : plan.blocked();
+    }
+
+    /** Whether B has nothing to pull because the branch is already up to date: information, not an error. */
+    public static boolean alreadyPulled(AppState.OpenRepo open) {
+        return open.git()
+                .filter(git -> git.clean() && !git.detached() && git.upstream().isPresent())
+                .filter(git -> git.ahead() == 0 && git.behind() == 0)
+                .isPresent();
     }
 
     private static boolean onDefaultBranch(AppState.OpenRepo open) {

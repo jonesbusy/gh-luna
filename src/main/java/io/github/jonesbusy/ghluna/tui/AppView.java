@@ -3044,6 +3044,9 @@ public final class AppView {
             return "Create the branch " + name + " from " + from + " and switch to it?"
                     + (git.clean() ? "" : " Your changes come along.");
         }
+        if (operation == RepoOperation.PULL) {
+            return RepoPlan.pullBranch(open).map(RepoPlan.Offer::text).orElse("Pull the branch") + "?";
+        }
         if (operation == RepoOperation.UPDATE_DEFAULT) {
             String branch = RepoPlan.defaultBranch(open).orElse("the default branch");
             String current = open.git().map(GitStatus::branch).orElse("the current branch");
@@ -4737,11 +4740,10 @@ public final class AppView {
                 .orElse(0);
         if (lost > 0) {
             lines.add(line(
-                    "✗ " + plural(String.valueOf(lost), "commit") + " on no other branch or tag: "
-                            + (lost == 1 ? "it is" : "they are") + " lost.",
+                    "✗ Unmerged: work that is on no other branch or tag is lost.",
                     Style.EMPTY.fg(theme.error()).bold()));
         } else {
-            lines.add(line("✓ Every commit stays on another branch or tag.", Style.EMPTY.fg(theme.success())));
+            lines.add(line("✓ Merged: the work stays on other branches.", Style.EMPTY.fg(theme.success())));
         }
         if (choice.flatMap(RepoPopup.Branches.Choice::remote).isPresent()) {
             lines.add(line(
@@ -4759,6 +4761,8 @@ public final class AppView {
         List<String> places = new ArrayList<>();
         if (current) {
             places.add("current");
+        } else if (branch.worktree().isPresent()) {
+            places.add("worktree");
         } else if (branch.local()) {
             places.add("local");
         }
@@ -4783,11 +4787,21 @@ public final class AppView {
                         fit(String.join(", ", names), Math.max(4, inner - label.length() - 1)),
                         Style.EMPTY.fg(theme.reference()).bold()))));
         deletion.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
+        // A branch another worktree holds keeps its local branch: say how to free it
+        deletion.branches().stream()
+                .filter(branch -> branch.worktree().isPresent())
+                .limit(3)
+                .forEach(branch -> {
+                    rows.add(lineElement(line(
+                            " ! " + branch.name() + " is in a worktree: remove it to delete it here",
+                            Style.EMPTY.fg(theme.warning()))));
+                    rows.add(lineElement(line("   " + branch.worktreeRemoval().orElseThrow(), theme.label())));
+                });
         if (deletion.choices().isEmpty()) {
             rows.add(lineElement(line(" Nothing to delete.", theme.label())));
         } else {
             if (deletion.lost().isEmpty() && deletion.failure().isEmpty()) {
-                rows.add(lineElement(pending("Asking git what each deletion loses")));
+                rows.add(lineElement(pending("Asking git whether the work is merged")));
             }
             List<Line> lines = new ArrayList<>();
             int cursor = deletion.clampedCursor();
@@ -4799,13 +4813,10 @@ public final class AppView {
                     spans.add(Span.styled(" · " + choice.deletions().size() + " branches", theme.label()));
                 }
                 if (deletion.lost().isPresent()) {
-                    int lost = deletion.lost().get().get(index);
                     spans.add(
-                            lost > 0
-                                    ? Span.styled(
-                                            "  ✗ loses " + plural(String.valueOf(lost), "commit"),
-                                            Style.EMPTY.fg(theme.error()))
-                                    : Span.styled("  ✓ loses nothing", Style.EMPTY.fg(theme.success())));
+                            deletion.lost().get().get(index) > 0
+                                    ? Span.styled("  ✗ unmerged", Style.EMPTY.fg(theme.error()))
+                                    : Span.styled("  ✓ merged", Style.EMPTY.fg(theme.success())));
                 }
                 lines.add(selectable(spans, index == cursor, inner));
             }
@@ -4877,9 +4888,9 @@ public final class AppView {
                 branches.onNew()
                         ? " enter create · esc clear, then close"
                         : branches.marked().isEmpty()
-                                ? " enter switch · space mark · del delete · esc clear, then close"
+                                ? " enter switch · space mark · del delete · esc close"
                                 : " space mark · del delete "
-                                        + branches.marked().size() + " marked · esc clear, then close",
+                                        + branches.marked().size() + " marked · esc close",
                 theme.label())));
         return dialog(" Switch, create or delete a branch ", rows.toArray(Element[]::new))
                 .rounded()

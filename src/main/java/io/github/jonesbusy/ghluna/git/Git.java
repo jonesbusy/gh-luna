@@ -200,33 +200,43 @@ public class Git {
      * that is also local is listed once, with the remotes that have it. Sorted by name.
      */
     public List<GitBranch> branches(Path repository) throws IOException {
-        return parseBranches(run(
+        List<String> lines = run(
                 repository,
                 List.of(
                         "for-each-ref",
-                        "--format=%(refname)%09%(upstream:track,nobracket)",
+                        "--format=%(refname)%09%(upstream:track,nobracket)%09%(worktreepath)",
                         "refs/heads",
-                        "refs/remotes")));
+                        "refs/remotes"));
+        String here = lastLine(run(repository, List.of("rev-parse", "--show-toplevel")), "");
+        return parseBranches(lines, here);
     }
 
-    /** Reads lines of a ref name, a tab, then the local branch's tracking state ("gone" once its upstream is deleted). */
-    static List<GitBranch> parseBranches(List<String> lines) {
+    /**
+     * Reads lines of a ref name, a tab, the local branch's tracking state ("gone" once its upstream is deleted), a tab,
+     * then the folder of the worktree that has it checked out. {@code here} is this clone's own folder, whose branch
+     * is the checked-out one and not another worktree's.
+     */
+    static List<GitBranch> parseBranches(List<String> lines, String here) {
         Map<String, Boolean> local = new HashMap<>();
         Map<String, Boolean> gone = new HashMap<>();
+        Map<String, String> worktrees = new HashMap<>();
         Map<String, List<String>> remotes = new HashMap<>();
         for (String line : lines) {
-            String stripped = line.strip();
-            if (stripped.isEmpty()) {
+            if (line.isBlank()) {
                 continue;
             }
-            int tab = stripped.indexOf('\t');
-            String ref = tab < 0 ? stripped : stripped.substring(0, tab);
-            String track = tab < 0 ? "" : stripped.substring(tab + 1).strip();
+            String[] fields = line.split("\t", -1);
+            String ref = fields[0].strip();
+            String track = fields.length > 1 ? fields[1].strip() : "";
+            String worktree = fields.length > 2 ? fields[2].strip() : "";
             if (ref.startsWith("refs/heads/")) {
                 String name = ref.substring("refs/heads/".length());
                 if (offered(name)) {
                     local.put(name, true);
                     gone.put(name, track.equals("gone"));
+                    if (!worktree.isEmpty() && !samePath(worktree, here)) {
+                        worktrees.put(name, worktree);
+                    }
                 }
             } else if (ref.startsWith("refs/remotes/")) {
                 String rest = ref.substring("refs/remotes/".length());
@@ -248,8 +258,21 @@ public class Git {
                                 .distinct()
                                 .sorted()
                                 .toList(),
-                        gone.getOrDefault(name, false)))
+                        gone.getOrDefault(name, false),
+                        Optional.ofNullable(worktrees.get(name))))
                 .toList();
+    }
+
+    /** Git may write a folder with other separators or through a link: both sides are resolved before comparing. */
+    private static boolean samePath(String one, String other) {
+        if (other.isEmpty()) {
+            return false;
+        }
+        try {
+            return Path.of(one).toRealPath().equals(Path.of(other).toRealPath());
+        } catch (IOException | RuntimeException unreadable) {
+            return Path.of(one).normalize().equals(Path.of(other).normalize());
+        }
     }
 
     /** A name git could read as an option is never offered, nor a remote's HEAD. */

@@ -44,7 +44,8 @@
   one popup at a time (`RepoPopup`): the branch picker (`b`, which offers a typed name no branch has as
   `CREATE_BRANCH`; `space` there marks branches in `Branches.marked`; `Delete` fills `Branches.deletion`
   with one `Branches.Choice` per way to delete the marked branches or the one under the cursor,
-  `Effect.CountLostCommits` counts what each loses, and Enter proposes `DELETE_BRANCH`; `RepoPlan.deleteBranchRefusal`
+  `Effect.CountLostCommits` checks whether each loses work (shown as merged or unmerged, never as a count), and Enter
+  proposes `DELETE_BRANCH`; `RepoPlan.deleteBranchRefusal`
   keeps the default and the checked-out branch), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
   the theme's colours), the local diff (`v`, `RepoPopup.Changes`), the commit form (`C`, `RepoPopup.Commit`, of the
   files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull

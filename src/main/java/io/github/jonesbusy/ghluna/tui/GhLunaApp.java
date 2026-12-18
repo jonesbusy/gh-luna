@@ -831,6 +831,10 @@ public final class GhLunaApp extends ToolkitApp {
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.CREATE_BRANCH, true, message, Optional.empty());
                 }
+                case PULL -> {
+                    String last = git.pull(operation.path().orElseThrow());
+                    yield new OperationResult(operation.requestId(), RepoOperation.PULL, true, last, Optional.empty());
+                }
                 case UPDATE_DEFAULT -> {
                     String message = git.updateBranch(operation.path().orElseThrow(), operation.defaultBranch());
                     yield new OperationResult(

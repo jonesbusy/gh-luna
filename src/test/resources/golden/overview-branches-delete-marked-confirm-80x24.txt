@@ -9,7 +9,7 @@
 │ Defaul│   feature/login   locally and on origin                      │       │
 │ Open  │   local-only      locally                                    │       │
 ╰───────│   renovate/maven  on origin                                  │───────╯
-╭ Files │ ✗ 1 commit on no other branch or tag: it is lost.            │───────╮
+╭ Files │ ✗ Unmerged: work that is on no other branch or tag is lost.  │───────╮
 │ ▶ src/│ ! An open pull request from any of these branches closes on  │       │
 │ README│ GitHub.                                                      │       │
 │       │                                                              │       │

@@ -8,7 +8,7 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Open  │ ? Delete feature/login locally and on origin?                │       │
-╰───────│ ✗ 2 commits on no other branch or tag: they are lost.        │───────╯
+╰───────│ ✗ Unmerged: work that is on no other branch or tag is lost.  │───────╯
 ╭ Files │ ! An open pull request from this branch closes on GitHub.    │───────╮
 │ ▶ src/│                                                              │       │
 │ README│  enter  confirm    esc  cancel                               │       │

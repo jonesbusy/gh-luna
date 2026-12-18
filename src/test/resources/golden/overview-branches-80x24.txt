@@ -11,7 +11,7 @@
 ╰───────│  feature/login   local                                       │───────╯
 ╭ Files │› feature/logout  local                                       │───────╮
 │ ▶ src/│  + new branch feat                                           │       │
-│ README│ enter switch · space mark · del delete · esc clear, then c...│       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

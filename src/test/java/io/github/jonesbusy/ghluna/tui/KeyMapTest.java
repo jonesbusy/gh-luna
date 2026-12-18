@@ -456,6 +456,8 @@ class KeyMapTest {
         assertEquals(Command.DELETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DELETE), KeyMap.Mode.FILTER));
         assertEquals(Command.UPDATE, KeyMap.actionFor(KeyEvent.ofChar('u'), KeyMap.Mode.BROWSE));
         assertEquals(Command.UPDATE_DEFAULT, KeyMap.actionFor(KeyEvent.ofChar('U'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.BRANCHES, KeyMap.actionFor(KeyEvent.ofChar('b'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.PULL_BRANCH, KeyMap.actionFor(KeyEvent.ofChar('B'), KeyMap.Mode.BROWSE));
         assertEquals(Command.BACKSPACE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.EDIT));
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.EDIT));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.EDIT));

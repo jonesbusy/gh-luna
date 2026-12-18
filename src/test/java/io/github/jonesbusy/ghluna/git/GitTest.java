@@ -261,13 +261,15 @@ class GitTest {
                         new GitBranch("a", true, List.of("origin", "upstream"), false),
                         new GitBranch("b/c", false, List.of("origin"), false),
                         new GitBranch("old", true, List.of(), true)),
-                Git.parseBranches(List.of(
-                        "refs/heads/a\t",
-                        "refs/heads/old\tgone",
-                        "refs/remotes/origin/HEAD\t",
-                        "refs/remotes/upstream/a\t",
-                        "refs/remotes/origin/a\t",
-                        "refs/remotes/origin/b/c\t")));
+                Git.parseBranches(
+                        List.of(
+                                "refs/heads/a\t",
+                                "refs/heads/old\tgone",
+                                "refs/remotes/origin/HEAD\t",
+                                "refs/remotes/upstream/a\t",
+                                "refs/remotes/origin/a\t",
+                                "refs/remotes/origin/b/c\t"),
+                        "/work/clone"));
     }
 
     @Test
@@ -285,6 +287,34 @@ class GitTest {
         assertEquals(
                 new GitBranch("feature", true, List.of(), true),
                 git.branches(clone).getFirst());
+    }
+
+    @Test
+    void aBranchCheckedOutInAnotherWorktreeSaysWhere() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Path elsewhere = dir.resolve("elsewhere");
+        run(clone, "worktree", "add", "--quiet", "-b", "side", elsewhere.toString());
+
+        List<GitBranch> branches = git.branches(clone);
+
+        GitBranch side = branches.stream()
+                .filter(branch -> branch.name().equals("side"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                elsewhere.toRealPath(), Path.of(side.worktree().orElseThrow()).toRealPath());
+        assertTrue(side.worktreeRemoval().orElseThrow().startsWith("git worktree remove "));
+        GitBranch main = branches.stream()
+                .filter(branch -> branch.name().equals("main"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(main.worktree().isEmpty(), "the clone's own branch is not another worktree's");
+        assertThrows(
+                IOException.class,
+                () -> git.deleteBranch(clone, new BranchDeletion("side", true, Optional.empty())),
+                "git refuses it");
     }
 
     @Test
@@ -537,7 +567,7 @@ class GitTest {
     void aBranchNameGitCouldReadAsAnOptionIsNeverOffered() {
         assertEquals(
                 List.of(GitBranch.local("a")),
-                Git.parseBranches(List.of("refs/heads/a", "refs/remotes/origin/--orphan=evil", "refs/heads/-x")));
+                Git.parseBranches(List.of("refs/heads/a", "refs/remotes/origin/--orphan=evil", "refs/heads/-x"), ""));
     }
 
     @Test

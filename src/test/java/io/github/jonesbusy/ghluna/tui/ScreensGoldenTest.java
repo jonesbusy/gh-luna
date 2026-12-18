@@ -637,6 +637,30 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void featureBranchBehindOffersAPull80x24() throws IOException {
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 1, 0, 0));
+        assertGolden("overview-feature-behind-80x24.txt", model, 80, 24);
+        model.update(Command.PULL_BRANCH);
+        assertGolden("overview-pull-branch-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void branchInAWorktree80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(
+                load.requestId(),
+                List.of(
+                        new GitBranch("side", true, List.of("origin"), false, Optional.of("/work/gh-luna-side")),
+                        new GitBranch("main", true, List.of("origin"), false)));
+        assertGolden("overview-branches-worktree-80x24.txt", model, 80, 24);
+        Effect.CountLostCommits count = (Effect.CountLostCommits) model.update(Command.DELETE);
+        model.onLostCommits(count.requestId(), List.of(0));
+        assertGolden("overview-branch-delete-worktree-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void updateDefaultBranchAwaitingEnter80x24() throws IOException {
         AppModel model =
                 CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 0, 0, 0));

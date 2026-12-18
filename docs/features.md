@@ -103,7 +103,11 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   error says how to fix it.
 - **Git on a clone:** `u` updates the branch, or switches to the default branch and updates it, without merge
   commits. `U` updates the default branch from its upstream while you stay on your branch, with your changes left as
-  they are: a fast-forward only, refused when the default branch has commits its upstream lacks. `b` picks any local or remote branch, filtered as you type, to switch to and update. `w` resets the branch
+  they are: a fast-forward only, refused when the default branch has commits its upstream lacks. `B` pulls the
+  branch you are on from its upstream, without a merge commit: on a feature branch, it brings in what was pushed
+  there (a merge commit from GitHub's *Update branch*, for example). It waits until no file is changed, and the
+  status bar leads with `B pull` when the branch is behind. `b` picks any local or remote branch, filtered as you
+  type, to switch to and update. `w` resets the branch
   to its upstream (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped,
   untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is
   refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
@@ -118,15 +122,17 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   Each step waits for `Ctrl+S`, then `Enter` in the confirmation, and a refusal says what to do first. The status
   bar of the overview leads with the step the clone allows now: `C commit all` (or `commit 2 marked`), `P push`, `n
   pull request` on a pushed branch with no open pull request, and `space mark` while there is something to commit.
-- **Branch cleanup:** the branch picker (`b`) says where each branch lives: `local`, or `current` for the one checked
-  out, then each remote that has it, and `! gone` when its remote branch was deleted (every fetch prunes the remote
+- **Branch cleanup:** the branch picker (`b`) says where each branch lives: `local`, `current` for the one checked
+  out, or `worktree` for one another worktree has checked out, then each remote that has it, and `! gone` when its remote branch was deleted (every fetch prunes the remote
   branches deleted since the last one). `space` marks branches, even across filters, and `Delete` lists the ways to
   delete the marked ones, or the one under the cursor: the local branches, their copies on one remote, or both. A
-  branch takes part only where it lives. Next to each way, git counts the commits that no other branch, remote branch
-  or tag has, which the deletion loses (branches deleted together are counted together). `Enter` proposes the one
-  under the cursor, and the confirmation lists each branch, names what is lost, in red, and warns that deleting a
-  remote branch closes an open pull request from it. The repository's default branch is never offered, and the branch
-  checked out can only go on a remote. A remote branch goes first: when the remote refuses, the local branch stays.
+  branch takes part only where it lives. Next to each way, git tells whether the work is `merged`: every commit is
+  still on another branch, remote branch or tag; or `unmerged`, and the deletion loses some work (branches deleted
+  together are checked together). `Enter` proposes the one under the cursor, and the confirmation lists each branch,
+  says in red when work is lost, and warns that deleting a remote branch closes an open pull request from it. The
+  repository's default branch is never offered, and the branch checked out can only go on a remote. Neither can a
+  branch another worktree holds, since git refuses it: the popup gives the `git worktree remove` command that frees
+  it. A remote branch goes first: when the remote refuses, the local branch stays.
   One branch that fails does not stop the others, and the note says which are left. The picker opens again
   afterwards.
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,

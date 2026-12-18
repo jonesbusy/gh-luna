@@ -12,7 +12,7 @@
 ╭ Files │  local-only      local                                       │───────╮
 │ ▶ src/│  main            current · origin · upstream                 │       │
 │ README│  renovate/maven  origin                                      │       │
-│       │ enter switch · space mark · del delete · esc clear, then c...│       │
+│       │ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

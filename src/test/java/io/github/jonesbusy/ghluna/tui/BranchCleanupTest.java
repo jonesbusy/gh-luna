@@ -230,4 +230,59 @@ class BranchCleanupTest {
         model.update(Command.UPDATE_DEFAULT);
         assertEquals(Optional.of(RepoOperation.UPDATE), model.state().open().proposed());
     }
+
+    @Test
+    void capitalBPullsTheCheckedOutFeatureBranch() {
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 1, 0, 0));
+
+        model.update(Command.PULL_BRANCH);
+        assertEquals(Optional.of(RepoOperation.PULL), model.state().open().proposed());
+
+        Effect.Run run = assertInstanceOf(Effect.Run.class, model.update(Command.OPEN));
+        assertEquals(RepoOperation.PULL, run.operation());
+    }
+
+    @Test
+    void capitalBOnABranchUpToDateSaysSoAsInformation() {
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 0, 0, 0));
+        model.update(Command.PULL_BRANCH);
+        assertTrue(model.state().open().proposed().isEmpty());
+        AppState.OpenRepo.Note note = model.state().open().note().orElseThrow();
+        assertEquals("feature is up to date with origin/feature", note.text());
+        assertTrue(note.info(), "up to date is information, not an error");
+    }
+
+    @Test
+    void capitalBWaitsForChangesToBeCommitted() {
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 1, 2, 0));
+        model.update(Command.PULL_BRANCH);
+        assertTrue(model.state().open().proposed().isEmpty());
+        assertEquals(
+                "2 changed files: commit them (C) or stash them to pull",
+                model.state().open().note().orElseThrow().text());
+    }
+
+    @Test
+    void aBranchInAnotherWorktreeGoesOnlyOnItsRemote() {
+        GitBranch side = new GitBranch("side", true, List.of("origin"), false, Optional.of("/work/side"));
+        AppModel model = picker(side, MAIN);
+
+        Effect.CountLostCommits count = assertInstanceOf(Effect.CountLostCommits.class, model.update(Command.DELETE));
+
+        assertEquals(List.of(List.of(new BranchDeletion("side", false, Optional.of("origin")))), count.choices());
+    }
+
+    @Test
+    void aBranchOnlyInAnotherWorktreeIsRefusedWithTheCommandToRemoveIt() {
+        GitBranch side = new GitBranch("side", true, List.of(), false, Optional.of("/work/side"));
+        AppModel model = picker(side, MAIN);
+
+        assertEquals(Effect.NONE, model.update(Command.DELETE));
+        assertEquals(
+                "side is checked out in another worktree: run git worktree remove /work/side first",
+                branches(model).failure().orElseThrow());
+    }
 }
