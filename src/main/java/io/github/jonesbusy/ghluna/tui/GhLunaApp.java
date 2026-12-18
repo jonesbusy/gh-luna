@@ -450,6 +450,8 @@ public final class GhLunaApp extends ToolkitApp {
                 editing = edit;
                 quit();
             }
+            case AppModel.Effect.LoadLocalDiff load ->
+                Thread.ofVirtual().name("gh-luna-local-diff").start(() -> loadLocalDiff(load));
             case AppModel.Effect.ReadFile read ->
                 Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
             case AppModel.Effect.LoadLabels load ->
@@ -970,6 +972,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onBranchesFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadLocalDiff(AppModel.Effect.LoadLocalDiff load) {
+        try {
+            List<FileDiff> files = git.diff(load.checkout());
+            post(() -> model.onLocalDiff(load.requestId(), files));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onLocalDiffFailure(load.requestId(), message));
         }
     }
 

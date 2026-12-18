@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 2   Issues 1   Actions   Releases
+╭ ╭ Local changes ───────────────────────────────────────────────────────────╮─╮
+│ │ Against the last commit · 2 files · +3 -1                                │ │
+│ │ M README.md +1 -1                                                        │ │
+│ │ A notes.txt +2 -0                                                        │ │
+╰─│                                                                          │─╯
+╭ │ ▌ README.md  +1 -1                                                       │─╮
+│ │ @@ -1 +1 @@                                                              │ │
+│ │ -# old                                                                   │ │
+│ │ +# gh-luna                                                               │ │
+╰─│                                                                          │─╯
+  │ ▌ notes.txt  +2 -0                                                       │
+  │ @@ -0,0 +1,2 @@                                                          │
+  │ +one                                                                     │
+  │ +two                                                                     │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │ ↑↓ scroll · ←→ file · esc close                                          │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  scroll  ←→  file  pgup/dn  page  esc  close  q  quit              ✓ 13:00

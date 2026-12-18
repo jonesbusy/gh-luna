@@ -24,7 +24,7 @@ confirm it.
   already reviewed, in one screen.
 - **Inbox:** your unread GitHub notifications. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
-  fork and sync, with a file viewer that hands a file to your editor (`e`). From the list, sync forks, delete your forks or the clones of
+  fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`). From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, or change visibility, on one repository or up to 20 marked ones.
 - **Pull requests:** reviews, checks, diff, commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
   update the branch (merge commit or rebase), toggle draft, re-run a flaky check, or ask Copilot for a review.

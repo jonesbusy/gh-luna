@@ -94,7 +94,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   or not, carries a letter: `A` added, `U` untracked, `M` modified, `D` deleted (still listed), `R` renamed and `C` in
   conflict. A folder that holds a changed file carries a `•`. Enter on a file shows it, read-only, with syntax
   colours for common languages; files over 1 MB, binary files and files that are not UTF-8 are not shown. `e` opens
-  the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits.
+  the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits. `v` shows the
+  diff of the clone against its last commit, staged or not, then each untracked file as a new one, in the same popup
+  as a pull request's diff; it opens at the file under the cursor when that file changed. Nothing is staged.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the

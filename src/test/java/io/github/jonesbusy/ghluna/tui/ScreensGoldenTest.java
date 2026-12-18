@@ -761,6 +761,20 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void localChanges80x24() throws IOException {
+        AppModel model = insideAClone();
+        AppModel.Effect.LoadLocalDiff load = (AppModel.Effect.LoadLocalDiff) model.update(Command.VIEW_DIFF);
+        model.onLocalDiff(
+                load.requestId(),
+                List.of(
+                        new io.github.jonesbusy.ghluna.github.FileDiff(
+                                "README.md", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-# old\n+# gh-luna")),
+                        new io.github.jonesbusy.ghluna.github.FileDiff(
+                                "notes.txt", "", "added", 2, 0, Optional.of("@@ -0,0 +1,2 @@\n+one\n+two"))));
+        assertGolden("local-diff-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void theFileUnderTheCursorStaysOnScreen() {
         AppModel model = insideAClone();
         List<String> paths = new java.util.ArrayList<>();

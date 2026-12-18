@@ -209,6 +209,7 @@ public final class AppView {
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches -> branchDialog(branches, width, height);
                         case RepoPopup.File file -> fileDialog(file, width, height);
+                        case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.NewIssue issue ->
                             newIssueDialog(issue, state.open().repo(), width, height);
                         case RepoPopup.Workflows workflows -> workflowsDialog(workflows, state.open(), width, height);
@@ -3117,6 +3118,7 @@ public final class AppView {
             return switch (state.repoPopup().get()) {
                 case RepoPopup.Branches ignored -> KeyMap.BRANCH_HINTS;
                 case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
+                case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
@@ -4678,23 +4680,59 @@ public final class AppView {
      * → jump between files.
      */
     private Element diffDialog(PullPopup.Diff diff, PullScreen pull, int width, int height) {
-        List<Element> elements = new ArrayList<>();
-        int visible = diffRows(height, diff);
-        String position = "";
         String subject = diff.commit()
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha())
                 .orElse(" #" + pull.number());
+        String keys = diff.commit().isPresent()
+                ? " ↑↓ scroll · ←→ file · esc back"
+                : " ↑↓ scroll · ←→ file · tab commits · esc close";
+        String title = diff.commit()
+                .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
+                .orElse(" Diff ");
+        return diffDialog(diff, subject, title, keys, true, "Asking GitHub for the changed files", width, height);
+    }
+
+    /** The changes of the clone against its last commit, in the pull request's diff popup. */
+    private Element localDiffDialog(RepoPopup.Changes changes, int width, int height) {
+        return diffDialog(
+                changes.diff(),
+                " Against the last commit",
+                " Local changes ",
+                " ↑↓ scroll · ←→ file · esc close",
+                false,
+                "Asking git for the changes",
+                width,
+                height);
+    }
+
+    /**
+     * @param onGitHub whether the files are a pull request's, which GitHub lists a page at a time and shows when they
+     *     have no patch here
+     */
+    private Element diffDialog(
+            PullPopup.Diff diff,
+            String subject,
+            String title,
+            String keys,
+            boolean onGitHub,
+            String asking,
+            int width,
+            int height) {
+        List<Element> elements = new ArrayList<>();
+        int visible = diffRows(height, diff);
+        String position = "";
         if (diff.files().isPresent()) {
             List<FileDiff> files = diff.files().get();
             int additions = files.stream().mapToInt(FileDiff::additions).sum();
             int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
-            String more = diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
+            String more =
+                    onGitHub && diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
             elements.add(lineElement(line(
                     subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions + " -"
                             + deletions,
                     theme.label())));
             List<DiffText.Row> rows =
-                    DiffText.layout(files, readerTextWidth(width)).rows();
+                    DiffText.layout(files, readerTextWidth(width), onGitHub).rows();
             int start = Math.min(Math.max(0, diff.scroll()), Math.max(0, rows.size() - visible));
             int end = Math.min(rows.size(), start + visible);
             List<Line> text = new ArrayList<>();
@@ -4707,18 +4745,12 @@ public final class AppView {
             elements.add(lineElement(line(subject, theme.label())));
             elements.add(lines(List.of(diff.failure()
                     .map(message -> failure("Cannot read the files: " + message))
-                    .orElseGet(() -> pending("Asking GitHub for the changed files")))));
+                    .orElseGet(() -> pending(asking)))));
         }
         diff.failure()
                 .filter(ignored -> diff.files().isPresent())
                 .ifPresent(message -> elements.add(lineElement(failure(message))));
-        String keys = diff.commit().isPresent()
-                ? " ↑↓ scroll · ←→ file · esc back"
-                : " ↑↓ scroll · ←→ file · tab commits · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
-        String title = diff.commit()
-                .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
-                .orElse(" Diff ");
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
