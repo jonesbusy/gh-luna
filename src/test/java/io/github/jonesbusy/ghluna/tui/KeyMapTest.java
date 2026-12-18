@@ -19,7 +19,7 @@ class KeyMapTest {
     @Test
     void mapsKeysInBrowseMode() {
         assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('q'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
+        assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.REFRESH, KeyMap.actionFor(KeyEvent.ofChar('r'), KeyMap.Mode.BROWSE));
         assertEquals(Command.TOGGLE_HELP, KeyMap.actionFor(KeyEvent.ofChar('?'), KeyMap.Mode.BROWSE));
         assertEquals(Command.SHOW_PICKER, KeyMap.actionFor(KeyEvent.ofChar('p'), KeyMap.Mode.BROWSE));
@@ -349,7 +349,7 @@ class KeyMapTest {
         assertEquals(Command.BACKSPACE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.FILTER));
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.FILTER));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.FILTER));
-        assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.FILTER));
+        assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.FILTER));
     }
 
     @Test
@@ -454,7 +454,7 @@ class KeyMapTest {
         assertEquals(Command.BACKSPACE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.EDIT));
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.EDIT));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.EDIT));
-        assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+        assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
         // Tab moves between an editor's fields; an editor with one field ignores it, so it never leaves the editor
         assertEquals(Command.NEXT_TAB, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.EDIT));
     }

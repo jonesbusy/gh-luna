@@ -438,6 +438,9 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
+        if (state.quitAsked() && !(action instanceof Command)) {
+            return Effect.NONE;
+        }
         return switch (action) {
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
@@ -517,6 +520,34 @@ public final class AppModel {
     }
 
     private Effect command(Command command, int pageRows) {
+        if (command == Command.EXIT) {
+            return Effect.QUIT;
+        }
+        if (state.quitAsked()) {
+            return quitCommand(command);
+        }
+        Effect effect = dispatch(command, pageRows);
+        // Every screen answers q with Quit: ask here once rather than in each of them
+        if (effect instanceof Effect.Quit) {
+            state = state.withQuitAsked(true);
+            return Effect.NONE;
+        }
+        return effect;
+    }
+
+    /** The quit confirmation: Enter or q again quits, Esc goes back to the screen, every other key is ignored. */
+    private Effect quitCommand(Command command) {
+        return switch (command) {
+            case QUIT, OPEN -> Effect.QUIT;
+            case CLOSE_OVERLAY -> {
+                state = state.withQuitAsked(false);
+                yield Effect.NONE;
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect dispatch(Command command, int pageRows) {
         // The help hides every dialog: a key must not propose or confirm what the user cannot see
         if (state.helpVisible()) {
             return switch (command) {
@@ -707,6 +738,7 @@ public final class AppModel {
                 }
                 yield Effect.NONE;
             }
+            case EXIT -> Effect.QUIT;
             case NONE -> Effect.NONE;
         };
     }

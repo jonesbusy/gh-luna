@@ -26,7 +26,8 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job) |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
 | `?` | Show or hide help |
-| `q`, `Ctrl+C` | Quit |
+| `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
+| `Ctrl+C` | Quit at once, even while typing |
 
 ## Lists
 

@@ -833,6 +833,9 @@ public final class KeyMap {
     public static final List<Hint> CONTEXT_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
 
+    /** The quit confirmation: q again quits too. */
+    public static final List<Hint> QUIT_HINTS = List.of(new Hint("enter q", "quit"), new Hint("esc", "cancel"));
+
     public static final List<Hint> CONFIRM_HINTS =
             List.of(new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
@@ -873,13 +876,13 @@ public final class KeyMap {
             new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
             new Hint("v e l g C b", "Diff, title, labels, Copilot, checks, update"),
             new Hint("esc", "Close, or leave a repository (back home)"),
-            new Hint("? q", "Show or hide this help; quit (or ctrl+c)"));
+            new Hint("? q", "Help; quit after a question (ctrl+c: at once)"));
 
     private KeyMap() {}
 
     public static Action actionFor(KeyEvent event, Mode mode) {
         if (event.isCtrlC()) {
-            return Command.QUIT;
+            return Command.EXIT;
         }
         if (event.isKey(KeyCode.ESCAPE)) {
             return Command.CLOSE_OVERLAY;

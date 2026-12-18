@@ -95,6 +95,8 @@
 - The status bar lists the keys that work on the current screen, most relevant first. On a narrow terminal, "back to
   …" shortens to "back", then the least useful hints go first. Never drop `? help` or `q quit`. What runs and what the
   last change reported take one line above the status bar, only while there is something to say.
+- `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
+  quit popup, where Enter or `q` quits and Esc stays. `Ctrl+C` (`Command.EXIT`) quits at once from any mode.
 
 ## Keys
 

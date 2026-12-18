@@ -172,6 +172,9 @@ public final class AppView {
         if (state.helpVisible()) {
             return stack(screen, help(width, height));
         }
+        if (state.quitAsked()) {
+            return stack(screen, quitDialog(width));
+        }
         if (state.repoAction().isPresent()) {
             return stack(screen, repoActionDialog(state.repoAction().get(), width, height));
         }
@@ -3049,6 +3052,9 @@ public final class AppView {
     }
 
     static List<KeyMap.Hint> hintsFor(AppState state) {
+        if (state.quitAsked()) {
+            return KeyMap.QUIT_HINTS;
+        }
         if (state.repoAction().isPresent()) {
             RepoAction action = state.repoAction().get();
             if (action.finished()) {
@@ -3939,6 +3945,23 @@ public final class AppView {
                 .borderColor(danger ? theme.error() : theme.accent())
                 .width(dialogWidth)
                 .length(rows.size() + 2));
+    }
+
+    /** The question q asks before gh-luna exits. */
+    private Element quitDialog(int width) {
+        Line chips = Line.from(
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" quit   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel()));
+        Element[] rows = {
+            lineElement(padded(questionLine("Quit gh-luna?"))), lineElement(Line.empty()), lineElement(padded(chips))
+        };
+        return dialog(" Quit ", rows)
+                .rounded()
+                .borderColor(theme.accent())
+                .width(confirmWidth(width))
+                .length(rows.length + 2);
     }
 
     /** One thread is named by its title, several are counted. */
