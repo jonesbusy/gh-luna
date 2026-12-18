@@ -4366,13 +4366,8 @@ public final class AppModel {
 
     /** The list learns of a clone made or found here, so opening the repository again finds it without a new scan. */
     private void rememberClone(RepoRef repo, Path path) {
-        PickerState picker = state.picker();
-        List<LocalClone> locals = new ArrayList<>(picker.locals().stream()
-                .filter(clone -> !clone.repo().equals(repo))
-                .toList());
         Remote origin = new Remote("origin", "https://github.com/" + repo.fullName() + ".git");
-        locals.add(new LocalClone(repo, path, new Match(origin, repo)));
-        setPicker(picker.withLocals(locals));
+        setPicker(state.picker().withRemembered(new LocalClone(repo, path, new Match(origin, repo))));
     }
 
     /** Enter on a pull request in the list: opens it and asks GitHub for its details. Nothing changes on GitHub. */
