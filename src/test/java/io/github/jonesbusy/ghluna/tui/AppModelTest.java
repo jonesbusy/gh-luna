@@ -595,6 +595,50 @@ class AppModelTest {
     }
 
     @Test
+    void aScanThatStartedBeforeACloneKeepsTheCloneWhenItAnswers() {
+        AppModel model = loaded(picker());
+        long id =
+                find(model.update(Command.REFRESH), AppModel.Effect.Load.class).requestId();
+        model.onRemote(id, new RepoListing.Listed("octocat", "test", List.of(GH_LUNA, DOTFILES, PLUGIN)));
+        for (int i = 0; i < 3; i++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        model.update(Command.OPEN);
+        RepoRef repo = model.state().open().repo();
+        model.update(Command.CHANGE_SCOPE);
+        AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        model.onOperationDone(new OperationResult(
+                run.requestId(), RepoOperation.CLONE, true, "Cloned", Optional.of(Path.of("/work/dotfiles"))));
+
+        model.onLocals(id, List.of(clone(GH_LUNA, "/work/gh-luna")));
+
+        List<LocalClone> locals = model.state().picker().locals();
+        assertTrue(locals.stream().anyMatch(clone -> clone.repo().equals(GH_LUNA)), "the scan's own clones");
+        assertTrue(
+                locals.stream()
+                        .anyMatch(clone ->
+                                clone.repo().equals(repo) && clone.path().equals(Path.of("/work/dotfiles"))),
+                "the clone made while the scan ran");
+    }
+
+    @Test
+    void aNewLoadForgetsTheClonesItsScanCanFind() {
+        AppModel model = openRow(3);
+        RepoRef repo = model.state().open().repo();
+        model.update(Command.CHANGE_SCOPE);
+        AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        model.onOperationDone(new OperationResult(
+                run.requestId(), RepoOperation.CLONE, true, "Cloned", Optional.of(Path.of("/work/dotfiles"))));
+
+        PickerState picker =
+                model.state().picker().withLoad(model.state().picker().requestId() + 1);
+
+        assertTrue(picker.remembered().isEmpty(), "a scan started after the clone sees it on disk");
+        assertTrue(picker.withLocals(List.of()).locals().stream()
+                .noneMatch(clone -> clone.repo().equals(repo)));
+    }
+
+    @Test
     void aCloneAlreadyOnDiskIsUsedInsteadOfOffered() {
         AppModel model = openRow(3);
         AppState.OpenRepo open = model.state().open();

@@ -55,6 +55,28 @@ class ListCacheTest {
     }
 
     @Test
+    void anOlderAnswerNeverReplacesANewerSavedOne() throws IOException {
+        ListCache.Entry newer = new ListCache.Entry(
+                Optional.of("W/\"new\""), CONFIRMED.plusSeconds(5), JSON.readTree("[{\"number\":43}]"));
+        cache().write(TOKEN, REQUEST, newer);
+
+        cache().write(TOKEN, REQUEST, entry());
+
+        assertEquals(newer, cache().read(TOKEN, REQUEST).orElseThrow());
+    }
+
+    @Test
+    void aNewerAnswerReplacesTheSavedOne() throws IOException {
+        cache().write(TOKEN, REQUEST, entry());
+        ListCache.Entry newer = new ListCache.Entry(
+                Optional.of("W/\"new\""), CONFIRMED.plusSeconds(5), JSON.readTree("[{\"number\":43}]"));
+
+        cache().write(TOKEN, REQUEST, newer);
+
+        assertEquals(newer, cache().read(TOKEN, REQUEST).orElseThrow());
+    }
+
+    @Test
     void anAnswerWithoutAnEtagIsSavedToo() throws IOException {
         ListCache.Entry noTag = new ListCache.Entry(Optional.empty(), CONFIRMED, entry().body());
         cache().write(TOKEN, REQUEST, noTag);

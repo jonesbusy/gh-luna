@@ -96,6 +96,32 @@ class RepoBulkTest {
     }
 
     @Test
+    void aPullRequestScreenWaitsForTheRepositoryBulkToFinish() {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MERGE);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        long pull = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullDetail(pull, PullFixtures.detail(PullFixtures.clean()));
+
+        assertEquals(Effect.NONE, model.update(Command.MERGE));
+        PullScreen screen = model.state().open().work().pull().orElseThrow();
+        assertTrue(screen.popup().isEmpty(), "no merge popup while the bulk runs");
+        assertEquals(
+                "Wait for the running operation to finish",
+                screen.note().orElseThrow().text());
+
+        model.update(Command.APPROVE);
+        assertTrue(model.state().open().work().pull().orElseThrow().proposed().isEmpty());
+
+        model.onBulkDone(new BulkResult(run.requestId(), PullOperation.MERGE, List.of()));
+        model.update(Command.APPROVE);
+        assertEquals(
+                Optional.of(PullOperation.APPROVE),
+                model.state().open().work().pull().orElseThrow().proposed());
+    }
+
+    @Test
     void escCancelsTheProposalThenDropsTheMarks() {
         AppModel model = pulls();
         selectPull(model, 42);

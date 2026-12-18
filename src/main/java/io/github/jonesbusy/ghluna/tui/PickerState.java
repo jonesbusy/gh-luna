@@ -37,6 +37,7 @@ import java.util.Set;
  * @param cursor index into {@link #rows()}
  * @param gone local clones whose repository GitHub answered "not found" for, in the latest load
  * @param sort the order of the repositories inside each group
+ * @param remembered clones made or found since the latest load started, which its scan may have missed
  */
 public record PickerState(
         Path root,
@@ -53,7 +54,8 @@ public record PickerState(
         Set<String> folded,
         int cursor,
         Set<RepoRef> gone,
-        RepoSort sort) {
+        RepoSort sort,
+        List<LocalClone> remembered) {
 
     /**
      * The scope dialog.
@@ -92,6 +94,7 @@ public record PickerState(
         folded = Set.copyOf(folded);
         gone = Set.copyOf(gone);
         sort = sort == null ? RepoSort.NAME : sort;
+        remembered = remembered == null ? List.of() : List.copyOf(remembered);
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
@@ -110,7 +113,8 @@ public record PickerState(
                 Set.of(),
                 0,
                 Set.of(),
-                RepoSort.NAME);
+                RepoSort.NAME,
+                List.of());
     }
 
     public PickerState withLoad(long newRequestId) {
@@ -129,20 +133,68 @@ public record PickerState(
                 folded,
                 0,
                 Set.of(),
-                sort);
+                sort,
+                List.of());
     }
 
     /** GitHub's "not found" for local clones of this load: their rows say the repository is gone. */
     public PickerState withGone(Set<RepoRef> value) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, value, sort);
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                value,
+                sort,
+                remembered);
     }
 
+    /** The scan's answer, with the clones remembered since the load started that it did not find yet. */
     public PickerState withLocals(List<LocalClone> found) {
+        List<LocalClone> merged = new ArrayList<>(found);
+        for (LocalClone clone : remembered) {
+            merged.removeIf(local -> local.repo().equals(clone.repo()));
+            merged.add(clone);
+        }
         return new PickerState(
-                root, requestId, true, found, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, gone, sort);
+                root,
+                requestId,
+                true,
+                merged,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                sort,
+                remembered);
+    }
+
+    /** A clone made or found here: listed now, and kept when the running scan answers without it. */
+    public PickerState withRemembered(LocalClone clone) {
+        List<LocalClone> list = new ArrayList<>(locals);
+        list.removeIf(local -> local.repo().equals(clone.repo()));
+        list.add(clone);
+        List<LocalClone> kept = new ArrayList<>(remembered);
+        kept.removeIf(local -> local.repo().equals(clone.repo()));
+        kept.add(clone);
+        return new PickerState(
+                root, requestId, scanned, list, current, scope, remote, owners, context, filter, filtering, folded,
+                cursor, gone, sort, kept);
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -161,7 +213,8 @@ public record PickerState(
                 folded,
                 cursor,
                 gone,
-                sort);
+                sort,
+                remembered);
     }
 
     public PickerState withOwners(RepoListing.Owners found) {
@@ -180,45 +233,130 @@ public record PickerState(
                 folded,
                 cursor,
                 gone,
-                sort);
+                sort,
+                remembered);
     }
 
     public PickerState withContext(Context value) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, value, filter, filtering, folded,
-                cursor, gone, sort);
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                value,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                sort,
+                remembered);
     }
 
     public PickerState withScope(RepoScope value) {
         return new PickerState(
-                root, requestId, scanned, locals, current, value, remote, owners, context, filter, filtering, folded, 0,
-                gone, sort);
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                value,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                0,
+                gone,
+                sort,
+                remembered);
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, context, value, typing, folded,
-                newCursor, gone, sort);
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                value,
+                typing,
+                folded,
+                newCursor,
+                gone,
+                sort,
+                remembered);
     }
 
     public PickerState withFolded(Set<String> value) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, value,
-                cursor, gone, sort);
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                value,
+                cursor,
+                gone,
+                sort,
+                remembered);
     }
 
     public PickerState withCursor(int newCursor) {
         return new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
-                newCursor, gone, sort);
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                newCursor,
+                gone,
+                sort,
+                remembered);
     }
 
     /** A new order keeps the cursor on the repository it was on. */
     public PickerState withSort(RepoSort value) {
         Optional<RepoRef> before = selected().map(Entry::repo);
         PickerState next = new PickerState(
-                root, requestId, scanned, locals, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, gone, value);
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                value,
+                remembered);
         if (before.isEmpty()) {
             return next;
         }

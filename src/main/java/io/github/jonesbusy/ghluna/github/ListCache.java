@@ -37,7 +37,10 @@ public class ListCache {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rwx------");
 
-    /** What GitHub last said about a request: its ETag, when it last confirmed the answer, and the response body. */
+    /**
+     * What GitHub last said about a request: its ETag, when it last confirmed the answer (when the request that
+     * confirmed it started), and the response body.
+     */
     record Entry(Optional<String> etag, Instant confirmedAt, JsonNode body) {}
 
     private final Path root;
@@ -72,8 +75,15 @@ public class ListCache {
         }
     }
 
-    /** Replaces the saved answer. A failure to write is ignored: the next open fetches again. */
-    void write(Token token, String request, Entry entry) {
+    /**
+     * Replaces the saved answer, unless the saved one was confirmed later: a slow read that finishes after a newer one
+     * never puts its older answer back. A failure to write is ignored: the next open fetches again.
+     */
+    synchronized void write(Token token, String request, Entry entry) {
+        Optional<Entry> saved = read(token, request);
+        if (saved.isPresent() && saved.get().confirmedAt().isAfter(entry.confirmedAt())) {
+            return;
+        }
         ObjectNode node = JSON.createObjectNode();
         node.put("version", VERSION);
         node.put("etag", entry.etag().orElse(null));

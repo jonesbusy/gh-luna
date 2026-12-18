@@ -122,7 +122,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   GitHub's *Re-run* does for a flaky test, and `Enter` confirms. A GitHub Actions check re-runs its job. A check of
   another app (Jenkins, CircleCI, …) is asked again of that app, which decides whether to run it: GitHub accepts this
   from some tokens only (not from a classic personal access token), and gh-luna shows GitHub's answer when it refuses.
-  A commit status cannot be re-run, and a check still running is refused.
+  A commit status cannot be re-run, and a check still running is refused. The checks are read again a few seconds
+  after GitHub accepts, once the new run has started.
 - **Workflow runs awaiting approval:** GitHub holds the workflow runs of a pull request from a fork until a maintainer
   approves them, typically when the author is new to the repository. A held run has no check yet, so the checks tile
   says `! 1 workflow run awaits approval` where it would otherwise say no checks were reported. `C` lists the held runs
@@ -130,7 +131,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   names the runs, the fork and the author, and warns that approving runs the author's code on the repository's
   runners. It also reads the pull request's files: a change under `.github/` (workflows, actions, their settings) is
   named in red, since the run follows those files as the pull request wrote them. When the files cannot all be read,
-  it says so rather than reporting no change. Approving needs `Actions: Read and write`.
+  it says so rather than reporting no change. Approving needs `Actions: Read and write`. The checks are read again a
+  few seconds after GitHub accepts, once the approved runs have started.
 - **Merge popup:** `m` lists the merges the pull request accepts now, one row per method the repository allows
   (merge commit, squash, rebase). Where a required review or check is still missing and the repository allows
   auto-merge, it offers auto-merge with each method; where auto-merge is on, it offers to turn it off. An admin, or
@@ -168,7 +170,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   issue when the repository allows one, then its contact links, which `o` opens in the browser. An issue form becomes the Markdown GitHub writes from
   it, one `###` heading per field; what the form shows around a field goes in HTML comments that GitHub does not show.
   `Tab` moves between the title and the description, `Ctrl+S` finishes, and the issue is created with the template's
-  labels, assignees and type, then opens.
+  labels, assignees and type, then opens. When the assignees include you, it joins the dashboard's *Assigned to you*
+  tile at once, before GitHub's search lists it.
 - **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back).
   It works on the issue's screen, on the issues tab, or on the dashboard.
 - **Pinned issues** (at most three) come first in the issues tab in the default order, as on GitHub. Their status
@@ -198,7 +201,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
   `Ctrl+S` proposes the run and `Enter` starts it. A required input left empty, or a number input that is not a
-  number, keeps the run from being proposed.
+  number, keeps the run from being proposed. The runs are read again a few seconds later; a tab narrowed to another
+  workflow narrows to the one just started, so its new run shows.
 - **Approve a held run:** a run GitHub holds for a maintainer shows `✗ action required`. `a` on it finds its open pull
   request from the fork's branch, then asks for confirmation with the same warning as the
   [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull

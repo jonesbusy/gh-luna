@@ -153,6 +153,7 @@ public class WorkClient {
         ObjectNode request = GitHubHttp.JSON.createObjectNode();
         request.put("query", PINNED_QUERY);
         request.set("variables", variables);
+        Instant asked = Instant.now();
         GitHubHttp.Response response =
                 http.exchange(token, "POST", "/graphql", Optional.of(request), Map.of(), GitHubHttp.TIMEOUT);
         if (!response.ok()) {
@@ -162,7 +163,7 @@ public class WorkClient {
         if (body.path("errors").isArray() && !body.path("errors").isEmpty()) {
             throw new IOException(body.path("errors").get(0).path("message").asText("GitHub refused the query"));
         }
-        cache.write(token, key, new ListCache.Entry(Optional.empty(), Instant.now(), body));
+        cache.write(token, key, new ListCache.Entry(Optional.empty(), asked, body));
         return pinnedOf(body, repo);
     }
 
@@ -280,14 +281,15 @@ public class WorkClient {
 
     /**
      * Asks GitHub, sending the saved ETag. A 304 answer reuses the saved body and records the confirmation. Every 200
-     * answer replaces the saved copy.
+     * answer replaces the saved copy, unless a read started later saved its answer first.
      */
     private JsonNode fetch(Token token, String path, Optional<ListCache.Entry> saved) throws IOException {
         Map<String, String> headers = saved.flatMap(ListCache.Entry::etag)
                 .map(etag -> Map.of("If-None-Match", etag))
                 .orElse(Map.of());
-        GitHubHttp.Response response = http.exchange(token, "GET", path, Optional.empty(), headers, GitHubHttp.TIMEOUT);
+        // Stamped before asking, so the cache can tell which of two overlapping reads is the newer
         Instant now = Instant.now();
+        GitHubHttp.Response response = http.exchange(token, "GET", path, Optional.empty(), headers, GitHubHttp.TIMEOUT);
         if (response.status() == 304 && saved.isPresent()) {
             ListCache.Entry entry = saved.get();
             cache.write(token, path, new ListCache.Entry(entry.etag(), now, entry.body()));

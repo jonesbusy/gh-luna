@@ -107,6 +107,7 @@ class RunApprovalTest {
                 run.requestId(), PullOperation.APPROVE_RUNS, 42, true, "Approved 2 workflow runs on #42"));
         Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
         assertEquals(java.util.Set.of(PullScreen.Part.CHECKS), reload.parts());
+        assertEquals(AppModel.DISPATCH_DELAY, reload.delay(), "the runs start a moment after GitHub answers");
     }
 
     @Test

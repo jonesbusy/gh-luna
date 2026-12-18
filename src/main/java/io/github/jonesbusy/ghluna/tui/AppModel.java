@@ -114,13 +114,29 @@ public final class AppModel {
         /**
          * Parts of one pull request, each read on its own and reported as it arrives: {@link #onPullHead}, {@link
          * #onPullReviews}, {@link #onPullComments}, {@link #onPullChecks}, or {@link #onPullFailure}. The checks follow the
-         * head when both are asked for; alone, they read {@code headSha}.
+         * head when both are asked for; alone, they read {@code headSha}. The parts are read after {@code delay}.
          */
-        record LoadPull(long requestId, RepoRef repo, int number, Set<PullScreen.Part> parts, Optional<String> headSha)
+        record LoadPull(
+                long requestId,
+                RepoRef repo,
+                int number,
+                Set<PullScreen.Part> parts,
+                Optional<String> headSha,
+                Duration delay)
                 implements Effect {
 
             public LoadPull {
                 parts = Set.copyOf(parts);
+            }
+
+            public LoadPull(
+                    long requestId, RepoRef repo, int number, Set<PullScreen.Part> parts, Optional<String> headSha) {
+                this(requestId, repo, number, parts, headSha, Duration.ZERO);
+            }
+
+            /** The same read, at once. */
+            public LoadPull now() {
+                return new LoadPull(requestId, repo, number, parts, headSha);
             }
         }
 
@@ -710,7 +726,7 @@ public final class AppModel {
         if (detail.isEmpty()) {
             return Effect.NONE;
         }
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -761,7 +777,7 @@ public final class AppModel {
      */
     private Effect openCopilot() {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -789,7 +805,7 @@ public final class AppModel {
     /** The key b on a pull request: the update popup, to bring the base branch into its branch. */
     private Effect openUpdate() {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -868,7 +884,7 @@ public final class AppModel {
     /** The description editor, filled with the description GitHub has. */
     private Effect openBodyEditor() {
         Optional<Editable> item = editable();
-        if (item.isEmpty() || isBusy(state.open())) {
+        if (item.isEmpty() || detailBusy(state.open())) {
             return Effect.NONE;
         }
         setReader(Optional.empty());
@@ -1256,7 +1272,7 @@ public final class AppModel {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
             return Effect.NONE;
         }
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -2219,7 +2235,7 @@ public final class AppModel {
      */
     private boolean changeRunsInOpenRepo() {
         OpenRepo open = state.open();
-        return open != null && (isBusy(open) || open.work().bulk().running().isPresent());
+        return open != null && detailBusy(open);
     }
 
     /**
@@ -2941,10 +2957,21 @@ public final class AppModel {
     }
 
     private Effect loadPull(Set<PullScreen.Part> parts, long id) {
+        return loadPull(parts, id, Duration.ZERO);
+    }
+
+    private Effect loadPull(Set<PullScreen.Part> parts, long id, Duration delay) {
         updatePull(pull -> pull.requesting(parts, id));
         PullScreen pull = state.open().work().pull().orElseThrow();
         return new Effect.LoadPull(
-                id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha));
+                id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha), delay);
+    }
+
+    /** Reads the checks again once GitHub has had time to start the runs just approved or asked for. */
+    private Effect loadChecksLater() {
+        return state.open().work().pull().isPresent()
+                ? loadPull(EnumSet.of(PullScreen.Part.CHECKS), nextId(), DISPATCH_DELAY)
+                : Effect.NONE;
     }
 
     /** The pull requests and issues of the repository, read again after a merge or a close changed them. */
@@ -3487,18 +3514,24 @@ public final class AppModel {
         return new Effect.Dispatch(id, state.open().repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs());
     }
 
-    /** GitHub accepted the run: the popup closes, and the runs are read again once GitHub has had time to start it. */
+    /**
+     * GitHub accepted the run: the popup closes, and the runs are read again once GitHub has had time to start it. A
+     * tab narrowed to another workflow narrows to the one just started, so its run shows.
+     */
     public Effect onDispatched(long requestId) {
         Optional<RepoPopup.Dispatch> dispatch = runningDispatch(requestId);
         if (dispatch.isEmpty()) {
             return Effect.NONE;
         }
         setRepoPopup(Optional.empty());
-        setActions(state.open()
-                .work()
-                .actions()
-                .withNotice(Optional.of("Started " + dispatch.get().name() + " on "
-                        + dispatch.get().ref() + ". Its run shows in a few seconds.")));
+        ActionsTab actions = state.open().work().actions();
+        long started = dispatch.get().workflowId();
+        if (actions.workflow().filter(workflow -> workflow.id() != started).isPresent()) {
+            Optional<Workflow> workflow = dispatch.get().form().map(WorkflowDispatch::workflow);
+            actions = actions.narrowedTo(workflow.filter(found -> found.id() == started), actions.requestId());
+        }
+        setActions(actions.withNotice(Optional.of("Started " + dispatch.get().name() + " on "
+                + dispatch.get().ref() + ". Its run shows in a few seconds.")));
         return loadRunsLater();
     }
 
@@ -4108,12 +4141,22 @@ public final class AppModel {
         return new Effect.CreateIssue(id, state.open().repo(), draft.get());
     }
 
-    /** GitHub created the issue: the popup closes on it, opened, and the list is read again to show it. */
+    /**
+     * GitHub created the issue: the popup closes on it, opened, and the list is read again to show it. An issue
+     * assigned to the user joins the dashboard's assigned tile now, not when GitHub's search catches up.
+     */
     public Effect onIssueCreated(long requestId, IssueDraft.Created created) {
-        if (runningNewIssue(requestId).isEmpty()) {
+        Optional<RepoPopup.NewIssue> issue = runningNewIssue(requestId);
+        if (issue.isEmpty()) {
             return Effect.NONE;
         }
         OpenRepo open = state.open();
+        issue.get()
+                .draft()
+                .flatMap(RepoPopup.NewIssue.Draft::issue)
+                .filter(draft -> assignsTheUser(draft.assignees()))
+                .ifPresent(draft ->
+                        setDashboard(state.dashboard().withAssigned(createdItem(open.repo(), draft, created), true)));
         String text = "Created #" + created.number()
                 + created.typeDropped()
                         .map(type -> " without the type " + type + ", which GitHub refused")
@@ -4124,6 +4167,28 @@ public final class AppModel {
                 .withIssue(Optional.of(
                         IssueScreen.opening(created.number(), false).withNote(Optional.of(new Note(true, text)))))));
         return new Effect.Batch(List.of(loadIssue(IssueScreen.Part.all()), loadWork()));
+    }
+
+    private boolean assignsTheUser(List<String> assignees) {
+        Optional<String> login = state.picker().login();
+        return login.isPresent() && assignees.stream().anyMatch(login.get()::equalsIgnoreCase);
+    }
+
+    private WorkItem createdItem(RepoRef repo, IssueDraft draft, IssueDraft.Created created) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                repo,
+                created.number(),
+                draft.title(),
+                state.picker().login().orElse(""),
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                draft.labels(),
+                now(),
+                created.url(),
+                Map.of(),
+                false);
     }
 
     /** GitHub refused the issue: the editor comes back with the text as it was, and GitHub's reason under it. */
@@ -4301,13 +4366,8 @@ public final class AppModel {
 
     /** The list learns of a clone made or found here, so opening the repository again finds it without a new scan. */
     private void rememberClone(RepoRef repo, Path path) {
-        PickerState picker = state.picker();
-        List<LocalClone> locals = new ArrayList<>(picker.locals().stream()
-                .filter(clone -> !clone.repo().equals(repo))
-                .toList());
         Remote origin = new Remote("origin", "https://github.com/" + repo.fullName() + ".git");
-        locals.add(new LocalClone(repo, path, new Match(origin, repo)));
-        setPicker(picker.withLocals(locals));
+        setPicker(state.picker().withRemembered(new LocalClone(repo, path, new Match(origin, repo))));
     }
 
     /** Enter on a pull request in the list: opens it and asks GitHub for its details. Nothing changes on GitHub. */
@@ -4359,7 +4419,7 @@ public final class AppModel {
         if (open.work().pull().isEmpty()) {
             return Effect.NONE;
         }
-        if (isBusy(open)) {
+        if (detailBusy(open)) {
             updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -4424,7 +4484,7 @@ public final class AppModel {
         if (open.work().pull().isEmpty()) {
             return Effect.NONE;
         }
-        if (isBusy(open)) {
+        if (detailBusy(open)) {
             updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -4583,7 +4643,7 @@ public final class AppModel {
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
-            case APPROVE_RUNS, RERUN_CHECK -> loadPull(EnumSet.of(PullScreen.Part.CHECKS));
+            case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -4706,7 +4766,7 @@ public final class AppModel {
     /** Waits for Enter. A change GitHub would refuse is refused here, with the reason. */
     private Effect proposeIssue(PullOperation operation) {
         OpenRepo open = state.open();
-        if (isBusy(open)) {
+        if (detailBusy(open)) {
             updateIssue(issue -> issue.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -4837,6 +4897,11 @@ public final class AppModel {
     private static boolean isBusy(OpenRepo open) {
         return open.running().isPresent()
                 || open.work().detail().flatMap(DetailScreen::running).isPresent();
+    }
+
+    /** A change on the open pull request or issue waits for a repository bulk too: the bulk may name the same item. */
+    private static boolean detailBusy(OpenRepo open) {
+        return isBusy(open) || open.work().bulk().running().isPresent();
     }
 
     private boolean isCurrent(long requestId) {
