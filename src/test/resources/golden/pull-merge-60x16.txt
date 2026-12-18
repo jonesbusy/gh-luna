@@ -10,7 +10,7 @@
 │ │ ? Merge #42 into main squashed into one commit?      │ │
 ╰─│  ↑↓  choose    enter  confirm    esc  cancel         │─╯
 ╭ ╰──────────────────────────────────────────────────────╯─╮
-│ › Descrip... (no description)                            │
-│   dave       Looks good to me                       4h   │
+│ › alice · description ────────────────────────────────── │
+│   │ (no description)                                     │
 ╰──────────────────────────────────────────────────────────╯
   ↑↓  choose  enter  confirm  esc  cancel  q  quit         ✓

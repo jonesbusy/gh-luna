@@ -31,8 +31,12 @@
   `PullPopup.Checks.change` and proposes `APPROVE_RUNS`. `R` puts the check under the cursor there as
   `PullChange.RerunCheck` and proposes `RERUN_CHECK`. While either is proposed, `checksCommand` sends Enter and Esc to
   the proposal, and the checks stay open while it runs.
-  The description has its own tile above the comments (`AppView.conversationTiles`); the cursor still starts on it, as
-  row 0 of `DetailScreen.conversation`. An edit becomes a proposal on Enter, and its editor waits behind
+  The description and the comments share one tile, the conversation (`AppView.conversationTiles`): the description,
+  then the comments newest first. Each entry is a heading ruled to the tile's edge and at most `AppView.ENTRY_ROWS`
+  lines of its text, with a blank line between entries and under each heading once the tile has `AppView.AIRY_ROWS`
+  rows. The tile is as tall as its content. The cursor moves by entry and starts on the description, row 0 of
+  `DetailScreen.conversation`; `AppView.entryWindow` keeps the cursor's entry whole when the conversation scrolls.
+  An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
   `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the

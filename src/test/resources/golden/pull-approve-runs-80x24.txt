@@ -9,16 +9,16 @@
 ╭ Checks│ ? Approve 2 workflow runs (CI, Lint) of #42 from             │───────╮
 │ ! 2 wo│ newcomer/gh-luna by newcomer?                                │       │
 ╰───────│ ✗ It changes .github/: .github/workflows/ci.yml. The run     │───────╯
-╭ Descri│ follows these files as the pull request wrote them.          │───────╮
-│ › (no │ ! Approving runs code written by newcomer on this            │       │
-╰───────│ repository's runners. Read the diff (v) first.               │───────╯
-╭ Commen│                                                              │───────╮
-│ No com│  enter  confirm    esc  cancel                               │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+╭ Conver│ follows these files as the pull request wrote them.          │───────╮
+│ › alic│ ! Approving runs code written by newcomer on this            │────── │
+│   │   │ repository's runners. Read the diff (v) first.               │       │
+│   │ (n│                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│ No com╰──────────────────────────────────────────────────────────────╯       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
   enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

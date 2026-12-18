@@ -1704,8 +1704,8 @@ public final class AppView {
     // Pull request
 
     /**
-     * One pull request in three tiles: its title, merge status and reviews, its checks, and its comments, with the
-     * cursor's comment kept in view. The keys are on the status bar; what runs and what the last change reported take
+     * One pull request in three tiles: its title, merge status and reviews, its checks, and its conversation, with the
+     * cursor's entry kept in view. The keys are on the status bar; what runs and what the last change reported take
      * one line under the comments, only while there is something to say.
      */
     private Column pullScreen(
@@ -1738,7 +1738,7 @@ public final class AppView {
         int room = squeezed(summary, activity, bodyRows - checks.size() - (ownTile ? tiles : tiles - TILE_ROWS));
         int count = pull.comments().map(List::size).orElse(0);
         String commentNote =
-                refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? String.valueOf(count) : "");
+                refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? comments(count) : "");
         List<Element> conversation = conversationTiles(
                 pull, pull.comments(), pull.failure(PullScreen.Part.COMMENTS), commentNote, room, inner, now);
         List<Element> parts = new ArrayList<>();
@@ -1750,6 +1750,8 @@ public final class AppView {
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
         }
+        // The tiles keep their own height: what the conversation leaves stays empty
+        parts.add(lines(List.of()));
         return column(parts.toArray(Element[]::new)).fill();
     }
 
@@ -2066,15 +2068,15 @@ public final class AppView {
     // Issue
 
     /**
-     * One issue in two tiles: its title, state and facts, and its description and comments, with the cursor's row kept
-     * in view. What runs and what the last change reported take one line under them.
+     * One issue in two tiles: its title, state and facts, and its conversation, with the cursor's entry kept in
+     * view. What runs and what the last change reported take one line under them.
      */
     private Column issueScreen(IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
         List<Line> summary = new ArrayList<>(issueHead(issue, now));
         List<Line> activity =
                 issue.shownPopup().isPresent() ? new ArrayList<>() : activity(issue.running(), issue.note());
         int room = squeezed(summary, activity, bodyRows - TILE_ROWS * 2);
-        String count = issue.comments().map(list -> String.valueOf(list.size())).orElse("");
+        String count = issue.comments().map(list -> comments(list.size())).orElse("");
         String commentNote =
                 issue.comments().isPresent() && issue.loading(IssueScreen.Part.COMMENTS) ? count + " ⋯" : count;
         String headNote = issue.head().isPresent() && issue.loading(IssueScreen.Part.HEAD) ? "⋯" : "";
@@ -2085,6 +2087,8 @@ public final class AppView {
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
         }
+        // The tiles keep their own height: what the conversation leaves stays empty
+        parts.add(lines(List.of()));
         return column(parts.toArray(Element[]::new)).fill();
     }
 
@@ -2103,13 +2107,17 @@ public final class AppView {
         return Math.max(1, available - summary.size() - next.size());
     }
 
-    /** The description tile shows this many lines at most: Enter reads the rest. */
-    static final int DESCRIPTION_ROWS = 3;
+    /** An entry of the conversation shows this many lines of its text at most: Enter reads the rest. */
+    static final int ENTRY_ROWS = 6;
+
+    /** From this many rows, a blank line parts the entries and another parts a heading from its text. */
+    static final int AIRY_ROWS = 6;
 
     /**
-     * The description in its own tile, then the comments, with the cursor's row kept in view, and what is still
-     * missing. The tile holding the cursor wears the accent. When {@code room} cannot hold both tiles, the description
-     * is the first row of the comments, as one line.
+     * The whole conversation in one tile, as GitHub shows it: the description, then the comments newest first, each
+     * under a heading with its author, age and state, its text laid out as the reader lays it out. The tile is as tall as the conversation, so a
+     * pull request without comments leaves the rest of the screen empty; a longer one scrolls, keeping the cursor's
+     * entry whole and near the middle.
      */
     private List<Element> conversationTiles(
             DetailScreen detail,
@@ -2121,66 +2129,142 @@ public final class AppView {
             Instant now) {
         List<Comment> conversation = detail.conversation();
         int cursor = detail.clampedCursor();
-        boolean described = !conversation.isEmpty() && detail.isDescription(0);
-        // The description tile needs its border and a line, and the comments keep at least one row
-        boolean ownTile = described && room >= TILE_ROWS + 2;
-        List<Element> tiles = new ArrayList<>();
-        int skipped = 0;
-        if (ownTile) {
-            boolean selected = cursor == 0;
-            List<Line> description = descriptionLines(
-                    conversation.getFirst(), selected, inner, Math.min(DESCRIPTION_ROWS, room - TILE_ROWS - 1));
-            tiles.add(fitted("Description", "", selected, description));
-            room -= description.size() + TILE_ROWS;
-            skipped = 1;
-        }
+        // A short terminal drops the blank lines first, so the text of the cursor's entry keeps its rows
+        boolean airy = room >= AIRY_ROWS;
+        int bodyLimit = Math.min(ENTRY_ROWS, room - (airy ? 2 : 1));
         List<Line> lines = new ArrayList<>();
         failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
-        List<Line> rows = new ArrayList<>();
-        for (int index = skipped; index < conversation.size(); index++) {
+        int start = 0;
+        int end = lines.size();
+        List<Integer> heads = new ArrayList<>();
+        for (int index = 0; index < conversation.size(); index++) {
+            if (airy && index > 0) {
+                lines.add(Line.from(Span.raw("")));
+            }
+            heads.add(lines.size());
             boolean selected = index == cursor;
-            rows.add(
-                    detail.isDescription(index)
-                            ? descriptionRow(conversation.get(index), selected, inner)
-                            : commentRow(conversation.get(index), selected, inner, now));
+            if (selected) {
+                start = lines.size();
+            }
+            lines.addAll(entryLines(
+                    conversation.get(index), detail.isDescription(index), selected, inner, bodyLimit, airy, now));
+            if (selected) {
+                end = lines.size();
+            }
         }
+        Optional<Line> after = Optional.empty();
         if (comments.isEmpty()) {
             if (failure.isEmpty()) {
-                rows.add(pending("Asking GitHub for the comments"));
+                after = Optional.of(pending("Asking GitHub for the comments"));
             }
         } else if (comments.get().isEmpty()) {
-            rows.add(line("No comments yet.", theme.label()));
+            after = Optional.of(line("No comments yet.", theme.label()));
         }
-        lines.addAll(window(rows, Math.max(0, cursor - skipped), Math.max(1, room - lines.size())));
-        boolean focused = !ownTile || cursor > 0;
-        tiles.add(tile("Comments", note, focused, lines(lines)).fill());
-        return tiles;
+        after.ifPresent(value -> {
+            if (airy && !conversation.isEmpty()) {
+                lines.add(Line.from(Span.raw("")));
+            }
+            lines.add(value);
+        });
+        int rows = Math.max(1, room);
+        List<Line> shown = lines.size() <= rows ? lines : entryWindow(lines, heads, start, end, rows);
+        return List.of(fitted("Conversation", note, true, shown));
+    }
+
+    private static String comments(int count) {
+        return plural(String.valueOf(count), "comment");
     }
 
     /**
-     * The first lines of the description, laid out as the reader lays them out, the last one ending in an ellipsis when
-     * there is more. The cursor's marker sits on the first line.
+     * The slice of {@code lines} that holds the entry from {@code start} to {@code end} whole, near the middle. It
+     * begins on one of the {@code heads} where it can, so no entry shows without its author.
      */
-    private List<Line> descriptionLines(Comment description, boolean selected, int inner, int limit) {
-        int width = Math.max(10, inner - 2);
-        List<CommentText.Row> rows = description.body().isBlank()
-                ? List.of()
-                : CommentText.layout(description.body(), width).stream()
-                        .filter(row -> !row.text().isBlank())
-                        .toList();
+    static List<Line> entryWindow(List<Line> lines, List<Integer> heads, int start, int end, int room) {
+        int top = start - Math.max(0, room - (end - start)) / 2;
+        top = Math.max(top, end - room);
+        top = Math.max(0, Math.min(top, Math.min(start, lines.size() - room)));
+        int from = top;
+        int earlier = heads.stream()
+                .filter(head -> head <= from && end - head <= room)
+                .reduce((first, second) -> second)
+                .orElse(-1);
+        int later = heads.stream()
+                .filter(head -> head >= from && head <= start)
+                .findFirst()
+                .orElse(top);
+        top = earlier >= 0 ? earlier : later;
+        return lines.subList(top, Math.min(lines.size(), top + room));
+    }
+
+    /**
+     * One entry: a heading ruled to the edge with the author, the age and what sets the entry apart, then its first lines behind a
+     * gutter that wears the accent under the cursor. A hidden comment shows only its heading, as GitHub folds it.
+     */
+    private List<Line> entryLines(
+            Comment comment, boolean description, boolean selected, int inner, int limit, boolean airy, Instant now) {
+        boolean hidden = !description && comment.moderation().hidden();
+        List<Span> heading = new ArrayList<>(
+                List.of(marker(selected), Span.styled(comment.author(), hidden ? theme.label() : Style.EMPTY.bold())));
+        List<String> facts = new ArrayList<>();
+        if (description) {
+            // A pull request's description carries no date of its own: its age is the pull request's
+            if (!comment.createdAt().equals(Instant.EPOCH)) {
+                facts.add("opened " + ago(comment.createdAt(), now));
+            }
+        } else {
+            facts.add(ago(comment.createdAt(), now));
+            if (comment.inline()) {
+                facts.add("on the diff");
+            }
+            if (hidden) {
+                facts.add(comment.moderation().hiddenWords());
+            }
+        }
+        if (!facts.isEmpty()) {
+            heading.add(Span.styled(" · " + String.join(" · ", facts), theme.label()));
+        }
+        if (description) {
+            heading.add(Span.styled(" · description", Style.EMPTY.fg(theme.accent())));
+        }
+        // The heading runs as a rule to the edge, so each entry stands apart
+        int rule = inner - Line.from(heading).width() - 1;
+        if (rule > 0) {
+            heading.add(
+                    Span.styled(" " + "─".repeat(rule), Style.EMPTY.fg(selected ? theme.accent() : theme.border())));
+        }
         List<Line> lines = new ArrayList<>();
-        if (rows.isEmpty()) {
-            lines.add(selectable(
-                    List.of(marker(selected), Span.styled("(no description)", theme.label())), selected, inner));
+        lines.add(selectable(heading, selected, inner));
+        if (hidden || limit <= 0) {
             return lines;
         }
-        int shown = Math.min(Math.max(1, limit), rows.size());
+        int width = Math.max(10, inner - 4);
+        List<CommentText.Row> rows =
+                new ArrayList<>(comment.body().isBlank() ? List.of() : CommentText.layout(comment.body(), width));
+        while (!rows.isEmpty() && rows.getFirst().text().isBlank()) {
+            rows.removeFirst();
+        }
+        while (!rows.isEmpty() && rows.getLast().text().isBlank()) {
+            rows.removeLast();
+        }
+        Span gutter = Span.styled("  │ ", Style.EMPTY.fg(selected ? theme.accent() : theme.border()));
+        if (airy) {
+            lines.add(Line.from(gutter));
+        }
+        if (rows.isEmpty()) {
+            lines.add(Line.from(gutter, Span.styled(description ? "(no description)" : "(no text)", theme.label())));
+            return lines;
+        }
+        boolean cut = rows.size() > limit;
+        int shown = cut && limit > 1 ? limit - 1 : Math.min(limit, rows.size());
         for (int index = 0; index < shown; index++) {
             CommentText.Row row = rows.get(index);
-            String text = index == shown - 1 && shown < rows.size() ? fit(row.text() + " …", width) : row.text();
-            Span lead = index == 0 ? marker(selected) : Span.raw("  ");
-            Line line = Line.from(lead, Span.styled(text, rowStyle(row.kind())));
-            lines.add(index == 0 ? selectable(line.spans(), selected, inner) : line);
+            String text = cut && limit == 1 ? fit(row.text() + " …", width) : row.text();
+            lines.add(Line.from(gutter, Span.styled(text, rowStyle(row.kind()))));
+        }
+        if (cut && limit > 1) {
+            int more = rows.size() - shown;
+            lines.add(
+                    Line.from(gutter, Span.styled("… " + more + " more line" + (more == 1 ? "" : "s"), theme.label())));
         }
         return lines;
     }
@@ -2298,56 +2382,6 @@ public final class AppView {
         }
         Comment comment = rows.get(row);
         return comment.identified() && PullPopup.Moderate.of(comment).isPresent();
-    }
-
-    /** The description, pinned above the comments: its first line of text, read in full with Enter. */
-    private Line descriptionRow(Comment description, boolean selected, int inner) {
-        int authorWidth = Math.min(16, Math.max(6, inner / 5));
-        int textWidth = Math.max(10, inner - 2 - authorWidth - AGE_WIDTH - 2);
-        String first = description.body().isBlank()
-                ? "(no description)"
-                : CommentText.layout(description.body(), 1000).stream()
-                        .map(CommentText.Row::text)
-                        .map(String::strip)
-                        .filter(text -> !text.isEmpty())
-                        .findFirst()
-                        .orElse("(no description)");
-        return selectable(
-                List.of(
-                        marker(selected),
-                        Span.styled(
-                                fit("Description", authorWidth - 1) + " ",
-                                Style.EMPTY.fg(theme.accent()).bold()),
-                        Span.styled(fit(first, textWidth - 1) + " ", Style.EMPTY),
-                        Span.raw(" ".repeat(AGE_WIDTH))),
-                selected,
-                inner);
-    }
-
-    /** One comment: its author, the first line of its text, and its age. The selected one is highlighted. */
-    private Line commentRow(Comment comment, boolean selected, int inner, Instant now) {
-        int authorWidth = Math.min(16, Math.max(6, inner / 5));
-        int textWidth = Math.max(10, inner - 2 - authorWidth - AGE_WIDTH - 2);
-        boolean hidden = comment.moderation().hidden();
-        // A hidden comment shows why, as GitHub folds it, and Enter still reads it
-        String first = hidden
-                ? "(" + comment.moderation().hiddenWords() + ")"
-                : comment.body()
-                        .lines()
-                        .map(String::strip)
-                        .filter(text -> !text.isEmpty())
-                        .findFirst()
-                        .orElse("(no text)");
-        return selectable(
-                List.of(
-                        marker(selected),
-                        Span.styled(
-                                fit(comment.author(), authorWidth - 1) + " ",
-                                hidden ? theme.label() : Style.EMPTY.bold()),
-                        Span.styled(fit(first, textWidth - 1) + " ", hidden ? theme.label() : Style.EMPTY),
-                        Span.styled(padLeft(age(comment.createdAt(), now), AGE_WIDTH), theme.label())),
-                selected,
-                inner);
     }
 
     /**

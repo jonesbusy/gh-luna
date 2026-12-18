@@ -114,10 +114,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 - **Pull request screen:** its link, its merge status, who approved or asked for changes, the checks of its head
   commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
-  description, and the latest 30 or more conversation comments and the latest 30 diff comments, newest first. The
-  description has its own tile above the comments (on a terminal too short for both, it is the first row of the
-  comments). Enter on it, or on a comment, shows it in full in a popup with basic Markdown laid out. See
-  [how the screen loads](configuration.md#pull-request-screen).
+  description, and the latest 30 or more conversation comments and the latest 30 diff comments. The description and
+  the comments read as one conversation: the description on top, then the comments newest first, as on GitHub, so the
+  latest is in view without scrolling. Each entry sits under a ruled heading with its author and age (a diff
+  comment says "on the diff", a hidden one says why and folds its text), with its first lines laid out from Markdown.
+  The tile is only as tall as the conversation, and a long one scrolls with the cursor. Enter on an entry shows it in
+  full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   `←` `→` jump between files, and `o` opens the files tab on GitHub. It shows the first 100 files; a binary file, or
   one too large for GitHub to send, says so.
@@ -176,7 +178,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 ## Issues
 
 - **Issue screen:** its title, its state (open, or closed as completed or not planned), author, labels, assignees and
-  link, then its description and the latest 30 comments, newest first. `e`, `l`, `i` and `u` work as on a pull request.
+  link, then its description and the latest 30 comments, as one conversation, newest first. `e`, `l`, `i` and `u` work as on a pull request.
 - **Linked pull requests:** the pull requests that close the issue, open, merged or closed, show under its labels. `J`
   opens one, as on a [pull request](#pull-requests), and `Esc` comes back to the issue.
 - **New issue from a template:** `n` on the issues tab lists the repository's issue templates (issue forms and

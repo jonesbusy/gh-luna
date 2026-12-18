@@ -25,7 +25,7 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
     /** Where Esc goes back to: the dashboard, or the repository tab the item was opened from. */
     boolean fromDashboard();
 
-    /** The description first, once the item has arrived, then the comments. */
+    /** The description first, once the item has arrived, then the comments, newest first. */
     List<Comment> conversation();
 
     boolean isDescription(int row);

@@ -224,7 +224,7 @@ class ScreensGoldenTest {
         assertTrue(frame.contains("Ready to merge"), frame);
         assertTrue(frame.contains("esc"), frame);
         assertTrue(frame.contains("q"), frame);
-        assertTrue(frame.contains("Comments"), "the conversation keeps a tile: " + frame);
+        assertTrue(frame.contains("Conversation"), "the conversation keeps a tile: " + frame);
         assertTrue(frame.contains("(no description)"), "the description row stays on screen: " + frame);
     }
 
@@ -437,6 +437,33 @@ class ScreensGoldenTest {
                         PullFixtures.comment("dave", "Same here on Linux", "2026-12-12T09:00:00Z"),
                         PullFixtures.comment("erin", "Fixed on main?", "2026-12-11T09:00:00Z")));
         assertGolden("issue-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void issueWithoutCommentsKeepsAShortConversation80x24() throws IOException {
+        AppModel model = IssueFixtures.opened(
+                IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), "It crashes **every** time."),
+                List.of());
+        assertGolden("issue-no-comments-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void longConversationScrollsToTheCursor80x24() throws IOException {
+        AppModel model = IssueFixtures.opened(
+                IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), "It crashes **every** time."),
+                List.of(
+                        PullFixtures.comment("gina", "Closing in favour of #9", "2026-12-12T12:00:00Z"),
+                        PullFixtures.comment("frank", "Still broken on 1.2", "2026-12-12T10:00:00Z"),
+                        PullFixtures.comment(
+                                "dave",
+                                "Same here on Linux.\n\nSteps:\n\n1. Start it\n2. Open a repository\n3. Press q\n"
+                                        + "4. Watch it crash\n5. Read the log\n6. Cry",
+                                "2026-12-12T09:00:00Z"),
+                        PullFixtures.comment("erin", "Fixed on main?", "2026-12-11T09:00:00Z")));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("issue-long-conversation-80x24.txt", model, 80, 24);
     }
 
     @Test
