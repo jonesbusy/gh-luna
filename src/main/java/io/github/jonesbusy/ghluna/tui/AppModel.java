@@ -726,7 +726,7 @@ public final class AppModel {
         if (detail.isEmpty()) {
             return Effect.NONE;
         }
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -777,7 +777,7 @@ public final class AppModel {
      */
     private Effect openCopilot() {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -805,7 +805,7 @@ public final class AppModel {
     /** The key b on a pull request: the update popup, to bring the base branch into its branch. */
     private Effect openUpdate() {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -884,7 +884,7 @@ public final class AppModel {
     /** The description editor, filled with the description GitHub has. */
     private Effect openBodyEditor() {
         Optional<Editable> item = editable();
-        if (item.isEmpty() || isBusy(state.open())) {
+        if (item.isEmpty() || detailBusy(state.open())) {
             return Effect.NONE;
         }
         setReader(Optional.empty());
@@ -1272,7 +1272,7 @@ public final class AppModel {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
             return Effect.NONE;
         }
-        if (isBusy(state.open())) {
+        if (detailBusy(state.open())) {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -2235,7 +2235,7 @@ public final class AppModel {
      */
     private boolean changeRunsInOpenRepo() {
         OpenRepo open = state.open();
-        return open != null && (isBusy(open) || open.work().bulk().running().isPresent());
+        return open != null && detailBusy(open);
     }
 
     /**
@@ -4419,7 +4419,7 @@ public final class AppModel {
         if (open.work().pull().isEmpty()) {
             return Effect.NONE;
         }
-        if (isBusy(open)) {
+        if (detailBusy(open)) {
             updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -4484,7 +4484,7 @@ public final class AppModel {
         if (open.work().pull().isEmpty()) {
             return Effect.NONE;
         }
-        if (isBusy(open)) {
+        if (detailBusy(open)) {
             updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -4766,7 +4766,7 @@ public final class AppModel {
     /** Waits for Enter. A change GitHub would refuse is refused here, with the reason. */
     private Effect proposeIssue(PullOperation operation) {
         OpenRepo open = state.open();
-        if (isBusy(open)) {
+        if (detailBusy(open)) {
             updateIssue(issue -> issue.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
@@ -4897,6 +4897,11 @@ public final class AppModel {
     private static boolean isBusy(OpenRepo open) {
         return open.running().isPresent()
                 || open.work().detail().flatMap(DetailScreen::running).isPresent();
+    }
+
+    /** A change on the open pull request or issue waits for a repository bulk too: the bulk may name the same item. */
+    private static boolean detailBusy(OpenRepo open) {
+        return isBusy(open) || open.work().bulk().running().isPresent();
     }
 
     private boolean isCurrent(long requestId) {
