@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Notification;
+import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -193,6 +194,9 @@ public final class AppModel {
 
         /** The changed files of one commit, reported through {@link #onDiff}. Read-only. */
         record LoadCommitDiff(long requestId, RepoRef repo, String sha) implements Effect {}
+
+        /** Page {@code page} (from 1) of the commits of {@code branch}, reported through {@link #onHistory}. Read-only. */
+        record LoadHistory(long requestId, RepoRef repo, String branch, int page) implements Effect {}
 
         /**
          * The latest workflow runs, of every workflow or of {@code workflowId}, reported through {@link #onRuns}.
@@ -770,8 +774,8 @@ public final class AppModel {
             case BACKSPACE -> backspace();
             case DELETE, SAVE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
-            case EDIT_LABELS ->
-                popupAllowed() ? openLabels() : !state.helpVisible() && onItemList() ? openBulkLabels() : Effect.NONE;
+            case EDIT_LABELS -> editLabels();
+            case HISTORY -> onOverview() && !state.helpVisible() ? openHistory() : editLabels();
             case VIEW_DIFF ->
                 state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.VISIBILITY)
@@ -1624,7 +1628,16 @@ public final class AppModel {
             when commits.diff().filter(diff -> diff.requestId() == requestId).isPresent() ->
                 updatePull(pull -> pull.withPopup(
                         Optional.of(commits.withDiff(commits.diff().map(change)))));
-            case null, default -> {}
+            case null, default -> {
+                if (state.open().work().popup().orElse(null) instanceof RepoPopup.History history
+                        && history.commits()
+                                .diff()
+                                .filter(diff -> diff.requestId() == requestId)
+                                .isPresent()) {
+                    setRepoPopup(Optional.of(history.with(
+                            history.commits().withDiff(history.commits().diff().map(change)))));
+                }
+            }
         }
     }
 
@@ -3914,6 +3927,7 @@ public final class AppModel {
                     case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
                     case RepoPopup.ReleasePage ignored -> false;
                     case RepoPopup.RerunJob ignored -> false;
+                    case RepoPopup.History history -> history.commits().requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -3938,7 +3952,106 @@ public final class AppModel {
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
+            case RepoPopup.History history -> historyCommand(history, command);
         };
+    }
+
+    private Effect editLabels() {
+        return popupAllowed() ? openLabels() : !state.helpVisible() && onItemList() ? openBulkLabels() : Effect.NONE;
+    }
+
+    // Commit history
+
+    /** The key L on the overview: the commits of the default branch, newest first, read from GitHub. */
+    private Effect openHistory() {
+        OpenRepo open = state.open();
+        Optional<String> branch = RepoPlan.defaultBranch(open);
+        if (branch.isEmpty()) {
+            setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.History.loading(id, branch.get())));
+        return new Effect.LoadHistory(id, open.repo(), branch.get(), 1);
+    }
+
+    /**
+     * The commits of a branch: Enter opens the diff of the one under the cursor, Esc closes the diff, then the list. A
+     * move onto the last commit read asks for the next page.
+     */
+    private Effect historyCommand(RepoPopup.History history, Command command) {
+        PullPopup.Commits commits = history.commits();
+        String repoUrl = "https://github.com/" + state.open().repo().fullName();
+        if (commits.diff().isPresent()) {
+            PullPopup.Diff shown = commits.diff().get();
+            return switch (command) {
+                case NEXT_TAB, PREVIOUS_TAB -> Effect.NONE;
+                case OPEN_BROWSER ->
+                    shown.commit()
+                            .map(commit -> browse(repoUrl + "/commit/" + commit.sha()))
+                            .orElse(Effect.NONE);
+                default ->
+                    diffCommand(
+                            shown,
+                            command,
+                            true,
+                            diff -> setRepoPopup(Optional.of(history.with(commits.withDiff(Optional.of(diff))))),
+                            () -> setRepoPopup(Optional.of(history.with(commits.withDiff(Optional.empty())))));
+            };
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> moveHistory(history, -1);
+            case MOVE_DOWN -> moveHistory(history, 1);
+            case PAGE_UP -> moveHistory(history, -DEFAULT_PAGE_ROWS);
+            case PAGE_DOWN -> moveHistory(history, DEFAULT_PAGE_ROWS);
+            case HOME -> moveHistory(history, -FAR);
+            case END -> moveHistory(history, FAR);
+            case OPEN ->
+                commits.chosen()
+                        .map(commit -> {
+                            long id = nextId();
+                            setRepoPopup(Optional.of(
+                                    history.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit))))));
+                            return (Effect)
+                                    new Effect.LoadCommitDiff(id, state.open().repo(), commit.sha());
+                        })
+                        .orElse(Effect.NONE);
+            case OPEN_BROWSER ->
+                browse(commits.chosen()
+                        .map(commit -> repoUrl + "/commit/" + commit.sha())
+                        .orElse(repoUrl + "/commits/" + history.branch()));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect moveHistory(RepoPopup.History history, int delta) {
+        RepoPopup.History moved = history.with(history.commits().moved(delta));
+        if (!moved.wantsMore()) {
+            return setRepoPopup(Optional.of(moved));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(moved.reading(id)));
+        return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+    }
+
+    /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */
+    public void onHistory(long requestId, PullClient.CommitPage page) {
+        updateHistory(requestId, history -> history.withPage(page));
+    }
+
+    public void onHistoryFailure(long requestId, String message) {
+        updateHistory(requestId, history -> history.withFailure(message));
+    }
+
+    private void updateHistory(long requestId, UnaryOperator<RepoPopup.History> change) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.History history
+                && (history.reading().equals(Optional.of(requestId))
+                        || (history.pages() == 0 && history.commits().requestId() == requestId))) {
+            setRepoPopup(Optional.of(change.apply(history)));
+        }
     }
 
     // Actions and checks

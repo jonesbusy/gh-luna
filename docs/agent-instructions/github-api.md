@@ -119,6 +119,9 @@
 
 - Load the signed-in user's own repositories by default. Other owners load only when the user asks.
 - Repositories arrive 100 per request. Show local clones at once, then add the GitHub list as pages arrive.
+- The commit history of the overview reads a branch's commits a page of 100 at a time (`GET
+  .../commits?sha={branch}`, `PullClient.branchCommits`), the next page only when the cursor reaches the last commit
+  read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commitFiles`.
 - The pull requests and issues tabs read every page of their list, 100 items a page, up to `WorkClient.MAX_PAGES`
   (`WorkClient.pages`); each page is saved and asked with its own ETag. A list cut there carries `more`, and its count
   shows a `+`. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows

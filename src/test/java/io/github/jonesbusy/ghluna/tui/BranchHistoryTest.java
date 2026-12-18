@@ -1,0 +1,203 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+
+/** The commits of the default branch over the overview, read a page at a time, and the diff of one. */
+class BranchHistoryTest {
+
+    private static Commit commit(int index) {
+        return new Commit(
+                "%07d".formatted(index) + "abcdef0123456789",
+                "Change number " + index,
+                index % 2 == 0 ? "alice" : "bob",
+                TestClock.NOW.minus(Duration.ofHours(index)));
+    }
+
+    private static List<Commit> commits(int from, int count) {
+        return IntStream.range(from, from + count)
+                .mapToObj(BranchHistoryTest::commit)
+                .toList();
+    }
+
+    private static RepoPopup.History history(AppModel model) {
+        return assertInstanceOf(
+                RepoPopup.History.class, model.state().open().work().popup().orElseThrow());
+    }
+
+    /** A clone on its overview with the history open and its first page read. */
+    private static AppModel withHistory(List<Commit> page, boolean more) {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadHistory load = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
+        model.onHistory(load.requestId(), new PullClient.CommitPage(page, more));
+        return model;
+    }
+
+    @Test
+    void lOnTheOverviewReadsTheFirstPageOfTheDefaultBranch() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+
+        Effect.LoadHistory load = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
+
+        assertEquals(PullFixtures.GH_LUNA, load.repo());
+        assertEquals("main", load.branch());
+        assertEquals(1, load.page());
+        assertTrue(history(model).commits().commits().isEmpty(), "loading");
+        assertTrue(history(model).readOnly());
+    }
+
+    @Test
+    void aRepositoryNotClonedListsItsHistoryToo() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(CloneFixtures.ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
+        model.start();
+        model.onRepoInfo(
+                model.state().open().requestId(),
+                new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "trunk"));
+
+        Effect.LoadHistory load = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
+
+        assertEquals("trunk", load.branch());
+    }
+
+    @Test
+    void withoutADefaultBranchNothingIsAskedAndANoteSaysWhy() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean(), new RepoInfo.Unavailable("offline"));
+
+        assertEquals(Effect.NONE, model.update(Command.HISTORY));
+
+        assertTrue(model.state().open().work().popup().isEmpty());
+        assertTrue(model.state().open().note().orElseThrow().text().contains("default branch"));
+    }
+
+    @Test
+    void theNextPageIsAskedOnceTheCursorReachesTheLastCommitAndIsAppended() {
+        AppModel model = withHistory(commits(0, 3), true);
+
+        assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN));
+        Effect.LoadHistory next = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.MOVE_DOWN));
+        assertEquals(2, next.page());
+        assertEquals(Effect.NONE, model.update(Command.END), "one read of the next page at a time");
+
+        model.onHistory(next.requestId(), new PullClient.CommitPage(commits(3, 2), false));
+
+        RepoPopup.History history = history(model);
+        assertEquals(commits(0, 5), history.commits().commits().orElseThrow());
+        assertEquals(2, history.commits().cursor(), "the cursor stays on the commit it was on");
+        assertEquals(2, history.pages());
+        assertFalse(history.more());
+        assertEquals(Effect.NONE, model.update(Command.END), "GitHub has nothing after the last page");
+        assertEquals(4, history(model).commits().cursor());
+    }
+
+    @Test
+    void anAnswerForAnotherReadIsDropped() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadHistory first = (Effect.LoadHistory) model.update(Command.HISTORY);
+        model.update(Command.CLOSE_OVERLAY);
+        Effect.LoadHistory second = (Effect.LoadHistory) model.update(Command.HISTORY);
+
+        model.onHistory(first.requestId(), new PullClient.CommitPage(commits(0, 1), false));
+        assertTrue(history(model).commits().commits().isEmpty());
+
+        model.onHistory(second.requestId(), new PullClient.CommitPage(commits(0, 2), false));
+        assertEquals(2, history(model).commits().commits().orElseThrow().size());
+    }
+
+    @Test
+    void aFailedNextPageKeepsTheCommitsAndIsAskedAgainOnTheNextMove() {
+        AppModel model = withHistory(commits(0, 2), true);
+        Effect.LoadHistory next = (Effect.LoadHistory) model.update(Command.MOVE_DOWN);
+
+        model.onHistoryFailure(next.requestId(), "GitHub is down");
+
+        RepoPopup.History history = history(model);
+        assertEquals(2, history.commits().commits().orElseThrow().size());
+        assertEquals(Optional.of("GitHub is down"), history.commits().failure());
+        Effect.LoadHistory again = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.END));
+        assertEquals(2, again.page());
+    }
+
+    @Test
+    void enterShowsTheDiffOfTheCommitAndEscGoesBackToTheList() {
+        AppModel model = withHistory(commits(0, 3), false);
+        model.update(Command.MOVE_DOWN);
+
+        Effect.LoadCommitDiff load = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        assertEquals(commit(1).sha(), load.sha());
+        model.onDiff(
+                load.requestId(), List.of(new FileDiff("a.txt", "", "modified", 1, 0, Optional.of("@@ -1 +1 @@"))));
+
+        PullPopup.Diff diff = history(model).commits().diff().orElseThrow();
+        assertEquals(1, diff.files().orElseThrow().size());
+        assertEquals(Optional.of(commit(1)), diff.commit());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(history(model).commits().diff().isEmpty());
+        assertEquals(1, history(model).commits().cursor());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().popup().isEmpty());
+    }
+
+    @Test
+    void oOpensTheCommitOnGitHubOrTheBranchHistoryWhenThereIsNone() {
+        AppModel model = withHistory(commits(0, 2), false);
+
+        Effect.OpenUrl commit = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
+        assertEquals("https://github.com/octocat/gh-luna/commit/" + commit(0).sha(), commit.url());
+
+        model.update(Command.OPEN);
+        Effect.OpenUrl fromDiff = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
+        assertEquals(commit.url(), fromDiff.url());
+
+        AppModel empty = withHistory(List.of(), false);
+        Effect.OpenUrl branch = assertInstanceOf(Effect.OpenUrl.class, empty.update(Command.OPEN_BROWSER));
+        assertEquals("https://github.com/octocat/gh-luna/commits/main", branch.url());
+    }
+
+    @Test
+    void shiftLStillEditsTheLabelsOfAPullRequest() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+
+        assertInstanceOf(Effect.LoadLabels.class, model.update(Command.HISTORY));
+    }
+
+    @Test
+    void history80x24() throws IOException {
+        AppModel model = withHistory(commits(0, 3), true);
+        ScreensGoldenTest.assertGolden("history-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void history60x16() throws IOException {
+        AppModel model = withHistory(commits(0, 20), true);
+        model.update(Command.PAGE_DOWN);
+        ScreensGoldenTest.assertGolden("history-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void historyCommitDiff80x24() throws IOException {
+        AppModel model = withHistory(commits(0, 3), false);
+        Effect.LoadCommitDiff load = (Effect.LoadCommitDiff) model.update(Command.OPEN);
+        model.onDiff(
+                load.requestId(),
+                List.of(new FileDiff("README.md", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-old\n+new"))));
+        ScreensGoldenTest.assertGolden("history-diff-80x24.txt", model, 80, 24);
+    }
+}

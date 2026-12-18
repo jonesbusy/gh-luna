@@ -39,6 +39,8 @@ class PullClientTest {
     private final Map<String, Reply> replies = new HashMap<>();
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     private String lastBody;
+    private String lastQuery;
+    private final Map<String, String> links = new HashMap<>();
 
     @BeforeEach
     void startServer() throws IOException {
@@ -48,9 +50,13 @@ class PullClientTest {
                     exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawPath();
             requests.add(key);
             lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            lastQuery = exchange.getRequestURI().getRawQuery();
             Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"));
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
+            if (links.containsKey(key)) {
+                exchange.getResponseHeaders().add("Link", links.get(key));
+            }
             exchange.sendResponseHeaders(reply.status(), bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(bytes);
@@ -671,6 +677,48 @@ class PullClientTest {
                         new Commit("fedcba9876543210", "Fix it", "Bob B", java.time.Instant.EPOCH)),
                 commits);
         assertEquals("0123456", commits.get(0).shortSha());
+    }
+
+    @Test
+    void branchCommitsReadsOnePageOfTheBranchNewestFirstAndSaysWhetherMoreFollow() throws IOException {
+        String path = "/repos/octocat/gh-luna/commits";
+        reply("GET", path, 200, """
+                [{"sha":"0123456789abcdef","author":{"login":"alice"},
+                  "commit":{"message":"Newest\\n\\nbody","author":{"name":"Alice A","date":"2026-12-01T10:00:00Z"}}}]
+                """);
+        links.put(
+                "GET " + path,
+                "<https://api.github.com/x?page=3>; rel=\"next\", <https://api.github.com/x?page=9>; rel=\"last\"");
+
+        PullClient.CommitPage page = client(Optional.of(TOKEN)).branchCommits(REPO, "feat/a b", 2);
+
+        assertEquals("sha=feat%2Fa+b&per_page=100&page=2", lastQuery);
+        assertEquals(
+                List.of(new Commit(
+                        "0123456789abcdef", "Newest", "alice", java.time.Instant.parse("2026-12-01T10:00:00Z"))),
+                page.commits());
+        assertTrue(page.more());
+    }
+
+    @Test
+    void branchCommitsHasNoMoreOnTheLastPage() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/commits", 200, "[]");
+
+        PullClient.CommitPage page = client(Optional.of(TOKEN)).branchCommits(REPO, "main", 1);
+
+        assertEquals(List.of(), page.commits());
+        assertFalse(page.more());
+    }
+
+    @Test
+    void branchCommitsReportsGitHubsReason() {
+        reply("GET", "/repos/octocat/gh-luna/commits", 409, "{\"message\":\"Git Repository is empty.\"}");
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).branchCommits(REPO, "main", 1));
+
+        assertTrue(failure.getMessage().contains("Git Repository is empty."), failure.getMessage());
+        assertFalse(failure.getMessage().contains("sha="), failure.getMessage());
     }
 
     @Test

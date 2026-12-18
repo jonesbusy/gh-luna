@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Change number 0                                                      ────╮─╮
+│ │ main · 0000000 · 1 file · +1 -1                                          │ │
+│ │ M README.md +1 -1                                                        │ │
+│ │                                                                          │ │
+╰─│ ▌ README.md  +1 -1                                                       │─╯
+╭ │ @@ -1 +1 @@                                                              │─╮
+│ │ -old                                                                     │ │
+│ │ +new                                                                     │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ scroll · ←→ file · o browser · esc back                               │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  scroll  ←→  file  pgup/dn  page  o  browser  esc  back  q  quit   ✓ 13:00

@@ -452,6 +452,7 @@ class KeyMapTest {
     void eLAndVEditTheTitleOrTheLabelsOrShowTheDiff() {
         assertEquals(Command.EDIT_TITLE, KeyMap.actionFor(KeyEvent.ofChar('e'), KeyMap.Mode.BROWSE));
         assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('l'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.HISTORY, KeyMap.actionFor(KeyEvent.ofChar('L'), KeyMap.Mode.BROWSE));
         assertEquals(Command.VIEW_DIFF, KeyMap.actionFor(KeyEvent.ofChar('v'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('e'), KeyMap.actionFor(KeyEvent.ofChar('e'), KeyMap.Mode.FILTER));
     }
