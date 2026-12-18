@@ -20,5 +20,5 @@
 │ README.md M                                                                  │
 │ pom.xml D                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- 3 changed files, 1 untracked file: commit, stash or discard them before upda...
-  esc  back  s  sync fork  w  reset  f  upstream  ?  help  q  quit      ✓ 13:00
+ 3 changed files, 1 untracked file: commit them (C) or stash them to update
+  esc  back  C  commit all  space  mark  b  branch  ?  help  q  quit    ✓ 13:00

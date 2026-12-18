@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    feat/x, 1 ahead origin/feat/x                                      │
+│ Changes   1 changed file, not committed                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ Open      1 pull request · 1 issue                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
+│ ▶ src/                                                                       │
+│ README.md M                                                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ 1 changed file: commit it (C) or stash it to update
+  esc  back  C  commit all  P  push  space  mark  ?  help  q  quit      ✓ 13:00

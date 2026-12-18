@@ -562,6 +562,51 @@ public final class KeyMap {
             boolean branches,
             Optional<String> delete,
             boolean escClears) {
+        return repositoryTabHints(
+                section,
+                update,
+                clone,
+                syncFork,
+                homeLabel,
+                hidingStale,
+                upstream,
+                files,
+                closed,
+                reset,
+                branches,
+                delete,
+                escClears,
+                GitSteps.NONE);
+    }
+
+    /**
+     * The git steps the overview of a clone offers now: they lead its status bar, since they are what to do next.
+     *
+     * @param commit whether C would open the commit form
+     * @param marked how many changed files space marked: C commits those, or every change when none
+     * @param push whether P would push
+     * @param pull whether n would open a pull request
+     */
+    public record GitSteps(boolean commit, int marked, boolean push, boolean pull) {
+
+        public static final GitSteps NONE = new GitSteps(false, 0, false, false);
+    }
+
+    public static List<Hint> repositoryTabHints(
+            Section section,
+            Optional<RepoOperation> update,
+            boolean clone,
+            boolean syncFork,
+            String homeLabel,
+            boolean hidingStale,
+            boolean upstream,
+            boolean files,
+            boolean closed,
+            boolean reset,
+            boolean branches,
+            Optional<String> delete,
+            boolean escClears,
+            GitSteps git) {
         List<Hint> hints = new ArrayList<>();
         // On the overview, the operations it offers come before tab: the header already shows the tabs
         if (section != Section.OVERVIEW) {
@@ -570,6 +615,19 @@ public final class KeyMap {
         boolean list = section == Section.PULLS || section == Section.ISSUES;
         hints.add(list && escClears ? new Hint("esc", "clear") : new Hint("esc", "back to " + homeLabel));
         if (section == Section.OVERVIEW) {
+            // The next git step first: the bar keeps its first hints when it is cut
+            if (git.commit()) {
+                hints.add(new Hint("C", git.marked() > 0 ? "commit " + git.marked() + " marked" : "commit all"));
+            }
+            if (git.push()) {
+                hints.add(new Hint("P", "push"));
+            }
+            if (git.pull()) {
+                hints.add(new Hint("n", "pull request"));
+            }
+            if (git.commit() && files) {
+                hints.add(new Hint("space", "mark"));
+            }
             update.ifPresent(
                     operation -> hints.add(new Hint("u", operation.label().toLowerCase())));
             if (clone) {

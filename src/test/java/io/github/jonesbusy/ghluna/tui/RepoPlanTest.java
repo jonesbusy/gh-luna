@@ -61,7 +61,7 @@ class RepoPlanTest {
         RepoPlan plan = RepoPlan.of(cloned(onMain(0, 3, 2, 1)));
         assertFalse(plan.update().isPresent());
         assertEquals(
-                "2 changed files, 1 untracked file: commit, stash or discard them before updating",
+                "2 changed files, 1 untracked file: commit them (C) or stash them to update",
                 plan.blocked().orElseThrow());
     }
 
@@ -77,7 +77,8 @@ class RepoPlanTest {
         RepoPlan plan = RepoPlan.of(cloned(onMain(2, 0, 0, 0)));
         assertFalse(plan.update().isPresent());
         assertEquals(
-                "2 commits on main not pushed to origin/main", plan.blocked().orElseThrow());
+                "2 commits on main not pushed to origin/main: P pushes them",
+                plan.blocked().orElseThrow());
     }
 
     @Test
