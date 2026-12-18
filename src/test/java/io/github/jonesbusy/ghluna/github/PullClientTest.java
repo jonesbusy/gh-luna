@@ -1013,6 +1013,33 @@ class PullClientTest {
     }
 
     @Test
+    void everyCommentIsReadAndAHundredAreModeratedPerQuery() throws IOException {
+        StringBuilder page = new StringBuilder("[");
+        for (int i = 0; i < 150; i++) {
+            page.append(i == 0 ? "" : ",")
+                    .append("{\"id\":")
+                    .append(i)
+                    .append(",\"node_id\":\"IC_")
+                    .append(i)
+                    .append("\",\"user\":{\"login\":\"u")
+                    .append(i)
+                    .append("\"},\"created_at\":\"2026-12-04T09:00:00Z\",\"body\":\"Hi\"}");
+        }
+        reply(
+                "GET",
+                "/repos/octocat/gh-luna/issues/7/comments",
+                200,
+                page.append("]").toString());
+        reply("POST", "/graphql", 200, "{\"data\":{\"nodes\":[]}}");
+
+        List<Comment> comments = client(Optional.of(TOKEN)).issueComments(REPO, 7);
+
+        assertEquals(150, comments.size());
+        assertEquals(1, requests.stream().filter(r -> r.startsWith("GET ")).count(), "a single page needs one read");
+        assertEquals(2, requests.stream().filter("POST /graphql"::equals).count());
+    }
+
+    @Test
     void commentsStillShowWhenGitHubCannotSayWhichAreHidden() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/issues/7/comments", 200, """
                 [{"id":11,"node_id":"IC_a","user":{"login":"dave"},"created_at":"2026-12-04T09:00:00Z","body":"Hi"}]""");

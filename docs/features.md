@@ -157,7 +157,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 - **Pull request screen:** its link, its merge status, who approved or asked for changes, the checks of its head
   commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
-  description, and the latest 30 or more conversation comments and the latest 30 diff comments. The description and
+  description, and every conversation comment and diff comment, so the tile counts them all. The description and
   the comments read as one conversation: the description on top, then the comments newest first, as on GitHub, so the
   latest is in view without scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙`
   before a bot) and age (a diff comment says "on the diff", a hidden one says why and folds its text), with its first
@@ -222,7 +222,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 ## Issues
 
 - **Issue screen:** its title, its state (open, or closed as completed or not planned), author, labels, assignees and
-  link, then its description and the latest 30 comments, as one conversation, newest first. `e`, `l`, `i` and `u` work as on a pull request.
+  link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i` and `u` work as on a pull request.
 - **Parent, sub-issues and linked pull requests:** under its labels, the issue shows its parent, its sub-issues with
   how many are closed (`Sub-issues 1/2 done`), and the pull requests that close it, open, merged or closed. `J` opens
   the one linked item; with several it lists them, each named `parent`, `sub-issue` or `closed by`, as on a

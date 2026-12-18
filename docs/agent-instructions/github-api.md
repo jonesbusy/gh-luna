@@ -5,8 +5,10 @@
 - Calls go through the Quarkiverse GitHub client (`org.kohsuke.github`), built in one place: `GitHubConnection.open`.
   Where that client reads too much (lists, pull requests, issues, writes), REST calls go through `GitHubHttp`: one
   HTTP client, one place for the headers, a 401 as `RejectedTokenException`, GitHub's own `message` in the error,
-  and a redirect back to the API (a renamed repository) followed once. Reviews and an issue's comments, which GitHub
-  lists oldest first, are read from their last pages (`GitHubHttp.newest`).
+  and a redirect back to the API (a renamed repository) followed once. Reviews, which GitHub
+  lists oldest first, are read from their last pages (`GitHubHttp.newest`). Comments, of an issue and of a pull
+  request's conversation and diff, are read whole (`GitHubHttp.every`: 100 a page, the pages after the first side by
+  side, up to `PullClient.COMMENTS_PAGES`), so the conversation tile counts them all.
   Do not build another HTTP client.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork
@@ -44,8 +46,8 @@
   pull request, a Copilot review is requested with `POST .../pulls/{n}/copilot-code-review`
   (`PullClient.requestCopilotReview`, with `review_effort` unless the default is chosen, and the API version that has
   the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
-  Whether Copilot has reviewed before comes from the reviews already read (`Review.copilot`). Whether a comment is hidden, and whether the user may hide or delete it, comes from one GraphQL
-  `nodes` query after the comments are read (`PullClient.moderated`); when it fails the comments still show. Comments
+  Whether Copilot has reviewed before comes from the reviews already read (`Review.copilot`). Whether a comment is hidden, and whether the user may hide or delete it, comes from a GraphQL
+  `nodes` query per hundred comments after they are read (`PullClient.moderated`); when it fails the comments still show. Comments
   are never edited, and none is posted on the diff. A new issue is `POST /repos/{repo}/issues` (`PullClient.createIssue`)
   with the title, the description and what its template sets (labels, assignees, type); a type GitHub refuses with 422
   is dropped and the issue sent once more without it. The templates are read with the contents API from

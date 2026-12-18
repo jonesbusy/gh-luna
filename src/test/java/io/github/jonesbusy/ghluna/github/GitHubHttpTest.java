@@ -17,7 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** A list GitHub gives oldest first is read from its last pages, so the newest entries show. */
+/** A list GitHub gives oldest first is read from its last pages, so the newest entries show, or read whole. */
 class GitHubHttpTest {
 
     private HttpServer server;
@@ -54,16 +54,39 @@ class GitHubHttpTest {
         server.stop(0);
     }
 
-    private List<Integer> newest() throws IOException {
-        GitHubHttp http = new GitHubHttp(
+    private GitHubHttp http() {
+        return new GitHubHttp(
                 () -> Optional.of(new Token("fake-test-token", "test")),
                 () -> {},
                 "http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    private static List<Integer> numbers(JsonNode nodes) {
         List<Integer> numbers = new ArrayList<>();
-        for (JsonNode node : http.newest("/list", 2)) {
-            numbers.add(node.path("n").asInt());
-        }
+        nodes.forEach(node -> numbers.add(node.path("n").asInt()));
         return numbers;
+    }
+
+    private List<Integer> newest() throws IOException {
+        return numbers(http().newest("/list", 2));
+    }
+
+    @Test
+    void everyPageIsReadInOrder() throws IOException {
+        pages = 5;
+        assertEquals(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), numbers(http().every("/list", 2, 100)));
+    }
+
+    @Test
+    void everyStopsAtTheMostPagesAsked() throws IOException {
+        pages = 5;
+        assertEquals(List.of(1, 2, 3, 4, 5, 6), numbers(http().every("/list", 2, 3)));
+    }
+
+    @Test
+    void everyReadsASinglePageOnce() throws IOException {
+        pages = 1;
+        assertEquals(List.of(1, 2), numbers(http().every("/list", 2, 100)));
     }
 
     @Test

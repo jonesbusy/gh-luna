@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,13 +38,23 @@ import java.util.function.Supplier;
  * One pull request with its reviews, comments, commits and changed files, or one issue with its comments, and the writes their
  * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
  * signed-in user, comment, hide, unhide or delete a comment, add or remove the user's reactions, re-run a check, and create an issue from one of the
- * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews and comments are the latest GitHub has.
+ * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews are the latest GitHub has;
+ * comments are all of them.
  */
 @Singleton
 public class PullClient {
 
-    /** Reviews and comments per page: the latest one or two pages of each list are read. */
+    /** Reviews per page: the latest one or two pages are read. */
     public static final int LIMIT = 30;
+
+    /** Comments per page: every page is read, the most GitHub returns at once. */
+    public static final int COMMENTS_LIMIT = 100;
+
+    /** Pages of comments read at most per list: ten thousand comments, so in practice all of them. */
+    public static final int COMMENTS_PAGES = 100;
+
+    /** Node ids per GraphQL {@code nodes} query: the most GitHub accepts. */
+    private static final int NODES_LIMIT = 100;
 
     /** Check runs and commit statuses per request: the most GitHub returns at once. */
     public static final int CHECKS_LIMIT = 100;
@@ -92,16 +103,14 @@ public class PullClient {
         return list;
     }
 
-    /** Blocking. The conversation and the inline comments, newest first. The two lists are read side by side. */
+    /** Blocking. Every conversation and inline comment, newest first. The two lists are read side by side. */
     public List<Comment> comments(RepoRef repo, int number) throws IOException {
         String base = "/repos/" + repo.fullName();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<JsonNode> conversation =
-                    pool.submit(() -> http.newest(base + "/issues/" + number + "/comments", LIMIT));
-            Future<JsonNode> inline = pool.submit(() -> send(
-                    "GET",
-                    base + "/pulls/" + number + "/comments?sort=created&direction=desc&per_page=" + LIMIT,
-                    null));
+            Future<JsonNode> conversation = pool.submit(
+                    () -> http.every(base + "/issues/" + number + "/comments", COMMENTS_LIMIT, COMMENTS_PAGES));
+            Future<JsonNode> inline = pool.submit(
+                    () -> http.every(base + "/pulls/" + number + "/comments", COMMENTS_LIMIT, COMMENTS_PAGES));
             List<Comment> comments = new ArrayList<>();
             join(conversation).forEach(node -> comments.add(comment(node, false)));
             join(inline).forEach(node -> comments.add(comment(node, true)));
@@ -148,9 +157,10 @@ public class PullClient {
                 tally(node.path("reactions")));
     }
 
-    /** Blocking. The latest comments of an issue, newest first. */
+    /** Blocking. Every comment of an issue, newest first. */
     public List<Comment> issueComments(RepoRef repo, int number) throws IOException {
-        JsonNode nodes = http.newest("/repos/" + repo.fullName() + "/issues/" + number + "/comments", LIMIT);
+        JsonNode nodes = http.every(
+                "/repos/" + repo.fullName() + "/issues/" + number + "/comments", COMMENTS_LIMIT, COMMENTS_PAGES);
         List<Comment> comments = new ArrayList<>();
         nodes.forEach(node -> comments.add(comment(node, false)));
         comments.sort(Comparator.comparing(Comment::createdAt).reversed());
@@ -911,7 +921,7 @@ public class PullClient {
 
     /**
      * The comments with whether each is hidden, what the user may do with it, and which reactions are the user's, which
-     * only GraphQL tells, in one request. When GitHub cannot answer, the comments still show, as not hidden, with the
+     * only GraphQL tells, in one request per hundred comments. When GitHub cannot answer, the comments still show, as not hidden, with the
      * counts REST gave.
      */
     private List<Comment> moderated(List<Comment> comments) {
@@ -922,12 +932,33 @@ public class PullClient {
         if (ids.isEmpty()) {
             return comments;
         }
+        Map<String, Comment.Moderation> found = new ConcurrentHashMap<>();
+        Map<String, ReactionTally> reacted = new ConcurrentHashMap<>();
+        // GitHub takes a hundred ids per query: a long conversation asks in batches, side by side
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int from = 0; from < ids.size(); from += NODES_LIMIT) {
+                List<String> batch = ids.subList(from, Math.min(from + NODES_LIMIT, ids.size()));
+                pool.submit(() -> moderation(batch, found, reacted));
+            }
+        }
+        return comments.stream()
+                .map(comment -> found.containsKey(comment.nodeId())
+                        ? comment.withModeration(found.get(comment.nodeId()))
+                        : comment)
+                .map(comment -> reacted.containsKey(comment.nodeId())
+                        ? comment.withReactions(reacted.get(comment.nodeId()))
+                        : comment)
+                .toList();
+    }
+
+    /** One batch of {@link #moderated}: a batch GitHub cannot answer leaves its comments as REST gave them. */
+    private void moderation(
+            List<String> ids, Map<String, Comment.Moderation> found, Map<String, ReactionTally> reacted) {
         ObjectNode variables = JSON.createObjectNode();
         ids.forEach(variables.putArray("ids")::add);
-        Map<String, Comment.Moderation> found = new LinkedHashMap<>();
-        Map<String, ReactionTally> reacted = new LinkedHashMap<>();
+        JsonNode nodes;
         try {
-            JsonNode nodes = graphql("""
+            nodes = graphql("""
                             query($ids: [ID!]!) {
                               nodes(ids: $ids) {
                                 id
@@ -938,32 +969,24 @@ public class PullClient {
                                 }
                               }
                             }""", variables).path("data").path("nodes");
-            nodes.forEach(node -> {
-                String id = text(node, "id");
-                if (!id.isEmpty()) {
-                    found.put(
-                            id,
-                            new Comment.Moderation(
-                                    node.path("isMinimized").asBoolean(false),
-                                    HideReason.of(text(node, "minimizedReason")),
-                                    node.path("viewerCanMinimize").asBoolean(false),
-                                    node.path("viewerCanDelete").asBoolean(false)));
-                    if (node.has("reactionGroups")) {
-                        reacted.put(id, groups(node.path("reactionGroups")));
-                    }
-                }
-            });
         } catch (IOException | RuntimeException unanswered) {
-            return comments;
+            return;
         }
-        return comments.stream()
-                .map(comment -> found.containsKey(comment.nodeId())
-                        ? comment.withModeration(found.get(comment.nodeId()))
-                        : comment)
-                .map(comment -> reacted.containsKey(comment.nodeId())
-                        ? comment.withReactions(reacted.get(comment.nodeId()))
-                        : comment)
-                .toList();
+        nodes.forEach(node -> {
+            String id = text(node, "id");
+            if (!id.isEmpty()) {
+                found.put(
+                        id,
+                        new Comment.Moderation(
+                                node.path("isMinimized").asBoolean(false),
+                                HideReason.of(text(node, "minimizedReason")),
+                                node.path("viewerCanMinimize").asBoolean(false),
+                                node.path("viewerCanDelete").asBoolean(false)));
+                if (node.has("reactionGroups")) {
+                    reacted.put(id, groups(node.path("reactionGroups")));
+                }
+            }
+        });
     }
 
     /** Blocking. Hides a comment for {@code reason}: GitHub folds it for everyone, and it can be shown again. */
