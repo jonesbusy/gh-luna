@@ -125,6 +125,17 @@ and the lists after a rename or a label change, the pull request after auto-merg
 request lists after a merge or a close. The repository's merge settings are read with the pull request itself, for the
 merge popup. While a part is read again, the previous answer stays on screen and its tile is marked `⋯`.
 
+## Editor
+
+On the overview of a clone, `e` opens the file under the cursor (or the one in the file viewer) in your editor:
+`VISUAL`, then `EDITOR`, otherwise `vi` (`notepad` on Windows). The value goes through the shell as git runs it, so it
+may carry arguments. gh-luna leaves the screen to the editor and comes back when it exits, then reads the clone again
+for its changes. An editor that opens its own window must wait until the file is closed: `code --wait`, `subl -w`.
+
+```sh
+EDITOR="code --wait" gh-luna
+```
+
 ## Requirements
 
 - Java 25 for the runner JAR. The native executable has no dependencies.
