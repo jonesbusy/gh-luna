@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -41,5 +42,10 @@ final class CloneFixtures {
     /** On main, tracking origin/main, with nothing to pull or push and no local change. */
     static GitStatus clean() {
         return new GitStatus("main", Optional.of("origin/main"), 0, 0, 0, 0);
+    }
+
+    /** Local branches with no copy on a remote, as git lists them for the branch picker. */
+    static List<GitBranch> branches(String... names) {
+        return java.util.Arrays.stream(names).map(GitBranch::local).toList();
     }
 }

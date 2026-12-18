@@ -60,14 +60,61 @@ public class Git {
                         "--untracked-files=all")));
     }
 
-    /** Without a fetch, {@link #status} counts "behind" against the last fetch only. */
+    /**
+     * Without a fetch, {@link #status} counts "behind" against the last fetch only. The remote branches deleted since
+     * the last fetch are pruned, so a local branch that tracked one reads as gone.
+     */
     public void fetch(Path repository) throws IOException {
-        run(repository, List.of("fetch", "--quiet"), NETWORK_TIMEOUT);
+        run(repository, List.of("fetch", "--quiet", "--prune"), NETWORK_TIMEOUT);
     }
 
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
     public String pull(Path repository) throws IOException {
         return lastLine(run(repository, List.of("pull", "--ff-only"), NETWORK_TIMEOUT), "Pulled.");
+    }
+
+    /**
+     * Brings {@code branch} up to its upstream without checking it out: the working tree and the branch checked out stay
+     * as they are. Only a fast-forward: git refuses when the branch has commits its upstream lacks. The checked-out
+     * branch is pulled instead.
+     */
+    public String updateBranch(Path repository, String branch) throws IOException {
+        if (branch.isBlank() || branch.startsWith("-")) {
+            throw new IOException("Not a branch name: " + branch);
+        }
+        if (branch.equals(status(repository).branch())) {
+            return pull(repository);
+        }
+        String local = "refs/heads/" + branch;
+        String before;
+        try {
+            before = lastLine(run(repository, List.of("rev-parse", "--verify", "--quiet", local)), "");
+        } catch (IOException missing) {
+            throw new IOException("No local branch " + branch + ": switch to it with u first", missing);
+        }
+        String remote = config(repository, "branch." + branch + ".remote");
+        String merge = config(repository, "branch." + branch + ".merge");
+        if (remote.isEmpty() || remote.equals(".") || remote.startsWith("-") || !merge.startsWith("refs/")) {
+            throw new IOException(branch + " does not track a remote branch: nothing to update it from");
+        }
+        run(repository, List.of("fetch", "--quiet", remote, merge + ":" + local), NETWORK_TIMEOUT);
+        String after = lastLine(run(repository, List.of("rev-parse", "--verify", "--quiet", local)), "");
+        String upstream = remote + "/" + merge.substring(merge.startsWith("refs/heads/") ? "refs/heads/".length() : 0);
+        if (after.equals(before)) {
+            return branch + " is already up to date with " + upstream + ".";
+        }
+        String count = lastLine(run(repository, List.of("rev-list", "--count", before + ".." + after)), "0");
+        return "Updated " + branch + " from " + upstream + ": " + count
+                + (count.equals("1") ? " new commit." : " new commits.");
+    }
+
+    /** A value of the clone's git configuration, empty when unset. */
+    private String config(Path repository, String key) {
+        try {
+            return lastLine(run(repository, List.of("config", "--get", key)), "");
+        } catch (IOException unset) {
+            return "";
+        }
     }
 
     /** Checks out {@code branch}. Git creates a local branch from the remote one when only the remote has it. */
@@ -149,30 +196,167 @@ public class Git {
     }
 
     /**
-     * The branches to switch to, local and remote, by name: a remote branch reads without its remote, and one that is
-     * also local is listed once. Sorted by name.
+     * The branches to switch to or delete, local and remote, by name: a remote branch reads without its remote, and one
+     * that is also local is listed once, with the remotes that have it. Sorted by name.
      */
-    public List<String> branches(Path repository) throws IOException {
-        return branchNames(
-                run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")));
+    public List<GitBranch> branches(Path repository) throws IOException {
+        List<String> lines = run(
+                repository,
+                List.of(
+                        "for-each-ref",
+                        "--format=%(refname)%09%(upstream:track,nobracket)%09%(worktreepath)",
+                        "refs/heads",
+                        "refs/remotes"));
+        String here = lastLine(run(repository, List.of("rev-parse", "--show-toplevel")), "");
+        return parseBranches(lines, here);
     }
 
-    static List<String> branchNames(List<String> refs) {
-        return refs.stream()
-                .map(String::strip)
-                .map(ref -> {
-                    if (ref.startsWith("refs/heads/")) {
-                        return ref.substring("refs/heads/".length());
+    /**
+     * Reads lines of a ref name, a tab, the local branch's tracking state ("gone" once its upstream is deleted), a tab,
+     * then the folder of the worktree that has it checked out. {@code here} is this clone's own folder, whose branch
+     * is the checked-out one and not another worktree's.
+     */
+    static List<GitBranch> parseBranches(List<String> lines, String here) {
+        Map<String, Boolean> local = new HashMap<>();
+        Map<String, Boolean> gone = new HashMap<>();
+        Map<String, String> worktrees = new HashMap<>();
+        Map<String, List<String>> remotes = new HashMap<>();
+        for (String line : lines) {
+            if (line.isBlank()) {
+                continue;
+            }
+            String[] fields = line.split("\t", -1);
+            String ref = fields[0].strip();
+            String track = fields.length > 1 ? fields[1].strip() : "";
+            String worktree = fields.length > 2 ? fields[2].strip() : "";
+            if (ref.startsWith("refs/heads/")) {
+                String name = ref.substring("refs/heads/".length());
+                if (offered(name)) {
+                    local.put(name, true);
+                    gone.put(name, track.equals("gone"));
+                    if (!worktree.isEmpty() && !samePath(worktree, here)) {
+                        worktrees.put(name, worktree);
                     }
-                    String remote = ref.startsWith("refs/remotes/") ? ref.substring("refs/remotes/".length()) : "";
-                    int slash = remote.indexOf('/');
-                    return slash < 0 ? "" : remote.substring(slash + 1);
-                })
-                // A name git could read as an option is never offered
-                .filter(name -> !name.isEmpty() && !name.equals("HEAD") && !name.startsWith("-"))
-                .distinct()
+                }
+            } else if (ref.startsWith("refs/remotes/")) {
+                String rest = ref.substring("refs/remotes/".length());
+                int slash = rest.indexOf('/');
+                String name = slash < 0 ? "" : rest.substring(slash + 1);
+                if (offered(name)) {
+                    remotes.computeIfAbsent(name, ignored -> new ArrayList<>()).add(rest.substring(0, slash));
+                }
+            }
+        }
+        List<String> names = new ArrayList<>(local.keySet());
+        remotes.keySet().stream().filter(name -> !local.containsKey(name)).forEach(names::add);
+        return names.stream()
                 .sorted()
+                .map(name -> new GitBranch(
+                        name,
+                        local.containsKey(name),
+                        remotes.getOrDefault(name, List.of()).stream()
+                                .distinct()
+                                .sorted()
+                                .toList(),
+                        gone.getOrDefault(name, false),
+                        Optional.ofNullable(worktrees.get(name))))
                 .toList();
+    }
+
+    /** Git may write a folder with other separators or through a link: both sides are resolved before comparing. */
+    private static boolean samePath(String one, String other) {
+        if (other.isEmpty()) {
+            return false;
+        }
+        try {
+            return Path.of(one).toRealPath().equals(Path.of(other).toRealPath());
+        } catch (IOException | RuntimeException unreadable) {
+            return Path.of(one).normalize().equals(Path.of(other).normalize());
+        }
+    }
+
+    /** A name git could read as an option is never offered, nor a remote's HEAD. */
+    private static boolean offered(String name) {
+        return !name.isEmpty() && !name.equals("HEAD") && !name.startsWith("-");
+    }
+
+    /**
+     * The commits that only the refs {@code deletions} remove still reach: no other branch, remote branch, tag or the
+     * checked-out commit has them, so the deletions lose them. Counted together: two branches that share commits lose
+     * them only when both go.
+     */
+    public int lostCommits(Path repository, List<BranchDeletion> deletions) throws IOException {
+        List<String> deleted =
+                deletions.stream().flatMap(deletion -> deletion.refs().stream()).toList();
+        List<String> present =
+                run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")).stream()
+                        .map(String::strip)
+                        .toList();
+        List<String> going = deleted.stream().filter(present::contains).toList();
+        if (going.isEmpty()) {
+            return 0;
+        }
+        List<String> arguments = new ArrayList<>(List.of("rev-list", "--count"));
+        arguments.addAll(going);
+        arguments.add("--not");
+        for (String ref : present) {
+            if (!ref.isEmpty() && !deleted.contains(ref) && !ref.endsWith("/HEAD")) {
+                arguments.add(ref);
+            }
+        }
+        arguments.addAll(List.of("--tags", "HEAD"));
+        String count = lastLine(run(repository, arguments), "0");
+        try {
+            return Integer.parseInt(count);
+        } catch (NumberFormatException unexpected) {
+            throw new IOException("git rev-list gave no count: " + count, unexpected);
+        }
+    }
+
+    /**
+     * Deletes each branch in turn, as {@link #deleteBranch} does: a branch that fails does not stop the others. Fails
+     * with what was deleted and why the first failure happened when any branch is left.
+     */
+    public String deleteBranches(Path repository, List<BranchDeletion> deletions) throws IOException {
+        if (deletions.size() == 1) {
+            return deleteBranch(repository, deletions.getFirst());
+        }
+        int deleted = 0;
+        List<String> failed = new ArrayList<>();
+        String reason = "";
+        for (BranchDeletion deletion : deletions) {
+            try {
+                deleteBranch(repository, deletion);
+                deleted++;
+            } catch (IOException failure) {
+                failed.add(deletion.branch());
+                if (reason.isEmpty()) {
+                    reason = deletion.branch() + ": " + failure.getMessage();
+                }
+            }
+        }
+        if (!failed.isEmpty()) {
+            throw new IOException("deleted " + deleted + " of " + deletions.size() + " branches, "
+                    + String.join(", ", failed) + " left (" + reason + ")");
+        }
+        return "Deleted " + deleted + " branches.";
+    }
+
+    /**
+     * Deletes the branch on its remote first, then here: when the remote refuses, nothing is deleted. The local branch
+     * goes even when no other branch has its commits; {@link #lostCommits} tells how many that loses.
+     */
+    public String deleteBranch(Path repository, BranchDeletion deletion) throws IOException {
+        if (deletion.remote().isPresent()) {
+            run(
+                    repository,
+                    List.of("push", "--quiet", "--delete", deletion.remote().get(), "refs/heads/" + deletion.branch()),
+                    NETWORK_TIMEOUT);
+        }
+        if (deletion.local()) {
+            run(repository, List.of("branch", "--quiet", "-D", "--", deletion.branch()));
+        }
+        return "Deleted " + deletion.branch() + " " + deletion.where() + ".";
     }
 
     /**

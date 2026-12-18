@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      not a fork                                                         │
+│ Defaul╭ Delete branches ─────────────────────────────────────────────╮       │
+│ Open  │ 3 branches  feature/login, local-only, renovate/maven        │       │
+╰───────│  Delete locally · 2 branches  ✗ unmerged                     │───────╯
+╭ Files │  Delete on origin · 2 branches  ✓ merged                     │───────╮
+│ ▶ src/│› Delete locally and on origin · 3 branches  ✗ unmerged       │       │
+│ README│ enter delete, after a confirmation · esc back                │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  choose  enter  delete  esc  back                                  ✓ 13:00

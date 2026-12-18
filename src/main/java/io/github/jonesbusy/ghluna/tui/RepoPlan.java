@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -245,6 +246,58 @@ public record RepoPlan(
         return cloneRefusal(open);
     }
 
+    /**
+     * Why {@code branch} cannot be marked or deleted: empty when it can. The default branch is never deleted, so GitHub
+     * must have named it. The checked-out branch can only go on a remote, which the ways to delete it take care of.
+     */
+    public static Optional<String> deleteBranchRefusal(AppState.OpenRepo open, GitBranch branch) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (open.info().isEmpty()) {
+            return Optional.of("Still asking GitHub for the default branch, which is never deleted");
+        }
+        Optional<String> defaultBranch = defaultBranch(open);
+        if (defaultBranch.isEmpty()) {
+            return Optional.of("GitHub did not name the default branch, which is never deleted: refresh with r");
+        }
+        if (branch.name().equals(defaultBranch.get())) {
+            return Optional.of(branch.name() + " is the default branch: gh-luna does not delete it");
+        }
+        if (branch.name().equals(open.git().orElseThrow().branch())
+                && branch.remotes().isEmpty()) {
+            return Optional.of("You are on " + branch.name() + ": switch to another branch to delete it");
+        }
+        if (branch.worktree().isPresent() && branch.remotes().isEmpty()) {
+            return Optional.of(branch.name() + " is checked out in another worktree: run "
+                    + branch.worktreeRemoval().orElseThrow() + " first");
+        }
+        return Optional.empty();
+    }
+
+    /** The repository's default branch, once GitHub has named it. */
+    public static Optional<String> defaultBranch(AppState.OpenRepo open) {
+        return open.info()
+                .filter(RepoInfo.Details.class::isInstance)
+                .map(info -> ((RepoInfo.Details) info).defaultBranch())
+                .filter(name -> !name.isBlank());
+    }
+
+    /** Why U cannot update the default branch now: empty when it can. Changes in the clone do not matter. */
+    public static Optional<String> updateDefaultRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (open.info().isEmpty()) {
+            return Optional.of("Still asking GitHub for the default branch");
+        }
+        return defaultBranch(open).isPresent()
+                ? Optional.empty()
+                : Optional.of("GitHub did not name the default branch: refresh with r");
+    }
+
     /** Why C cannot commit now, in words: empty when it can. */
     public static Optional<String> commitRefusal(AppState.OpenRepo open) {
         Optional<String> clone = cloneRefusal(open);
@@ -348,7 +401,54 @@ public record RepoPlan(
                 marked,
                 pushRefusal(open).isEmpty(),
                 // A fork's default branch may go to its parent, but n is offered where work happens: on another branch
-                pullRefusal(open).isEmpty() && !onDefaultBranch(open));
+                pullRefusal(open).isEmpty() && !onDefaultBranch(open),
+                // On the default branch, u already offers the pull
+                pullBranch(open).isPresent() && !onDefaultBranch(open));
+    }
+
+    /**
+     * The B action: bring the checked-out branch, whichever it is, up to its upstream without a merge commit, as u does
+     * on the default branch. Empty, with {@link #pullBranchRefusal} saying why, when there is nothing to pull.
+     */
+    public static Optional<Offer> pullBranch(AppState.OpenRepo open) {
+        if (pullBranchRefusal(open).isPresent()) {
+            return Optional.empty();
+        }
+        GitStatus git = open.git().orElseThrow();
+        return updateCurrent(git.branch(), git, Optional.empty())
+                .update()
+                .map(offer -> new Offer(RepoOperation.PULL, offer.text()));
+    }
+
+    /** Why B cannot pull the checked-out branch now, in words: empty when it can. */
+    public static Optional<String> pullBranchRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (cloneGone(open)) {
+            return Optional.of("GitHub no longer has " + open.repo().fullName() + ": there is nothing to pull from");
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (git.detached()) {
+            return Optional.of("Not on a branch: there is nothing to pull");
+        }
+        if (!git.clean()) {
+            return Optional.of(changesWords(git)
+                    + (git.changed() + git.untracked() == 1
+                            ? ": commit it (C) or stash it to pull"
+                            : ": commit them (C) or stash them to pull"));
+        }
+        RepoPlan plan = updateCurrent(git.branch(), git, Optional.empty());
+        return plan.update().isPresent() ? Optional.empty() : plan.blocked();
+    }
+
+    /** Whether B has nothing to pull because the branch is already up to date: information, not an error. */
+    public static boolean alreadyPulled(AppState.OpenRepo open) {
+        return open.git()
+                .filter(git -> git.clean() && !git.detached() && git.upstream().isPresent())
+                .filter(git -> git.ahead() == 0 && git.behind() == 0)
+                .isPresent();
     }
 
     private static boolean onDefaultBranch(AppState.OpenRepo open) {

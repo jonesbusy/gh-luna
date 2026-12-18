@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      not a fork                                                         │
+│ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Open  │ ? Delete feature/login locally and on origin?                │       │
+╰───────│ ✗ Unmerged: work that is on no other branch or tag is lost.  │───────╯
+╭ Files │ ! An open pull request from this branch closes on GitHub.    │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

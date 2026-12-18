@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -231,7 +232,12 @@ class GitTest {
         git.clone(source.toString(), clone);
         run(clone, "branch", "local-only");
 
-        assertEquals(List.of("feature/login", "local-only", "main"), git.branches(clone));
+        assertEquals(
+                List.of(
+                        new GitBranch("feature/login", false, List.of("origin"), false),
+                        GitBranch.local("local-only"),
+                        new GitBranch("main", true, List.of("origin"), false)),
+                git.branches(clone));
         assertTrue(git.hasUpstream(clone));
     }
 
@@ -249,14 +255,237 @@ class GitTest {
     }
 
     @Test
-    void branchNamesDropTheRemoteAndItsHead() {
+    void branchesDropTheRemoteAndItsHeadAndKeepWhereEachLives() {
         assertEquals(
-                List.of("a", "b/c"),
-                Git.branchNames(List.of(
-                        "refs/heads/a",
-                        "refs/remotes/origin/HEAD",
-                        "refs/remotes/origin/a",
-                        "refs/remotes/origin/b/c")));
+                List.of(
+                        new GitBranch("a", true, List.of("origin", "upstream"), false),
+                        new GitBranch("b/c", false, List.of("origin"), false),
+                        new GitBranch("old", true, List.of(), true)),
+                Git.parseBranches(
+                        List.of(
+                                "refs/heads/a\t",
+                                "refs/heads/old\tgone",
+                                "refs/remotes/origin/HEAD\t",
+                                "refs/remotes/upstream/a\t",
+                                "refs/remotes/origin/a\t",
+                                "refs/remotes/origin/b/c\t"),
+                        "/work/clone"));
+    }
+
+    @Test
+    void aBranchWhoseRemoteBranchWasDeletedReadsAsGoneAfterAFetch() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.switchTo(clone, "feature");
+        git.switchTo(clone, "main");
+        run(source, "branch", "-D", "feature");
+
+        git.fetch(clone);
+
+        assertEquals(
+                new GitBranch("feature", true, List.of(), true),
+                git.branches(clone).getFirst());
+    }
+
+    @Test
+    void aBranchCheckedOutInAnotherWorktreeSaysWhere() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Path elsewhere = dir.resolve("elsewhere");
+        run(clone, "worktree", "add", "--quiet", "-b", "side", elsewhere.toString());
+
+        List<GitBranch> branches = git.branches(clone);
+
+        GitBranch side = branches.stream()
+                .filter(branch -> branch.name().equals("side"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                elsewhere.toRealPath(), Path.of(side.worktree().orElseThrow()).toRealPath());
+        assertTrue(side.worktreeRemoval().orElseThrow().startsWith("git worktree remove "));
+        GitBranch main = branches.stream()
+                .filter(branch -> branch.name().equals("main"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(main.worktree().isEmpty(), "the clone's own branch is not another worktree's");
+        assertThrows(
+                IOException.class,
+                () -> git.deleteBranch(clone, new BranchDeletion("side", true, Optional.empty())),
+                "git refuses it");
+    }
+
+    @Test
+    void aMergedBranchLosesNothingAndAnUnpushedOneLosesItsCommits() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "merged");
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(clone.resolve("work.txt"), "work\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "work");
+        run(clone, "switch", "--quiet", "main");
+
+        assertEquals(0, git.lostCommits(clone, List.of(new BranchDeletion("merged", true, Optional.empty()))));
+        assertEquals(1, git.lostCommits(clone, List.of(new BranchDeletion("work", true, Optional.empty()))));
+    }
+
+    @Test
+    void aPushedBranchLosesItsCommitsOnlyWhenBothCopiesGo() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(clone.resolve("work.txt"), "work\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "work");
+        git.push(clone, "origin");
+        run(clone, "switch", "--quiet", "main");
+
+        assertEquals(0, git.lostCommits(clone, List.of(new BranchDeletion("work", true, Optional.empty()))));
+        assertEquals(0, git.lostCommits(clone, List.of(new BranchDeletion("work", false, Optional.of("origin")))));
+        assertEquals(1, git.lostCommits(clone, List.of(new BranchDeletion("work", true, Optional.of("origin")))));
+    }
+
+    @Test
+    void aBranchIsDeletedOnItsRemoteAndHere() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.switchTo(clone, "feature");
+        git.switchTo(clone, "main");
+
+        String message = git.deleteBranch(clone, new BranchDeletion("feature", true, Optional.of("origin")));
+
+        assertEquals("Deleted feature locally and on origin.", message);
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+        Path other = dir.resolve("other");
+        git.clone(source.toString(), other);
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(other));
+    }
+
+    @Test
+    void anUnmergedLocalBranchIsDeletedWhenAsked() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(clone.resolve("work.txt"), "work\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "work");
+        run(clone, "switch", "--quiet", "main");
+
+        assertEquals(
+                "Deleted work locally.", git.deleteBranch(clone, new BranchDeletion("work", true, Optional.empty())));
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+    }
+
+    @Test
+    void twoBranchesThatShareCommitsLoseThemOnlyTogether() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "-c", "one");
+        Files.writeString(clone.resolve("work.txt"), "work\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "work");
+        run(clone, "branch", "two");
+        run(clone, "switch", "--quiet", "main");
+
+        BranchDeletion one = new BranchDeletion("one", true, Optional.empty());
+        BranchDeletion two = new BranchDeletion("two", true, Optional.empty());
+        assertEquals(0, git.lostCommits(clone, List.of(one)));
+        assertEquals(1, git.lostCommits(clone, List.of(one, two)));
+    }
+
+    @Test
+    void severalBranchesAreDeletedAndAFailureDoesNotStopTheOthers() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "a");
+        run(clone, "branch", "b");
+
+        assertEquals(
+                "Deleted 2 branches.",
+                git.deleteBranches(
+                        clone,
+                        List.of(
+                                new BranchDeletion("a", true, Optional.empty()),
+                                new BranchDeletion("feature", false, Optional.of("origin")))));
+        IOException partly = assertThrows(
+                IOException.class,
+                () -> git.deleteBranches(
+                        clone,
+                        List.of(
+                                new BranchDeletion("missing", true, Optional.empty()),
+                                new BranchDeletion("b", true, Optional.empty()))));
+
+        assertTrue(partly.getMessage().startsWith("deleted 1 of 2 branches, missing left"), partly.getMessage());
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+    }
+
+    @Test
+    void theDefaultBranchIsUpdatedWithoutLeavingTheCurrentOne() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(clone.resolve("mine.txt"), "not committed\n");
+        Files.writeString(source.resolve("README.md"), "two\n");
+        run(source, "commit", "--quiet", "-am", "second");
+
+        assertEquals("Updated main from origin/main: 1 new commit.", git.updateBranch(clone, "main"));
+        assertEquals("work", git.status(clone).branch());
+        assertEquals("not committed\n", Files.readString(clone.resolve("mine.txt")));
+        assertEquals("main is already up to date with origin/main.", git.updateBranch(clone, "main"));
+    }
+
+    @Test
+    void aDefaultBranchWithItsOwnCommitsIsNotUpdatedOverThem() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(clone.resolve("local.txt"), "local\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "local");
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(source.resolve("README.md"), "two\n");
+        run(source, "commit", "--quiet", "-am", "second");
+
+        assertThrows(IOException.class, () -> git.updateBranch(clone, "main"));
+    }
+
+    @Test
+    void aBranchThatTracksNothingIsNotUpdated() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "solo");
+
+        IOException refused = assertThrows(IOException.class, () -> git.updateBranch(clone, "solo"));
+        assertEquals("solo does not track a remote branch: nothing to update it from", refused.getMessage());
+        assertThrows(IOException.class, () -> git.updateBranch(clone, "absent"));
+    }
+
+    @Test
+    void aRemoteThatRefusesTheDeletionLeavesTheLocalBranch() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "solo");
+        run(clone, "remote", "set-url", "origin", dir.resolve("missing").toString());
+
+        // The remote cannot be read: the push fails, so the local branch stays
+        assertThrows(
+                IOException.class,
+                () -> git.deleteBranch(clone, new BranchDeletion("solo", true, Optional.of("origin"))));
+        assertTrue(git.branches(clone).contains(GitBranch.local("solo")));
     }
 
     @Test
@@ -337,8 +566,8 @@ class GitTest {
     @Test
     void aBranchNameGitCouldReadAsAnOptionIsNeverOffered() {
         assertEquals(
-                List.of("a"),
-                Git.branchNames(List.of("refs/heads/a", "refs/remotes/origin/--orphan=evil", "refs/heads/-x")));
+                List.of(GitBranch.local("a")),
+                Git.parseBranches(List.of("refs/heads/a", "refs/remotes/origin/--orphan=evil", "refs/heads/-x"), ""));
     }
 
     @Test

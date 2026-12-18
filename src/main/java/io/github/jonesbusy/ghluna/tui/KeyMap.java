@@ -206,10 +206,14 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     public static final List<Hint> BRANCH_HINTS = List.of(
-            new Hint("type", "to filter"),
-            new Hint("↑↓", "choose"),
             new Hint("enter", "switch"),
-            new Hint("esc", "clear or close"));
+            new Hint("space", "mark"),
+            new Hint("del", "delete"),
+            new Hint("↑↓", "choose"),
+            new Hint("esc", "close"));
+
+    public static final List<Hint> BRANCH_DELETE_HINTS =
+            List.of(new Hint("↑↓", "choose"), new Hint("enter", "delete"), new Hint("esc", "back"));
 
     public static final List<Hint> FILE_HINTS = List.of(
             new Hint("e", "edit"),
@@ -586,10 +590,11 @@ public final class KeyMap {
      * @param marked how many changed files space marked: C commits those, or every change when none
      * @param push whether P would push
      * @param pull whether n would open a pull request
+     * @param behind whether B would pull new commits into a branch other than the default one
      */
-    public record GitSteps(boolean commit, int marked, boolean push, boolean pull) {
+    public record GitSteps(boolean commit, int marked, boolean push, boolean pull, boolean behind) {
 
-        public static final GitSteps NONE = new GitSteps(false, 0, false, false);
+        public static final GitSteps NONE = new GitSteps(false, 0, false, false, false);
     }
 
     public static List<Hint> repositoryTabHints(
@@ -616,6 +621,9 @@ public final class KeyMap {
         hints.add(list && escClears ? new Hint("esc", "clear") : new Hint("esc", "back to " + homeLabel));
         if (section == Section.OVERVIEW) {
             // The next git step first: the bar keeps its first hints when it is cut
+            if (git.behind()) {
+                hints.add(new Hint("B", "pull"));
+            }
             if (git.commit()) {
                 hints.add(new Hint("C", git.marked() > 0 ? "commit " + git.marked() + " marked" : "commit all"));
             }
@@ -939,12 +947,12 @@ public final class KeyMap {
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
             new Hint("o y", "Open on GitHub; releases: copy a link"),
-            new Hint("u s b w P", "Update, sync, branch, reset, push; workflow"),
+            new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
             new Hint("c", "Comment; scope, clone, or show closed"),
             new Hint("r R H", "Refresh; on a comment: reply, hide or delete"),
-            new Hint("f F", "Open the upstream, or your fork"),
+            new Hint("s f F", "Sync the fork, open its upstream, or your fork"),
             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
             new Hint("a v", "List: archive, or change visibility"),
             new Hint("space C", "Mark for a bulk change or a commit; commit"),
@@ -1084,9 +1092,12 @@ public final class KeyMap {
             return Command.START_FILTER;
         }
         // u updates the clone on the overview, and unassigns on a pull request or the dashboard: the model tells them
-        // apart
-        if (event.isChar('u') || event.isChar('U')) {
+        // apart. U updates the default branch on the overview, and unassigns elsewhere as u does
+        if (event.isChar('u')) {
             return Command.UPDATE;
+        }
+        if (event.isChar('U')) {
+            return Command.UPDATE_DEFAULT;
         }
         if (event.isChar('s')) {
             return Command.SYNC_FORK;
@@ -1159,8 +1170,12 @@ public final class KeyMap {
         if (event.isChar('v') || event.isChar('V')) {
             return Command.VIEW_DIFF;
         }
-        if (event.isChar('b') || event.isChar('B')) {
+        if (event.isChar('b')) {
             return Command.BRANCHES;
+        }
+        // B pulls the checked-out branch on the overview, and opens the update popup on a pull request as b does
+        if (event.isChar('B')) {
+            return Command.PULL_BRANCH;
         }
         if (event.isChar('y') || event.isChar('Y')) {
             return Command.COPY_LINK;
@@ -1181,6 +1196,10 @@ public final class KeyMap {
     private static Action textKey(KeyEvent event, boolean dialog) {
         if (event.isKey(KeyCode.BACKSPACE)) {
             return Command.BACKSPACE;
+        }
+        // Delete is no text: the branch picker deletes the branch under the cursor with it
+        if (!dialog && event.isKey(KeyCode.DELETE)) {
+            return Command.DELETE;
         }
         // The filter list can still be paged while typing; the dialog has no list to page
         if (!dialog && event.isKey(KeyCode.PAGE_UP)) {

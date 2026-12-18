@@ -6,12 +6,12 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ Fork      not a fork                                                         │
-│ Defaul╭ Switch or create a branch ───────────────────────────────────╮       │
+│ Defaul╭ Switch, create or delete a branch ───────────────────────────╮       │
 │ Open  │ branch  feat▏                                                │       │
-╰───────│  feature/login                                               │───────╯
-╭ Files │› feature/logout                                              │───────╮
+╰───────│  feature/login   local                                       │───────╯
+╭ Files │› feature/logout  local                                       │───────╮
 │ ▶ src/│  + new branch feat                                           │       │
-│ README│ enter switch · esc clear, then close                         │       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  type  to filter  ↑↓  choose  enter  switch  esc  clear or close       ✓ 13:00
+  enter  switch  space  mark  del  delete  ↑↓  choose  esc  close       ✓ 13:00

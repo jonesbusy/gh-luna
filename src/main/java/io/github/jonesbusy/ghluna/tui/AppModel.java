@@ -1,5 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.BranchDeletion;
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -291,6 +293,17 @@ public final class AppModel {
         record LoadBranches(long requestId, Path checkout) implements Effect {}
 
         /**
+         * Counts, for each way to delete a branch, the commits no other branch or tag has. Reported through {@link
+         * #onLostCommits}. Read-only.
+         */
+        record CountLostCommits(long requestId, Path checkout, List<List<BranchDeletion>> choices) implements Effect {
+
+            public CountLostCommits {
+                choices = choices.stream().map(List::copyOf).toList();
+            }
+        }
+
+        /**
          * Commits {@code paths} of the clone, or every change when empty, after the user confirmed it. Reported through
          * {@link #onCommitted} or {@link #onCommitRefused}.
          */
@@ -378,7 +391,7 @@ public final class AppModel {
 
         /**
          * Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when
-         * unknown; {@code branch} is the branch a switch goes to.
+         * unknown; {@code branch} is the branch a switch goes to; {@code deletions} are what a branch deletion removes.
          */
         record Run(
                 long requestId,
@@ -387,8 +400,25 @@ public final class AppModel {
                 Optional<Path> path,
                 Path root,
                 String defaultBranch,
-                Optional<String> branch)
-                implements Effect {}
+                Optional<String> branch,
+                List<BranchDeletion> deletions)
+                implements Effect {
+
+            public Run {
+                deletions = List.copyOf(deletions);
+            }
+
+            Run(
+                    long requestId,
+                    RepoOperation operation,
+                    RepoRef repo,
+                    Optional<Path> path,
+                    Path root,
+                    String defaultBranch,
+                    Optional<String> branch) {
+                this(requestId, operation, repo, path, root, defaultBranch, branch, List.of());
+            }
+        }
 
         record Batch(List<Effect> effects) implements Effect {}
     }
@@ -637,14 +667,17 @@ public final class AppModel {
             case HOME -> move(-FAR);
             case END -> move(FAR);
             case OPEN -> open();
-            case UPDATE -> {
+            case UPDATE, UPDATE_DEFAULT -> {
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeAssignment(PullOperation.UNASSIGN);
                 }
                 if (repoPullList() || repoIssueList()) {
                     yield proposeRepoAssignment(PullOperation.UNASSIGN);
                 }
-                yield detailOpen() ? proposeDetail(PullOperation.UNASSIGN) : proposeUpdate();
+                if (detailOpen()) {
+                    yield proposeDetail(PullOperation.UNASSIGN);
+                }
+                yield command == Command.UPDATE_DEFAULT ? proposeUpdateDefault() : proposeUpdate();
             }
             case SYNC_FORK ->
                 state.screen() == Screen.PICKER
@@ -751,6 +784,10 @@ public final class AppModel {
                 popupAllowed() && pullOpen()
                         ? openUpdate()
                         : onOverview() && !state.helpVisible() ? openBranches() : Effect.NONE;
+            case PULL_BRANCH ->
+                popupAllowed() && pullOpen()
+                        ? openUpdate()
+                        : onOverview() && !state.helpVisible() ? propose(RepoOperation.PULL) : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
@@ -1883,7 +1920,14 @@ public final class AppModel {
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
-            return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
+            // The ways to delete a branch take no text: the filter stays as it was
+            if (branches.deletion().isPresent()) {
+                return Effect.NONE;
+            }
+            // A branch name has no space: space marks the branch under the cursor for a deletion
+            return text.equals(" ")
+                    ? markBranch(branches)
+                    : setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
         }
         if (state.editingText()) {
             return paste(text);
@@ -3152,6 +3196,26 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /**
+     * The key U: brings the default branch up to its upstream without leaving the branch checked out. On the default
+     * branch itself, it is the update u proposes.
+     */
+    private Effect proposeUpdateDefault() {
+        if (state.screen() != Screen.REPOSITORY || state.open().work().section() != Section.OVERVIEW) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        Optional<String> defaultBranch = RepoPlan.defaultBranch(open);
+        if (defaultBranch.isPresent()
+                && open.git()
+                        .map(GitStatus::branch)
+                        .filter(defaultBranch.get()::equals)
+                        .isPresent()) {
+            return proposeUpdate();
+        }
+        return propose(RepoOperation.UPDATE_DEFAULT);
+    }
+
     /** The key s: proposes a fork sync. Only on the overview, where the clone and the fork are shown. */
     private Effect repositoryCommand(RepoOperation operation) {
         if (state.screen() != Screen.REPOSITORY || state.open().work().section() != Section.OVERVIEW) {
@@ -3175,7 +3239,8 @@ public final class AppModel {
         }
         Optional<String> refusal = refusal(open, operation);
         if (refusal.isPresent()) {
-            boolean settled = operation == RepoOperation.RESET && RepoPlan.alreadyReset(open);
+            boolean settled = operation == RepoOperation.RESET && RepoPlan.alreadyReset(open)
+                    || operation == RepoOperation.PULL && RepoPlan.alreadyPulled(open);
             Note note = settled ? Note.info(refusal.get()) : new Note(false, refusal.get());
             setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(note)));
         } else {
@@ -3194,6 +3259,8 @@ public final class AppModel {
         }
         long id = nextId();
         Optional<String> branch = chosenBranch(open);
+        List<BranchDeletion> deletions =
+                chosenDeletion(open).map(RepoPopup.Branches.Choice::deletions).orElse(List.of());
         setOpen(open.withAction(id)
                 .withProposed(Optional.empty())
                 .withRunning(Optional.of(operation))
@@ -3203,7 +3270,7 @@ public final class AppModel {
                 .filter(RepoInfo.Details.class::isInstance)
                 .map(info -> ((RepoInfo.Details) info).defaultBranch())
                 .orElse("");
-        return new Effect.Run(id, operation, open.repo(), open.path(), open.root(), defaultBranch, branch);
+        return new Effect.Run(id, operation, open.repo(), open.path(), open.root(), defaultBranch, branch, deletions);
     }
 
     /** The branch picked in the picker, while its switch waits for Enter. */
@@ -3218,6 +3285,15 @@ public final class AppModel {
                 .popup()
                 .filter(RepoPopup.Branches.class::isInstance)
                 .flatMap(popup -> ((RepoPopup.Branches) popup).chosen());
+    }
+
+    /** The way to delete the branches under the cursor of the picker, once git has counted what it loses. */
+    private static Optional<RepoPopup.Branches.Choice> chosenDeletion(OpenRepo open) {
+        return open.work()
+                .popup()
+                .filter(RepoPopup.Branches.class::isInstance)
+                .flatMap(popup -> ((RepoPopup.Branches) popup).deletion())
+                .flatMap(RepoPopup.Branches.Deletion::selected);
     }
 
     private boolean onOverview() {
@@ -3671,8 +3747,33 @@ public final class AppModel {
                 : message.withBody(message.body().typed(text));
     }
 
-    public void onBranches(long requestId, List<String> branches) {
+    public void onBranches(long requestId, List<GitBranch> branches) {
         updateRepoPopup(requestId, RepoPopup.Branches.class, picker -> picker.withBranches(branches));
+    }
+
+    public void onLostCommits(long requestId, List<Integer> lost) {
+        updateDeletion(requestId, deletion -> deletion.withLost(lost));
+    }
+
+    public void onLostCommitsFailure(long requestId, String message) {
+        updateDeletion(
+                requestId, deletion -> deletion.withFailure("Cannot tell whether the work is merged: " + message));
+    }
+
+    private void updateDeletion(long requestId, UnaryOperator<RepoPopup.Branches.Deletion> change) {
+        if (state.open() == null) {
+            return;
+        }
+        state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Branches.class::isInstance)
+                .map(RepoPopup.Branches.class::cast)
+                .filter(branches -> branches.deletion()
+                        .filter(deletion -> deletion.requestId() == requestId)
+                        .isPresent())
+                .ifPresent(branches -> setRepoPopup(
+                        Optional.of(branches.withDeletion(branches.deletion().map(change)))));
     }
 
     public void onBranchesFailure(long requestId, String message) {
@@ -4767,8 +4868,14 @@ public final class AppModel {
                 .filter(issue -> issue.running().filter(id -> id == requestId).isPresent());
     }
 
-    /** The branch picker: typing filters, Enter proposes the switch, Esc clears the filter, then closes. */
+    /**
+     * The branch picker: typing filters, Enter proposes the switch, Delete offers the ways to delete the branch, Esc
+     * clears the filter, then closes.
+     */
     private Effect branchCommand(RepoPopup.Branches branches, Command command) {
+        if (branches.deletion().isPresent()) {
+            return deletionCommand(branches, branches.deletion().get(), command);
+        }
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -4792,8 +4899,69 @@ public final class AppModel {
                         ? setRepoPopup(Optional.empty())
                         : setRepoPopup(Optional.of(branches.withFilter("")));
             case OPEN -> chooseBranch(branches);
+            case DELETE -> offerDeletion(branches);
             default -> Effect.NONE;
         };
+    }
+
+    /** The ways to delete a branch: the arrows choose, Enter proposes the one under the cursor, Esc goes back. */
+    private Effect deletionCommand(RepoPopup.Branches branches, RepoPopup.Branches.Deletion deletion, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(-1)))));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(1)))));
+            case HOME -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(-FAR)))));
+            case END -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(FAR)))));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(branches.withDeletion(Optional.empty())));
+            case OPEN -> deletion.selected().isPresent() ? propose(RepoOperation.DELETE_BRANCH) : Effect.NONE;
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Space in the picker: marks the branch under the cursor, or unmarks it. The default branch is never marked. */
+    private Effect markBranch(RepoPopup.Branches branches) {
+        Optional<GitBranch> selected = branches.selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        boolean marking = !branches.marked().contains(selected.get().name());
+        Optional<String> refusal =
+                marking ? RepoPlan.deleteBranchRefusal(state.open(), selected.get()) : Optional.empty();
+        return setRepoPopup(
+                Optional.of(refusal.isPresent() ? branches.withFailure(refusal.get()) : branches.toggledMark()));
+    }
+
+    /**
+     * Delete in the picker: the ways to delete the marked branches, or the one under the cursor, while git counts the
+     * commits each would lose. The repository's default branch is never offered, nor the checked-out branch here.
+     */
+    private Effect offerDeletion(RepoPopup.Branches branches) {
+        List<GitBranch> targets = branches.targets();
+        if (targets.isEmpty()) {
+            return Effect.NONE;
+        }
+        for (GitBranch branch : targets) {
+            Optional<String> refusal = RepoPlan.deleteBranchRefusal(state.open(), branch);
+            if (refusal.isPresent()) {
+                return setRepoPopup(Optional.of(branches.withFailure(refusal.get())));
+            }
+        }
+        long id = nextId();
+        RepoPopup.Branches.Deletion deletion = RepoPopup.Branches.Deletion.of(id, targets, branches.current());
+        if (deletion.choices().isEmpty()) {
+            String name = targets.getFirst().name();
+            return setRepoPopup(Optional.of(branches.withFailure(
+                    targets.size() == 1
+                            ? "You are on " + name + ": switch to another branch to delete it"
+                            : "Nothing to delete: the marked branches are checked out, here or in a worktree")));
+        }
+        setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion))));
+        return new Effect.CountLostCommits(
+                id,
+                state.open().path().orElseThrow(),
+                deletion.choices().stream()
+                        .map(RepoPopup.Branches.Choice::deletions)
+                        .toList());
     }
 
     private Effect chooseBranch(RepoPopup.Branches branches) {
@@ -4801,7 +4969,7 @@ public final class AppModel {
             setRepoPopup(Optional.of(branches.creating(branches.newName().orElseThrow())));
             return propose(RepoOperation.CREATE_BRANCH);
         }
-        Optional<String> selected = branches.selected();
+        Optional<String> selected = branches.selected().map(GitBranch::name);
         if (selected.isEmpty()) {
             return Effect.NONE;
         }
@@ -4900,6 +5068,18 @@ public final class AppModel {
                             ? Optional.empty()
                             : Optional.of("Type the new branch's name in the branch picker: press b"));
         }
+        if (operation == RepoOperation.UPDATE_DEFAULT) {
+            return RepoPlan.updateDefaultRefusal(open);
+        }
+        if (operation == RepoOperation.PULL) {
+            return RepoPlan.pullBranchRefusal(open);
+        }
+        if (operation == RepoOperation.DELETE_BRANCH) {
+            return RepoPlan.createBranchRefusal(open)
+                    .or(() -> chosenDeletion(open).isPresent()
+                            ? Optional.empty()
+                            : Optional.of("Pick a branch to delete first: press b, then Delete"));
+        }
         if (operation == RepoOperation.SWITCH_BRANCH) {
             return RepoPlan.switchRefusal(open)
                     .or(() -> chosenBranch(open).isPresent()
@@ -4969,7 +5149,18 @@ public final class AppModel {
                 .withPath(result.path().isPresent() ? result.path() : open.path())
                 .withNote(Optional.of(new Note(result.ok(), result.message()))));
         result.path().ifPresent(path -> rememberClone(open.repo(), path));
-        return reloadRepo();
+        Effect reload = reloadRepo();
+        // A cleanup deletes one branch after another: the picker comes back with what is left
+        if (result.operation() == RepoOperation.DELETE_BRANCH
+                && state.open().path().isPresent()) {
+            long id = nextId();
+            String current = state.open().git().map(GitStatus::branch).orElse("");
+            setOpen(state.open()
+                    .withWork(state.open().work().withPopup(Optional.of(RepoPopup.Branches.loading(id, current)))));
+            return new Effect.Batch(List.of(
+                    reload, new Effect.LoadBranches(id, state.open().path().orElseThrow())));
+        }
+        return reload;
     }
 
     /**

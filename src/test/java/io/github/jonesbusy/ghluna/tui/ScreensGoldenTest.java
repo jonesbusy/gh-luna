@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -574,10 +575,97 @@ class ScreensGoldenTest {
     void branchPicker80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("feature/login", "feature/logout", "main", "renovate/maven"));
+        model.onBranches(
+                load.requestId(), CloneFixtures.branches("feature/login", "feature/logout", "main", "renovate/maven"));
         "feat".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
         model.update(Command.MOVE_DOWN);
         assertGolden("overview-branches-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void branchPickerShowsWhereEachBranchLives80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(
+                load.requestId(),
+                List.of(
+                        new GitBranch("feature/login", true, List.of("origin"), true),
+                        GitBranch.local("local-only"),
+                        new GitBranch("main", true, List.of("origin", "upstream"), false),
+                        new GitBranch("renovate/maven", false, List.of("origin"), false)));
+        assertGolden("overview-branches-places-80x24.txt", model, 80, 24);
+        assertGolden("overview-branches-places-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void branchDeletionChoices80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(load.requestId(), List.of(new GitBranch("feature/login", true, List.of("origin"), true)));
+        Effect.CountLostCommits count = (Effect.CountLostCommits) model.update(Command.DELETE);
+        model.onLostCommits(count.requestId(), List.of(0, 0, 2));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("overview-branch-delete-80x24.txt", model, 80, 24);
+        assertGolden("overview-branch-delete-60x16.txt", model, 60, 16);
+        model.update(Command.OPEN);
+        assertGolden("overview-branch-delete-confirm-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void bulkBranchDeletion80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(
+                load.requestId(),
+                List.of(
+                        new GitBranch("feature/login", true, List.of("origin"), true),
+                        GitBranch.local("local-only"),
+                        new GitBranch("main", true, List.of("origin"), false),
+                        new GitBranch("renovate/maven", false, List.of("origin"), false)));
+        model.update(new Action.Type(' '));
+        model.update(new Action.Type(' '));
+        model.update(Command.MOVE_DOWN);
+        model.update(new Action.Type(' '));
+        assertGolden("overview-branches-marked-80x24.txt", model, 80, 24);
+        Effect.CountLostCommits count = (Effect.CountLostCommits) model.update(Command.DELETE);
+        model.onLostCommits(count.requestId(), List.of(1, 0, 1));
+        model.update(Command.END);
+        assertGolden("overview-branches-delete-marked-80x24.txt", model, 80, 24);
+        model.update(Command.OPEN);
+        assertGolden("overview-branches-delete-marked-confirm-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void featureBranchBehindOffersAPull80x24() throws IOException {
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 1, 0, 0));
+        assertGolden("overview-feature-behind-80x24.txt", model, 80, 24);
+        model.update(Command.PULL_BRANCH);
+        assertGolden("overview-pull-branch-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void branchInAWorktree80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(
+                load.requestId(),
+                List.of(
+                        new GitBranch("side", true, List.of("origin"), false, Optional.of("/work/gh-luna-side")),
+                        new GitBranch("main", true, List.of("origin"), false)));
+        assertGolden("overview-branches-worktree-80x24.txt", model, 80, 24);
+        Effect.CountLostCommits count = (Effect.CountLostCommits) model.update(Command.DELETE);
+        model.onLostCommits(count.requestId(), List.of(0));
+        assertGolden("overview-branch-delete-worktree-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void updateDefaultBranchAwaitingEnter80x24() throws IOException {
+        AppModel model =
+                CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 0, 0, 0));
+        model.update(Command.UPDATE_DEFAULT);
+        assertGolden("overview-update-default-80x24.txt", model, 80, 24);
     }
 
     @Test
@@ -686,7 +774,7 @@ class ScreensGoldenTest {
     void theNewPopupsStayReadableAtTheMinimumSize() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
-        model.onBranches(load.requestId(), List.of("dev", "main"));
+        model.onBranches(load.requestId(), CloneFixtures.branches("dev", "main"));
         String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
         assertTrue(frame.contains("dev"), frame);
         assertTrue(frame.contains("enter"), frame);

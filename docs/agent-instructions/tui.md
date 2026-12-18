@@ -42,7 +42,11 @@
   `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the
   description reader, `e` opens the description editor (`PullPopup.Body` over `TextEdit`). On the overview of a clone,
   one popup at a time (`RepoPopup`): the branch picker (`b`, which offers a typed name no branch has as
-  `CREATE_BRANCH`), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
+  `CREATE_BRANCH`; `space` there marks branches in `Branches.marked`; `Delete` fills `Branches.deletion`
+  with one `Branches.Choice` per way to delete the marked branches or the one under the cursor,
+  `Effect.CountLostCommits` checks whether each loses work (shown as merged or unmerged, never as a count), and Enter
+  proposes `DELETE_BRANCH`; `RepoPlan.deleteBranchRefusal`
+  keeps the default and the checked-out branch), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
   the theme's colours), the local diff (`v`, `RepoPopup.Changes`), the commit form (`C`, `RepoPopup.Commit`, of the
   files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull
   requests tab). Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
