@@ -16,10 +16,15 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -161,7 +166,7 @@ final class GitHubHttp {
     }
 
     /**
-     * Blocking. The newest entries of a list GitHub gives oldest first (reviews, an issue's comments), which has no
+     * Blocking. The newest entries of a list GitHub gives oldest first (reviews), which has no
      * order to ask for: its last page and the one before it, or the only page when there is one.
      */
     JsonNode newest(String path, int perPage) throws IOException {
@@ -182,6 +187,54 @@ final class GitHubHttp {
         }
         send("GET", first + "&page=" + last, Optional.empty()).forEach(all::add);
         return all;
+    }
+
+    /**
+     * Blocking. Every entry of a paged list, in GitHub's order: the first page names the last one in its {@code Link}
+     * header, and the pages after it are read side by side, up to {@code maxPages}.
+     */
+    JsonNode every(String path, int perPage, int maxPages) throws IOException {
+        String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
+        Response answer = exchange(token(), "GET", first, Optional.empty(), Map.of(), TIMEOUT);
+        if (!answer.ok()) {
+            throw failure(answer, first);
+        }
+        int last = Math.min(answer.link().map(GitHubHttp::lastPage).orElse(1), maxPages);
+        ArrayNode all = JSON.createArrayNode();
+        answer.json().forEach(all::add);
+        if (last <= 1) {
+            return all;
+        }
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<JsonNode>> pages = new ArrayList<>();
+            for (int page = 2; page <= last; page++) {
+                String next = first + "&page=" + page;
+                pages.add(pool.submit(() -> send("GET", next, Optional.empty())));
+            }
+            for (Future<JsonNode> page : pages) {
+                join(page).forEach(all::add);
+            }
+        }
+        return all;
+    }
+
+    /** The answer of a call run on another thread, with its own exception, so callers see what a direct call throws. */
+    private static <T> T join(Future<T> future) throws IOException {
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("The request to GitHub was interrupted", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IOException(cause);
+        }
     }
 
     /** The page {@code rel="last"} of a {@code Link} header names, or 1 when there is none. */
