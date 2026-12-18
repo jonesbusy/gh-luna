@@ -2794,29 +2794,30 @@ public final class AppModel {
             Dashboard.Bulk changed = bulk.relabelled(change);
             setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
                     .withIssues(Items.mapped(work.issues().items(), change), now())
-                    .withBulk(changed.finished(changed.marked(), note))));
+                    .withBulk(changed.finished(note))));
             return loadWork();
         }
         if (isAssignment(result.operation())) {
-            setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
+            setOpen(open.withWork(work.withBulk(bulk.finished(note))));
             return Effect.NONE;
         }
         if (isDraftChange(result.operation())) {
             UnaryOperator<WorkItem> change = redrafted(result);
             Dashboard.Bulk changed = bulk.relabelled(change);
             setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
-                    .withBulk(changed.finished(changed.marked(), note))));
+                    .withBulk(changed.finished(note))));
             return loadWork();
         }
         if (result.operation() != PullOperation.APPROVE && result.operation() != PullOperation.UNAPPROVE) {
             // A closed or merged item leaves the open lists now; with closed items shown, the reload
             // brings it back with its new state
-            Dashboard.Bulk retainedBulk = bulk.retaining(item -> !result.succeeded(item.repo(), item.number()));
-            setOpen(open.withWork(work.withPulls(without(work.pulls().items(), result), now())
-                    .withIssues(without(work.issues().items(), result), now())
-                    .withBulk(retainedBulk.finished(retainedBulk.marked(), note))));
+            Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
+            Dashboard.Bulk retainedBulk = bulk.retaining(kept);
+            setOpen(open.withWork(work.withPulls(Items.filtered(work.pulls().items(), kept), now())
+                    .withIssues(Items.filtered(work.issues().items(), kept), now())
+                    .withBulk(retainedBulk.finished(note))));
         } else {
-            setOpen(open.withWork(work.withBulk(bulk.finished(bulk.marked(), note))));
+            setOpen(open.withWork(work.withBulk(bulk.finished(note))));
         }
         return loadWork();
     }
@@ -2824,7 +2825,7 @@ public final class AppModel {
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
         Dashboard changed = changedOnDashboard(state.dashboard(), result, labels);
         Note note = new Note(result.allOk(), result.summary());
-        setDashboard(changed.withBulk(changed.bulk().finished(changed.bulk().marked(), note)));
+        setDashboard(changed.withBulk(changed.bulk().finished(note)));
         return Effect.NONE;
     }
 
@@ -2871,17 +2872,6 @@ public final class AppModel {
             case APPROVE, UNAPPROVE -> dashboard.withReviewed(item.get(), operation == PullOperation.APPROVE);
             default -> dashboard;
         };
-    }
-
-    private static Items without(Items items, BulkResult result) {
-        if (items instanceof Items.Ready ready) {
-            return new Items.Ready(
-                    ready.items().stream()
-                            .filter(item -> !result.succeeded(item.repo(), item.number()))
-                            .toList(),
-                    ready.notice());
-        }
-        return items;
     }
 
     private static boolean isAssignment(PullOperation operation) {

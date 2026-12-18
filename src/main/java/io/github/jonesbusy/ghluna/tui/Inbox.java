@@ -1,12 +1,13 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
+
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.NotificationsClient;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -389,9 +390,5 @@ public record Inbox(
                 };
             default -> Optional.empty();
         };
-    }
-
-    private static boolean contains(String text, String needle) {
-        return text.toLowerCase(Locale.ROOT).contains(needle);
     }
 }

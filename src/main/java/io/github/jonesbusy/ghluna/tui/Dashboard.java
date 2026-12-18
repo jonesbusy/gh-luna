@@ -172,8 +172,8 @@ public record Dashboard(
         }
 
         /** After a run: the marks stay, and the note says what happened. */
-        public Bulk finished(List<WorkItem> left, Note summary) {
-            return new Bulk(left, Optional.empty(), Optional.empty(), Optional.of(summary));
+        public Bulk finished(Note summary) {
+            return new Bulk(marked, Optional.empty(), Optional.empty(), Optional.of(summary));
         }
 
         /**
@@ -373,7 +373,9 @@ public record Dashboard(
     public Dashboard withoutItems(Predicate<WorkItem> gone) {
         return new Dashboard(
                 requestId,
-                lists.stream().map(items -> without(items, gone)).toList(),
+                lists.stream()
+                        .map(items -> Items.filtered(items, gone.negate()))
+                        .toList(),
                 focus,
                 cursors,
                 chosen,
@@ -402,13 +404,6 @@ public record Dashboard(
         List<Items> next = new ArrayList<>(lists);
         next.set(group.ordinal(), value);
         return next;
-    }
-
-    private static Items without(Items items, Predicate<WorkItem> gone) {
-        return items instanceof Items.Ready ready
-                ? new Items.Ready(
-                        ready.items().stream().filter(item -> !gone.test(item)).toList(), ready.notice())
-                : items;
     }
 
     /** Once every list has an answer, a mark on an item no list shows any more is dropped. */
