@@ -15,6 +15,7 @@ import java.util.Optional;
  * @param changed tracked files with changes, staged or not
  * @param untracked new files git does not track yet
  * @param files the change of each file that differs from the last commit, by its path relative to the clone
+ * @param origins the path each renamed file had before, by its new path
  */
 public record GitStatus(
         String branch,
@@ -23,7 +24,8 @@ public record GitStatus(
         int behind,
         int changed,
         int untracked,
-        Map<String, FileChange> files) {
+        Map<String, FileChange> files,
+        Map<String, String> origins) {
 
     /** Branch name git prints for a detached HEAD. */
     public static final String DETACHED = "(detached)";
@@ -31,6 +33,18 @@ public record GitStatus(
     public GitStatus {
         upstream = upstream == null ? Optional.empty() : upstream;
         files = files == null ? Map.of() : Map.copyOf(files);
+        origins = origins == null ? Map.of() : Map.copyOf(origins);
+    }
+
+    public GitStatus(
+            String branch,
+            Optional<String> upstream,
+            int ahead,
+            int behind,
+            int changed,
+            int untracked,
+            Map<String, FileChange> files) {
+        this(branch, upstream, ahead, behind, changed, untracked, files, Map.of());
     }
 
     public GitStatus(String branch, Optional<String> upstream, int ahead, int behind, int changed, int untracked) {
@@ -73,6 +87,7 @@ public record GitStatus(
         int changed = 0;
         int untracked = 0;
         Map<String, FileChange> files = new LinkedHashMap<>();
+        Map<String, String> origins = new LinkedHashMap<>();
         for (String line : lines) {
             if (line.startsWith("# branch.head ")) {
                 branch = line.substring("# branch.head ".length()).trim();
@@ -97,14 +112,18 @@ public record GitStatus(
                 // Format: "2 XY sub mH mI mW hH hI Xscore path<TAB>origPath"
                 pathAfter(line, 9).ifPresent(paths -> {
                     int tab = paths.indexOf('\t');
-                    files.put(tab < 0 ? paths : paths.substring(0, tab), FileChange.RENAMED);
+                    String path = tab < 0 ? paths : paths.substring(0, tab);
+                    files.put(path, FileChange.RENAMED);
+                    if (tab >= 0) {
+                        origins.put(path, paths.substring(tab + 1));
+                    }
                 });
             } else if (line.startsWith("u ")) {
                 changed++;
                 pathAfter(line, 10).ifPresent(path -> files.put(path, FileChange.CONFLICTED));
             }
         }
-        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files);
+        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins);
     }
 
     /** The rest of {@code line} after {@code fields} fields separated by one space: the path, which may hold spaces. */

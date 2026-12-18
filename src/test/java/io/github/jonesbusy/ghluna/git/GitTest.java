@@ -328,4 +328,78 @@ class GitTest {
 
         assertEquals("main", git.status(clone).branch());
     }
+
+    @Test
+    void aNewBranchTakesTheChangesAlong() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Files.writeString(clone.resolve("README.md"), "changed\n");
+        assertEquals("Created feat/x and switched to it.", git.createBranch(clone, "feat/x"));
+        GitStatus status = git.status(clone);
+        assertEquals("feat/x", status.branch());
+        assertEquals(java.util.Optional.of(FileChange.MODIFIED), status.change("README.md"));
+        assertThrows(IOException.class, () -> git.createBranch(clone, "bad name"));
+        assertThrows(IOException.class, () -> git.createBranch(clone, "feat/x"));
+        assertThrows(IOException.class, () -> git.createBranch(clone, "-x"));
+    }
+
+    @Test
+    void aCommitTakesTheMarkedFilesOnly() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Files.writeString(clone.resolve("README.md"), "changed\n");
+        Files.writeString(clone.resolve("new file.txt"), "new\n");
+        Files.writeString(clone.resolve("other.txt"), "left out\n");
+        run(clone, "add", "other.txt");
+
+        String id = git.commit(clone, "Change the readme\n\nWith a reason", List.of("README.md", "new file.txt"));
+        assertFalse(id.isBlank());
+        GitStatus status = git.status(clone);
+        assertEquals(java.util.Map.of("other.txt", FileChange.ADDED), status.files(), "the staged file stays out");
+        assertEquals(1, status.ahead());
+        assertEquals(java.util.Optional.of("Change the readme\n\nWith a reason"), git.lastMessage(clone));
+    }
+
+    @Test
+    void aCommitWithoutPathsTakesEveryChangeAndARenameKeepsItsOrigin() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        run(clone, "mv", "README.md", "READ.md");
+        Files.writeString(clone.resolve("notes.txt"), "new\n");
+        git.commit(clone, "Rename", List.of("READ.md"));
+        assertEquals(
+                java.util.Map.of("notes.txt", FileChange.UNTRACKED),
+                git.status(clone).files());
+
+        git.commit(clone, "#1 keeps its hash", List.of());
+        assertTrue(git.status(clone).clean());
+        assertEquals(java.util.Optional.of("#1 keeps its hash"), git.lastMessage(clone));
+        assertThrows(IOException.class, () -> git.commit(clone, " ", List.of()));
+    }
+
+    @Test
+    void aNewBranchIsPushedAndTracked() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        git.createBranch(clone, "feat/push");
+        Files.writeString(clone.resolve("pushed.txt"), "x\n");
+        git.commit(clone, "Add a file", List.of());
+        assertEquals("Pushed to origin, which the branch now tracks.", git.push(clone, "origin"));
+        GitStatus status = git.status(clone);
+        assertEquals(java.util.Optional.of("origin/feat/push"), status.upstream());
+        assertEquals(0, status.ahead());
+
+        Files.writeString(clone.resolve("pushed.txt"), "y\n");
+        git.commit(clone, "Change it", List.of());
+        assertEquals("Pushed.", git.push(clone, "origin"));
+        assertEquals(0, git.status(clone).ahead());
+    }
+
+    @Test
+    void aRepositoryWithoutACommitHasNoLastMessage() throws Exception {
+        Path empty = dir.resolve("empty");
+        Files.createDirectories(empty);
+        run(empty, "init", "--quiet");
+        assertEquals(java.util.Optional.empty(), git.lastMessage(empty));
+    }
 }
