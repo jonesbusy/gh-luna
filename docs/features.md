@@ -192,8 +192,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   one says why) to show the runs of one only; Esc shows every workflow again. Enter on a run lists its jobs, the
   cursor on the first one that failed, with the steps of the job under the cursor.
 - **Re-run a job:** `R` in a run proposes to run the job under the cursor again, as a new attempt of the run on the same
-  commit, and `Enter` confirms. The run's jobs are read again once GitHub accepts it; `r` shows the new attempt as it
-  starts.
+  commit, and `Enter` confirms. The run and its jobs are read again a few seconds after GitHub accepts it, once the
+  new attempt has started; `r` follows it as it runs.
 - **Run a workflow:** `t` runs a workflow that has a `workflow_dispatch` trigger. Its file is read for the trigger's
   inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,

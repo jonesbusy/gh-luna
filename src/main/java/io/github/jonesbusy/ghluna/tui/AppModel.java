@@ -218,7 +218,12 @@ public final class AppModel {
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
 
         /** The jobs of a workflow run with their steps, reported through {@link #onJobs}. Read-only. */
-        record LoadJobs(long requestId, RepoRef repo, long runId) implements Effect {}
+        record LoadJobs(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {
+
+            public LoadJobs(long requestId, RepoRef repo, long runId) {
+                this(requestId, repo, runId, Duration.ZERO);
+            }
+        }
 
         /** The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only. */
         record LoadJobLog(long requestId, RepoRef repo, long jobId) implements Effect {}
@@ -3180,6 +3185,14 @@ public final class AppModel {
         return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id));
     }
 
+    /** Reads the runs again once GitHub has had time to start the one just asked for. The notice stays. */
+    private Effect loadRunsLater() {
+        long id = nextId();
+        ActionsTab actions = state.open().work().actions();
+        setActions(actions.requesting(id));
+        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+    }
+
     /** Narrows the actions tab to one workflow, or to every workflow again, and reads its runs. */
     private Effect narrowRuns(Optional<Workflow> workflow) {
         long id = nextId();
@@ -3267,7 +3280,9 @@ public final class AppModel {
             case REFRESH -> {
                 long id = nextId();
                 setRepoPopup(Optional.of(run.requesting(id)));
-                yield new Effect.LoadJobs(id, state.open().repo(), run.run().id());
+                // The run itself comes with the runs: its status shows in the popup's header
+                yield new Effect.Batch(List.of(
+                        new Effect.LoadJobs(id, state.open().repo(), run.run().id()), loadRuns()));
             }
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
@@ -3316,7 +3331,9 @@ public final class AppModel {
         long id = nextId();
         RepoPopup.Run back = rerun.get().back();
         setRepoPopup(Optional.of(back.requesting(id)));
-        return new Effect.LoadJobs(id, state.open().repo(), back.run().id());
+        // Read too early, the jobs and the run would still show the attempt that finished
+        Effect jobs = new Effect.LoadJobs(id, state.open().repo(), back.run().id(), DISPATCH_DELAY);
+        return new Effect.Batch(List.of(jobs, loadRunsLater()));
     }
 
     /** GitHub refused the re-run: the confirmation stays, with GitHub's reason, until Esc goes back to the run. */
@@ -3492,10 +3509,7 @@ public final class AppModel {
                 .actions()
                 .withNotice(Optional.of("Started " + dispatch.get().name() + " on "
                         + dispatch.get().ref() + ". Its run shows in a few seconds.")));
-        long id = nextId();
-        ActionsTab actions = state.open().work().actions();
-        setActions(actions.requesting(id));
-        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+        return loadRunsLater();
     }
 
     /**
@@ -3562,10 +3576,7 @@ public final class AppModel {
         }
         setRepoPopup(Optional.empty());
         setActions(state.open().work().actions().withNotice(Optional.of(message)));
-        long id = nextId();
-        ActionsTab actions = state.open().work().actions();
-        setActions(actions.requesting(id));
-        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), DISPATCH_DELAY);
+        return loadRunsLater();
     }
 
     /** GitHub refused the approval: the popup stays, with GitHub's reason. */
@@ -3745,8 +3756,17 @@ public final class AppModel {
     }
 
     /** The runs of the actions tab, for the read that asked for them. */
+    /** The runs of the tab. The run popup open over it shows its run as they say it is now. */
     public void onRuns(long requestId, List<WorkflowRun> runs) {
         updateActions(requestId, actions -> actions.withRuns(runs));
+        if (state.open() != null
+                && state.open().work().actions().requestId() == requestId
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Run popup) {
+            runs.stream()
+                    .filter(run -> run.id() == popup.run().id())
+                    .findFirst()
+                    .ifPresent(run -> setRepoPopup(Optional.of(popup.withRun(run))));
+        }
     }
 
     public void onRunsFailure(long requestId, String message) {

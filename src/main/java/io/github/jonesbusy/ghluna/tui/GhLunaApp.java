@@ -998,8 +998,13 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadJobs(AppModel.Effect.LoadJobs load) {
         try {
+            if (!load.delay().isZero()) {
+                Thread.sleep(load.delay());
+            }
             List<RunJob> jobs = actions.jobs(load.repo(), load.runId());
             post(() -> model.onJobs(load.requestId(), jobs));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onJobsFailure(load.requestId(), message));

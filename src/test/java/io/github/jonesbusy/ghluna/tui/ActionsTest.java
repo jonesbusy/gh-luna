@@ -407,14 +407,27 @@ class ActionsTest {
         assertEquals(2, effect.jobId());
         assertEquals(Effect.NONE, model.update(Command.OPEN), "a second Enter does not re-run it twice");
 
-        Effect.LoadJobs reload =
-                assertInstanceOf(Effect.LoadJobs.class, model.onJobRerun(effect.requestId(), "Started test again"));
-        assertEquals(103, reload.runId());
+        Effect.Batch reload =
+                assertInstanceOf(Effect.Batch.class, model.onJobRerun(effect.requestId(), "Started test again"));
+        Effect.LoadJobs jobs =
+                assertInstanceOf(Effect.LoadJobs.class, reload.effects().get(0));
+        assertEquals(103, jobs.runId());
+        // GitHub starts the new attempt a moment after it answers: read at once, the old one still shows
+        assertEquals(AppModel.DISPATCH_DELAY, jobs.delay());
+        Effect.LoadRuns runs =
+                assertInstanceOf(Effect.LoadRuns.class, reload.effects().get(1));
+        assertEquals(AppModel.DISPATCH_DELAY, runs.delay());
         RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
         assertEquals("test", run.selected().orElseThrow().name());
         assertEquals(
                 Optional.of("Started test again"),
                 model.state().open().work().actions().notice());
+
+        // The runs read again show the new attempt, in the list and in the popup's header
+        WorkflowRun again = run(103, "CI", "Fix the parser", Check.Outcome.PENDING, "in progress", 0);
+        model.onRuns(runs.requestId(), List.of(again));
+        assertEquals(again, ((RepoPopup.Run) popup(model).orElseThrow()).run());
+        assertEquals(List.of(again), model.state().open().work().actions().allRows());
     }
 
     @Test
