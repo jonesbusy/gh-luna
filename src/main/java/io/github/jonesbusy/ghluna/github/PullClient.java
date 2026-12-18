@@ -727,6 +727,45 @@ public class PullClient {
         return new IssueDraft.Created(node.path("number").asInt(), text(node, "html_url"), dropped);
     }
 
+    /**
+     * Blocking. Opens a pull request in {@code repo}, which may be the parent of the fork that has the head branch.
+     * GitHub's own reason comes with a refusal, such as a pull request that already exists for the branch.
+     */
+    public PullDraft.Created createPull(RepoRef repo, PullDraft draft) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/pulls";
+        ObjectNode body = JSON.createObjectNode();
+        body.put("title", draft.title());
+        body.put("head", draft.head());
+        body.put("base", draft.base());
+        if (!draft.body().isBlank()) {
+            body.put("body", draft.body());
+        }
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            String detail = validationDetail(response);
+            IOException failure = GitHubHttp.failure(response, path);
+            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
+        }
+        JsonNode node = response.json();
+        return new PullDraft.Created(node.path("number").asInt(), text(node, "html_url"));
+    }
+
+    /** The first reason GitHub gives under "Validation Failed", which says nothing by itself. */
+    private static String validationDetail(GitHubHttp.Response response) {
+        try {
+            for (JsonNode error : response.json().path("errors")) {
+                String message = error.path("message").asText("");
+                if (!message.isBlank()) {
+                    return message;
+                }
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return "";
+        }
+        return "";
+    }
+
     private static ObjectNode issueBody(IssueDraft draft, boolean withType) {
         ObjectNode body = JSON.createObjectNode();
         body.put("title", draft.title());

@@ -6,11 +6,11 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ Fork      not a fork                                                         │
-│ Default   main                                                               │
-│ Open  ╭ Switch branch ───────────────────────────────────────────────╮       │
-╰───────│ branch  feat▏                                                │───────╯
-╭ Files │  feature/login                                               │───────╮
-│ ▶ src/│› feature/logout                                              │       │
+│ Defaul╭ Switch or create a branch ───────────────────────────────────╮       │
+│ Open  │ branch  feat▏                                                │       │
+╰───────│  feature/login                                               │───────╯
+╭ Files │› feature/logout                                              │───────╮
+│ ▶ src/│  + new branch feat                                           │       │
 │ README│ enter switch · esc clear, then close                         │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

@@ -30,13 +30,21 @@ public class Git {
 
     private final String executable;
 
+    /** Set on every git command, over the process's own: tests keep git away from the user's configuration. */
+    private final Map<String, String> environment;
+
     @Inject
     public Git() {
         this("git");
     }
 
     Git(String executable) {
+        this(executable, Map.of());
+    }
+
+    Git(String executable, Map<String, String> environment) {
         this.executable = executable;
+        this.environment = Map.copyOf(environment);
     }
 
     /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
@@ -205,6 +213,77 @@ public class Git {
     }
 
     /**
+     * Creates {@code branch} from the checked-out commit and switches to it. Changes not committed come along. Git
+     * refuses a name it would not take, or one a branch already has.
+     */
+    public String createBranch(Path repository, String branch) throws IOException {
+        if (branch.isBlank() || branch.startsWith("-")) {
+            throw new IOException("Not a branch name: " + branch);
+        }
+        run(repository, List.of("check-ref-format", "--branch", branch));
+        run(repository, List.of("switch", "--quiet", "--create", branch));
+        return "Created " + branch + " and switched to it.";
+    }
+
+    /**
+     * Commits {@code paths}, as they are in the working tree, with {@code message}: new, changed and deleted files
+     * alike, and a renamed file with the path it had. Other changes stay out, staged or not. With no path, every change
+     * is committed. Git's own hooks run. Returns the new commit's short id.
+     */
+    public String commit(Path repository, String message, List<String> paths) throws IOException {
+        if (message.isBlank()) {
+            throw new IOException("A commit needs a message");
+        }
+        List<String> commit = new ArrayList<>(List.of("commit", "--quiet", "--cleanup=whitespace", "-m", message));
+        if (paths.isEmpty()) {
+            run(repository, List.of("add", "--all"));
+        } else {
+            Map<String, String> origins = status(repository).origins();
+            List<String> pathspecs = new ArrayList<>();
+            for (String path : paths) {
+                pathspecs.add(path);
+                Optional.ofNullable(origins.get(path)).ifPresent(pathspecs::add);
+            }
+            // The path a renamed file had is gone from the working tree: git add would refuse it, the commit takes it
+            List<String> add = new ArrayList<>(List.of("--literal-pathspecs", "add", "--all", "--"));
+            add.addAll(paths);
+            run(repository, add);
+            commit.addAll(0, List.of("--literal-pathspecs"));
+            commit.addAll(List.of("--only", "--"));
+            commit.addAll(pathspecs);
+        }
+        run(repository, commit);
+        return lastLine(run(repository, List.of("rev-parse", "--short", "HEAD")), "");
+    }
+
+    /**
+     * Pushes the checked-out branch: to its upstream when it has one, otherwise to a branch of the same name on {@code
+     * remote}, which becomes its upstream.
+     */
+    public String push(Path repository, String remote) throws IOException {
+        if (hasUpstream(repository)) {
+            run(repository, List.of("push", "--quiet"), NETWORK_TIMEOUT);
+            return "Pushed.";
+        }
+        if (remote.isBlank() || remote.startsWith("-")) {
+            throw new IOException("Not a remote: " + remote);
+        }
+        run(repository, List.of("push", "--quiet", "--set-upstream", remote, "HEAD"), NETWORK_TIMEOUT);
+        return "Pushed to " + remote + ", which the branch now tracks.";
+    }
+
+    /** The message of the checked-out commit, empty in a repository without a commit. */
+    public Optional<String> lastMessage(Path repository) {
+        try {
+            String message = String.join("\n", run(repository, List.of("log", "-1", "--format=%B")))
+                    .strip();
+            return message.isEmpty() ? Optional.empty() : Optional.of(message);
+        } catch (IOException noCommit) {
+            return Optional.empty();
+        }
+    }
+
+    /**
      * What the working tree changes against the last commit, staged or not, then each untracked file as a new one. Read
      * only: nothing is staged. An untracked file too large or not text has no patch.
      */
@@ -266,7 +345,7 @@ public class Git {
         List<String> command = new ArrayList<>(arguments.size() + 1);
         command.add(executable);
         command.addAll(arguments);
-        Map<String, String> environment = new HashMap<>();
+        Map<String, String> environment = new HashMap<>(this.environment);
         environment.put("GIT_TERMINAL_PROMPT", "0");
         environment.put("GIT_OPTIONAL_LOCKS", "0");
         if (timeout.equals(NETWORK_TIMEOUT) && sshUnconfigured(directory)) {
@@ -301,7 +380,7 @@ public class Git {
             Processes.Result configured = Processes.run(
                     List.of(executable, "config", "--get", "core.sshCommand"),
                     Optional.of(directory),
-                    Map.of(),
+                    environment,
                     false,
                     TIMEOUT);
             return !configured.ok() || configured.output().isBlank();

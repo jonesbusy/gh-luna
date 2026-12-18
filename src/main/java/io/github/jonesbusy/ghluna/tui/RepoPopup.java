@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -265,12 +266,14 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * The branches of the clone to switch to, filtered by what the user types.
+     * The branches of the clone to switch to, filtered by what the user types. A typed name no branch has is offered
+     * last, as a new branch.
      *
      * @param requestId id of the branch read: an answer with another id is dropped
      * @param branches local and remote branch names, without the remote's prefix; empty while git is asked
      * @param current the branch checked out now
-     * @param chosen the branch picked with Enter, while its switch waits for confirmation
+     * @param chosen the branch picked with Enter, while its switch or its creation waits for confirmation
+     * @param create whether {@code chosen} is a new branch to create
      */
     record Branches(
             long requestId,
@@ -279,7 +282,8 @@ public sealed interface RepoPopup {
             String filter,
             int cursor,
             Optional<String> failure,
-            Optional<String> chosen)
+            Optional<String> chosen,
+            boolean create)
             implements RepoPopup {
 
         public Branches {
@@ -287,7 +291,7 @@ public sealed interface RepoPopup {
         }
 
         static Branches loading(long requestId, String current) {
-            return new Branches(requestId, Optional.empty(), current, "", 0, Optional.empty(), Optional.empty());
+            return new Branches(requestId, Optional.empty(), current, "", 0, Optional.empty(), Optional.empty(), false);
         }
 
         /** The branches whose name contains the filter, ignoring case. */
@@ -298,29 +302,49 @@ public sealed interface RepoPopup {
                     .toList();
         }
 
-        public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, shown().size() - 1));
+        /** The typed name, once the branches are read, when no branch has it and it holds no space. */
+        public Optional<String> newName() {
+            String name = filter.strip();
+            if (branches.isEmpty() || name.isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
+                return Optional.empty();
+            }
+            return branches.get().contains(name) ? Optional.empty() : Optional.of(name);
         }
 
+        /** The branches shown, then the new branch when one is offered. */
+        public int rows() {
+            return shown().size() + (newName().isPresent() ? 1 : 0);
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+        }
+
+        /** Whether the cursor is on the new branch row. */
+        public boolean onNew() {
+            return newName().isPresent() && clampedCursor() == shown().size();
+        }
+
+        /** The existing branch under the cursor. */
         public Optional<String> selected() {
             List<String> shown = shown();
-            return shown.isEmpty() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
+            return shown.isEmpty() || onNew() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
         }
 
         Branches withBranches(List<String> value) {
-            return new Branches(requestId, Optional.of(value), current, filter, 0, Optional.empty(), chosen);
+            return new Branches(requestId, Optional.of(value), current, filter, 0, Optional.empty(), chosen, create);
         }
 
         Branches withFailure(String message) {
-            return new Branches(requestId, branches, current, filter, cursor, Optional.of(message), chosen);
+            return new Branches(requestId, branches, current, filter, cursor, Optional.of(message), chosen, create);
         }
 
         Branches withFilter(String value) {
-            return new Branches(requestId, branches, current, value, 0, failure, chosen);
+            return new Branches(requestId, branches, current, value, 0, failure, chosen, create);
         }
 
         Branches moved(int delta) {
-            int last = Math.max(0, shown().size() - 1);
+            int last = Math.max(0, rows() - 1);
             return new Branches(
                     requestId,
                     branches,
@@ -328,11 +352,363 @@ public sealed interface RepoPopup {
                     filter,
                     Math.min(Math.max(clampedCursor() + delta, 0), last),
                     failure,
-                    chosen);
+                    chosen,
+                    create);
         }
 
         Branches withChosen(Optional<String> value) {
-            return new Branches(requestId, branches, current, filter, cursor, failure, value);
+            return new Branches(requestId, branches, current, filter, cursor, failure, value, false);
+        }
+
+        Branches creating(String name) {
+            return new Branches(requestId, branches, current, filter, cursor, failure, Optional.of(name), true);
+        }
+    }
+
+    /** Where the keys go in a form of a title and a text: the commit message, or a new pull request. */
+    enum Field {
+        TITLE,
+        BODY,
+        /** The repository a new pull request goes to: ← and → switch it. */
+        TARGET,
+        /** The branch a new pull request merges into, typed. */
+        BASE
+    }
+
+    /**
+     * A title on one line and a text under it, with what they started from, so Esc asks before it drops an edit.
+     *
+     * @param discarding whether Esc was pressed once with edits: a second Esc drops them
+     */
+    record Message(PullPopup.Title title, TextEdit body, String startTitle, String startBody, boolean discarding) {
+
+        static Message of(String title, String body) {
+            return new Message(
+                    PullPopup.Title.of(title),
+                    TextEdit.of(body),
+                    title,
+                    TextEdit.of(body).text(),
+                    false);
+        }
+
+        public boolean changed() {
+            return !title.text().equals(startTitle) || !body.text().equals(startBody);
+        }
+
+        Message withTitle(PullPopup.Title value) {
+            return new Message(value, body, startTitle, startBody, false);
+        }
+
+        Message withBody(TextEdit value) {
+            return new Message(title, value, startTitle, startBody, false);
+        }
+
+        Message askingToDiscard() {
+            return new Message(title, body, startTitle, startBody, true);
+        }
+
+        /** The title then, after a blank line, the text when there is one: as git and GitHub keep a message. */
+        public String full() {
+            String text = body.text().strip();
+            return title.text().strip() + (text.isEmpty() ? "" : "\n\n" + text);
+        }
+    }
+
+    /**
+     * A commit of the clone: the message, and the files that go in. Ctrl+S proposes it, Enter in the confirmation runs
+     * it, and git's hooks run as they would from a terminal.
+     *
+     * @param branch the branch the commit goes on
+     * @param paths the files marked in the tree; empty commits every change
+     * @param changed how many files have a change, for "every change"
+     * @param focus {@link Field#TITLE} or {@link Field#BODY}
+     * @param note why the last Ctrl+S or the commit was refused
+     */
+    record Commit(
+            String branch,
+            List<String> paths,
+            int changed,
+            Message message,
+            Field focus,
+            boolean proposed,
+            Optional<Long> running,
+            Optional<String> note)
+            implements RepoPopup {
+
+        public Commit {
+            paths = List.copyOf(paths);
+        }
+
+        static Commit of(String branch, List<String> paths, int changed) {
+            return new Commit(
+                    branch, paths, changed, Message.of("", ""), Field.TITLE, false, Optional.empty(), Optional.empty());
+        }
+
+        /** Whether the editor takes the keys as text: not while the confirmation or the commit waits. */
+        public boolean writing() {
+            return !proposed && running.isEmpty();
+        }
+
+        /** How many files go in. */
+        public int count() {
+            return paths.isEmpty() ? changed : paths.size();
+        }
+
+        Commit withMessage(Message value) {
+            return new Commit(branch, paths, changed, value, focus, false, running, Optional.empty());
+        }
+
+        Commit focused(Field value) {
+            return new Commit(branch, paths, changed, message, value, false, running, Optional.empty());
+        }
+
+        Commit withProposed(boolean value) {
+            return new Commit(branch, paths, changed, message, focus, value, running, Optional.empty());
+        }
+
+        Commit started(long id) {
+            return new Commit(branch, paths, changed, message, focus, false, Optional.of(id), Optional.empty());
+        }
+
+        Commit withNote(String value) {
+            return new Commit(branch, paths, changed, message, focus, false, Optional.empty(), Optional.of(value));
+        }
+    }
+
+    /**
+     * A new pull request from the branch checked out in the clone. Its targets, its title and its template are read
+     * first; then Ctrl+S proposes it and Enter in the confirmation sends it.
+     *
+     * @param requestId id of the read of the targets and the template: an answer with another id is dropped
+     * @param repo the repository on screen, which has the branch
+     * @param branch the branch with the changes
+     * @param targets where it may go, the fork's parent first; empty while they are read
+     * @param target the index of the chosen target
+     * @param base the branch it merges into, the target's default branch to start with
+     * @param note why the last Ctrl+S or GitHub refused it
+     */
+    record NewPull(
+            long requestId,
+            RepoRef repo,
+            String branch,
+            Optional<List<Target>> targets,
+            Optional<String> failure,
+            int target,
+            Message message,
+            PullPopup.Title base,
+            Field focus,
+            boolean proposed,
+            Optional<Long> running,
+            Optional<String> note)
+            implements RepoPopup {
+
+        /** A repository the pull request may go to, and the branch it merges into there unless the user types another. */
+        public record Target(RepoRef repo, String defaultBranch) {}
+
+        public NewPull {
+            targets = targets.map(List::copyOf);
+        }
+
+        static NewPull loading(long requestId, RepoRef repo, String branch) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    Message.of("", ""),
+                    PullPopup.Title.of(""),
+                    Field.TITLE,
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        public boolean loading() {
+            return targets.isEmpty() && failure.isEmpty();
+        }
+
+        /** Whether the form takes the keys as text: once read, and not while the confirmation or the call waits. */
+        public boolean writing() {
+            return targets.isPresent() && !proposed && running.isEmpty();
+        }
+
+        public Optional<Target> chosen() {
+            List<Target> list = targets.orElse(List.of());
+            return list.isEmpty() ? Optional.empty() : Optional.of(list.get(Math.min(target, list.size() - 1)));
+        }
+
+        /** The head as GitHub takes it: the branch alone in the same repository, {@code owner:branch} across forks. */
+        public String head() {
+            boolean across = chosen().map(Target::repo).filter(repo::equals).isEmpty();
+            return across ? repo.owner() + ":" + branch : branch;
+        }
+
+        /** The draft to send, or why it cannot be sent yet. */
+        Optional<String> refusal() {
+            if (message.title().text().isBlank()) {
+                return Optional.of("A pull request needs a title");
+            }
+            String into = base.text().strip();
+            if (into.isEmpty()) {
+                return Optional.of("Name the branch to merge into");
+            }
+            if (chosen().map(Target::repo).filter(repo::equals).isPresent() && into.equals(branch)) {
+                return Optional.of(branch + " cannot be merged into itself: pick another base branch");
+            }
+            return Optional.empty();
+        }
+
+        NewPull loaded(List<Target> value, Message text) {
+            String into = value.isEmpty() ? "" : value.getFirst().defaultBranch();
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    Optional.of(value),
+                    Optional.empty(),
+                    0,
+                    text,
+                    PullPopup.Title.of(into),
+                    text.title().text().isBlank() ? Field.TITLE : Field.BODY,
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        NewPull withFailure(String value) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    Optional.of(value),
+                    target,
+                    message,
+                    base,
+                    focus,
+                    false,
+                    Optional.empty(),
+                    note);
+        }
+
+        /** Another target: the base becomes its default branch. */
+        NewPull switched(int delta) {
+            List<Target> list = targets.orElse(List.of());
+            if (list.size() < 2) {
+                return this;
+            }
+            int next = Math.floorMod(target + delta, list.size());
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    next,
+                    message,
+                    PullPopup.Title.of(list.get(next).defaultBranch()),
+                    focus,
+                    false,
+                    running,
+                    Optional.empty());
+        }
+
+        NewPull withMessage(Message value) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    target,
+                    value,
+                    base,
+                    focus,
+                    false,
+                    running,
+                    Optional.empty());
+        }
+
+        NewPull withBase(PullPopup.Title value) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    target,
+                    message,
+                    value,
+                    focus,
+                    false,
+                    running,
+                    Optional.empty());
+        }
+
+        NewPull focused(Field value) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    target,
+                    message,
+                    base,
+                    value,
+                    false,
+                    running,
+                    Optional.empty());
+        }
+
+        NewPull withProposed(boolean value) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    target,
+                    message,
+                    base,
+                    focus,
+                    value,
+                    running,
+                    Optional.empty());
+        }
+
+        NewPull started(long id) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    target,
+                    message,
+                    base,
+                    focus,
+                    false,
+                    Optional.of(id),
+                    Optional.empty());
+        }
+
+        NewPull withNote(String value) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    target,
+                    message,
+                    base,
+                    focus,
+                    false,
+                    Optional.empty(),
+                    Optional.of(value));
         }
     }
 

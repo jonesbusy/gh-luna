@@ -775,6 +775,32 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void commitForm80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(LocalGitFlowTest.changed());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        model.update(Command.CHECKS);
+        "Fix the readme".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("overview-commit-80x24.txt", model, 80, 24);
+        String small = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(small.contains("Fix the readme") && small.contains("README.md"), small);
+    }
+
+    @Test
+    void newPullForm80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(LocalGitFlowTest.pushed());
+        AppModel.Effect.LoadPullForm load = (AppModel.Effect.LoadPullForm) model.update(Command.FORK);
+        model.onPullForm(
+                load.requestId(),
+                List.of(new RepoPopup.NewPull.Target(PullFixtures.GH_LUNA, "main")),
+                Optional.of("## Problem\n\n## Change\n"),
+                Optional.of("Add a key"));
+        assertGolden("overview-new-pull-80x24.txt", model, 80, 24);
+        String small = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(small.contains("Add a key") && small.contains("Base"), small);
+    }
+
+    @Test
     void theFileUnderTheCursorStaysOnScreen() {
         AppModel model = insideAClone();
         List<String> paths = new java.util.ArrayList<>();

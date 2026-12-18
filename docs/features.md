@@ -107,6 +107,14 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is
   refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
   switch when one is in the way. `u` on a branch that is already up to date says so as information, not as an error.
+- **From a branch to a pull request:** in the branch picker (`b`), a name no branch has is offered as a new branch,
+  created from the current one with your changes. `space` marks changed files in the file tree (on a folder, all of
+  its changed files); `C` writes the commit message and commits the marked files, or every change when none is
+  marked, with git's own hooks. `P` pushes the branch: to its upstream, or as a new branch on the remote that names
+  the repository (else `origin`), which it then tracks. `n`, on the overview or the pull requests tab, opens a pull
+  request from the pushed branch: into the fork's parent by default, or the repository itself (`←` `→` on *Into*),
+  with the last commit's title and the pull request template of the clone (else the rest of the commit's message).
+  Each step waits for `Ctrl+S`, then `Enter` in the confirmation, and a refusal says what to do first.
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
   for example), the overview says so and `x` offers to delete the clone from the disk. The popup lists what is lost
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
@@ -272,13 +280,14 @@ marks.
 
 The full list of writes:
 
-- **On disk:** clone a repository, update a branch, switch a clone to another branch, reset a clone to its upstream,
+- **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, commit the
+  marked files or every change (git's hooks run), push the branch, reset a clone to its upstream,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted).
 - **Repositories:** sync forks, fork a repository, delete your own forks (never a repository that is not a fork, and
   only once you type its name or the count; a fork with open pull requests only when you include it), archive or
   unarchive, make public or private (once you type the name or the count). Up to 20 at once.
-- **Pull requests:** approve, withdraw your approval (dismiss your approving review and request your own review
+- **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your approval (dismiss your approving review and request your own review
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), mark a draft
   ready or convert to a draft, close without merging, ask Copilot

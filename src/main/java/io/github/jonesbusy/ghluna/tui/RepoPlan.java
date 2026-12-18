@@ -235,6 +235,87 @@ public record RepoPlan(
         return Optional.empty();
     }
 
+    /** Why the branch picker cannot create a branch now: empty when it can. Changes come along to the new branch. */
+    public static Optional<String> createBranchRefusal(AppState.OpenRepo open) {
+        return cloneRefusal(open);
+    }
+
+    /** Why C cannot commit now, in words: empty when it can. */
+    public static Optional<String> commitRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (git.clean()) {
+            return Optional.of("Nothing to commit: the clone has no change");
+        }
+        if (git.detached()) {
+            return Optional.of("Not on a branch: create one with b first");
+        }
+        return Optional.empty();
+    }
+
+    /** Why P cannot push now, in words: empty when it can. A branch behind its upstream is updated first. */
+    public static Optional<String> pushRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (git.detached()) {
+            return Optional.of("Not on a branch: create one with b first");
+        }
+        if (git.upstream().isEmpty()) {
+            return Optional.empty();
+        }
+        if (git.behind() > 0) {
+            return Optional.of(git.upstream().get() + " has " + plural(git.behind(), "commit")
+                    + " this branch does not: update it first");
+        }
+        return git.ahead() == 0
+                ? Optional.of("Nothing to push: " + git.branch() + " matches "
+                        + git.upstream().get())
+                : Optional.empty();
+    }
+
+    /** What P will do, for its confirmation. */
+    public static String pushWords(AppState.OpenRepo open) {
+        GitStatus git = open.git().orElseThrow();
+        return git.upstream()
+                .map(upstream -> "Push " + plural(git.ahead(), "commit") + " on " + git.branch() + " to " + upstream)
+                .orElse("Push the new branch " + git.branch() + " to "
+                        + open.repo().fullName() + " and track it there");
+    }
+
+    /**
+     * Why n cannot open a pull request now, in words: empty when it can. The branch must be on GitHub with every
+     * commit, and must not be the default branch of a repository that is not a fork.
+     */
+    public static Optional<String> pullRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (!(open.info().orElse(null) instanceof RepoInfo.Details details)) {
+            return Optional.of("Still asking GitHub about " + open.repo().fullName());
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (git.detached()) {
+            return Optional.of("Not on a branch: create one with b first");
+        }
+        if (!details.fork() && git.branch().equals(details.defaultBranch())) {
+            return Optional.of("On the default branch " + git.branch() + ": create a branch with b first");
+        }
+        if (git.upstream().isEmpty()) {
+            return Optional.of(git.branch() + " is not on GitHub yet: push it with P first");
+        }
+        if (git.ahead() > 0) {
+            return Optional.of(plural(git.ahead(), "commit") + " not pushed yet: push them with P first");
+        }
+        return Optional.empty();
+    }
+
     private static Optional<String> cloneRefusal(AppState.OpenRepo open) {
         if (open.path().isEmpty()) {
             return Optional.of("Not cloned yet: press c to clone it");

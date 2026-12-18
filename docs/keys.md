@@ -20,7 +20,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `1` – `5` | Repository overview, pull requests, issues, actions, releases |
 | `d` | Dashboard |
 | `N` | Inbox |
-| `p` | Repository list |
+| `p` | Repository list (`P` too, except on a repository, where it pushes) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
 | `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job) |
@@ -80,7 +80,11 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | --- | --- |
 | `c` | Overview of a repository not yet cloned: clone it into the scanned folder |
 | `u` | Overview of a clone: update the branch (pull, or switch to the default branch and pull) |
-| `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed |
+| `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes |
+| `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
+| `C` | Overview of a clone: commit the marked files, or every change when none is marked. Write the message (`Tab` moves to the details), `Ctrl+S` proposes the commit, `Enter` confirms. Git's hooks run |
+| `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
+| `n` | Overview of a clone, or the pull requests tab: open a pull request from the pushed branch. A fork's goes to its parent by default (`←` `→` on *Into* switches). The title is the last commit's, the description the pull request template's. `Ctrl+S` proposes it, `Enter` confirms |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
 | `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub. Repository list: sync the marked forks, or the one under the cursor |
 | `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |

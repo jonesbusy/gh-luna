@@ -23,6 +23,7 @@ class KeyMapTest {
         assertEquals(Command.REFRESH, KeyMap.actionFor(KeyEvent.ofChar('r'), KeyMap.Mode.BROWSE));
         assertEquals(Command.TOGGLE_HELP, KeyMap.actionFor(KeyEvent.ofChar('?'), KeyMap.Mode.BROWSE));
         assertEquals(Command.SHOW_PICKER, KeyMap.actionFor(KeyEvent.ofChar('p'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.PUSH, KeyMap.actionFor(KeyEvent.ofChar('P'), KeyMap.Mode.BROWSE));
         assertEquals(Command.START_FILTER, KeyMap.actionFor(KeyEvent.ofChar('/'), KeyMap.Mode.BROWSE));
         assertEquals(Command.UPSTREAM, KeyMap.actionFor(KeyEvent.ofChar('f'), KeyMap.Mode.BROWSE));
         assertEquals(Command.FORKS, KeyMap.actionFor(KeyEvent.ofChar('F'), KeyMap.Mode.BROWSE));

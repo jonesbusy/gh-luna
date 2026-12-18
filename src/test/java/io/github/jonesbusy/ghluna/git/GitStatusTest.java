@@ -83,4 +83,11 @@ class GitStatusTest {
         assertEquals(Optional.of(FileChange.MODIFIED), status.change("src/main/App.java"));
         assertEquals(Optional.empty(), status.change("src"));
     }
+
+    @Test
+    void aRenameKeepsThePathItHad() {
+        GitStatus status =
+                GitStatus.parse(List.of("2 R. N... 100644 100644 100644 abc abc R100 src/New.java\tsrc/Old.java"));
+        assertEquals(Map.of("src/New.java", "src/Old.java"), status.origins());
+    }
 }

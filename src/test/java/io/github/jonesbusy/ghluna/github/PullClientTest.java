@@ -1052,6 +1052,35 @@ class PullClientTest {
     }
 
     @Test
+    void createPullSendsTheHeadTheBaseAndTheText() throws IOException {
+        reply(
+                "POST",
+                "/repos/octocat/gh-luna/pulls",
+                201,
+                "{\"number\":12,\"html_url\":\"https://github.com/octocat/gh-luna/pull/12\"}");
+        PullDraft.Created created = client(Optional.of(TOKEN))
+                .createPull(REPO, new PullDraft("Add a key", "## Problem", "fork-owner:feat/key", "main"));
+        assertEquals(new PullDraft.Created(12, "https://github.com/octocat/gh-luna/pull/12"), created);
+        assertEquals(
+                "{\"title\":\"Add a key\",\"head\":\"fork-owner:feat/key\",\"base\":\"main\",\"body\":\"## Problem\"}",
+                lastBody);
+    }
+
+    @Test
+    void aRefusedPullSaysWhyBeyondValidationFailed() {
+        reply(
+                "POST",
+                "/repos/octocat/gh-luna/pulls",
+                422,
+                "{\"message\":\"Validation Failed\",\"errors\":[{\"resource\":\"PullRequest\","
+                        + "\"message\":\"A pull request already exists for octocat:feat/key.\"}]}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).createPull(REPO, new PullDraft("Add", "", "feat/key", "main")));
+        assertEquals("Validation Failed: A pull request already exists for octocat:feat/key.", failure.getMessage());
+    }
+
+    @Test
     void aRefusedIssueShowsGitHubsReason() {
         reply("POST", "/repos/octocat/gh-luna/issues", 410, "{\"message\":\"Issues are disabled for this repo\"}");
         IOException failure = assertThrows(

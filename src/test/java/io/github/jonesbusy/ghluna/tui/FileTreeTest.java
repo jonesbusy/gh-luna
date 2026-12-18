@@ -73,4 +73,23 @@ class FileTreeTest {
         assertTrue(tree.selected().isEmpty());
         assertEquals(tree, tree.folded().unfolded().toggled().moved(1));
     }
+
+    @Test
+    void spaceMarksAChangedFileOrEveryChangedFileOfAFolder() {
+        java.util.Set<String> changed = java.util.Set.of("src/main/App.java", "src/test/AppTest.java", "README.md");
+        FileTree tree = FileTree.of(PATHS);
+        // The cursor is on src: its two changed files are marked, then unmarked
+        FileTree marked = tree.toggledMark(changed);
+        assertEquals(List.of("src/main/App.java", "src/test/AppTest.java"), marked.markedAmong(changed));
+        assertEquals(List.of(), marked.toggledMark(changed).markedAmong(changed));
+
+        FileTree readme = tree.moved(1).toggledMark(changed);
+        assertEquals(List.of("README.md"), readme.markedAmong(changed));
+        // A file without a change is never marked
+        FileTree pom = tree.moved(2);
+        assertEquals(pom, pom.toggledMark(changed));
+        // A file committed elsewhere drops out of the marks
+        assertEquals(List.of(), readme.markedAmong(java.util.Set.of("pom.xml")));
+        assertEquals(java.util.Set.of(), readme.withoutMarks().marked());
+    }
 }

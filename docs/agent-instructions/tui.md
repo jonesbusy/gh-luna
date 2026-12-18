@@ -41,8 +41,13 @@
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
   `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the
   description reader, `e` opens the description editor (`PullPopup.Body` over `TextEdit`). On the overview of a clone,
-  one popup at a time (`RepoPopup`): the branch picker (`b`) and the read-only file viewer (Enter on a file, coloured by
-  `CodeView` with TamboUI's highlighter in the theme's colours). On the issues tab, `n` opens the new issue popup
+  one popup at a time (`RepoPopup`): the branch picker (`b`, which offers a typed name no branch has as
+  `CREATE_BRANCH`), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
+  the theme's colours), the local diff (`v`, `RepoPopup.Changes`), the commit form (`C`, `RepoPopup.Commit`, of the
+  files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull
+  requests tab). Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
+  `confirmDialog` runs. `RepoPlan.commitRefusal`, `pushRefusal` and `pullRefusal` say why a step must wait. `P`
+  proposes `RepoOperation.PUSH` on a repository and shows the list elsewhere. On the issues tab, `n` opens the new issue popup
   (`RepoPopup.NewIssue`): the template chooser, then the editor (`NewIssue.Draft`, a title and a `TextEdit`; Tab moves
   between them, as `Mode.EDIT` turns Tab into `NEXT_TAB`), then the confirmation, which `confirmDialog` asks while the
   popup is `proposed`. Esc goes back to the tab, or to the dashboard when

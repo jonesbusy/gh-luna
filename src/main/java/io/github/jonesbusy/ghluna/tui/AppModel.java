@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RepoForks;
@@ -288,6 +289,26 @@ public final class AppModel {
 
         /** Lists the clone's branches for the branch picker, reported through {@link #onBranches}. Read-only. */
         record LoadBranches(long requestId, Path checkout) implements Effect {}
+
+        /**
+         * Commits {@code paths} of the clone, or every change when empty, after the user confirmed it. Reported through
+         * {@link #onCommitted} or {@link #onCommitRefused}.
+         */
+        record CommitChanges(long requestId, Path checkout, String message, List<String> paths) implements Effect {
+            public CommitChanges {
+                paths = List.copyOf(paths);
+            }
+        }
+
+        /**
+         * Reads what a new pull request starts from: the default branch of the fork's parent, the clone's pull request
+         * template and its last commit message. Reported through {@link #onPullForm}. Read-only.
+         */
+        record LoadPullForm(long requestId, Path checkout, RepoRef repo, String defaultBranch, Optional<RepoRef> parent)
+                implements Effect {}
+
+        /** Opens the pull request the user confirmed, reported through {@link #onPullCreated} or {@link #onPullRefused}. */
+        record CreatePull(long requestId, RepoRef repo, PullDraft draft) implements Effect {}
 
         /** Reads what the clone changes for its diff, reported through {@link #onLocalDiff}. Read-only. */
         record LoadLocalDiff(long requestId, Path checkout) implements Effect {}
@@ -657,12 +678,15 @@ public final class AppModel {
                 state.screen() == Screen.DASHBOARD
                         ? proposeBulk(PullOperation.MERGE)
                         : repoPullList() ? proposeRepoBulk(PullOperation.MERGE) : proposeMerge();
-            case MARK -> toggleMark();
+            case MARK -> onOverview() ? markFile() : toggleMark();
             case FORK -> {
                 if (state.screen() == Screen.PICKER) {
                     yield proposeFork();
                 }
-                yield repoIssueList() ? openNewIssue() : Effect.NONE;
+                if (repoIssueList()) {
+                    yield openNewIssue();
+                }
+                yield onOverview() || repoPullList() ? openNewPull() : Effect.NONE;
             }
             case CLOSE -> {
                 if (switchCloseReason()) {
@@ -711,7 +735,8 @@ public final class AppModel {
                         ? proposeList(ListPlan.Key.VISIBILITY)
                         : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
             case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
-            case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : Effect.NONE;
+            case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : onOverview() ? openCommit() : Effect.NONE;
+            case PUSH -> state.screen() == Screen.REPOSITORY ? repositoryCommand(RepoOperation.PUSH) : showPicker();
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
             case DRAFT ->
                 onActions()
@@ -981,6 +1006,12 @@ public final class AppModel {
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.writing()) {
             return typeIntoDispatch(dispatch, text);
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Commit commit && commit.writing()) {
+            return setRepoPopup(Optional.of(commit.withMessage(typed(commit.message(), commit.focus(), text))));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
+            return typeIntoPull(pull, text);
         }
         return switch (state.detailPopup().orElse(null)) {
             case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
@@ -3137,7 +3168,9 @@ public final class AppModel {
             return Effect.NONE;
         }
         // Another proposal drops a picked branch waiting behind the confirm line, so Esc does not bring it back
-        if (operation != RepoOperation.SWITCH_BRANCH && chosenBranch(open).isPresent()) {
+        if (operation != RepoOperation.SWITCH_BRANCH
+                && operation != RepoOperation.CREATE_BRANCH
+                && chosenBranch(open).isPresent()) {
             open = open.withWork(open.work().withPopup(Optional.empty()));
         }
         Optional<String> refusal = refusal(open, operation);
@@ -3174,6 +3207,12 @@ public final class AppModel {
     }
 
     /** The branch picked in the picker, while its switch waits for Enter. */
+    private static boolean creatingBranch(OpenRepo open) {
+        return open.work().popup().orElse(null) instanceof RepoPopup.Branches branches
+                && branches.create()
+                && branches.chosen().isPresent();
+    }
+
     private static Optional<String> chosenBranch(OpenRepo open) {
         return open.work()
                 .popup()
@@ -3197,7 +3236,8 @@ public final class AppModel {
             setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
-        Optional<String> refusal = RepoPlan.switchRefusal(open);
+        // Changes do not keep the picker closed: a new branch takes them along, only a switch refuses them
+        Optional<String> refusal = RepoPlan.createBranchRefusal(open);
         if (refusal.isPresent()) {
             setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
             return Effect.NONE;
@@ -3270,6 +3310,367 @@ public final class AppModel {
         };
     }
 
+    // Marks, commit and new pull request
+
+    /** The paths git reports a change for: the files space may mark. */
+    private Set<String> changedPaths() {
+        return state.open().git().map(git -> git.files().keySet()).orElse(Set.of());
+    }
+
+    /** Space on the overview: marks the changed file under the cursor for the next commit, or every one in a folder. */
+    private Effect markFile() {
+        if (state.open().path().isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoWork work = state.open().work();
+        FileTree files = work.files();
+        FileTree marked = files.toggledMark(changedPaths());
+        if (marked == files) {
+            boolean folder = files.selected().map(row -> row.node().directory()).orElse(false);
+            setOpen(state.open()
+                    .withNote(Optional.of(Note.info(
+                            folder ? "Nothing changed in this folder to mark" : "Only a changed file can be marked"))));
+            return Effect.NONE;
+        }
+        setOpen(state.open().withWork(work.withFiles(marked)));
+        return Effect.NONE;
+    }
+
+    /** C on the overview: the commit form, for the marked files or, with none marked, every change. */
+    private Effect openCommit() {
+        OpenRepo open = state.open();
+        Optional<String> refusal = RepoPlan.commitRefusal(open);
+        if (refusal.isPresent()) {
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        Set<String> changed = changedPaths();
+        List<String> marked = open.work().files().markedAmong(changed);
+        GitStatus git = open.git().orElseThrow();
+        setOpen(open.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withWork(
+                        open.work().withPopup(Optional.of(RepoPopup.Commit.of(git.branch(), marked, changed.size())))));
+        return Effect.NONE;
+    }
+
+    /**
+     * The commit form: Tab moves between the subject and the details, Ctrl+S proposes the commit, Enter in the
+     * confirmation runs it. Esc with edits asks first.
+     */
+    private Effect commitCommand(RepoPopup.Commit commit, Command command) {
+        if (commit.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (commit.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> startCommit(commit);
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(commit.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        RepoPopup.Message message = commit.message();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case SAVE ->
+                message.title().text().isBlank()
+                        ? setRepoPopup(Optional.of(
+                                commit.focused(RepoPopup.Field.TITLE).withNote("A commit needs a message")))
+                        : setRepoPopup(Optional.of(commit.withProposed(true)));
+            case CLOSE_OVERLAY -> {
+                if (message.changed() && !message.discarding()) {
+                    yield setRepoPopup(Optional.of(commit.withMessage(message.askingToDiscard())));
+                }
+                yield setRepoPopup(Optional.empty());
+            }
+            case NEXT_TAB, PREVIOUS_TAB ->
+                setRepoPopup(Optional.of(commit.focused(
+                        commit.focus() == RepoPopup.Field.TITLE ? RepoPopup.Field.BODY : RepoPopup.Field.TITLE)));
+            default -> {
+                if (commit.focus() == RepoPopup.Field.TITLE
+                        && (command == Command.OPEN || command == Command.MOVE_DOWN)) {
+                    yield setRepoPopup(Optional.of(commit.focused(RepoPopup.Field.BODY)));
+                }
+                if (commit.focus() == RepoPopup.Field.BODY && command == Command.MOVE_UP && atTop(message.body())) {
+                    yield setRepoPopup(Optional.of(commit.focused(RepoPopup.Field.TITLE)));
+                }
+                yield editMessage(message, commit.focus(), command)
+                        .map(edited -> setRepoPopup(Optional.of(commit.withMessage(edited))))
+                        .orElse(Effect.NONE);
+            }
+        };
+    }
+
+    /** Enter in the commit's confirmation: the only place a commit is made. */
+    private Effect startCommit(RepoPopup.Commit commit) {
+        OpenRepo open = state.open();
+        Optional<String> refusal = RepoPlan.commitRefusal(open);
+        if (refusal.isPresent()) {
+            return setRepoPopup(Optional.of(commit.withNote(refusal.get())));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(commit.started(id)));
+        return new Effect.CommitChanges(
+                id, open.path().orElseThrow(), commit.message().full(), commit.paths());
+    }
+
+    /** git made the commit: the form closes, the marks go, and the clone is read again. */
+    public Effect onCommitted(long requestId, String text) {
+        OpenRepo open = state.open();
+        if (open == null
+                || !(open.work().popup().orElse(null) instanceof RepoPopup.Commit commit)
+                || commit.running().filter(id -> id == requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        setOpen(open.withNote(Optional.of(new Note(true, text)))
+                .withWork(open.work()
+                        .withPopup(Optional.empty())
+                        .withFiles(open.work().files().withoutMarks())));
+        return isBusy(state.open()) ? Effect.NONE : reloadRepo();
+    }
+
+    /** git refused the commit, or a hook did: the form stays, with the reason, so nothing typed is lost. */
+    public void onCommitRefused(long requestId, String message) {
+        OpenRepo open = state.open();
+        if (open != null
+                && open.work().popup().orElse(null) instanceof RepoPopup.Commit commit
+                && commit.running().filter(id -> id == requestId).isPresent()) {
+            setRepoPopup(Optional.of(commit.withNote(message)));
+        }
+    }
+
+    /** n on the overview or the pull requests tab: a new pull request from the branch checked out in the clone. */
+    private Effect openNewPull() {
+        OpenRepo open = state.open();
+        Optional<String> refusal = RepoPlan.pullRefusal(open);
+        if (refusal.isPresent()) {
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            if (open.work().section() != Section.OVERVIEW) {
+                setOpen(state.open().withWork(state.open().work().withSection(Section.OVERVIEW)));
+            }
+            return Effect.NONE;
+        }
+        RepoInfo.Details details = (RepoInfo.Details) open.info().orElseThrow();
+        String branch = open.git().orElseThrow().branch();
+        long id = nextId();
+        setOpen(open.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withWork(open.work().withPopup(Optional.of(RepoPopup.NewPull.loading(id, open.repo(), branch)))));
+        return new Effect.LoadPullForm(
+                id,
+                open.path().orElseThrow(),
+                open.repo(),
+                details.defaultBranch(),
+                details.fork() ? details.parent() : Optional.empty());
+    }
+
+    /**
+     * What the new pull request starts from: the targets, the fork's parent first, then the title of the last commit
+     * and the template, or the rest of the commit's message when there is no template.
+     */
+    public void onPullForm(
+            long requestId, List<RepoPopup.NewPull.Target> targets, Optional<String> template, Optional<String> last) {
+        String message = last.orElse("");
+        int newline = message.indexOf('\n');
+        String title = newline < 0 ? message : message.substring(0, newline);
+        String rest = newline < 0 ? "" : message.substring(newline + 1).strip();
+        RepoPopup.Message text = RepoPopup.Message.of(title.strip(), template.orElse(rest));
+        updateRepoPopup(requestId, RepoPopup.NewPull.class, pull -> pull.loaded(targets, text));
+    }
+
+    public void onPullFormFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.NewPull.class, pull -> pull.withFailure(message));
+    }
+
+    /**
+     * The new pull request form: Tab moves between the title, the description, the target and the base branch; ← and →
+     * switch the target. Ctrl+S proposes it, Enter in the confirmation sends it. Esc with edits asks first.
+     */
+    private Effect newPullCommand(RepoPopup.NewPull pull, Command command) {
+        if (pull.running().isPresent() || !pull.writing() && !pull.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case CLOSE_OVERLAY -> pull.running().isPresent() ? Effect.NONE : setRepoPopup(Optional.empty());
+                default -> Effect.NONE;
+            };
+        }
+        if (pull.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> createPull(pull);
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(pull.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        RepoPopup.Message message = pull.message();
+        List<RepoPopup.Field> order =
+                List.of(RepoPopup.Field.TITLE, RepoPopup.Field.BODY, RepoPopup.Field.TARGET, RepoPopup.Field.BASE);
+        int at = order.indexOf(pull.focus());
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case SAVE -> {
+                Optional<String> refusal = pull.refusal();
+                yield refusal.isPresent()
+                        ? setRepoPopup(Optional.of(pull.withNote(refusal.get())))
+                        : setRepoPopup(Optional.of(pull.withProposed(true)));
+            }
+            case CLOSE_OVERLAY -> {
+                if (message.changed() && !message.discarding()) {
+                    yield setRepoPopup(Optional.of(pull.withMessage(message.askingToDiscard())));
+                }
+                yield setRepoPopup(Optional.empty());
+            }
+            case NEXT_TAB -> setRepoPopup(Optional.of(pull.focused(order.get((at + 1) % order.size()))));
+            case PREVIOUS_TAB ->
+                setRepoPopup(Optional.of(pull.focused(order.get(Math.floorMod(at - 1, order.size())))));
+            default -> {
+                if (pull.focus() == RepoPopup.Field.TARGET) {
+                    yield switch (command) {
+                        case FOLD -> setRepoPopup(Optional.of(pull.switched(-1)));
+                        case UNFOLD -> setRepoPopup(Optional.of(pull.switched(1)));
+                        case OPEN, MOVE_DOWN -> setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.BASE)));
+                        case MOVE_UP -> setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.BODY)));
+                        default -> Effect.NONE;
+                    };
+                }
+                if (pull.focus() == RepoPopup.Field.BASE) {
+                    if (command == Command.MOVE_UP) {
+                        yield setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.TARGET)));
+                    }
+                    yield editLine(pull.base(), command)
+                            .map(base -> setRepoPopup(Optional.of(pull.withBase(base))))
+                            .orElse(Effect.NONE);
+                }
+                if (pull.focus() == RepoPopup.Field.TITLE
+                        && (command == Command.OPEN || command == Command.MOVE_DOWN)) {
+                    yield setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.BODY)));
+                }
+                if (pull.focus() == RepoPopup.Field.BODY && command == Command.MOVE_UP && atTop(message.body())) {
+                    yield setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.TITLE)));
+                }
+                yield editMessage(message, pull.focus(), command)
+                        .map(edited -> setRepoPopup(Optional.of(pull.withMessage(edited))))
+                        .orElse(Effect.NONE);
+            }
+        };
+    }
+
+    private Effect typeIntoPull(RepoPopup.NewPull pull, String text) {
+        return switch (pull.focus()) {
+            case TARGET -> Effect.NONE;
+            // A branch name has no spaces
+            case BASE -> setRepoPopup(Optional.of(pull.withBase(pull.base().typed(text.replaceAll("\\s+", "")))));
+            default -> setRepoPopup(Optional.of(pull.withMessage(typed(pull.message(), pull.focus(), text))));
+        };
+    }
+
+    /** Enter in the confirmation: the only place a pull request is sent to GitHub. */
+    private Effect createPull(RepoPopup.NewPull pull) {
+        Optional<RepoPopup.NewPull.Target> target = pull.chosen();
+        if (pull.refusal().isPresent() || target.isEmpty()) {
+            return setRepoPopup(Optional.of(pull.withProposed(false)));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(pull.started(id)));
+        RepoPopup.Message message = pull.message();
+        return new Effect.CreatePull(
+                id,
+                target.get().repo(),
+                new PullDraft(
+                        message.title().text().strip(),
+                        message.body().text().strip(),
+                        pull.head(),
+                        pull.base().text().strip()));
+    }
+
+    /**
+     * GitHub opened the pull request. One in this repository opens on its screen, and the list is read again; one in
+     * the fork's parent is named in the overview, since it lives in another repository.
+     */
+    public Effect onPullCreated(long requestId, RepoRef repo, PullDraft.Created created) {
+        OpenRepo open = state.open();
+        if (open == null
+                || !(open.work().popup().orElse(null) instanceof RepoPopup.NewPull pull)
+                || pull.running().filter(id -> id == requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        if (!repo.equals(open.repo())) {
+            setOpen(open.withNote(Optional.of(new Note(
+                            true,
+                            "Opened " + repo.fullName() + "#" + created.number() + ": f opens " + repo.fullName())))
+                    .withWork(open.work().withPopup(Optional.empty())));
+            return Effect.NONE;
+        }
+        setOpen(open.withWork(open.work()
+                .withPopup(Optional.empty())
+                .withSection(Section.PULLS)
+                .withPull(Optional.of(PullScreen.opening(created.number(), false)
+                        .withNote(Optional.of(new Note(true, "Opened #" + created.number())))))));
+        return new Effect.Batch(List.of(loadPull(PullScreen.Part.all()), loadWork()));
+    }
+
+    /** GitHub refused the pull request: the form stays, with GitHub's reason. */
+    public void onPullRefused(long requestId, String message) {
+        OpenRepo open = state.open();
+        if (open != null
+                && open.work().popup().orElse(null) instanceof RepoPopup.NewPull pull
+                && pull.running().filter(id -> id == requestId).isPresent()) {
+            setRepoPopup(Optional.of(pull.withNote(message)));
+        }
+    }
+
+    /** Whether the text cursor is on the first row of the text, so ↑ goes to the title. */
+    private boolean atTop(TextEdit edit) {
+        int width = AppView.bodyTextWidth(this.width);
+        return edit.row() == 0 && TextEdit.chunkOf(TextEdit.starts(edit.lines().getFirst(), width), edit.column()) == 0;
+    }
+
+    /** A key in a message: the title as a line, the text as the comment composer edits it. Empty for any other key. */
+    private Optional<RepoPopup.Message> editMessage(RepoPopup.Message message, RepoPopup.Field focus, Command command) {
+        if (focus == RepoPopup.Field.TITLE) {
+            return editLine(message.title(), command).map(message::withTitle);
+        }
+        int width = AppView.bodyTextWidth(this.width);
+        int page = Math.max(1, AppView.newIssueRows(height));
+        TextEdit edit = message.body();
+        TextEdit next = switch (command) {
+            case MOVE_UP -> edit.up(width);
+            case MOVE_DOWN -> edit.down(width);
+            case PAGE_UP -> edit.up(width, page);
+            case PAGE_DOWN -> edit.down(width, page);
+            case FOLD -> edit.left();
+            case UNFOLD -> edit.right();
+            case HOME -> edit.home();
+            case END -> edit.end();
+            case BACKSPACE -> edit.backspace();
+            case DELETE -> edit.delete();
+            case OPEN -> edit.newline();
+            default -> null;
+        };
+        return Optional.ofNullable(next).map(message::withBody);
+    }
+
+    private static Optional<PullPopup.Title> editLine(PullPopup.Title title, Command command) {
+        return Optional.ofNullable(
+                switch (command) {
+                    case FOLD -> title.left();
+                    case UNFOLD -> title.right();
+                    case HOME -> title.home();
+                    case END -> title.end();
+                    case BACKSPACE -> title.backspace();
+                    case DELETE -> title.delete();
+                    default -> null;
+                });
+    }
+
+    /** Text typed or pasted into a message: a title stays on one line. */
+    private static RepoPopup.Message typed(RepoPopup.Message message, RepoPopup.Field focus, String text) {
+        return focus == RepoPopup.Field.TITLE
+                ? message.withTitle(message.title().typed(text.replaceAll("\\R+", " ")))
+                : message.withBody(message.body().typed(text));
+    }
+
     public void onBranches(long requestId, List<String> branches) {
         updateRepoPopup(requestId, RepoPopup.Branches.class, picker -> picker.withBranches(branches));
     }
@@ -3302,6 +3703,8 @@ public final class AppModel {
                     case RepoPopup.Branches branches -> branches.requestId() == requestId;
                     case RepoPopup.File file -> file.requestId() == requestId;
                     case RepoPopup.Changes changes -> changes.diff().requestId() == requestId;
+                    case RepoPopup.NewPull pull -> pull.requestId() == requestId;
+                    case RepoPopup.Commit ignored -> false;
                     case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
                     case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
                     case RepoPopup.Run run -> run.requestId() == requestId;
@@ -3324,6 +3727,8 @@ public final class AppModel {
             case RepoPopup.Branches branches -> branchCommand(branches, command);
             case RepoPopup.File file -> fileCommand(file, command);
             case RepoPopup.Changes changes -> localDiffCommand(changes, command);
+            case RepoPopup.Commit commit -> commitCommand(commit, command);
+            case RepoPopup.NewPull pull -> newPullCommand(pull, command);
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
@@ -4392,9 +4797,17 @@ public final class AppModel {
     }
 
     private Effect chooseBranch(RepoPopup.Branches branches) {
+        if (branches.onNew()) {
+            setRepoPopup(Optional.of(branches.creating(branches.newName().orElseThrow())));
+            return propose(RepoOperation.CREATE_BRANCH);
+        }
         Optional<String> selected = branches.selected();
         if (selected.isEmpty()) {
             return Effect.NONE;
+        }
+        Optional<String> refusal = RepoPlan.switchRefusal(state.open());
+        if (refusal.isPresent() && !selected.get().equals(branches.current())) {
+            return setRepoPopup(Optional.of(branches.withFailure(refusal.get())));
         }
         if (selected.get().equals(branches.current())) {
             setRepoPopup(Optional.empty());
@@ -4477,6 +4890,15 @@ public final class AppModel {
         }
         if (operation == RepoOperation.RESET) {
             return RepoPlan.resetRefusal(open);
+        }
+        if (operation == RepoOperation.PUSH) {
+            return RepoPlan.pushRefusal(open);
+        }
+        if (operation == RepoOperation.CREATE_BRANCH) {
+            return RepoPlan.createBranchRefusal(open)
+                    .or(() -> creatingBranch(open)
+                            ? Optional.empty()
+                            : Optional.of("Type the new branch's name in the branch picker: press b"));
         }
         if (operation == RepoOperation.SWITCH_BRANCH) {
             return RepoPlan.switchRefusal(open)
