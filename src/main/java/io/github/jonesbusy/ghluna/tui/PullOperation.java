@@ -46,6 +46,8 @@ public enum PullOperation {
     UNHIDE_COMMENT("Unhide comment", "Unhiding the comment", "shown again"),
     /** Deletes a comment for good. */
     DELETE_COMMENT("Delete comment", "Deleting the comment", "deleted"),
+    /** Adds and removes the user's reactions ticked in the reaction popup, on the description or a comment. */
+    REACT("React", "Reacting", "reacted"),
     /** Asks Copilot for a review at the effort chosen in the Copilot popup. It uses Copilot credits. */
     COPILOT_REVIEW("Request Copilot review", "Asking Copilot for a review", "sent to Copilot for review"),
     /**
@@ -100,14 +102,15 @@ public enum PullOperation {
     }
 
     /**
-     * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the Copilot
-     * popup, the update popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
+     * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the reaction
+     * popup, the Copilot popup, the update popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
                 || this == RELABEL
                 || this == EDIT_BODY
                 || this == COMMENT
+                || this == REACT
                 || this == COPILOT_REVIEW
                 || this == UPDATE_BRANCH
                 || this == APPROVE_RUNS

@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 ╰─│                                                                          │─╯
-  │ ↑↓ scroll · R reply · H manage · esc close                               │
+  │ ↑↓ scroll · R reply · H manage · + react · esc close                     │
   ╰──────────────────────────────────────────────────────────────────────────╯
-  ↑↓  scroll  R  reply  c  comment  pgup/dn  page  esc  close  q  quit  ✓ 13:00
+  ↑↓  scroll  R  reply  c  comment  +  react  esc  close  q  quit       ✓ 13:00

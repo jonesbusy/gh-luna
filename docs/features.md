@@ -242,6 +242,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
   outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
   and Enter still reads it in full.
+- **Reactions:** `+` on the description or a comment (or in the popup that reads it) lists GitHub's eight reactions
+  with how many each has, your own ticked. `space` ticks or unticks one, Enter proposes what changed (with nothing
+  changed, the reaction under the cursor), and a second Enter adds and removes your reactions. Nobody else's
+  reactions change. On a locked conversation or an archived repository, GitHub does not let you react.
 
 ## GitHub Actions
 
@@ -321,7 +325,8 @@ The full list of writes:
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), close as completed or not planned.
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
-  a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you).
+  a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
+  reactions on the description or a comment.
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
   nothing.
 - **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job, approve a workflow run

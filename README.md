@@ -32,6 +32,7 @@ confirm it.
   update the branch (merge commit or rebase), toggle draft, re-run a flaky check, or ask Copilot for a review.
 - **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates. `J` jumps
   between an issue, its parent and sub-issues, and the pull requests that close it.
+- **Reactions:** `+` adds or removes your reactions on the description or a comment of a pull request or an issue.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.

@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls 1   Issues   Actions   Releases
+╭ ╭ React to a comment on #42 ───────────────────────────╮─╮
+│ │ dave · Buy cheap watches                             │ │
+│ │                                                      │ │
+│ │  [x] 👍 thumbs up   3                                │ │
+│ │  [ ] 👎 thumbs down                                  │ │
+│ │› [x] 😄 laugh       1 +                              │ │
+╰─│  [ ] 🎉 hooray                                       │─╯
+╭ │  [ ] 😕 confused                                     │─╮
+│ │  [ ] ❤  heart                                        │ │
+╰─│  [ ] 🚀 rocket                                       │─╯
+╭ │  [ ] 👀 eyes        1                                │─╮
+│ │                                                      │ │
+│ │  space  tick    enter  done    esc  cancel           │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ↑↓  choose  space  tick  esc  cancel  q  quit            ✓

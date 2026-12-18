@@ -13,6 +13,8 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.Reaction;
+import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -526,6 +529,28 @@ class ScreensGoldenTest {
         assertGolden("pull-comment-actions-80x24.txt", model, 80, 24);
         model.update(Command.OPEN);
         assertGolden("pull-comment-delete-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void reactionPopup80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(CommentModerateTest.dave(new Comment.Moderation(false, Optional.empty(), true, true))),
+                List.of()));
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadReactions load = (Effect.LoadReactions) model.update(Command.REACT);
+        assertGolden("pull-reactions-loading-80x24.txt", model, 80, 24);
+        model.onReactions(
+                load.requestId(),
+                new Reactions(
+                        "IC_a", Map.of(Reaction.THUMBS_UP, 3, Reaction.EYES, 1), Set.of(Reaction.THUMBS_UP), true));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertGolden("pull-reactions-80x24.txt", model, 80, 24);
+        assertGolden("pull-reactions-60x16.txt", model, 60, 16);
+        model.update(Command.OPEN);
+        assertGolden("pull-reactions-confirm-80x24.txt", model, 80, 24);
     }
 
     @Test

@@ -37,6 +37,8 @@ import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Reaction;
+import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -2669,6 +2671,7 @@ public final class AppView {
             case HIDE_COMMENT,
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
+                    REACT,
                     COPILOT_REVIEW,
                     UPDATE_BRANCH,
                     APPROVE_RUNS,
@@ -3303,6 +3306,7 @@ public final class AppView {
                     commits.diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
+                case PullPopup.React ignored -> KeyMap.REACT_HINTS;
                 case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
                 case PullPopup.Update ignored -> KeyMap.UPDATE_HINTS;
                 case PullPopup.Checks checks -> {
@@ -3947,10 +3951,10 @@ public final class AppView {
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         String keys = reader.description()
-                ? " ↑↓ scroll · e edit · R reply · esc close"
+                ? " ↑↓ scroll · e edit · R reply · + react · esc close"
                 : comment.inline()
-                        ? " ↑↓ scroll · H manage · esc close"
-                        : " ↑↓ scroll · R reply · H manage · esc close";
+                        ? " ↑↓ scroll · H manage · + react · esc close"
+                        : " ↑↓ scroll · R reply · H manage · + react · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(reader.description() ? " Description " : " Comment ", elements.toArray(Element[]::new))
                 .rounded()
@@ -3974,6 +3978,7 @@ public final class AppView {
             case PullPopup.Links links -> linksDialog(links, detail, width, height);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
+            case PullPopup.React react -> reactDialog(react, detail, width);
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
             // Only a pull request has a branch to update
             case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
@@ -4261,6 +4266,71 @@ public final class AppView {
                 Span.styled(" cancel", theme.keyLabel())))));
         String what = comment.inline() ? " Diff comment" : " Comment";
         return dialog(what + " on #" + detail.number() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /**
+     * The reaction popup: what it is on and how it starts, then GitHub's eight reactions, the user's own ticked, with
+     * how many each has. A tick the user changed is marked + or -.
+     */
+    private Element reactDialog(PullPopup.React react, DetailScreen detail, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        Comment comment = react.comment();
+        List<Element> rows = new ArrayList<>();
+        String first = comment.body()
+                .lines()
+                .map(String::strip)
+                .filter(text -> !text.isEmpty())
+                .findFirst()
+                .orElse("(no text)");
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(" · " + first, theme.label())))));
+        rows.add(lineElement(Line.empty()));
+        if (react.failure().isPresent()) {
+            rows.add(lineElement(failure(react.failure().get())));
+        } else if (react.reactions().isEmpty()) {
+            rows.add(lineElement(pending("Asking GitHub for the reactions")));
+        } else {
+            Reactions reactions = react.reactions().get();
+            if (!reactions.allowed()) {
+                rows.add(lineElement(padded(
+                        line("GitHub does not let you react: locked or archived", Style.EMPTY.fg(theme.warning())))));
+            }
+            Reaction[] all = Reaction.values();
+            for (int index = 0; index < all.length; index++) {
+                Reaction reaction = all[index];
+                boolean selected = react.ready() && index == react.cursor();
+                boolean ticked = react.chosen().contains(reaction);
+                boolean changed = ticked != reactions.mine().contains(reaction);
+                // The count follows the tick, as GitHub shows it once the change is made
+                int count = reactions.count(reaction) + (changed ? (ticked ? 1 : -1) : 0);
+                rows.add(lineElement(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                                // The heart is one column wide where the others take two: the words stay aligned
+                                Span.raw(reaction.emoji() + " ".repeat(3 - CharWidth.of(reaction.emoji()))),
+                                Span.styled(fit(reaction.words(), 12), Style.EMPTY),
+                                Span.styled(count > 0 ? String.valueOf(count) : "", theme.label()),
+                                Span.styled(changed ? (ticked ? " +" : " -") : "", Style.EMPTY.fg(theme.warning()))),
+                        selected,
+                        inner)));
+            }
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(" space ", theme.keyChip()),
+                Span.styled(" tick   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" done   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())))));
+        String what = react.description() ? " React to the description of #" : " React to a comment on #";
+        return dialog(what + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)

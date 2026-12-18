@@ -15,7 +15,9 @@
   comment, `R` for a reply that quotes the row under the cursor) and the merge popup (`m`, `PullPopup.Merge`). The
   merge popup lists `PullPlan.mergeChoices` (method × merge, auto-merge, admin merge, or auto-merge off) and is its own
   confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a
-  reason, unhide or delete. `g` opens the Copilot popup (`PullPopup.Copilot`): Copilot's earlier reviews, then one
+  reason, unhide or delete. `+` opens the reaction popup (`PullPopup.React`) on the description or a comment: it
+  reads the reactions (`Effect.LoadReactions`), `space` ticks, and Enter proposes `REACT` with the ticks that changed
+  (or the reaction under the cursor when none did); the popup waits behind the confirmation. `g` opens the Copilot popup (`PullPopup.Copilot`): Copilot's earlier reviews, then one
   row per `CopilotEffort`. Enter on a row proposes it, and the popup waits behind the confirmation as an editor does.
   `b` opens the update popup (`PullPopup.Update`): one row per `UpdateMethod`, Enter proposes `UPDATE_BRANCH` and the
   popup waits behind the confirmation, as the Copilot popup does. `PullPlan.updateOffer` puts `b` in the status bar

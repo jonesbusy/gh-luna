@@ -35,6 +35,7 @@ import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
@@ -469,6 +470,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
+            case AppModel.Effect.LoadReactions load ->
+                Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.LoadDiff load ->
                 Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
             case AppModel.Effect.LoadCommits load ->
@@ -1114,6 +1117,16 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void loadReactions(AppModel.Effect.LoadReactions load) {
+        try {
+            Reactions reactions = pulls.reactions(load.repo(), load.number(), load.commentNodeId());
+            post(() -> model.onReactions(load.requestId(), reactions));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReactionsFailure(load.requestId(), message));
+        }
+    }
+
     private void loadDiff(AppModel.Effect.LoadDiff load) {
         try {
             List<FileDiff> files = pulls.files(load.repo(), load.number());
@@ -1546,6 +1559,13 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 };
             }
+            case REACT -> {
+                if (!(change.orElse(null) instanceof PullChange.Reactions reactions)) {
+                    throw new IllegalStateException("No reaction chosen on #" + number);
+                }
+                pulls.react(reactions.subjectId(), reactions.added(), reactions.removed());
+                yield "Changed your reactions on " + reactions.target() + " on #" + number;
+            }
             case RENAME, RELABEL, EDIT_BODY -> {
                 PullChange edit =
                         change.orElseThrow(() -> new IllegalStateException("Nothing to change on #" + number));
@@ -1573,6 +1593,7 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
                     case PullChange.Moderation ignored ->
                         throw new IllegalStateException("A hidden or deleted comment is not an edit");
+                    case PullChange.Reactions ignored -> throw new IllegalStateException("A reaction is not an edit");
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                     case PullChange.CopilotReview ignored ->
                         throw new IllegalStateException("A Copilot review is not an edit");
@@ -1734,6 +1755,7 @@ public final class GhLunaApp extends ToolkitApp {
                         HIDE_COMMENT,
                         UNHIDE_COMMENT,
                         DELETE_COMMENT,
+                        REACT,
                         COPILOT_REVIEW,
                         APPROVE_RUNS,
                         RERUN_CHECK -> throw new IllegalStateException("Not a bulk change");

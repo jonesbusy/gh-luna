@@ -491,6 +491,7 @@ public record PullScreen(
             case PullPopup.Checks checks -> checks.change();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
+            case PullPopup.React react -> react.change();
             case PullPopup.Copilot copilot -> copilot.change();
             case PullPopup.Update update -> update.change();
         });

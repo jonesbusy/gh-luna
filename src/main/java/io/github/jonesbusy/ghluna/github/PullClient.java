@@ -36,7 +36,7 @@ import java.util.function.Supplier;
 /**
  * One pull request with its reviews, comments, commits and changed files, or one issue with its comments, and the writes their
  * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
- * signed-in user, comment, hide, unhide or delete a comment, re-run a check, and create an issue from one of the
+ * signed-in user, comment, hide, unhide or delete a comment, add or remove the user's reactions, re-run a check, and create an issue from one of the
  * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews and comments are the latest GitHub has.
  */
 @Singleton
@@ -903,6 +903,72 @@ public class PullClient {
             throw new IllegalArgumentException("The comment has no id");
         }
         send("DELETE", "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id, null);
+    }
+
+    /**
+     * Blocking. The reactions on the description of pull request or issue #{@code number}, or on the comment {@code
+     * commentNodeId} when given, with the user's own. Only GraphQL says which reactions are the user's.
+     */
+    public Reactions reactions(RepoRef repo, int number, Optional<String> commentNodeId) throws IOException {
+        String fields =
+                "... on Reactable { id viewerCanReact reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+        JsonNode subject;
+        if (commentNodeId.isPresent()) {
+            subject = graphql(
+                            "query($id: ID!) { node(id: $id) { " + fields + " } }",
+                            Map.of("id", requireNodeId(commentNodeId.get())))
+                    .path("data")
+                    .path("node");
+        } else {
+            ObjectNode variables = JSON.createObjectNode();
+            variables.put("owner", repo.owner());
+            variables.put("name", repo.name());
+            variables.put("number", number);
+            subject = graphql(
+                            "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name:"
+                                    + " $name) { issueOrPullRequest(number: $number) { " + fields + " } } }",
+                            variables)
+                    .path("data")
+                    .path("repository")
+                    .path("issueOrPullRequest");
+        }
+        String id = text(subject, "id");
+        if (id.isEmpty()) {
+            throw new IOException("GitHub did not find what to react to: refresh with r");
+        }
+        Map<Reaction, Integer> counts = new LinkedHashMap<>();
+        Set<Reaction> mine = EnumSet.noneOf(Reaction.class);
+        subject.path("reactionGroups")
+                .forEach(group -> Reaction.of(text(group, "content")).ifPresent(reaction -> {
+                    int count = group.path("reactors").path("totalCount").asInt(0);
+                    if (count > 0) {
+                        counts.put(reaction, count);
+                    }
+                    if (group.path("viewerHasReacted").asBoolean(false)) {
+                        mine.add(reaction);
+                    }
+                }));
+        return new Reactions(id, counts, mine, subject.path("viewerCanReact").asBoolean(true));
+    }
+
+    /**
+     * Blocking. Adds the user's {@code added} reactions to {@code subjectId} and removes their {@code removed} ones.
+     * Other people's reactions are never touched.
+     */
+    public void react(String subjectId, List<Reaction> added, List<Reaction> removed) throws IOException {
+        requireNodeId(subjectId);
+        for (Reaction reaction : added) {
+            graphql("""
+                    mutation($id: ID!, $content: ReactionContent!) {
+                      addReaction(input: {subjectId: $id, content: $content}) { clientMutationId }
+                    }""", Map.of("id", subjectId, "content", reaction.graphql()));
+        }
+        for (Reaction reaction : removed) {
+            graphql("""
+                    mutation($id: ID!, $content: ReactionContent!) {
+                      removeReaction(input: {subjectId: $id, content: $content}) { clientMutationId }
+                    }""", Map.of("id", subjectId, "content", reaction.graphql()));
+        }
     }
 
     private static String requireNodeId(String nodeId) {

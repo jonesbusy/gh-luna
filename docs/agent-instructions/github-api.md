@@ -34,7 +34,10 @@
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
-  a diff comment). On an open pull request, a Copilot review is requested with `POST .../pulls/{n}/copilot-code-review`
+  a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL
+  `addReaction` and `removeReaction` (`PullClient.react`, by the subject's `node_id`), after `PullClient.reactions`
+  reads the counts and the user's own (`reactionGroups`, `viewerCanReact`) as the reaction popup opens. On an open
+  pull request, a Copilot review is requested with `POST .../pulls/{n}/copilot-code-review`
   (`PullClient.requestCopilotReview`, with `review_effort` unless the default is chosen, and the API version that has
   the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
   Whether Copilot has reviewed before comes from the reviews already read (`Review.copilot`). Whether a comment is hidden, and whether the user may hide or delete it, comes from one GraphQL

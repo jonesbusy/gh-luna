@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
+import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import java.util.List;
@@ -34,6 +35,20 @@ public sealed interface PullChange {
     record Moderation(
             PullOperation operation, long id, String nodeId, boolean inline, String author, Optional<HideReason> reason)
             implements PullChange {}
+
+    /**
+     * The user's reactions the reaction popup adds and removes, on the description or one comment.
+     *
+     * @param target what they are on, as the confirmation names it: "the description" or "alice's comment"
+     */
+    record Reactions(String subjectId, String target, List<Reaction> added, List<Reaction> removed)
+            implements PullChange {
+
+        public Reactions {
+            added = List.copyOf(added);
+            removed = List.copyOf(removed);
+        }
+    }
 
     /**
      * A Copilot review at the effort chosen in the Copilot popup.

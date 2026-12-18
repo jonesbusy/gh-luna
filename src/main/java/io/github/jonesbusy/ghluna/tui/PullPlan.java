@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -296,6 +297,7 @@ public final class PullPlan {
             case HIDE_COMMENT -> "Hide a comment on #" + pull.number() + "?";
             case UNHIDE_COMMENT -> "Unhide a comment on #" + pull.number() + "?";
             case DELETE_COMMENT -> "Delete a comment on #" + pull.number() + "?";
+            case REACT -> "Change your reactions on #" + pull.number() + "?";
             case COPILOT_REVIEW -> "Ask Copilot to review #" + pull.number() + "? It uses Copilot credits.";
             case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
             case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
@@ -340,6 +342,7 @@ public final class PullPlan {
                 yield "On #" + number + ", " + String.join(" and ", parts) + "?";
             }
             case PullChange.Moderation moderation -> moderationQuestion(number, moderation);
+            case PullChange.Reactions reactions -> reactionQuestion(number, reactions);
             case PullChange.Merge merge ->
                 "Merge #" + number + " " + merge.method().words() + "?";
             case PullChange.CopilotReview review -> copilotQuestion(number, review);
@@ -367,6 +370,26 @@ public final class PullPlan {
     /** Copilot's reviews of the pull request, oldest first, among the latest reviews read. */
     public static List<Review> copilotReviews(PullDetail detail) {
         return detail.reviews().stream().filter(Review::copilot).toList();
+    }
+
+    /** "On alice's comment on #12, add 👍 thumbs up and remove 🎉 hooray?" */
+    private static String reactionQuestion(int number, PullChange.Reactions reactions) {
+        List<String> parts = new ArrayList<>();
+        if (!reactions.added().isEmpty()) {
+            parts.add("add " + named(reactions.added()));
+        }
+        if (!reactions.removed().isEmpty()) {
+            parts.add("remove " + named(reactions.removed()));
+        }
+        return "On " + reactions.target() + " on #" + number + ", " + String.join(" and ", parts) + "?";
+    }
+
+    private static String named(List<Reaction> reactions) {
+        return String.join(
+                ", ",
+                reactions.stream()
+                        .map(reaction -> reaction.emoji() + " " + reaction.words())
+                        .toList());
     }
 
     private static String moderationQuestion(int number, PullChange.Moderation moderation) {

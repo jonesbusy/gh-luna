@@ -975,6 +975,66 @@ class PullClientTest {
     }
 
     @Test
+    void reactionsOfTheDescriptionAreReadByNumberWithTheUsersOwn() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"issueOrPullRequest":{"id":"PR_x","viewerCanReact":true,"reactionGroups":[
+                 {"content":"THUMBS_UP","viewerHasReacted":true,"reactors":{"totalCount":3}},
+                 {"content":"HEART","viewerHasReacted":false,"reactors":{"totalCount":0}},
+                 {"content":"EYES","viewerHasReacted":false,"reactors":{"totalCount":1}}]}}}}""");
+        Reactions reactions = client(Optional.of(TOKEN)).reactions(REPO, 42, Optional.empty());
+        assertEquals(
+                new Reactions(
+                        "PR_x", Map.of(Reaction.THUMBS_UP, 3, Reaction.EYES, 1), Set.of(Reaction.THUMBS_UP), true),
+                reactions);
+        assertTrue(lastBody.contains("issueOrPullRequest"), lastBody);
+        assertTrue(lastBody.contains("\"number\":42"), lastBody);
+    }
+
+    @Test
+    void reactionsOfACommentAreReadByItsId() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"node":{"id":"IC_a","viewerCanReact":false,"reactionGroups":[]}}}""");
+        Reactions reactions = client(Optional.of(TOKEN)).reactions(REPO, 42, Optional.of("IC_a"));
+        assertEquals(new Reactions("IC_a", Map.of(), Set.of(), false), reactions);
+        assertTrue(lastBody.contains("\"id\":\"IC_a\""), lastBody);
+    }
+
+    @Test
+    void reactionsOfSomethingGitHubDoesNotFindAreAnError() {
+        reply("POST", "/graphql", 200, "{\"data\":{\"node\":null}}");
+        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).reactions(REPO, 42, Optional.of("IC_gone")));
+    }
+
+    @Test
+    void reactAddsThenRemovesOnlyTheUsersOwn() throws IOException {
+        List<String> bodies = Collections.synchronizedList(new ArrayList<>());
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] bytes = "{\"data\":{}}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        client(Optional.of(TOKEN)).react("IC_a", List.of(Reaction.ROCKET), List.of(Reaction.HEART));
+        assertEquals(2, bodies.size());
+        assertTrue(bodies.get(0).contains("addReaction"), bodies.get(0));
+        assertTrue(bodies.get(0).contains("\"content\":\"ROCKET\""), bodies.get(0));
+        assertTrue(bodies.get(1).contains("removeReaction"), bodies.get(1));
+        assertTrue(bodies.get(1).contains("\"content\":\"HEART\""), bodies.get(1));
+    }
+
+    @Test
+    void aReactionWithoutAnIdIsNeverSent() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> client(Optional.of(TOKEN)).react(" ", List.of(Reaction.EYES), List.of()));
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
     void aCommentWithoutAnIdIsNeverSent() {
         PullClient client = client(Optional.of(TOKEN));
         assertThrows(IllegalArgumentException.class, () -> client.deleteComment(REPO, 0, false));

@@ -59,6 +59,7 @@ on the marked items, or the one under the cursor.
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
+| `+` | React to the description or the comment under the cursor: `space` ticks or unticks a reaction, `Enter` proposes the change (or the reaction under the cursor when nothing changed) |
 | `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub). `Tab` there lists the commits; Enter on one shows its diff, `Esc` goes back to the commits. Overview of a clone: show what the clone changes against its last commit, staged or not, with its untracked files, opened at the file under the cursor |
 | `J` | Pull request: open the issue it closes. Issue: open its parent, a sub-issue, or the pull request that closes it. With several, or one in another repository, choose from a list (`o` opens one on GitHub). `Esc` comes back |
 | `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log, `o` opens a check in the browser, `R` proposes to re-run it. Workflow runs awaiting approval are listed first: `a` proposes to approve them |
@@ -115,7 +116,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 browser either: `o` does.
 
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
-  `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes; `Esc` or `Enter` closes).
+  `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
   opens it in your editor).
 - **Actions tab:** list the jobs of the run; on a job, show its log.
