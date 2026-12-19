@@ -793,7 +793,20 @@ public final class AppModel {
             case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
             case RELATIONS -> popupAllowed() && issueOpen() ? openRelations() : Effect.NONE;
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : onOverview() ? openCommit() : Effect.NONE;
-            case PUSH -> state.screen() == Screen.REPOSITORY ? repositoryCommand(RepoOperation.PUSH) : showPicker();
+            case PUSH -> {
+                if (repoIssueList()) {
+                    yield proposeRepoPin();
+                }
+                if (issueOpen()) {
+                    yield proposeIssue(state.open()
+                            .work()
+                            .issue()
+                            .flatMap(IssueScreen::head)
+                            .map(IssuePlan::pinToggle)
+                            .orElse(PullOperation.PIN));
+                }
+                yield state.screen() == Screen.REPOSITORY ? repositoryCommand(RepoOperation.PUSH) : showPicker();
+            }
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
             case DRAFT ->
                 onActions()
@@ -3160,6 +3173,27 @@ public final class AppModel {
         return proposeRepoOn(operation, List.of(item.get()));
     }
 
+    /**
+     * P on the issues tab: pins the marked issues, or the one under the cursor when nothing is marked, and unpins them
+     * when every one is pinned already.
+     */
+    private Effect proposeRepoPin() {
+        OpenRepo open = state.open();
+        if (open.work().bulk().running().isPresent()) {
+            return refuseRepoBulk(WAIT);
+        }
+        List<WorkItem> items = repoMarks();
+        if (items.isEmpty()) {
+            Optional<WorkItem> item = open.work().pane().flatMap(Pane::selected);
+            if (item.isEmpty()) {
+                return refuseRepoBulk("Nothing selected");
+            }
+            items = List.of(item.get());
+        }
+        return proposeRepoOn(
+                items.stream().allMatch(WorkItem::pinned) ? PullOperation.UNPIN : PullOperation.PIN, items);
+    }
+
     private Effect proposeRepoOn(PullOperation operation, List<WorkItem> items) {
         OpenRepo open = state.open();
         RepoWork work = open.work();
@@ -3277,7 +3311,8 @@ public final class AppModel {
         }
         if (result.operation() != PullOperation.APPROVE
                 && result.operation() != PullOperation.UNAPPROVE
-                && result.operation() != PullOperation.REOPEN) {
+                && result.operation() != PullOperation.REOPEN
+                && !result.operation().pins()) {
             // A closed or merged item leaves the open lists now; with closed items shown, the reload
             // brings it back with its new state
             Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
@@ -5943,8 +5978,8 @@ public final class AppModel {
             case REACT -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS));
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
             case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
-            // Only an issue has relationships
-            case RELATE -> Effect.NONE;
+            // Only an issue has relationships or is pinned
+            case RELATE, PIN, UNPIN -> Effect.NONE;
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -6003,6 +6038,8 @@ public final class AppModel {
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
                     RELATE,
+                    PIN,
+                    UNPIN,
                     REACT,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,

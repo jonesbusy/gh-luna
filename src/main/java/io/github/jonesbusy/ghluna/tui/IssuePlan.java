@@ -44,6 +44,7 @@ public final class IssuePlan {
                         : Optional.of(name + " is already closed");
             case REOPEN ->
                 issue.get().state() == WorkItem.State.OPEN ? Optional.of(name + " is already open") : Optional.empty();
+            case PIN, UNPIN -> pinRefusal(issue.get(), operation == PullOperation.PIN);
             case ASSIGN, UNASSIGN -> {
                 boolean assign = operation == PullOperation.ASSIGN;
                 yield login.filter(user -> issue.get().assigned(user) == assign)
@@ -66,6 +67,26 @@ public final class IssuePlan {
         };
     }
 
+    /**
+     * Pin needs to know the issue is not pinned yet, and unpin that it is. GitHub's limit on pinned issues is its to
+     * enforce: its reason is shown when it refuses.
+     */
+    private static Optional<String> pinRefusal(Issue issue, boolean pin) {
+        String name = "#" + issue.number();
+        if (issue.pinned().isEmpty()) {
+            return Optional.of("GitHub did not say whether " + name + " is pinned: refresh with r");
+        }
+        if (issue.pinned().get() == pin) {
+            return Optional.of(name + " is already " + (pin ? "pinned" : "unpinned"));
+        }
+        return Optional.empty();
+    }
+
+    /** Pin when the issue is not pinned, unpin when it is. */
+    public static PullOperation pinToggle(Issue issue) {
+        return issue.pinned().orElse(false) ? PullOperation.UNPIN : PullOperation.PIN;
+    }
+
     /** The question the confirmation asks, naming the exact change. */
     public static String question(Issue issue, PullOperation operation, Optional<PullChange> change) {
         if (change.isPresent()) {
@@ -76,6 +97,8 @@ public final class IssuePlan {
             case CLOSE -> "Close #" + issue.number() + " as completed?";
             case CLOSE_NOT_PLANNED -> "Close #" + issue.number() + " as not planned?";
             case UNASSIGN -> "Remove you from the assignees of #" + issue.number() + "?";
+            case PIN -> "Pin #" + issue.number() + " to the repository? It is listed first.";
+            case UNPIN -> "Unpin #" + issue.number() + "?";
             default -> operation.label() + " #" + issue.number() + "?";
         };
     }

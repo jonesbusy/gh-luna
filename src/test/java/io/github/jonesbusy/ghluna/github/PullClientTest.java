@@ -1072,6 +1072,46 @@ class PullClientTest {
     }
 
     @Test
+    void pinnedReadsWhetherTheIssueIsPinned() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"issue\":{\"id\":\"I_7\",\"isPinned\":true}}}}");
+        assertTrue(client(Optional.of(TOKEN)).pinned(REPO, 7));
+        assertTrue(lastBody.contains("isPinned"), lastBody);
+    }
+
+    @Test
+    void pinReadsTheIssueThenPinsItByItsId() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"issue\":{\"id\":\"I_7\",\"isPinned\":false}}}}");
+        client(Optional.of(TOKEN)).pin(REPO, 7, true);
+        assertEquals(List.of("POST /graphql", "POST /graphql"), requests);
+        assertTrue(lastBody.contains("pinIssue(input: {issueId: $id})"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"I_7\""), lastBody);
+    }
+
+    @Test
+    void unpinSendsUnpinIssue() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"issue\":{\"id\":\"I_7\",\"isPinned\":true}}}}");
+        client(Optional.of(TOKEN)).pin(REPO, 7, false);
+        assertTrue(lastBody.contains("unpinIssue(input: {issueId: $id})"), lastBody);
+    }
+
+    @Test
+    void anIssueAlreadyPinnedIsReportedWithoutAChange() {
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"issue\":{\"id\":\"I_7\",\"isPinned\":true}}}}");
+        IOException refused =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).pin(REPO, 7, true));
+        assertEquals("#7 is already pinned", refused.getMessage());
+        assertEquals(List.of("POST /graphql"), requests);
+    }
+
+    @Test
+    void aRefusedPinSaysWhatGitHubSaid() {
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"You can't pin more than 3 issues\"}]}");
+        IOException refused =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).pin(REPO, 7, true));
+        assertEquals("You can't pin more than 3 issues", refused.getMessage());
+    }
+
+    @Test
     void reopenIssueSendsOnlyTheOpenState() throws IOException {
         reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");
         client(Optional.of(TOKEN)).reopenIssue(REPO, 7);

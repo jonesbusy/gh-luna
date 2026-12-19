@@ -20,7 +20,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `1` – `5` | Repository overview, pull requests, issues, actions, releases |
 | `d` | Dashboard |
 | `N` | Inbox |
-| `p` | Repository list (`P` too, except on a repository, where it pushes) |
+| `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
 | `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job) |
@@ -64,6 +64,7 @@ on the marked items, or the one under the cursor.
 | `J` | Pull request: open the issue it closes. Issue: open its parent, a sub-issue, an issue it is blocked by or blocks, or the pull request that closes it. With several, or one in another repository, choose from a list (`o` opens one on GitHub). `Esc` comes back |
 | `K` | Issue: list its parent, sub-issues and dependencies. `Delete` proposes removing the one under the cursor, `Enter` opens it. `a` adds one: `Tab` picks the relation (sub-issue, parent, blocked by, blocking), then type a number, words of a title, or `owner/name#12`, and `Enter` proposes the issue under the cursor |
 | `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log, `o` opens a check in the browser, `R` proposes to re-run it. Workflow runs awaiting approval are listed first: `a` proposes to approve them |
+| `P` | Issue: pin it to its repository, or unpin it. Issues tab: pin the marked issues, or the one under the cursor, or unpin them when every one is pinned. GitHub refuses past its limit of pinned issues, and says why |
 | `n` | Issues tab: write a new issue from a template. Issue: write a new issue the same way, created as a sub-issue of this one |
 
 ## Inbox

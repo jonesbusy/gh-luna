@@ -35,6 +35,10 @@ public enum PullOperation {
     CLOSE_NOT_PLANNED("Close as not planned", "Closing as not planned", "closed as not planned"),
     /** Opens a closed issue, or a closed pull request that was not merged, again. */
     REOPEN("Reopen", "Reopening", "reopened"),
+    /** Pins the issue to its repository, as GitHub's "Pin issue" does: it is listed first. */
+    PIN("Pin", "Pinning", "pinned"),
+    /** Unpins the issue: it takes its place in the list again. */
+    UNPIN("Unpin", "Unpinning", "unpinned"),
     /** Adds the signed-in user as an assignee; the other assignees stay. */
     ASSIGN("Assign to you", "Assigning you", "assigned to you"),
     /** Removes the signed-in user from the assignees; the other assignees stay. */
@@ -103,6 +107,11 @@ public enum PullOperation {
             case CLOSE_NOT_PLANNED -> CLOSE;
             default -> this;
         };
+    }
+
+    /** Whether the change pins or unpins an issue. */
+    public boolean pins() {
+        return this == PIN || this == UNPIN;
     }
 
     /** Whether the change is one of the merge popup's choices: a merge, or auto-merge turned on or off. */

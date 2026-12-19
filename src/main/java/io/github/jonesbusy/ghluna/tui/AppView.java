@@ -2500,7 +2500,11 @@ public final class AppView {
                                 .isEmpty(),
                         false,
                         IssuePlan.refusal(issue.head(), PullOperation.REOPEN, login)
-                                .isEmpty());
+                                .isEmpty(),
+                        issue.head()
+                                .map(IssuePlan::pinToggle)
+                                .filter(pin -> IssuePlan.refusal(issue.head(), pin, login)
+                                        .isEmpty()));
         return linkedHints(
                 issue,
                 KeyMap.issueHints(
@@ -2713,6 +2717,9 @@ public final class AppView {
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> proposal.operation().label() + " on " + pulls + "?";
             case CLOSE, CLOSE_NOT_PLANNED -> closeQuestion(proposal.items(), pulls, proposal.operation());
             case REOPEN -> "Reopen " + pulls + "? Each is checked first.";
+            case PIN ->
+                "Pin " + pulls + " to the repository? GitHub refuses once it has as many pinned issues as it allows.";
+            case UNPIN -> "Unpin " + pulls + "?";
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";
