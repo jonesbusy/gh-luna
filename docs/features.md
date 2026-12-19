@@ -235,6 +235,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   with its state, and the pull requests that close it, open, merged or closed. `J` opens the one linked item; with
   several it lists them, each named `parent`, `sub-issue`, `blocked by`, `blocking` or `closed by`, as on a
   [pull request](#pull-requests). `Esc` comes back to the issue.
+- **Change relationships:** `K` lists the issue's parent, sub-issues and dependencies. `Delete` proposes removing the
+  one under the cursor; the issue itself stays. `a` adds one: `Tab` picks the relation (sub-issue, parent, blocked by
+  or blocking), and typing finds the issue among those the issues tab read, by number or by words of its title, or
+  takes a reference such as `#12` or `owner/name#12` for one not listed, in this repository or another. A new parent
+  replaces the one the issue has, and the confirmation names it. Once GitHub makes the change, the list and the issue's
+  linked items are read again.
 - **Sub-issues and dependencies in the lists:** a sub-issue's title starts with its parent (`↳#31`), a parent's with
   how many of its sub-issues are closed (`[3/4]`), and an issue that an open issue blocks with `⊘`. The selected item's
   detail says the same in words, and how many issues it blocks. `/is:sub-issue`, `/is:parent`, `/is:blocked` and
@@ -355,7 +361,7 @@ The full list of writes:
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
-  completed or not planned, reopen.
+  completed or not planned, reopen, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
   reactions on the description or a comment.

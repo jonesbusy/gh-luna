@@ -135,6 +135,9 @@ public final class PullPlan {
         if (operation == PullOperation.CLOSE_NOT_PLANNED) {
             return Optional.of("A pull request closes without a reason: not planned is for issues");
         }
+        if (operation == PullOperation.RELATE) {
+            return Optional.of("Only an issue has a parent, sub-issues and dependencies");
+        }
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
         if (operation == PullOperation.COPILOT_REVIEW && pull.state() != WorkItem.State.OPEN) {
@@ -377,6 +380,7 @@ public final class PullPlan {
             case COPILOT_REVIEW -> "Ask Copilot to review #" + pull.number() + "? It uses Copilot credits.";
             case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
             case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
+            case RELATE -> "Change a relationship of #" + pull.number() + "?";
         };
     }
 
@@ -427,6 +431,7 @@ public final class PullPlan {
             case PullChange.ApproveRuns runs -> RunApprovalText.question(runs.approval());
             case PullChange.RerunCheck check ->
                 "Re-run the check \u201c" + check.name() + "\u201d of #" + number + " on the same commit?";
+            case PullChange.Relate relate -> RelationText.question(number, relate);
         };
     }
 

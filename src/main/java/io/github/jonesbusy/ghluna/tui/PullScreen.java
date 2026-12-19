@@ -494,6 +494,7 @@ public record PullScreen(
             case PullPopup.React react -> react.change();
             case PullPopup.Copilot copilot -> copilot.change();
             case PullPopup.Update update -> update.change();
+            case PullPopup.Relations ignored -> Optional.<PullChange>empty();
         });
     }
 
