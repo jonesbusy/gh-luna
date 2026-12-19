@@ -997,6 +997,7 @@ public final class KeyMap {
         if (edit) {
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
+            hints.add(new Hint("n", "sub-issue"));
         }
         hints.add(new Hint("↑↓", "comments"));
         if (read) {

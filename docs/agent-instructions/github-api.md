@@ -57,7 +57,9 @@
   is dropped and the issue sent once more without it. The templates are read with the contents API from
   `.github/ISSUE_TEMPLATE` (`PullClient.issueTemplates`), then from the owner's `.github` repository when the
   repository has none. `IssueTemplates` parses them (YAML through `jackson-dataformat-yaml`) and `IssueForm` writes an
-  issue form as the Markdown GitHub makes of it.
+  issue form as the Markdown GitHub makes of it. A new sub-issue is that same call, then `POST
+  .../issues/{parent}/sub_issues` with the new issue's `id` (`PullClient.addSubIssue`); a refused link leaves the issue
+  created and says why.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch and reset are local `git` commands, not API

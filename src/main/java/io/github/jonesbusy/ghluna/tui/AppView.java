@@ -4083,7 +4083,21 @@ public final class AppView {
         } else if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
             RepoWork work = open.work();
-            if (work.pull().isPresent()) {
+            if (work.popup().orElse(null) instanceof RepoPopup.NewIssue issue
+                    && issue.proposed()
+                    && issue.draft().isPresent()) {
+                RepoPopup.NewIssue.Draft draft = issue.draft().get();
+                question.add(questionLine(
+                        "Create the issue \u201c" + draft.title().text().strip() + "\u201d in "
+                                + open.repo().fullName()
+                                + issue.parent()
+                                        .map(parent -> " as a sub-issue of #" + parent)
+                                        .orElse("")
+                                + "?"));
+                if (!draft.extras().isEmpty()) {
+                    question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
+                }
+            } else if (work.pull().isPresent()) {
                 PullScreen pull = work.pull().get();
                 if (pull.proposed().isEmpty() || pull.detail().isEmpty()) {
                     return Optional.empty();
@@ -4109,16 +4123,6 @@ public final class AppView {
                 question.add(questionLine(IssuePlan.question(
                         issue.head().get(), proposed, issue.change().filter(ignored -> proposed.edit()))));
                 middle = proposed.closes() ? reasonChip(proposed) : List.of();
-            } else if (work.popup().orElse(null) instanceof RepoPopup.NewIssue issue
-                    && issue.proposed()
-                    && issue.draft().isPresent()) {
-                RepoPopup.NewIssue.Draft draft = issue.draft().get();
-                question.add(questionLine(
-                        "Create the issue \u201c" + draft.title().text().strip() + "\u201d in "
-                                + open.repo().fullName() + "?"));
-                if (!draft.extras().isEmpty()) {
-                    question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
-                }
             } else if (work.popup().orElse(null) instanceof RepoPopup.Commit commit && commit.proposed()) {
                 String files = commit.paths().isEmpty()
                         ? "every change (" + plural(String.valueOf(commit.count()), "file") + ")"
@@ -4658,6 +4662,12 @@ public final class AppView {
                 : templateDialog(issue, repo, width, height);
     }
 
+    private static String newIssueTitle(RepoPopup.NewIssue issue, RepoRef repo) {
+        return issue.parent()
+                .map(parent -> "New sub-issue of #" + parent + " in " + repo.fullName())
+                .orElse("New issue in " + repo.fullName());
+    }
+
     /** One row per template, then the blank issue and the contact links, each with its description beside it. */
     private Element templateDialog(RepoPopup.NewIssue issue, RepoRef repo, int width, int height) {
         int inner = readerTextWidth(width);
@@ -4693,7 +4703,7 @@ public final class AppView {
                 Span.styled(" select   ", theme.keyLabel()),
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" cancel", theme.keyLabel())))));
-        return dialog(" New issue in " + repo.fullName() + " ", rows.toArray(Element[]::new))
+        return dialog(" " + newIssueTitle(issue, repo) + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
@@ -4744,7 +4754,7 @@ public final class AppView {
         elements.add(lines(window(body.rows(), body.cursorRow(), newIssueRows(height))));
         elements.add(lineElement(footer));
         String name = draft.template().isBlank() ? "" : " · " + draft.template().name();
-        return dialog(" New issue in " + repo.fullName() + name + " ", elements.toArray(Element[]::new))
+        return dialog(" " + newIssueTitle(issue, repo) + name + " ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
