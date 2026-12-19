@@ -31,12 +31,16 @@ class RepoInfoClientTest {
     private int mergeStatus = 200;
     private String mergeBody = "{\"message\":\"Successfully fetched and fast-forwarded from upstream\"}";
     private final List<String> merges = new ArrayList<>();
+    private final List<String> asked = new ArrayList<>();
 
     @BeforeEach
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
+            synchronized (asked) {
+                asked.add(path);
+            }
             int status = 200;
             String body;
             if (path.equals("/repos/octocat/dotfiles")) {
@@ -97,6 +101,15 @@ class RepoInfoClientTest {
         assertEquals(true, details.fork());
         assertEquals(Optional.of(new RepoRef("someone", "dotfiles")), details.parent());
         assertEquals("main", details.defaultBranch());
+    }
+
+    @Test
+    void theDetailsAskForTheRepositoryAloneNotForTheUser() {
+        client(Optional.of(TOKEN)).details(new RepoRef("someone", "dotfiles"));
+
+        synchronized (asked) {
+            assertEquals(List.of("/repos/someone/dotfiles"), asked);
+        }
     }
 
     @Test
