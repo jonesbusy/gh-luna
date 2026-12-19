@@ -1315,6 +1315,44 @@ class PullClientTest {
         assertEquals("You can't pin more than 3 issues", refused.getMessage());
     }
 
+    private static String thread(String state, boolean can) {
+        return "{\"data\":{\"repository\":{\"issueOrPullRequest\":{\"id\":\"I_7\",\"viewerSubscription\":\"" + state
+                + "\",\"viewerCanSubscribe\":" + can + "}}}}";
+    }
+
+    @Test
+    void subscriptionReadsTheUsersStateOnAnIssueOrAPullRequest() throws IOException {
+        reply("POST", "/graphql", 200, thread("SUBSCRIBED", true));
+        assertEquals(
+                Optional.of(Subscription.SUBSCRIBED), client(Optional.of(TOKEN)).subscription(REPO, 7));
+        assertTrue(lastBody.contains("issueOrPullRequest(number: $number)"), lastBody);
+    }
+
+    @Test
+    void aThreadTheUserCannotSubscribeToHasNoSubscription() throws IOException {
+        reply("POST", "/graphql", 200, thread("UNSUBSCRIBED", false));
+        assertEquals(Optional.empty(), client(Optional.of(TOKEN)).subscription(REPO, 7));
+    }
+
+    @Test
+    void subscribeReadsTheThreadThenUpdatesItsSubscriptionByItsId() throws IOException {
+        reply("POST", "/graphql", 200, thread("UNSUBSCRIBED", true));
+        client(Optional.of(TOKEN)).subscribe(REPO, 7, Subscription.SUBSCRIBED);
+        assertEquals(List.of("POST /graphql", "POST /graphql"), requests);
+        assertTrue(lastBody.contains("updateSubscription(input: {subscribableId: $id, state: $state})"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"I_7\""), lastBody);
+        assertTrue(lastBody.contains("\"state\":\"SUBSCRIBED\""), lastBody);
+    }
+
+    @Test
+    void aThreadAlreadyInThatStateIsReportedWithoutAChange() {
+        reply("POST", "/graphql", 200, thread("SUBSCRIBED", true));
+        IOException refused = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).subscribe(REPO, 7, Subscription.SUBSCRIBED));
+        assertEquals("You are already subscribed to #7", refused.getMessage());
+        assertEquals(List.of("POST /graphql"), requests);
+    }
+
     @Test
     void reopenIssueSendsOnlyTheOpenState() throws IOException {
         reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");

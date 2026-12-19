@@ -102,6 +102,11 @@
   `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is
   proposed until Enter. Both approvals word their confirmation with `RunApprovalText`, red when the pull request changes
   `.github/`.
+- `W` (`Command.WATCH`; `w` stays `RESET`) on a pull request or an issue proposes `PullPlan.subscriptionToggle` of
+  `DetailScreen.subscription`, and `KeyMap.withSubscription` puts it in the status bar. On any other repository tab it
+  opens `RepoPopup.Watch` (`Effect.LoadWatch`): `Watch.CHOICES` in GitHub's order, Enter on another state sets
+  `proposed` for `confirmDialog`, and Enter there runs `Effect.Watch`. The popup stays after `onWatched`, with the new
+  state marked and the note, since the repository's note line shows only on the overview.
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.

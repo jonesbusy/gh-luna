@@ -51,6 +51,10 @@ public enum PullOperation {
     LOCK("Lock conversation", "Locking the conversation", "locked"),
     /** Unlocks the conversation: anyone may comment and react again. */
     UNLOCK("Unlock conversation", "Unlocking the conversation", "unlocked"),
+    /** Subscribes the user to the thread, as GitHub's "Subscribe" does: they are notified of all its activity. */
+    SUBSCRIBE("Subscribe", "Subscribing you", "subscribed"),
+    /** Unsubscribes the user: they are notified again only when they take part or are mentioned. */
+    UNSUBSCRIBE("Unsubscribe", "Unsubscribing you", "unsubscribed"),
     /** Adds the signed-in user as an assignee; the other assignees stay. */
     ASSIGN("Assign to you", "Assigning you", "assigned to you"),
     /** Removes the signed-in user from the assignees; the other assignees stay. */
@@ -126,6 +130,11 @@ public enum PullOperation {
     /** Whether the change pins or unpins an issue. */
     public boolean pins() {
         return this == PIN || this == UNPIN;
+    }
+
+    /** Whether the change subscribes the user to the thread or unsubscribes them. */
+    public boolean subscribes() {
+        return this == SUBSCRIBE || this == UNSUBSCRIBE;
     }
 
     /** Whether the change locks or unlocks a conversation. */

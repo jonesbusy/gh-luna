@@ -512,6 +512,22 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /**
+     * The status bar of a pull request or an issue with W, before o: subscribe, or unsubscribe. Nothing while GitHub has
+     * not said whether the user is subscribed.
+     */
+    public static List<Hint> withSubscription(List<Hint> hints, Optional<PullOperation> subscription) {
+        if (subscription.isEmpty()) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        int browser = next.stream().map(Hint::key).toList().indexOf("o");
+        next.add(
+                browser < 0 ? next.size() : browser,
+                new Hint("W", subscription.get() == PullOperation.SUBSCRIBE ? "subscribe" : "unsubscribe"));
+        return List.copyOf(next);
+    }
+
     /** The linked items popup: Enter opens one here, o on GitHub. */
     /** The relationships popup of an issue: a adds one, Delete proposes removing the one under the cursor. */
     public static final List<Hint> RELATIONS_HINTS = List.of(
@@ -1156,6 +1172,17 @@ public final class KeyMap {
     /** The quit confirmation: q again quits too. */
     public static final List<Hint> QUIT_HINTS = List.of(new Hint("enter q", "quit"), new Hint("esc", "cancel"));
 
+    /** The watch popup: Enter proposes the state under the cursor, o opens GitHub for a custom watch. */
+    public static final List<Hint> WATCH_HINTS = List.of(
+            new Hint("enter", "choose"),
+            new Hint("↑↓", "move"),
+            new Hint("o", "custom on GitHub"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The watch popup while GitHub is asked how the user watches the repository. */
+    public static final List<Hint> WATCH_LOADING_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
+
     public static final List<Hint> CONFIRM_HINTS =
             List.of(new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
@@ -1196,7 +1223,7 @@ public final class KeyMap {
             new Hint("space C", "Mark for a bulk change or a commit; commit"),
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
-            new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
+            new Hint("e I M W", "Inbox: done, read, unsubscribe; W: watch"),
             new Hint("v e l g C b", "Diff, title, labels, Copilot, checks, branch"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"));
@@ -1371,8 +1398,12 @@ public final class KeyMap {
             return Command.CLOSE;
         }
         // w resets the clone on the overview, and picks a workflow on the actions tab: the model tells them apart
-        if (event.isChar('w') || event.isChar('W')) {
+        if (event.isChar('w')) {
             return Command.RESET;
+        }
+        // W subscribes to a pull request or an issue, and watches the repository elsewhere in it
+        if (event.isChar('W')) {
+            return Command.WATCH;
         }
         if (event.isChar('i')) {
             return Command.ASSIGN;

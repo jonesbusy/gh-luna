@@ -54,6 +54,8 @@ public final class IssuePlan {
                 issue.get().state() == WorkItem.State.OPEN ? Optional.of(name + " is already open") : Optional.empty();
             case PIN, UNPIN -> pinRefusal(issue.get(), operation == PullOperation.PIN);
             case LOCK, UNLOCK -> PullPlan.lockRefusal(name, issue.get().lock(), operation);
+            case SUBSCRIBE, UNSUBSCRIBE ->
+                PullPlan.subscriptionRefusal(name, issue.get().subscription(), operation);
             case ASSIGN, UNASSIGN -> {
                 boolean assign = operation == PullOperation.ASSIGN;
                 yield login.filter(user -> issue.get().assigned(user) == assign)
@@ -110,6 +112,7 @@ public final class IssuePlan {
             case PIN -> "Pin #" + issue.number() + " to the repository? It is listed first.";
             case UNPIN -> "Unpin #" + issue.number() + "?";
             case UNLOCK -> PullPlan.unlockQuestion(issue.number());
+            case SUBSCRIBE, UNSUBSCRIBE -> PullPlan.subscriptionQuestion(issue.number(), operation);
             default -> operation.label() + " #" + issue.number() + "?";
         };
     }

@@ -566,6 +566,12 @@ class KeyMapTest {
     }
 
     @Test
+    void shiftWWatchesAndIsTextInAnEditor() {
+        assertEquals(Command.WATCH, KeyMap.actionFor(KeyEvent.ofChar('W'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('W'), KeyMap.actionFor(KeyEvent.ofChar('W'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
     void theOverviewBarOffersBranchAndResetOnlyWhenAccepted() {
         List<String> keys = KeyMap.repositoryTabHints(
                         Section.OVERVIEW,
