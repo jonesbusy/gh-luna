@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -59,6 +60,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
@@ -367,6 +369,15 @@ public final class AppModel {
 
         /** Reads one file of the clone for the file viewer, reported through {@link #onFile}. Read-only. */
         record ReadFile(long requestId, Path checkout, String path) implements Effect {}
+
+        /**
+         * Reads the files of {@code branch} on GitHub, or of the default branch when empty, for a repository that is not
+         * cloned: the tree through {@link #onRemoteTree}, then the README through {@link #onReadme}. Read-only.
+         */
+        record LoadRemoteFiles(long requestId, RepoRef repo, Optional<String> branch) implements Effect {}
+
+        /** Reads one file at {@code commit} on GitHub for the file viewer, reported through {@link #onFile}. Read-only. */
+        record ReadRemoteFile(long requestId, RepoRef repo, String path, String commit) implements Effect {}
 
         /**
          * Hands the terminal to the user's editor on {@code path} of the clone at {@code checkout}, then reports back
@@ -3654,7 +3665,30 @@ public final class AppModel {
         if (open.work().releases().asked()) {
             effects.add(loadReleases());
         }
+        if (open.path().isEmpty()) {
+            effects.add(loadRemoteFiles(open.work().remote().branch()));
+        }
         return new Effect.Batch(effects);
+    }
+
+    /**
+     * The files of a branch on GitHub, for the overview of a repository that is not cloned. A new read of the branch on
+     * screen keeps the tree, its open folders and the cursor until the answer comes; another branch starts afresh.
+     */
+    private Effect loadRemoteFiles(Optional<String> branch) {
+        long id = nextId();
+        RepoWork work = state.open().work();
+        RepoWork next =
+                branch.equals(work.remote().branch()) && work.remote().requestId() != RemoteFiles.NONE.requestId()
+                        ? work.withRemote(work.remote().rereading(id))
+                        : work.withRemote(RemoteFiles.reading(id, branch)).withFiles(FileTree.EMPTY);
+        setOpen(state.open().withWork(next));
+        return new Effect.LoadRemoteFiles(id, state.open().repo(), branch);
+    }
+
+    /** The branch whose files the overview of a repository that is not cloned shows, once GitHub named it. */
+    private Optional<String> shownBranch() {
+        return state.open().work().remote().branch().or(() -> RepoPlan.defaultBranch(state.open()));
     }
 
     /** Reads only the given parts of the open pull request: the rest stays on screen as it is. */
@@ -3692,7 +3726,10 @@ public final class AppModel {
                 true);
     }
 
-    /** Whether the arrows go to the file tree: the overview of a clone, with nothing proposed or open over it. */
+    /**
+     * Whether the arrows go to the file tree: the overview of a clone, or of a repository that is not cloned with the
+     * files of a branch on GitHub, with nothing proposed or open over it.
+     */
     private boolean onFiles() {
         return state.screen() == Screen.REPOSITORY
                 && state.upstream().isEmpty()
@@ -3858,10 +3895,23 @@ public final class AppModel {
         return new Effect.LoadBranches(id, open.path().orElseThrow());
     }
 
-    /** Enter on a file of the clone: shows it, read-only. Nothing is written. */
+    /**
+     * Enter on a file of the clone, or of the branch on GitHub: shows it, read-only. The README GitHub names is laid out
+     * as Markdown. Nothing is written.
+     */
     private Effect openFile(String path) {
         OpenRepo open = state.open();
         long id = nextId();
+        if (open.path().isEmpty()) {
+            RemoteFiles remote = open.work().remote();
+            if (remote.commit().isEmpty()) {
+                return Effect.NONE;
+            }
+            String commit = remote.commit().get();
+            setOpen(open.withWork(open.work()
+                    .withPopup(Optional.of(RepoPopup.File.onGitHub(id, path, commit, remote.isReadme(path))))));
+            return new Effect.ReadRemoteFile(id, open.repo(), path, commit);
+        }
         setOpen(open.withWork(open.work().withPopup(Optional.of(RepoPopup.File.loading(id, path)))));
         return new Effect.ReadFile(id, open.path().orElseThrow(), path);
     }
@@ -4315,6 +4365,37 @@ public final class AppModel {
                 picker -> picker.withFailure("Cannot list the branches: " + message));
     }
 
+    /** The tree of the branch on GitHub, for a repository that is still not cloned. */
+    public void onRemoteTree(long requestId, ContentClient.Tree tree) {
+        updateRemote(
+                requestId,
+                (work, remote) -> work.withRemote(remote.withTree(tree))
+                        .withFiles(work.files().withPaths(tree.paths())));
+    }
+
+    public void onRemoteTreeFailure(long requestId, String message) {
+        updateRemote(
+                requestId,
+                (work, remote) -> work.withRemote(remote.withFailure(message)).withFiles(FileTree.EMPTY));
+    }
+
+    /** The README of the branch on GitHub, or empty when it has none. */
+    public void onReadme(long requestId, Optional<ContentClient.Readme> readme) {
+        updateRemote(requestId, (work, remote) -> work.withRemote(remote.withReadme(readme)));
+    }
+
+    public void onReadmeFailure(long requestId, String message) {
+        updateRemote(requestId, (work, remote) -> work.withRemote(remote.withReadmeFailure(message)));
+    }
+
+    /** A clone made meanwhile shows its own files: an answer from GitHub that comes after it is dropped. */
+    private void updateRemote(long requestId, BiFunction<RepoWork, RemoteFiles, RepoWork> change) {
+        OpenRepo open = state.open();
+        if (open != null && open.path().isEmpty() && open.work().remote().requestId() == requestId) {
+            setOpen(open.withWork(change.apply(open.work(), open.work().remote())));
+        }
+    }
+
     public void onFile(long requestId, String text) {
         updateRepoPopup(requestId, RepoPopup.File.class, file -> file.withText(text));
     }
@@ -4391,10 +4472,13 @@ public final class AppModel {
 
     // Commit history
 
-    /** The key L on the overview: the commits of the default branch, newest first, read from GitHub. */
+    /**
+     * The key L on the overview: the commits of the default branch, newest first, read from GitHub. A repository that is
+     * not cloned lists the branch whose files the overview shows.
+     */
     private Effect openHistory() {
         OpenRepo open = state.open();
-        Optional<String> branch = RepoPlan.defaultBranch(open);
+        Optional<String> branch = open.path().isEmpty() ? shownBranch() : RepoPlan.defaultBranch(open);
         if (branch.isEmpty()) {
             setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
             return Effect.NONE;
@@ -4472,7 +4556,7 @@ public final class AppModel {
 
     /**
      * The key b on the overview of a repository that is not cloned, or in the commit history: the branches on GitHub,
-     * to choose the one whose commits the history lists.
+     * to choose the one whose files the overview shows, or whose commits the history lists.
      */
     private Effect openGitHubBranches(Optional<RepoPopup.History> back) {
         OpenRepo open = state.open();
@@ -4483,13 +4567,18 @@ public final class AppModel {
         }
         long id = nextId();
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.GitHubBranches.loading(id, branch.get(), back)));
+        setRepoPopup(Optional.of(
+                back.isEmpty() && open.path().isEmpty()
+                        ? RepoPopup.GitHubBranches.forOverview(
+                                id, branch.get(), shownBranch().orElse(branch.get()))
+                        : RepoPopup.GitHubBranches.loading(id, branch.get(), back)));
         return new Effect.LoadGitHubBranches(id, open.repo(), branch.get());
     }
 
     /**
-     * The branches on GitHub: typing filters, Enter lists the commits of the branch under the cursor, Esc clears the
-     * filter, then goes back to the history it was opened from, or closes.
+     * The branches on GitHub: typing filters, Enter lists the commits of the branch under the cursor (or, opened from the
+     * overview, shows its files there), Esc clears the filter, then goes back to the history it was opened from, or
+     * closes.
      */
     private Effect gitHubBranchesCommand(RepoPopup.GitHubBranches branches, Command command) {
         int page = Math.max(1, AppView.readerRows(height) - 2);
@@ -4519,8 +4608,16 @@ public final class AppModel {
                 if (chosen.isEmpty()) {
                     yield Effect.NONE;
                 }
-                // The history already lists that branch: it comes back as it was, the cursor where it was
-                yield chosen.equals(branches.current()) ? setRepoPopup(branches.back()) : openHistory(chosen.get());
+                // The history, or the overview, already shows that branch: it comes back as it was, the cursor where it
+                // was
+                if (chosen.equals(branches.current())) {
+                    yield setRepoPopup(branches.back());
+                }
+                if (branches.overview().isPresent()) {
+                    setRepoPopup(Optional.empty());
+                    yield loadRemoteFiles(chosen.filter(name -> !name.equals(branches.defaultBranch())));
+                }
+                yield openHistory(chosen.get());
             }
             default -> Effect.NONE;
         };
@@ -5733,7 +5830,11 @@ public final class AppModel {
     /** The file viewer: the arrows scroll, ← and → shift long lines, Esc or Enter closes. */
     private Effect fileCommand(RepoPopup.File file, Command command) {
         int visible = AppView.readerRows(height);
-        int last = file.lineCount() - visible;
+        int rows = file.markdown()
+                ? CommentText.layout(file.text().orElse(""), AppView.readerTextWidth(width))
+                        .size()
+                : file.lineCount();
+        int last = rows - visible;
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
             return setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + step.getAsInt(), last)));
@@ -5744,6 +5845,11 @@ public final class AppModel {
             case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
             case CLOSE_OVERLAY, OPEN -> setRepoPopup(Optional.empty());
             case EDIT_TITLE -> editFile(file.path());
+            case OPEN_BROWSER ->
+                file.commit()
+                        .map(commit -> browse("https://github.com/"
+                                + state.open().repo().fullName() + "/blob/" + commit + "/" + file.path()))
+                        .orElse(Effect.NONE);
             default -> Effect.NONE;
         };
     }

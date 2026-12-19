@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 0   Issues 0   Actions   Releases                       v1.2.3
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
+│ Path      not cloned yet                                 ││ Fork      not a fork                                     │
+│ Branch    no clone                                       ││ Default   main                                           │
+│ Changes                                                  ││ Open      0 pull requests · 0 issues                     │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+╭ Files main ──────────────────────────────────╮╭ README ──────────────────────────────────────────────────────────────╮
+│ ⋯ Reading the files from GitHub              ││ ⋯ Reading the README                                                 │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+  esc  back to dashboard  c  clone  b  branch  tab  pull requests  L  history  r  refresh  ?  help  q  quit     ✓ 13:00

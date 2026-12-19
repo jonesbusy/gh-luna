@@ -22,6 +22,7 @@ import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
 import io.github.jonesbusy.ghluna.github.HideReason;
@@ -109,6 +110,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final ActionsClient actions;
     private final ReleasesClient releases;
     private final NotificationsClient notifications;
+    private final ContentClient contents;
     private final AppView view;
     private final Editor editor = Editor.system();
 
@@ -134,6 +136,7 @@ public final class GhLunaApp extends ToolkitApp {
             ActionsClient actions,
             ReleasesClient releases,
             NotificationsClient notifications,
+            ContentClient contents,
             AppView view) {
         this.model = model;
         this.finder = finder;
@@ -145,6 +148,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.actions = actions;
         this.releases = releases;
         this.notifications = notifications;
+        this.contents = contents;
         this.view = view;
     }
 
@@ -478,6 +482,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-local-diff").start(() -> loadLocalDiff(load));
             case AppModel.Effect.ReadFile read ->
                 Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
+            case AppModel.Effect.LoadRemoteFiles load ->
+                Thread.ofVirtual().name("gh-luna-remote-files").start(() -> loadRemoteFiles(load));
+            case AppModel.Effect.ReadRemoteFile read ->
+                Thread.ofVirtual().name("gh-luna-remote-file").start(() -> readRemoteFile(read));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
             case AppModel.Effect.LoadAssignees load ->
@@ -1142,6 +1150,36 @@ public final class GhLunaApp extends ToolkitApp {
     private void readFile(AppModel.Effect.ReadFile read) {
         try {
             String text = CloneFiles.read(read.checkout(), read.path());
+            post(() -> model.onFile(read.requestId(), text));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onFileFailure(read.requestId(), message));
+        }
+    }
+
+    /** The tree first, so the files show at once, then the README of the same commit. */
+    private void loadRemoteFiles(AppModel.Effect.LoadRemoteFiles load) {
+        ContentClient.Tree tree;
+        try {
+            tree = contents.tree(load.repo(), load.branch());
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onRemoteTreeFailure(load.requestId(), message));
+            return;
+        }
+        post(() -> model.onRemoteTree(load.requestId(), tree));
+        try {
+            Optional<ContentClient.Readme> readme = contents.readme(load.repo(), tree.commit());
+            post(() -> model.onReadme(load.requestId(), readme));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReadmeFailure(load.requestId(), message));
+        }
+    }
+
+    private void readRemoteFile(AppModel.Effect.ReadRemoteFile read) {
+        try {
+            String text = contents.file(read.repo(), read.path(), read.commit());
             post(() -> model.onFile(read.requestId(), text));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);

@@ -12,18 +12,18 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 
 | Key | Action |
 | --- | --- |
-| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request or an issue, through its description and comments; on the overview of a clone, through its files) |
+| `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request or an issue, through its description and comments; on the overview, through the files of the clone, or of the branch on GitHub when it is not cloned) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
 | `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description |
-| `←` `→` | Repository list: fold or unfold the group under the cursor. Overview of a clone: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it) |
+| `←` `→` | Repository list: fold or unfold the group under the cursor. Overview: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it). In the file viewer: shift long lines |
 | `1` – `5` | Repository overview, pull requests, issues, actions, releases |
 | `d` | Dashboard |
 | `N` | Inbox |
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
-| `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job) |
+| `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job; in the viewer of a file read from GitHub, the file) |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
 | `?` | Show or hide help |
 | `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
@@ -87,7 +87,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `u` | Overview of a clone: update the branch (pull, or switch to the default branch and pull) |
 | `U` | Overview of a clone: update the default branch from its upstream without leaving the branch you are on (fast-forward only; on the default branch, as `u`). Elsewhere, as `u` |
 | `B` | Overview of a clone: pull the branch you are on from its upstream (fast-forward only), to bring in commits pushed there. On a pull request, as `b` |
-| `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes. Overview of a repository that is not cloned, or the commit history (`L`): list the branches on GitHub with how far each is ahead of and behind the default branch (type to filter); `Enter` lists the commits of one |
+| `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes. Overview of a repository that is not cloned, or the commit history (`L`): list the branches on GitHub with how far each is ahead of and behind the default branch (type to filter). `Enter` shows the files of one on the overview, or lists its commits in the history |
 | `space` | Branch picker: mark the branch under the cursor for a deletion, or unmark it. Never the default branch |
 | `Delete` | Issue relationships (`K`): propose removing the one under the cursor. Branch picker: the ways to delete the marked branches, or the one under the cursor (locally, on a remote, or both), each marked `merged` or `unmerged` (work lost). `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch, and a branch another worktree holds only on its remote |
 | `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
@@ -95,7 +95,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
 | `n` | Overview of a clone, or the pull requests tab: open a pull request from the pushed branch. A fork's goes to its parent by default (`←` `→` on *Into* switches). The title is the last commit's, the description the pull request template's. `Ctrl+S` proposes it, `Enter` confirms |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
-| `L` | Overview: list the commits of the default branch, newest first, 100 more each time the cursor reaches the last one. `Enter` shows a commit's diff (`Esc` goes back), `o` opens it on GitHub, `b` picks another branch. On a pull request or an issue, as `l` |
+| `L` | Overview: list the commits of the default branch (without a clone, of the branch whose files the overview shows), newest first, 100 more each time the cursor reaches the last one. `Enter` shows a commit's diff (`Esc` goes back), `o` opens it on GitHub, `b` picks another branch. On a pull request or an issue, as `l` |
 | `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub. Repository list: sync the marked forks, or the one under the cursor |
 | `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |
 | `F` | Open your fork of the repository (under your login, then among the first 300 forks; several go to a popup, yours first) |
@@ -127,6 +127,8 @@ browser either: `o` does.
   clears the filter, then goes back).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
   opens it in your editor).
+- **Overview of a repository that is not cloned:** the same on the files of the branch on GitHub. The README shows
+  laid out from Markdown; `o` opens the file on GitHub.
 - **Actions tab:** list the jobs of the run; on a job, show its log.
 - **Inbox:** open a pull request or an issue on its screen (`Esc` comes back). Any other thread opens with `o` only.
   The thread stays unread.

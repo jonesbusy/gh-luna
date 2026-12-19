@@ -171,6 +171,8 @@ public sealed interface RepoPopup {
      * @param branches the branches read, the most recently committed first; empty while GitHub is asked
      * @param more whether GitHub has branches after the ones read
      * @param back the commit history the picker was opened from, shown again by Esc
+     * @param overview the branch whose files the overview shows, when the picker was opened from there: Enter then
+     *     shows the files of the branch chosen instead of its commits
      */
     record GitHubBranches(
             long requestId,
@@ -180,7 +182,8 @@ public sealed interface RepoPopup {
             String filter,
             int cursor,
             Optional<String> failure,
-            Optional<History> back)
+            Optional<History> back,
+            Optional<String> overview)
             implements RepoPopup {
 
         public GitHubBranches {
@@ -188,12 +191,27 @@ public sealed interface RepoPopup {
         }
 
         static GitHubBranches loading(long requestId, String defaultBranch, Optional<History> back) {
-            return new GitHubBranches(requestId, defaultBranch, Optional.empty(), false, "", 0, Optional.empty(), back);
+            return new GitHubBranches(
+                    requestId, defaultBranch, Optional.empty(), false, "", 0, Optional.empty(), back, Optional.empty());
         }
 
-        /** The branch whose commits the history shows, marked in the list. */
+        /** Opened from the overview of a repository that is not cloned, which shows the files of {@code shown}. */
+        static GitHubBranches forOverview(long requestId, String defaultBranch, String shown) {
+            return new GitHubBranches(
+                    requestId,
+                    defaultBranch,
+                    Optional.empty(),
+                    false,
+                    "",
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(shown));
+        }
+
+        /** The branch whose commits the history shows, or whose files the overview shows, marked in the list. */
         public Optional<String> current() {
-            return back.map(History::branch);
+            return back.map(History::branch).or(() -> overview);
         }
 
         /** The branches whose name contains the filter, ignoring case. */
@@ -247,16 +265,17 @@ public sealed interface RepoPopup {
                     filter,
                     Math.max(0, at),
                     Optional.empty(),
-                    back);
+                    back,
+                    overview);
         }
 
         GitHubBranches withFailure(String message) {
             return new GitHubBranches(
-                    requestId, defaultBranch, branches, more, filter, cursor, Optional.of(message), back);
+                    requestId, defaultBranch, branches, more, filter, cursor, Optional.of(message), back, overview);
         }
 
         GitHubBranches withFilter(String value) {
-            return new GitHubBranches(requestId, defaultBranch, branches, more, value, 0, failure, back);
+            return new GitHubBranches(requestId, defaultBranch, branches, more, value, 0, failure, back, overview);
         }
 
         GitHubBranches moved(int delta) {
@@ -269,7 +288,8 @@ public sealed interface RepoPopup {
                     filter,
                     Math.min(Math.max(clampedCursor() + delta, 0), last),
                     failure,
-                    back);
+                    back,
+                    overview);
         }
     }
 
@@ -1051,7 +1071,8 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * One file of the clone, shown read-only with syntax colours.
+     * One file of the clone, or of a branch on GitHub for a repository that is not cloned, shown read-only with syntax
+     * colours.
      *
      * @param requestId id of the read: an answer with another id is dropped
      * @param path the path relative to the clone, as the file tree shows it
@@ -1059,12 +1080,26 @@ public sealed interface RepoPopup {
      * @param failure why it cannot be shown: unreadable, too large or binary
      * @param scroll the first line shown
      * @param column the first column shown, for lines wider than the popup
+     * @param commit the commit the file is read at on GitHub, or empty for a clone's file
+     * @param markdown whether the text is laid out as Markdown rather than shown line by line: the README on GitHub
      */
-    record File(long requestId, String path, Optional<String> text, Optional<String> failure, int scroll, int column)
+    record File(
+            long requestId,
+            String path,
+            Optional<String> text,
+            Optional<String> failure,
+            int scroll,
+            int column,
+            Optional<String> commit,
+            boolean markdown)
             implements RepoPopup {
 
         static File loading(long requestId, String path) {
-            return new File(requestId, path, Optional.empty(), Optional.empty(), 0, 0);
+            return new File(requestId, path, Optional.empty(), Optional.empty(), 0, 0, Optional.empty(), false);
+        }
+
+        static File onGitHub(long requestId, String path, String commit, boolean markdown) {
+            return new File(requestId, path, Optional.empty(), Optional.empty(), 0, 0, Optional.of(commit), markdown);
         }
 
         public int lineCount() {
@@ -1073,28 +1108,46 @@ public sealed interface RepoPopup {
 
         /** The widest line, tabs as the viewer shows them: ← and → stop where the last column is still in view. */
         int widestLine() {
-            return text.map(value -> value.lines()
-                            .mapToInt(line -> line.replace("\t", "    ").length())
-                            .max()
-                            .orElse(0))
-                    .orElse(0);
+            return markdown
+                    ? 0
+                    : text.map(value -> value.lines()
+                                    .mapToInt(line -> line.replace("\t", "    ").length())
+                                    .max()
+                                    .orElse(0))
+                            .orElse(0);
         }
 
         File withText(String value) {
-            return new File(requestId, path, Optional.of(value), Optional.empty(), 0, 0);
+            return new File(requestId, path, Optional.of(value), Optional.empty(), 0, 0, commit, markdown);
         }
 
         File withFailure(String message) {
-            return new File(requestId, path, text, Optional.of(message), scroll, column);
+            return new File(requestId, path, text, Optional.of(message), scroll, column, commit, markdown);
         }
 
         File scrolledTo(int row, int last) {
-            return new File(requestId, path, text, failure, Math.min(Math.max(row, 0), Math.max(0, last)), column);
+            return new File(
+                    requestId,
+                    path,
+                    text,
+                    failure,
+                    Math.min(Math.max(row, 0), Math.max(0, last)),
+                    column,
+                    commit,
+                    markdown);
         }
 
         File shifted(int delta) {
             int last = Math.max(0, widestLine() - 1);
-            return new File(requestId, path, text, failure, scroll, Math.min(Math.max(0, column + delta), last));
+            return new File(
+                    requestId,
+                    path,
+                    text,
+                    failure,
+                    scroll,
+                    Math.min(Math.max(0, column + delta), last),
+                    commit,
+                    markdown);
         }
     }
 

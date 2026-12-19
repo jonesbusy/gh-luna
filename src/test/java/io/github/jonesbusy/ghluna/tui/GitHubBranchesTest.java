@@ -14,7 +14,10 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** The branches on GitHub, to choose the one whose commits the history lists, cloned or not. */
+/**
+ * The branches on GitHub, to choose the one whose commits the history lists, cloned or not, or the one whose files the
+ * overview of a repository that is not cloned shows.
+ */
 class GitHubBranchesTest {
 
     private static final PullClient.BranchPage PAGE = new PullClient.BranchPage(
@@ -127,22 +130,45 @@ class GitHubBranchesTest {
     }
 
     @Test
-    void bOnARepositoryNotClonedOpensTheBranchesOnGitHubAndEscClosesThem() {
+    void bOnARepositoryNotClonedShowsTheFilesOfTheChosenBranchAndLListsItsCommits() {
         AppModel model = notCloned();
 
         Effect.LoadGitHubBranches load =
                 assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.BRANCHES));
         model.onGitHubBranches(load.requestId(), PAGE);
-        model.update(Command.MOVE_DOWN);
+        assertEquals(
+                Optional.of("main"),
+                ((RepoPopup.GitHubBranches) popup(model)).selected().map(Branch::name),
+                "the cursor starts on the branch the overview shows");
         model.update(Command.MOVE_DOWN);
 
-        Effect.LoadHistory history = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.OPEN));
+        Effect.LoadRemoteFiles files = assertInstanceOf(Effect.LoadRemoteFiles.class, model.update(Command.OPEN));
+        assertEquals(Optional.of("fix/typo"), files.branch());
+        assertTrue(model.state().open().work().popup().isEmpty());
+
+        Effect.LoadHistory history = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
         assertEquals("fix/typo", history.branch());
 
         AppModel other = notCloned();
         other.update(Command.BRANCHES);
         other.update(Command.CLOSE_OVERLAY);
         assertTrue(other.state().open().work().popup().isEmpty());
+    }
+
+    @Test
+    void choosingTheDefaultBranchAgainFromTheOverviewReadsTheDefaultBranch() {
+        AppModel model = notCloned();
+        Effect.LoadGitHubBranches load = (Effect.LoadGitHubBranches) model.update(Command.BRANCHES);
+        model.onGitHubBranches(load.requestId(), PAGE);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        load = (Effect.LoadGitHubBranches) model.update(Command.BRANCHES);
+        model.onGitHubBranches(load.requestId(), PAGE);
+        model.update(Command.MOVE_UP);
+
+        Effect.LoadRemoteFiles files = assertInstanceOf(Effect.LoadRemoteFiles.class, model.update(Command.OPEN));
+
+        assertEquals(Optional.empty(), files.branch());
     }
 
     @Test

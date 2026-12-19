@@ -150,6 +150,12 @@
 - The commit history of the overview reads a branch's commits a page of 100 at a time (`GET
   .../commits?sha={branch}`, `PullClient.branchCommits`), the next page only when the cursor reaches the last commit
   read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commitFiles`.
+- The files of a repository that is not cloned are in `ContentClient`, read-only: the branch's last commit (`GET
+  .../commits?per_page=1&sha={branch}`, a query because a branch name may hold a `/`), its tree (`GET
+  .../git/trees/{tree sha}?recursive=1`, blobs only, `truncated` past GitHub's limit), then the README (`GET
+  .../readme?ref={sha}`, a 404 when there is none) and one file (`GET .../contents/{path}?ref={sha}`), both at that
+  commit. A file is refused past `CloneFiles.MAX_BYTES`, as binary or as not UTF-8 by `CloneFiles.text`, the check a
+  clone's file goes through.
 - The branches on GitHub are one GraphQL query (`PullClient.branches`): the first 100 `refs` under `refs/heads/`, the
   most recently committed first, each with `compare(headRef: default)`. The branch is the comparison's base, so
   `aheadBy` is what it is behind by. REST's `/branches` has no counts and would need one `/compare` per branch. Only
