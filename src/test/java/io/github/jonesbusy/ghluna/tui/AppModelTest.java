@@ -796,6 +796,23 @@ class AppModelTest {
     }
 
     @Test
+    void upstreamWaitsForTheRunningOperationSoItsResultStillLands() {
+        AppModel model = overviewOf(new RepoInfo.Details(GH_LUNA, true, Optional.of(PARENT), "main"));
+        model.update(Command.SYNC_FORK);
+        Effect.Run run = find(model.update(Command.OPEN), Effect.Run.class);
+
+        assertEquals(Effect.NONE, model.update(Command.UPSTREAM));
+
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertEquals(
+                "Wait for the running operation to finish",
+                model.state().open().note().orElseThrow().text());
+        model.onOperationDone(
+                new OperationResult(run.requestId(), RepoOperation.SYNC_FORK, true, "Synced", Optional.empty()));
+        assertTrue(model.state().open().running().isEmpty());
+    }
+
+    @Test
     void upstreamOfANonForkLeavesANote() {
         AppModel model = overviewOf(new RepoInfo.Details(GH_LUNA, false, Optional.empty(), "main"));
         model.update(Command.UPSTREAM);

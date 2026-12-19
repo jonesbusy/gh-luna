@@ -2280,6 +2280,16 @@ public final class AppModel {
 
     /** Opens the repository screen of an upstream or a fork, with its local clone when one was found. Esc goes home. */
     private Effect openUpstream(RepoRef repo) {
+        if (changeRunsInOpenRepo()) {
+            Optional<AppState.Upstream> popup = state.upstream();
+            if (popup.isPresent()) {
+                AppState.Upstream asked = popup.get();
+                return setUpstream(Optional.of(new AppState.Upstream(
+                        asked.requestId(), asked.fork(), List.of(), 0, Optional.of(WAIT), asked.kind())));
+            }
+            setOpen(state.open().withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
         PickerState picker = state.picker();
         state = new AppState(
                 Screen.REPOSITORY,
