@@ -57,6 +57,8 @@ public sealed interface Action {
         MODERATE,
         /** +: the reaction popup on the description or the comment under the cursor of a pull request or an issue. */
         REACT,
+        /** z: on a pull request or an issue, lock its conversation for a reason, or unlock it. */
+        LOCK,
         /** g: the Copilot popup on a pull request, to ask Copilot for a review. */
         COPILOT,
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */

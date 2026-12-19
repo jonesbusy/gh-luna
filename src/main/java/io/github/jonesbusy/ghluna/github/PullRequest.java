@@ -13,7 +13,7 @@ import java.util.Optional;
  * empty when auto-merge is off; {@code settings} is what the repository allows. {@code adminAccess} says the user may
  * merge past branch protection: an admin of the repository, or a bypass actor of its rulesets. {@code reactions} are
  * the reactions on the description. {@code headBranch} is the head branch as GitHub has it now, read for a merged pull
- * request only.
+ * request only. {@code lock} says whether its conversation is locked, and why.
  */
 public record PullRequest(
         RepoRef repo,
@@ -36,9 +36,11 @@ public record PullRequest(
         Optional<MergeMethod> autoMerge,
         MergeSettings settings,
         ReactionTally reactions,
-        HeadBranch headBranch) {
+        HeadBranch headBranch,
+        Lock lock) {
 
     public PullRequest {
+        lock = lock == null ? Lock.UNLOCKED : lock;
         reactions = reactions == null ? ReactionTally.NONE : reactions;
         headBranch = headBranch == null ? HeadBranch.UNKNOWN : headBranch;
         labelColors = Map.copyOf(labelColors);
@@ -178,6 +180,81 @@ public record PullRequest(
                 HeadBranch.UNKNOWN);
     }
 
+    /** A pull request whose conversation is not locked. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors,
+            Optional<MergeMethod> autoMerge,
+            MergeSettings settings,
+            ReactionTally reactions,
+            HeadBranch headBranch) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                reactions,
+                headBranch,
+                Lock.UNLOCKED);
+    }
+
+    /** The same pull request, with its conversation locked or not. */
+    public PullRequest withLock(Lock value) {
+        return new PullRequest(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                reactions,
+                headBranch,
+                value);
+    }
+
     /** The same pull request, with its head branch as GitHub has it now. */
     public PullRequest withHeadBranch(HeadBranch value) {
         return new PullRequest(
@@ -201,7 +278,8 @@ public record PullRequest(
                 autoMerge,
                 settings,
                 reactions,
-                value);
+                value,
+                lock);
     }
 
     /** The same pull request, with {@code value} as the reactions on its description. */
@@ -227,7 +305,8 @@ public record PullRequest(
                 autoMerge,
                 settings,
                 value,
-                headBranch);
+                headBranch,
+                lock);
     }
 
     /** The same pull request, with whether the user may merge it past branch protection. */
@@ -253,7 +332,8 @@ public record PullRequest(
                 autoMerge,
                 settings,
                 reactions,
-                headBranch);
+                headBranch,
+                lock);
     }
 
     /** The same pull request, with what its repository allows when it merges. */
@@ -279,7 +359,8 @@ public record PullRequest(
                 autoMerge,
                 value,
                 reactions,
-                headBranch);
+                headBranch,
+                lock);
     }
 
     /** A pull request whose labels come without GitHub's colours. */

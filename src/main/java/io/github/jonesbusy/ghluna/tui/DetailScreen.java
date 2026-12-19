@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +38,9 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
 
     /** The rename or label change the editor holds: what a confirmed proposal writes. */
     Optional<PullChange> change();
+
+    /** Whether the conversation is locked, once the item has arrived. */
+    Optional<Lock> lock();
 
     DetailScreen moved(int delta);
 

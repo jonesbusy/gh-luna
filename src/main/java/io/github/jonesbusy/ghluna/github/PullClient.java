@@ -154,7 +154,43 @@ public class PullClient {
                 names(node.path("labels")),
                 text(node, "body"),
                 colors(node.path("labels")),
-                tally(node.path("reactions")));
+                tally(node.path("reactions")),
+                Optional.empty(),
+                lock(node));
+    }
+
+    /** Whether the conversation of a pull request or an issue is locked, and why, as REST reports it. */
+    static Lock lock(JsonNode node) {
+        return new Lock(node.path("locked").asBoolean(false), LockReason.of(text(node, "active_lock_reason")));
+    }
+
+    /**
+     * Blocking. Locks the conversation of an issue or a pull request, with a reason or without one: only collaborators
+     * may comment then. It is read first, so one already locked is reported rather than given a new reason.
+     */
+    public void lock(RepoRef repo, int number, Optional<LockReason> reason) throws IOException {
+        if (lockState(repo, number).locked()) {
+            throw new IOException("#" + number + " is already locked");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        reason.ifPresent(value -> body.put("lock_reason", value.apiValue()));
+        send("PUT", lockPath(repo, number), body);
+    }
+
+    /** Blocking. Unlocks the conversation of an issue or a pull request. It is read first, as {@link #lock} does. */
+    public void unlock(RepoRef repo, int number) throws IOException {
+        if (!lockState(repo, number).locked()) {
+            throw new IOException("#" + number + " is not locked");
+        }
+        send("DELETE", lockPath(repo, number), null);
+    }
+
+    private Lock lockState(RepoRef repo, int number) throws IOException {
+        return lock(send("GET", "/repos/" + repo.fullName() + "/issues/" + number, null));
+    }
+
+    private static String lockPath(RepoRef repo, int number) {
+        return "/repos/" + repo.fullName() + "/issues/" + number + "/lock";
     }
 
     /** Blocking. Every comment of an issue, newest first. */
@@ -1606,7 +1642,7 @@ public class PullClient {
                 ? WorkItem.State.MERGED
                 : "closed".equals(node.path("state").asText()) ? WorkItem.State.CLOSED : WorkItem.State.OPEN;
         JsonNode mergeable = node.path("mergeable");
-        return new PullRequest(
+        PullRequest pull = new PullRequest(
                 repo,
                 node.path("number").asInt(),
                 node.path("title").asText(""),
@@ -1626,6 +1662,7 @@ public class PullClient {
                 colors(node.path("labels")),
                 MergeMethod.ofApi(node.path("auto_merge").path("merge_method").asText("")),
                 MergeSettings.UNKNOWN);
+        return pull.withLock(lock(node));
     }
 
     /** GitHub's colour of each label, by name: six hex digits without a hash. A label without one is left out. */

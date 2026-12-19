@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDetail.Checks;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -478,6 +479,11 @@ public record PullScreen(
                 || (proposed.isEmpty() && running.isEmpty()));
     }
 
+    @Override
+    public Optional<Lock> lock() {
+        return head.map(PullRequest::lock);
+    }
+
     /** The rename or label change the editor holds: what a confirmed proposal writes. */
     public Optional<PullChange> change() {
         return popup.flatMap(value -> switch (value) {
@@ -494,6 +500,7 @@ public record PullScreen(
             case PullPopup.React react -> react.change();
             case PullPopup.Copilot copilot -> copilot.change();
             case PullPopup.Update update -> update.change();
+            case PullPopup.Lock lock -> lock.change();
             case PullPopup.Relations ignored -> Optional.<PullChange>empty();
         });
     }

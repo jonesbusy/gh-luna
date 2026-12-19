@@ -33,6 +33,8 @@ confirm it.
 - **Pull requests:** reviews, checks, diff, commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
   update the branch (merge commit or rebase), delete it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
+- **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with
+  a reason (off-topic, too heated, resolved, spam) or none, or unlocks it.
 - **Issues:** read, comment, label, assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
   sub-issue of the one on screen. `J` jumps between an issue, its parent and sub-issues, the issues it is blocked by or
   blocks, the issue it duplicates, and the pull requests that close it; `K` adds or removes any of those relationships.

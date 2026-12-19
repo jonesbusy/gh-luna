@@ -285,6 +285,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
   outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
   and Enter still reads it in full.
+- **Lock and unlock:** a locked conversation shows `Locked` under the title of the pull request or the issue, with
+  GitHub's reason (off-topic, too heated, resolved, spam) or `without a reason`. Only collaborators may comment or
+  react then. `z` opens the lock popup: lock without a reason, or as one of GitHub's; Enter proposes it, and a second
+  Enter locks it. On a locked conversation, `z` proposes unlocking it instead. The status bar says which (`z lock` or
+  `z unlock`). It is read again first, so one already in that state is reported; GitHub refuses it without push
+  access, and gh-luna shows its reason.
 - **Reactions:** `+` on the description or a comment (or in the popup that reads it) lists GitHub's eight reactions
   with how many each has, your own ticked. `space` ticks or unticks one, Enter proposes what changed (with nothing
   changed, the reaction under the cursor), and a second Enter adds and removes your reactions. Nobody else's
@@ -382,7 +388,7 @@ The full list of writes:
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
   among the repository's assignable users (`I`), post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
-  reactions on the description or a comment.
+  reactions on the description or a comment, lock the conversation (with a reason or none) or unlock it.
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
   nothing.
 - **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job, approve a workflow run

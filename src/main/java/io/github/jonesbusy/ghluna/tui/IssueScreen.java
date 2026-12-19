@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -129,6 +130,11 @@ public record IssueScreen(
     }
 
     @Override
+    public Optional<Lock> lock() {
+        return head.map(Issue::lock);
+    }
+
+    @Override
     public Optional<PullChange> change() {
         return popup.flatMap(value -> switch (value) {
             case PullPopup.Title title -> title.change();
@@ -143,6 +149,7 @@ public record IssueScreen(
             case PullPopup.React react -> react.change();
             case PullPopup.Copilot ignored -> Optional.<PullChange>empty();
             case PullPopup.Update ignored -> Optional.<PullChange>empty();
+            case PullPopup.Lock lock -> lock.change();
             case PullPopup.Checks ignored -> Optional.<PullChange>empty();
             case PullPopup.Relations relations -> relations.change();
         });

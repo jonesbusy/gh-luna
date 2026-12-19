@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
@@ -26,7 +27,7 @@ import java.util.regex.Pattern;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the commits, the merge popup, the comment popup, the reaction popup, the Copilot popup, the update popup, the checks popup
+ * label picker, the diff, the commits, the merge popup, the comment popup, the reaction popup, the Copilot popup, the update popup, the lock popup, the checks popup
  * or the linked items.
  * One at a time.
  */
@@ -675,6 +676,44 @@ public sealed interface PullPopup {
         /** The update the row under the cursor asks for. */
         Optional<PullChange> change() {
             return Optional.of(new PullChange.UpdateBranch(choices().get(cursor)));
+        }
+    }
+
+    /**
+     * The lock popup of a pull request or an issue: lock its conversation without a reason, or for one of GitHub's.
+     * Enter on a row proposes it, and the popup waits behind the confirmation.
+     */
+    record Lock(int cursor) implements PullPopup {
+
+        public Lock {
+            cursor = Math.min(Math.max(cursor, 0), choices().size() - 1);
+        }
+
+        static Lock of() {
+            return new Lock(0);
+        }
+
+        /** No reason first, as GitHub's own dialog offers it, then GitHub's reasons. */
+        public static List<Optional<LockReason>> choices() {
+            List<Optional<LockReason>> choices = new ArrayList<>();
+            choices.add(Optional.empty());
+            for (LockReason reason : LockReason.values()) {
+                choices.add(Optional.of(reason));
+            }
+            return List.copyOf(choices);
+        }
+
+        public static String label(Optional<LockReason> reason) {
+            return reason.map(value -> "Lock as " + value.apiValue()).orElse("Lock without a reason");
+        }
+
+        Lock moved(int delta) {
+            return new Lock(cursor + delta);
+        }
+
+        /** The lock the row under the cursor asks for. */
+        Optional<PullChange> change() {
+            return Optional.of(new PullChange.Lock(choices().get(cursor)));
         }
     }
 

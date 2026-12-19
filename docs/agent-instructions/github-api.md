@@ -44,6 +44,9 @@
   the assignees ticked in the assignee picker (`PullClient.reassign`: one `POST` with the added logins and one
   `DELETE` with the removed ones on the same endpoint, each answer checked, since GitHub ignores a login it cannot
   assign; the choice is read with `GET /repos/{repo}/assignees`, `PullClient.assignable`, up to `ASSIGNEE_PAGES`),
+  locking the conversation (`PUT .../issues/{n}/lock`, with `lock_reason` only when one was chosen, in
+  `PullClient.lock`) and unlocking it (`DELETE .../issues/{n}/lock`, `PullClient.unlock`), each after it reads the
+  issue's `locked` again,
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
@@ -82,6 +85,8 @@
   `current_user_can_bypass` as `always`, `pull_requests_only` or `exempt`. GraphQL's `viewerCanMergeAsAdmin` is the
   last resort, for classic branch protection: it is false for a bypass limited to pull requests. All of it is asked by
   `PullClient.pull` only for an open, blocked pull request.
+- Whether a conversation is locked is REST's `locked` and `active_lock_reason`, on the issue and on the pull request
+  alike (`PullClient.lock(JsonNode)`, into `Lock` on `Issue` and `PullRequest`).
 - Whether an issue is pinned is GraphQL's `isPinned`, read beside the issue head (`PullClient.pinned`, never a
   failure: unread, `Issue.pinned` is empty and `P` is not offered). The issues tab knows it from the pinned issues it
   lists first (`WorkItem.pinned`).

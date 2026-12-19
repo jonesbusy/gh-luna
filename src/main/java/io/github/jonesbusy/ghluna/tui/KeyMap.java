@@ -314,6 +314,10 @@ public final class KeyMap {
             new Hint("↑↓", "effort"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
     /** The update popup: Enter proposes the method, which a second Enter confirms. */
+    /** The lock popup: a reason, then Enter proposes the lock. */
+    public static final List<Hint> LOCK_HINTS = List.of(
+            new Hint("↑↓", "reason"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
     public static final List<Hint> UPDATE_HINTS = List.of(
             new Hint("↑↓", "method"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
@@ -453,6 +457,22 @@ public final class KeyMap {
             int esc = next.stream().map(Hint::key).toList().indexOf("esc");
             next.add(esc + 1, new Hint("J", "linked"));
         }
+        return List.copyOf(next);
+    }
+
+    /**
+     * The status bar of a pull request or an issue with z, before o: lock the conversation, or unlock it. Nothing while
+     * GitHub has not said whether it is locked.
+     */
+    public static List<Hint> withLock(List<Hint> hints, Optional<PullOperation> lock) {
+        if (lock.isEmpty()) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        int browser = next.stream().map(Hint::key).toList().indexOf("o");
+        next.add(
+                browser < 0 ? next.size() : browser,
+                new Hint("z", lock.get() == PullOperation.LOCK ? "lock" : "unlock"));
         return List.copyOf(next);
     }
 
@@ -1302,6 +1322,9 @@ public final class KeyMap {
         }
         if (event.isChar('+')) {
             return Command.REACT;
+        }
+        if (event.isChar('z') || event.isChar('Z')) {
+            return Command.LOCK;
         }
         if (event.isChar('g') || event.isChar('G')) {
             return Command.COPILOT;
