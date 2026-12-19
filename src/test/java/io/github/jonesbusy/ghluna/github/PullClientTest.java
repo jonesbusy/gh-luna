@@ -1083,6 +1083,71 @@ class PullClientTest {
     }
 
     @Test
+    void issueReadsWhetherTheConversationIsLockedAndWhy() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, """
+                {"number":7,"title":"Crash","state":"open","locked":true,"active_lock_reason":"too heated"}""");
+        assertEquals(
+                new Lock(true, Optional.of(LockReason.TOO_HEATED)),
+                client(Optional.of(TOKEN)).issue(REPO, 7).lock());
+    }
+
+    @Test
+    void aPullRequestSaysWhetherItsConversationIsLocked() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add","state":"open","head":{"ref":"f","sha":"a"},"base":{"ref":"main"},
+                 "locked":true,"active_lock_reason":null}""");
+        assertEquals(
+                new Lock(true, Optional.empty()),
+                client(Optional.of(TOKEN)).pull(REPO, 42).lock());
+    }
+
+    @Test
+    void lockReadsTheIssueThenPutsTheReason() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"number\":7,\"locked\":false}");
+        reply("PUT", "/repos/octocat/gh-luna/issues/7/lock", 204, "");
+        client(Optional.of(TOKEN)).lock(REPO, 7, Optional.of(LockReason.OFF_TOPIC));
+        assertEquals(
+                List.of("GET /repos/octocat/gh-luna/issues/7", "PUT /repos/octocat/gh-luna/issues/7/lock"), requests);
+        assertEquals("{\"lock_reason\":\"off-topic\"}", lastBody);
+    }
+
+    @Test
+    void lockWithoutAReasonSendsNoReason() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"number\":7,\"locked\":false}");
+        reply("PUT", "/repos/octocat/gh-luna/issues/7/lock", 204, "");
+        client(Optional.of(TOKEN)).lock(REPO, 7, Optional.empty());
+        assertEquals("{}", lastBody);
+    }
+
+    @Test
+    void anAlreadyLockedConversationIsReportedWithoutAChange() {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"number\":7,\"locked\":true}");
+        IOException refused =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).lock(REPO, 7, Optional.empty()));
+        assertEquals("#7 is already locked", refused.getMessage());
+        assertEquals(List.of("GET /repos/octocat/gh-luna/issues/7"), requests);
+    }
+
+    @Test
+    void unlockDeletesTheLock() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"number\":7,\"locked\":true}");
+        reply("DELETE", "/repos/octocat/gh-luna/issues/7/lock", 204, "");
+        client(Optional.of(TOKEN)).unlock(REPO, 7);
+        assertEquals(
+                List.of("GET /repos/octocat/gh-luna/issues/7", "DELETE /repos/octocat/gh-luna/issues/7/lock"),
+                requests);
+    }
+
+    @Test
+    void aRefusedLockSaysWhatGitHubSaid() {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"number\":7,\"locked\":false}");
+        reply("PUT", "/repos/octocat/gh-luna/issues/7/lock", 403, "{\"message\":\"Must have push access\"}");
+        IOException refused =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).lock(REPO, 7, Optional.empty()));
+        assertTrue(refused.getMessage().contains("Must have push access"), refused.getMessage());
+    }
+
+    @Test
     void issueCommentsAreNewestFirst() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/issues/7/comments", 200, """
                 [{"user":{"login":"old"},"created_at":"2026-12-01T10:00:00Z","body":"first"},

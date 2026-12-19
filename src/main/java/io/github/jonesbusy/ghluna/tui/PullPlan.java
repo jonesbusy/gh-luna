@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.HeadBranch;
+import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -143,6 +144,9 @@ public final class PullPlan {
         }
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
+        if (operation.locks()) {
+            return lockRefusal(name, pull.lock(), operation);
+        }
         if (operation == PullOperation.COPILOT_REVIEW && pull.state() != WorkItem.State.OPEN) {
             return Optional.of("Copilot reviews open pull requests only: " + name + " is "
                     + (pull.state() == WorkItem.State.MERGED ? "merged" : "closed"));
@@ -221,6 +225,29 @@ public final class PullPlan {
             return Optional.of("Blocked by branch protection: a required review or check is missing");
         }
         return Optional.empty();
+    }
+
+    /**
+     * Lock needs a conversation that is not locked yet, unlock one that is. Whether the user may lock it is GitHub's to
+     * say: its reason is shown when it refuses.
+     */
+    static Optional<String> lockRefusal(String name, Lock lock, PullOperation operation) {
+        if (operation == PullOperation.LOCK && lock.locked()) {
+            return Optional.of("The conversation of " + name + " is already " + lock.words() + ": z unlocks it");
+        }
+        if (operation == PullOperation.UNLOCK && !lock.locked()) {
+            return Optional.of("The conversation of " + name + " is not locked");
+        }
+        return Optional.empty();
+    }
+
+    /** Lock when the conversation is open to everyone, unlock when it is locked. */
+    public static PullOperation lockToggle(Lock lock) {
+        return lock.locked() ? PullOperation.UNLOCK : PullOperation.LOCK;
+    }
+
+    static String unlockQuestion(int number) {
+        return "Unlock the conversation of #" + number + "? Anyone may comment and react again.";
     }
 
     /** Only a closed pull request that was not merged can open again: a merged one stays merged. */
@@ -386,6 +413,8 @@ public final class PullPlan {
             case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
             case RELATE -> "Change a relationship of #" + pull.number() + "?";
             case PIN, UNPIN -> operation.label() + " #" + pull.number() + "?";
+            case LOCK -> "Lock the conversation of #" + pull.number() + "?";
+            case UNLOCK -> unlockQuestion(pull.number());
         };
     }
 
@@ -447,6 +476,12 @@ public final class PullPlan {
             case PullChange.RerunCheck check ->
                 "Re-run the check \u201c" + check.name() + "\u201d of #" + number + " on the same commit?";
             case PullChange.Relate relate -> RelationText.question(number, relate);
+            case PullChange.Lock lock ->
+                "Lock the conversation of #" + number
+                        + lock.reason()
+                                .map(reason -> " as " + reason.apiValue())
+                                .orElse("")
+                        + "? Only collaborators may comment and react then.";
         };
     }
 

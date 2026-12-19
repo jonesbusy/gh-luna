@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
@@ -816,6 +817,7 @@ public final class AppModel {
                 yield state.screen() == Screen.REPOSITORY ? repositoryCommand(RepoOperation.PUSH) : showPicker();
             }
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
+            case LOCK -> popupAllowed() && detailOpen() ? lockOrUnlock() : Effect.NONE;
             case DRAFT ->
                 onActions()
                         ? openDispatch()
@@ -1116,6 +1118,46 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /**
+     * The key z on a pull request or an issue: a locked conversation is proposed for unlocking, any other opens the lock
+     * popup, to choose a reason.
+     */
+    private Effect lockOrUnlock() {
+        DetailScreen detail = state.open().work().detail().orElseThrow();
+        if (detailBusy(state.open())) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        Optional<Lock> lock = detail.lock();
+        if (lock.isEmpty()) {
+            String what = issueOpen() ? "the issue" : "the pull request";
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
+            return Effect.NONE;
+        }
+        if (lock.get().locked()) {
+            return proposeDetail(PullOperation.UNLOCK);
+        }
+        setReader(Optional.empty());
+        updateDetail(current -> current.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.Lock.of())));
+        return Effect.NONE;
+    }
+
+    /** Enter on a reason proposes the lock: the popup waits behind the confirmation, and Esc there comes back to it. */
+    private Effect lockCommand(PullPopup.Lock lock, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(lock.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(lock.moved(1)));
+            case HOME -> setPopup(Optional.of(lock.moved(-FAR)));
+            case END -> setPopup(Optional.of(lock.moved(FAR)));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN -> proposeDetail(PullOperation.LOCK);
+            default -> Effect.NONE;
+        };
+    }
+
     /** Enter on a method proposes the update: the popup waits behind the confirmation, and Esc there comes back to it. */
     private Effect updateCommand(PullPopup.Update update, Command command) {
         return switch (command) {
@@ -1232,6 +1274,7 @@ public final class AppModel {
             case PullPopup.React react -> reactCommand(react, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
             case PullPopup.Update update -> updateCommand(update, command);
+            case PullPopup.Lock lock -> lockCommand(lock, command);
             case PullPopup.Checks checks -> checksCommand(checks, command);
             case PullPopup.Relations relations -> relationsCommand(relations, command);
         };
@@ -6081,6 +6124,8 @@ public final class AppModel {
             case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
             // Only an issue has relationships or is pinned
             case RELATE, PIN, UNPIN -> Effect.NONE;
+            // The head says whether the conversation is locked, so z offers the other change
+            case LOCK, UNLOCK -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -6144,6 +6189,8 @@ public final class AppModel {
                     RELATE,
                     PIN,
                     UNPIN,
+                    LOCK,
+                    UNLOCK,
                     REACT,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
@@ -6322,6 +6369,10 @@ public final class AppModel {
         }
         if (result.ok() && result.operation() == PullOperation.REACT) {
             return loadIssue(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS));
+        }
+        // The lists do not show whether a conversation is locked: only the head is read again
+        if (result.operation().locks()) {
+            return loadIssue(EnumSet.of(IssueScreen.Part.HEAD));
         }
         if (result.operation() == PullOperation.RELATE) {
             updateIssueNumbered(

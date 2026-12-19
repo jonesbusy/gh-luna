@@ -39,6 +39,13 @@ public enum PullOperation {
     PIN("Pin", "Pinning", "pinned"),
     /** Unpins the issue: it takes its place in the list again. */
     UNPIN("Unpin", "Unpinning", "unpinned"),
+    /**
+     * Locks the conversation, with the reason chosen in the lock popup or none: only collaborators may comment or react
+     * then.
+     */
+    LOCK("Lock conversation", "Locking the conversation", "locked"),
+    /** Unlocks the conversation: anyone may comment and react again. */
+    UNLOCK("Unlock conversation", "Unlocking the conversation", "unlocked"),
     /** Adds the signed-in user as an assignee; the other assignees stay. */
     ASSIGN("Assign to you", "Assigning you", "assigned to you"),
     /** Removes the signed-in user from the assignees; the other assignees stay. */
@@ -116,6 +123,11 @@ public enum PullOperation {
         return this == PIN || this == UNPIN;
     }
 
+    /** Whether the change locks or unlocks a conversation. */
+    public boolean locks() {
+        return this == LOCK || this == UNLOCK;
+    }
+
     /** Whether the change is one of the merge popup's choices: a merge, or auto-merge turned on or off. */
     public boolean merges() {
         return this == MERGE || this == ADMIN_MERGE || this == AUTO_MERGE || this == DISABLE_AUTO_MERGE;
@@ -123,7 +135,7 @@ public enum PullOperation {
 
     /**
      * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the reaction
-     * popup, the Copilot popup, the update popup, the relationships popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
+     * popup, the Copilot popup, the update popup, the lock popup, the relationships popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
@@ -137,6 +149,7 @@ public enum PullOperation {
                 || this == APPROVE_RUNS
                 || this == RERUN_CHECK
                 || this == RELATE
+                || this == LOCK
                 || moderates();
     }
 

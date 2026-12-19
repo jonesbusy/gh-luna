@@ -11,6 +11,7 @@ import java.util.Optional;
  * duplicate, empty while it is open or when GitHub does not say. {@code body} is the description, in Markdown.
  * {@code labelColors} holds GitHub's colour of each label, as {@code 0xRRGGBB}. {@code reactions} are the reactions on
  * the description. {@code pinned} says whether it is pinned to its repository, empty when GitHub did not say.
+ * {@code lock} says whether its conversation is locked, and why.
  */
 public record Issue(
         RepoRef repo,
@@ -26,9 +27,11 @@ public record Issue(
         String body,
         Map<String, Integer> labelColors,
         ReactionTally reactions,
-        Optional<Boolean> pinned) {
+        Optional<Boolean> pinned,
+        Lock lock) {
 
     public Issue {
+        lock = lock == null ? Lock.UNLOCKED : lock;
         pinned = pinned == null ? Optional.empty() : pinned;
         reactions = reactions == null ? ReactionTally.NONE : reactions;
         labelColors = Map.copyOf(labelColors);
@@ -36,6 +39,40 @@ public record Issue(
         labels = List.copyOf(labels);
         stateReason = stateReason == null ? "" : stateReason;
         body = body == null ? "" : body;
+    }
+
+    /** An issue whose conversation is not locked. */
+    public Issue(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            String stateReason,
+            Instant createdAt,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors,
+            ReactionTally reactions,
+            Optional<Boolean> pinned) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                stateReason,
+                createdAt,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                reactions,
+                pinned,
+                Lock.UNLOCKED);
     }
 
     /** An issue whose pinned state is not known. */
@@ -116,7 +153,8 @@ public record Issue(
                 body,
                 labelColors,
                 value,
-                pinned);
+                pinned,
+                lock);
     }
 
     /** The same issue, pinned to its repository or not. */
@@ -135,7 +173,28 @@ public record Issue(
                 body,
                 labelColors,
                 reactions,
-                Optional.of(value));
+                Optional.of(value),
+                lock);
+    }
+
+    /** The same issue, with its conversation locked or not. */
+    public Issue withLock(Lock value) {
+        return new Issue(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                stateReason,
+                createdAt,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                reactions,
+                pinned,
+                value);
     }
 
     /** An issue whose labels come without GitHub's colours. */

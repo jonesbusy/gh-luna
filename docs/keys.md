@@ -60,6 +60,7 @@ on the marked items, or the one under the cursor.
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
+| `z` | Lock the conversation: choose no reason or one of GitHub's (off-topic, too heated, resolved, spam), `Enter` proposes it. On a locked conversation, propose unlocking it |
 | `+` | React to the description or the comment under the cursor: `space` ticks or unticks a reaction, `Enter` proposes the change (or the reaction under the cursor when nothing changed) |
 | `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub). `Tab` there lists the commits; Enter on one shows its diff, `Esc` goes back to the commits. Overview of a clone: show what the clone changes against its last commit, staged or not, with its untracked files, opened at the file under the cursor |
 | `J` | Pull request: open the issue it closes. Issue: open its parent, a sub-issue, an issue it is blocked by or blocks, the issue it duplicates, or the pull request that closes it. With several, or one in another repository, choose from a list (`o` opens one on GitHub). `Esc` comes back |

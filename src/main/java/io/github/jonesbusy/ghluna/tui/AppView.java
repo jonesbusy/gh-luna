@@ -34,6 +34,8 @@ import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.Lock;
+import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
@@ -1975,12 +1977,25 @@ public final class AppView {
         if (!request.labels().isEmpty()) {
             lines.add(field("Labels", labelSpans(request.labels(), request.labelColors())));
         }
+        lockLine(request.lock()).ifPresent(lines::add);
         linkedLine("Closes", pull.linked(), request.repo()).ifPresent(lines::add);
         // The same link the list's detail shows, so it can be opened from here too
         lines.add(link(request.url()));
         // A failed refresh keeps the last answer on screen, and says why it is not newer
         pull.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
+    }
+
+    /** A locked conversation, with its reason: nothing while anyone may comment, so the comments are not pushed down. */
+    private Optional<Line> lockLine(Lock lock) {
+        if (!lock.locked()) {
+            return Optional.empty();
+        }
+        return Optional.of(Line.from(
+                Span.styled(pad("Locked", LABEL_WIDTH), theme.label()),
+                Span.styled(
+                        lock.reason().map(LockReason::apiValue).orElse("without a reason"),
+                        Style.EMPTY.fg(theme.warning()))));
     }
 
     /**
@@ -2128,11 +2143,17 @@ public final class AppView {
                         idle && PullPlan.deleteBranchOffer(detail)));
     }
 
-    /** J where the screen has linked items, and Esc naming the one J came from. */
+    /**
+     * J where the screen has linked items, and Esc naming the one J came from. z locks or unlocks the conversation once
+     * GitHub said which applies.
+     */
     private static List<KeyMap.Hint> linkedHints(DetailScreen detail, List<KeyMap.Hint> hints) {
-        boolean linked = detail.running().isEmpty()
-                && detail.linked().filter(items -> !items.isEmpty()).isPresent();
-        return KeyMap.withLinked(hints, linked, detail.back().map(back -> "#" + back.number()));
+        boolean idle = detail.running().isEmpty();
+        boolean linked =
+                idle && detail.linked().filter(items -> !items.isEmpty()).isPresent();
+        Optional<PullOperation> lock = idle ? detail.lock().map(PullPlan::lockToggle) : Optional.empty();
+        return KeyMap.withLinked(
+                KeyMap.withLock(hints, lock), linked, detail.back().map(back -> "#" + back.number()));
     }
 
     // Issue
@@ -2434,6 +2455,7 @@ public final class AppView {
         if (!issue.assignees().isEmpty()) {
             lines.add(field("Assignees", String.join(", ", issue.assignees())));
         }
+        lockLine(issue.lock()).ifPresent(lines::add);
         linkedLine("Parent", related(screen.linked(), Linked.Relation.PARENT), issue.repo())
                 .ifPresent(lines::add);
         subIssuesLine(related(screen.linked(), Linked.Relation.SUB_ISSUE), issue.repo())
@@ -2723,6 +2745,8 @@ public final class AppView {
             case PIN ->
                 "Pin " + pulls + " to the repository? GitHub refuses once it has as many pinned issues as it allows.";
             case UNPIN -> "Unpin " + pulls + "?";
+            case LOCK -> "Lock the conversation of " + pulls + "?";
+            case UNLOCK -> "Unlock the conversation of " + pulls + "?";
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";
@@ -3402,6 +3426,7 @@ public final class AppView {
                 case PullPopup.React ignored -> KeyMap.REACT_HINTS;
                 case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
                 case PullPopup.Update ignored -> KeyMap.UPDATE_HINTS;
+                case PullPopup.Lock ignored -> KeyMap.LOCK_HINTS;
                 case PullPopup.Relations relations ->
                     relations.writing() ? KeyMap.RELATION_ADD_HINTS : KeyMap.RELATIONS_HINTS;
                 case PullPopup.Checks checks -> {
@@ -4081,6 +4106,7 @@ public final class AppView {
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
             // Only a pull request has a branch to update
             case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
+            case PullPopup.Lock lock -> lockDialog(lock, detail, width);
             // Only a pull request opens its checks
             case PullPopup.Checks checks ->
                 checks.log().isPresent()
@@ -4480,6 +4506,34 @@ public final class AppView {
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" cancel", theme.keyLabel())))));
         return dialog(" Copilot review of #" + detail.number() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /** The lock popup: what a lock means, then no reason and GitHub's reasons. Enter proposes the row under the cursor. */
+    private Element lockDialog(PullPopup.Lock lock, DetailScreen detail, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(padded(line("Only collaborators may comment and react then", theme.label()))));
+        rows.add(lineElement(Line.empty()));
+        List<Optional<LockReason>> choices = PullPopup.Lock.choices();
+        for (int index = 0; index < choices.size(); index++) {
+            boolean selected = index == lock.cursor();
+            rows.add(lineElement(selectable(
+                    List.of(marker(selected), Span.raw(PullPopup.Lock.label(choices.get(index)))), selected, inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" reason   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" select   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())))));
+        return dialog(" Lock the conversation of #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)

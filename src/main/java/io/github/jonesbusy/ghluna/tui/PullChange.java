@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.RunApproval;
@@ -67,6 +68,9 @@ public sealed interface PullChange {
      * is asked again of the app that created it.
      */
     record RerunCheck(String name, Optional<Long> jobId, long checkRunId) implements PullChange {}
+
+    /** The reason the lock popup locks the conversation with, or none. */
+    record Lock(Optional<LockReason> reason) implements PullChange {}
 
     /** How the update popup brings the base branch into the pull request's branch. */
     record UpdateBranch(UpdateMethod method) implements PullChange {}

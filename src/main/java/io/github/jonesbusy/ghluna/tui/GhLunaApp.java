@@ -1686,6 +1686,20 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 };
             }
+            case LOCK -> {
+                if (!(change.orElse(null) instanceof PullChange.Lock lock)) {
+                    throw new IllegalStateException("No lock reason chosen on #" + number);
+                }
+                pulls.lock(repo, number, lock.reason());
+                yield "Locked the conversation of #" + number
+                        + lock.reason()
+                                .map(reason -> " as " + reason.apiValue())
+                                .orElse("");
+            }
+            case UNLOCK -> {
+                pulls.unlock(repo, number);
+                yield "Unlocked the conversation of #" + number;
+            }
             case REACT -> {
                 if (!(change.orElse(null) instanceof PullChange.Reactions reactions)) {
                     throw new IllegalStateException("No reaction chosen on #" + number);
@@ -1735,6 +1749,7 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.RerunCheck ignored ->
                         throw new IllegalStateException("Re-running a check is not an edit");
                     case PullChange.Relate ignored -> throw new IllegalStateException("A relationship is not an edit");
+                    case PullChange.Lock ignored -> throw new IllegalStateException("A lock is not an edit");
                 };
             }
             case APPROVE,
@@ -1944,7 +1959,9 @@ public final class GhLunaApp extends ToolkitApp {
                         RERUN_CHECK,
                         RELATE,
                         PIN,
-                        UNPIN -> throw new IllegalStateException("Not a bulk change");
+                        UNPIN,
+                        LOCK,
+                        UNLOCK -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

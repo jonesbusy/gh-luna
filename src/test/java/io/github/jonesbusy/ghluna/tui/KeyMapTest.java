@@ -80,6 +80,8 @@ class KeyMapTest {
 
     @Test
     void gAsksCopilotForAReviewAndIsTypedInAnEditor() {
+        assertEquals(Command.LOCK, KeyMap.actionFor(KeyEvent.ofChar('z'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.LOCK, KeyMap.actionFor(KeyEvent.ofChar('Z'), KeyMap.Mode.BROWSE));
         assertEquals(Command.COPILOT, KeyMap.actionFor(KeyEvent.ofChar('g'), KeyMap.Mode.BROWSE));
         assertEquals(Command.COPILOT, KeyMap.actionFor(KeyEvent.ofChar('G'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('g'), KeyMap.actionFor(KeyEvent.ofChar('g'), KeyMap.Mode.EDIT));
@@ -353,7 +355,7 @@ class KeyMapTest {
 
     @Test
     void ignoresOtherKeysAndModifiedLetters() {
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('z'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.BROWSE));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('r', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.BROWSE));
     }

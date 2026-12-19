@@ -102,7 +102,10 @@
   a closed (not merged) item, or on marks that are all closed; on a pull request or an issue screen it does the same
   from the state read (`PullPlan.reopenRefusal`). `P` (`Command.PUSH`, which pushes only on the overview) proposes
   `PIN`, or `UNPIN` on a pinned issue: on an issue screen from `Issue.pinned` (`IssuePlan.pinToggle`), on the issues
-  tab from the marks, or the cursor, unpinning only when every one is pinned. A bulk pin runs one issue at a time. `t` proposes `MARK_READY` or
+  tab from the marks, or the cursor, unpinning only when every one is pinned. A bulk pin runs one issue at a time. On a
+  pull request or an issue screen, `z` (`Command.LOCK`) opens `PullPopup.Lock`, whose row proposes `LOCK` with a
+  `PullChange.Lock`, or proposes `UNLOCK` at once on a locked conversation (`DetailScreen.lock`,
+  `PullPlan.lockToggle`). `t` proposes `MARK_READY` or
   `CONVERT_TO_DRAFT` from the items' `draft` flag, refused when the marks mix drafts and ready pull requests. `l` opens the bulk label picker
   (`BulkLabels`, held in `Dashboard.Bulk.labels` and shown by `AppState.bulkLabels()`): the ticked labels are what each
   item ends with, Enter proposes `RELABEL` with them in `Proposal.labels`, and the picker waits behind the confirmation
