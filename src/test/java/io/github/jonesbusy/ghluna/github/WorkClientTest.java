@@ -432,6 +432,27 @@ class WorkClientTest {
     }
 
     @Test
+    void aReadAfterAChangeReportsTheListOnceWithItsPinnedIssuesFirst() throws IOException {
+        bodies.put(
+                "/repos/octocat/gh-luna/issues",
+                "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(9, "Dependency Dashboard", false) + "]");
+        bodies.put("/graphql", """
+                {"data":{"repository":{"pinnedIssues":{"nodes":[
+                  {"issue":{"number":9,"title":"Dependency Dashboard","state":"OPEN",
+                    "updatedAt":"2026-12-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/9",
+                    "author":{"login":"renovate"},"labels":{"nodes":[]}}}]}}}}""");
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, false, reports::add);
+
+        // Never the list without its pinned issue first: the row would drop down, then jump back
+        assertEquals(1, reports.size());
+        assertEquals(
+                List.of(9, 7),
+                reports.get(0).items().stream().map(WorkItem::number).toList());
+    }
+
+    @Test
     void aFailedPinnedRequestLeavesTheListAsGitHubOrdersIt() throws IOException {
         bodies.put(
                 "/repos/octocat/gh-luna/issues",

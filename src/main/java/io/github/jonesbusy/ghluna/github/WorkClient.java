@@ -18,6 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -116,7 +120,7 @@ public class WorkClient {
     /**
      * Blocking. Pull requests are left out: GitHub's issue listing includes them. The open pinned issues come first, as
      * on GitHub, even when they are not among the most recently updated. The REST listing does not say which issues
-     * are pinned, so one GraphQL request asks after the list is read. When it fails, the saved pinned issues are used,
+     * are pinned, so one GraphQL request asks alongside the list. When it fails, the saved pinned issues are used,
      * except without {@code showSaved}: after a change, a saved one may have been closed since. With {@code closed},
      * closed issues are listed too, the most recently updated first. {@code showSaved} is as for the pull requests.
      */
@@ -129,25 +133,51 @@ public class WorkClient {
                         .orElse(List.of())
                 : List.of();
         AtomicReference<Listed> last = new AtomicReference<>();
-        pages(
-                "/repos/" + repo.fullName() + "/issues?state=" + (closed ? "all" : "open")
-                        + "&sort=updated&direction=desc&per_page=" + PER_PAGE,
-                repo,
-                Listing.ISSUES,
-                showSaved,
-                listed -> {
-                    last.set(listed);
-                    reporter.accept(pinnedFirst(listed, saved));
-                });
-        List<WorkItem> fresh;
-        try {
-            fresh = fetchPinned(token, repo, pinnedKey);
-        } catch (IOException failure) {
-            // The list is already shown; the pinned issues are an addition, so the saved ones stay
+        Optional<List<WorkItem>> fresh;
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            // Asked alongside the list, which it only reorders
+            Future<List<WorkItem>> pinned = pool.submit(() -> fetchPinned(token, repo, pinnedKey));
+            try {
+                pages(
+                        "/repos/" + repo.fullName() + "/issues?state=" + (closed ? "all" : "open")
+                                + "&sort=updated&direction=desc&per_page=" + PER_PAGE,
+                        repo,
+                        Listing.ISSUES,
+                        showSaved,
+                        listed -> {
+                            last.set(listed);
+                            // After a change the list waits for the pinned issues: shown without them, the pinned
+                            // rows would drop down the list, then jump back to the top
+                            if (showSaved) {
+                                reporter.accept(pinnedFirst(listed, saved));
+                            }
+                        });
+            } catch (IOException | RuntimeException failure) {
+                pinned.cancel(true);
+                throw failure;
+            }
+            fresh = joined(pinned);
+        }
+        if (last.get() == null) {
             return;
         }
-        if (!fresh.equals(saved) && last.get() != null) {
-            reporter.accept(pinnedFirst(last.get(), fresh));
+        if (!showSaved) {
+            reporter.accept(pinnedFirst(last.get(), fresh.orElse(List.of())));
+        } else if (fresh.isPresent() && !fresh.get().equals(saved)) {
+            // Without an answer the list is already shown; the pinned issues are an addition, so the saved ones stay
+            reporter.accept(pinnedFirst(last.get(), fresh.get()));
+        }
+    }
+
+    /** The pinned issues GitHub gave, or nothing when it could not answer. */
+    private static Optional<List<WorkItem>> joined(Future<List<WorkItem>> pinned) {
+        try {
+            return Optional.of(pinned.get());
+        } catch (ExecutionException failure) {
+            return Optional.empty();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
         }
     }
 
