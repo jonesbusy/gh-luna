@@ -24,6 +24,7 @@ import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
+import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -217,7 +218,7 @@ public final class AppView {
                     screen,
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches -> branchDialog(branches, width, height);
-                        case RepoPopup.File file -> fileDialog(file, width, height);
+                        case RepoPopup.File file -> fileDialog(file, width, height, now);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.History history -> historyDialog(history, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
@@ -3420,7 +3421,9 @@ public final class AppView {
                 case RepoPopup.Branches branches ->
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
-                    file.commit().isPresent() ? KeyMap.remoteFileHints(file.markdown()) : KeyMap.FILE_HINTS;
+                    file.blaming().isPresent()
+                            ? KeyMap.blameHints(file.blaming().get().diff().isPresent())
+                            : file.commit().isPresent() ? KeyMap.remoteFileHints(file.laidOut()) : KeyMap.FILE_HINTS;
                 case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
                 case RepoPopup.History history ->
                     history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
@@ -5363,7 +5366,27 @@ public final class AppView {
     }
 
     /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
-    private Element fileDialog(RepoPopup.File file, int width, int height) {
+    private Element fileDialog(RepoPopup.File file, int width, int height, Instant now) {
+        Optional<PullPopup.Diff> commitDiff = file.blaming().flatMap(RepoPopup.Blaming::diff);
+        if (commitDiff.isPresent()) {
+            PullPopup.Diff diff = commitDiff.get();
+            String title = diff.commit()
+                    .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
+                    .orElse(" Diff ");
+            String subject = " " + file.path()
+                    + diff.commit().map(commit -> " · " + commit.shortSha()).orElse("");
+            return diffDialog(
+                    diff,
+                    subject,
+                    title,
+                    " ↑↓ scroll · ←→ file · o browser · esc back",
+                    file.commit().isPresent(),
+                    file.commit().isPresent()
+                            ? "Asking GitHub for the changed files"
+                            : "Asking git for the changed files",
+                    width,
+                    height);
+        }
         Optional<String> language = CodeView.language(file.path());
         List<Element> elements = new ArrayList<>();
         int visible = readerRows(height);
@@ -5374,7 +5397,7 @@ public final class AppView {
         } else if (file.text().isEmpty()) {
             elements.add(lineElement(line(" " + file.path(), theme.label())));
             elements.add(lines(List.of(pending("Reading the file"))));
-        } else if (file.markdown()) {
+        } else if (file.laidOut()) {
             List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width));
             elements.add(lineElement(line(" " + file.path() + " · README on GitHub · read-only", theme.label())));
             int start = Math.min(Math.max(0, file.scroll()), Math.max(0, rows.size() - visible));
@@ -5387,21 +5410,30 @@ public final class AppView {
             position = rows.size() > visible ? "  rows %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         } else {
             List<Line> code = CodeView.lines(file.text().get(), language, theme);
-            elements.add(lineElement(line(
-                    " " + file.path() + " · " + plural(String.valueOf(code.size()), "line")
-                            + language.map(id -> " · " + id).orElse("") + " · read-only",
-                    theme.label())));
+            Optional<RepoPopup.Blaming> blaming = file.blaming();
+            elements.add(lineElement(
+                    blaming.isPresent()
+                            ? blameHeading(file.path(), blaming.get())
+                            : line(
+                                    " " + file.path() + " · " + plural(String.valueOf(code.size()), "line")
+                                            + language.map(id -> " · " + id).orElse("") + " · read-only",
+                                    theme.label())));
             int gutter = String.valueOf(code.size()).length() + 1;
-            int room = Math.max(1, readerTextWidth(width) - gutter - 1);
+            int blameColumns = blaming.isPresent() ? BLAME_COLUMNS + 2 : 0;
+            int room = Math.max(1, readerTextWidth(width) - gutter - 1 - blameColumns);
             int start = Math.min(Math.max(0, file.scroll()), Math.max(0, code.size() - visible));
             int end = Math.min(code.size(), start + visible);
             List<Line> shown = new ArrayList<>();
             for (int index = start; index < end; index++) {
                 List<Span> spans = new ArrayList<>();
+                if (blaming.isPresent()) {
+                    spans.addAll(blameSpans(blaming.get(), index, index == start, now));
+                }
                 spans.add(Span.styled(padLeft(String.valueOf(index + 1), gutter) + " ", theme.label()));
                 spans.addAll(
                         CodeView.slice(code.get(index), file.column(), room).spans());
-                shown.add(Line.from(spans));
+                boolean chosen = blaming.isPresent() && blaming.get().cursor() == index;
+                shown.add(chosen ? selectable(spans, true, readerTextWidth(width)) : Line.from(spans));
             }
             elements.add(lines(shown));
             position = code.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, code.size()) : "";
@@ -5409,8 +5441,10 @@ public final class AppView {
                 position += "  from column " + (file.column() + 1);
             }
         }
-        String keys = (file.markdown() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
-                + (file.commit().isPresent() ? " · o github" : " · e edit") + " · esc close";
+        String keys = file.blaming().isPresent()
+                ? " ↑↓ line · enter commit · o commit on github · esc back"
+                : (file.laidOut() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
+                        + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(
                         " " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ",
@@ -5419,6 +5453,48 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /** Columns of the blame beside each line: the short sha, the author and the age, with a space between. */
+    private static final int BLAME_COLUMNS = 7 + 1 + 12 + 1 + 4;
+
+    /** The commit of the line under the cursor, or why the blame is not there yet. */
+    private Line blameHeading(String path, RepoPopup.Blaming blaming) {
+        if (blaming.failure().isPresent()) {
+            return failure(blaming.failure().get());
+        }
+        if (blaming.blame().isEmpty()) {
+            return pending("Asking who last changed each line of " + path);
+        }
+        Optional<Blame.Range> chosen = blaming.chosen();
+        if (chosen.isEmpty() || !chosen.get().committed()) {
+            return line(" " + path + " · blame · not committed yet", theme.label());
+        }
+        Commit commit = chosen.get().commit();
+        return Line.from(
+                Span.styled(" " + path + " · blame · ", theme.label()),
+                Span.styled(commit.shortSha(), referenceStyle()),
+                Span.raw(" " + commit.headline()));
+    }
+
+    /**
+     * The blame beside line {@code index}: the commit, author and age on the first line of a run of lines from one
+     * commit, and on the first line in view, so every screen names its commits; blank on the others.
+     */
+    private List<Span> blameSpans(RepoPopup.Blaming blaming, int index, boolean top, Instant now) {
+        Optional<Blame.Range> range = blaming.blame().flatMap(blame -> blame.at(index + 1));
+        if (range.isEmpty() || (range.get().start() != index + 1 && !top)) {
+            return List.of(Span.styled(" ".repeat(BLAME_COLUMNS + 2), theme.label()));
+        }
+        if (!range.get().committed()) {
+            return List.of(
+                    Span.styled(" " + fit("not committed", BLAME_COLUMNS) + " ", Style.EMPTY.fg(theme.warning())));
+        }
+        Commit commit = range.get().commit();
+        return List.of(
+                Span.styled(" " + commit.shortSha() + " ", referenceStyle()),
+                Span.styled(fit(commit.author(), 12) + " ", Style.EMPTY),
+                Span.styled(padLeft(age(commit.authoredAt(), now), 4) + " ", theme.label()));
     }
 
     /** The heading of a picker: "Labels" or "Assignees". */

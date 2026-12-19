@@ -168,6 +168,33 @@ class ContentClientTest {
     }
 
     @Test
+    void theBlameOfAFileAtTheCommitNamesEachRangeWithItsAuthorsLogin() throws IOException {
+        replies.put("POST /graphql", new Reply(200, """
+                        {"data":{"repository":{"object":{"blame":{"ranges":[
+                         {"startingLine":1,"endingLine":3,"commit":{"oid":"%s","messageHeadline":"first",
+                          "authoredDate":"2026-12-01T10:00:00Z","author":{"name":"Alice A.","user":{"login":"alice"}}}},
+                         {"startingLine":4,"endingLine":4,"commit":{"oid":"%s","messageHeadline":"second",
+                          "authoredDate":"2026-12-10T10:00:00Z","author":{"name":"Bob B.","user":null}}}]}}}}}
+                        """.formatted(SHA, TREE_SHA)));
+
+        Blame blame = client().blame(REPO, "README.md", SHA);
+
+        assertEquals(2, blame.ranges().size());
+        assertEquals("alice", blame.at(2).orElseThrow().commit().author());
+        assertEquals("Bob B.", blame.at(4).orElseThrow().commit().author());
+        assertEquals(TREE_SHA, blame.at(4).orElseThrow().commit().sha());
+    }
+
+    @Test
+    void aBlameGitHubRefusesIsAnError() {
+        replies.put("POST /graphql", new Reply(200, "{\"errors\":[{\"message\":\"Could not resolve file\"}]}"));
+
+        IOException failure = assertThrows(IOException.class, () -> client().blame(REPO, "gone.md", SHA));
+
+        assertEquals("Could not resolve file", failure.getMessage());
+    }
+
+    @Test
     void theTokenNeverAppearsInAFailure() {
         replies.put(HEAD, new Reply(500, "{\"message\":\"boom\"}"));
 

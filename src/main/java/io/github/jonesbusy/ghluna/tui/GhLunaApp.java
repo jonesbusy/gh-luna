@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
+import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.ContentClient;
@@ -486,6 +487,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-remote-files").start(() -> loadRemoteFiles(load));
             case AppModel.Effect.ReadRemoteFile read ->
                 Thread.ofVirtual().name("gh-luna-remote-file").start(() -> readRemoteFile(read));
+            case AppModel.Effect.LoadBlame load ->
+                Thread.ofVirtual().name("gh-luna-blame").start(() -> loadBlame(load));
+            case AppModel.Effect.LoadLocalCommitDiff load ->
+                Thread.ofVirtual().name("gh-luna-local-commit").start(() -> loadLocalCommitDiff(load));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
             case AppModel.Effect.LoadAssignees load ->
@@ -1174,6 +1179,29 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReadmeFailure(load.requestId(), message));
+        }
+    }
+
+    /** From GitHub for a file read there, from git for a clone's file. */
+    private void loadBlame(AppModel.Effect.LoadBlame load) {
+        try {
+            Blame blame = load.commit().isPresent()
+                    ? contents.blame(load.repo(), load.path(), load.commit().get())
+                    : git.blame(load.checkout().orElseThrow(), load.path());
+            post(() -> model.onBlame(load.requestId(), blame));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onBlameFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadLocalCommitDiff(AppModel.Effect.LoadLocalCommitDiff load) {
+        try {
+            List<FileDiff> files = git.show(load.checkout(), load.sha());
+            post(() -> model.onDiff(load.requestId(), files));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onDiffFailure(load.requestId(), message));
         }
     }
 

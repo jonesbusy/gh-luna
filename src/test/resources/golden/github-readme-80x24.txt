@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ scroll · o github · esc close                                         │ │
+│ │ ↑↓ scroll · o github · b blame · esc close                               │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  o  github  ↑↓  scroll  pgup/dn  page  esc  close  q  quit             ✓ 13:00
+  o  github  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit   ✓ 13:00

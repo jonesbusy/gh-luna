@@ -220,6 +220,7 @@ public final class KeyMap {
 
     public static final List<Hint> FILE_HINTS = List.of(
             new Hint("e", "edit"),
+            new Hint("b", "blame"),
             new Hint("↑↓", "scroll"),
             new Hint("pgup/dn", "page"),
             new Hint("←→", "shift"),
@@ -228,14 +229,33 @@ public final class KeyMap {
 
     /** A file read from GitHub: no clone to edit it in, and o opens it there. The README, laid out, has no columns. */
     public static List<Hint> remoteFileHints(boolean markdown) {
-        List<Hint> hints = new ArrayList<>(
-                List.of(new Hint("o", "github"), new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page")));
+        List<Hint> hints =
+                new ArrayList<>(List.of(new Hint("o", "github"), new Hint("b", "blame"), new Hint("↑↓", "scroll")));
+        hints.add(new Hint("pgup/dn", "page"));
         if (!markdown) {
             hints.add(new Hint("←→", "shift"));
         }
         hints.add(new Hint("esc", "close"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
+    }
+
+    /** The blame over a file: Enter shows the commit of the line under the cursor; over its diff, Esc comes back. */
+    public static List<Hint> blameHints(boolean onDiff) {
+        return onDiff
+                ? List.of(
+                        new Hint("↑↓", "scroll"),
+                        new Hint("←→", "file"),
+                        new Hint("o", "browser"),
+                        new Hint("esc", "back"),
+                        new Hint("q", "quit"))
+                : List.of(
+                        new Hint("enter", "commit"),
+                        new Hint("↑↓", "line"),
+                        new Hint("o", "commit"),
+                        new Hint("b", "code"),
+                        new Hint("esc", "back"),
+                        new Hint("q", "quit"));
     }
 
     public static final List<Hint> LABEL_HINTS = List.of(

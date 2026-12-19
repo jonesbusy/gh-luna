@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -375,6 +376,16 @@ public final class AppModel {
          * cloned: the tree through {@link #onRemoteTree}, then the README through {@link #onReadme}. Read-only.
          */
         record LoadRemoteFiles(long requestId, RepoRef repo, Optional<String> branch) implements Effect {}
+
+        /**
+         * Reads who last changed each line of {@code path}: with {@code commit} on GitHub at that commit, otherwise with
+         * git in the clone at {@code checkout}. Reported through {@link #onBlame}. Read-only.
+         */
+        record LoadBlame(long requestId, RepoRef repo, Optional<Path> checkout, String path, Optional<String> commit)
+                implements Effect {}
+
+        /** The changed files of commit {@code sha}, read with git in the clone, reported through {@link #onDiff}. */
+        record LoadLocalCommitDiff(long requestId, Path checkout, String sha) implements Effect {}
 
         /** Reads one file at {@code commit} on GitHub for the file viewer, reported through {@link #onFile}. Read-only. */
         record ReadRemoteFile(long requestId, RepoRef repo, String path, String commit) implements Effect {}
@@ -1963,6 +1974,15 @@ public final class AppModel {
                 updatePull(pull -> pull.withPopup(
                         Optional.of(commits.withDiff(commits.diff().map(change)))));
             case null, default -> {
+                if (state.open().work().popup().orElse(null) instanceof RepoPopup.File file
+                        && file.blaming()
+                                .flatMap(RepoPopup.Blaming::diff)
+                                .filter(diff -> diff.requestId() == requestId)
+                                .isPresent()) {
+                    RepoPopup.Blaming blaming = file.blaming().get();
+                    setRepoPopup(Optional.of(file.withBlaming(
+                            Optional.of(blaming.withDiff(blaming.diff().map(change))))));
+                }
                 if (state.open().work().popup().orElse(null) instanceof RepoPopup.History history
                         && history.commits()
                                 .diff()
@@ -5829,8 +5849,11 @@ public final class AppModel {
 
     /** The file viewer: the arrows scroll, ← and → shift long lines, Esc or Enter closes. */
     private Effect fileCommand(RepoPopup.File file, Command command) {
+        if (file.blaming().isPresent()) {
+            return blameCommand(file, file.blaming().get(), command);
+        }
         int visible = AppView.readerRows(height);
-        int rows = file.markdown()
+        int rows = file.laidOut()
                 ? CommentText.layout(file.text().orElse(""), AppView.readerTextWidth(width))
                         .size()
                 : file.lineCount();
@@ -5850,8 +5873,105 @@ public final class AppModel {
                         .map(commit -> browse("https://github.com/"
                                 + state.open().repo().fullName() + "/blob/" + commit + "/" + file.path()))
                         .orElse(Effect.NONE);
+            case BRANCHES -> openBlame(file);
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The key b in the file viewer: who last changed each line, from GitHub at the file's commit, or from git for the
+     * clone's file as it is on disk. The cursor starts on the first line in view.
+     */
+    private Effect openBlame(RepoPopup.File file) {
+        if (file.text().isEmpty()) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        long id = nextId();
+        int top = Math.min(file.scroll(), Math.max(0, file.lineCount() - 1));
+        setRepoPopup(Optional.of(file.withBlaming(
+                        Optional.of(RepoPopup.Blaming.loading(id).withCursor(file.laidOut() ? 0 : top)))
+                .scrolledTo(file.laidOut() ? 0 : file.scroll(), file.lineCount() - AppView.readerRows(height))));
+        return new Effect.LoadBlame(id, open.repo(), open.path(), file.path(), file.commit());
+    }
+
+    /**
+     * The blame over a file: the arrows move a cursor along the lines, Enter shows the diff of the line's commit, o
+     * opens that commit on GitHub, and b or Esc goes back to the plain file. Over the diff, Esc goes back to the blame.
+     */
+    private Effect blameCommand(RepoPopup.File file, RepoPopup.Blaming blaming, Command command) {
+        String repoUrl = "https://github.com/" + state.open().repo().fullName();
+        Function<RepoPopup.Blaming, Effect> set =
+                next -> setRepoPopup(Optional.of(file.withBlaming(Optional.of(next))));
+        if (blaming.diff().isPresent()) {
+            PullPopup.Diff shown = blaming.diff().get();
+            return switch (command) {
+                case NEXT_TAB, PREVIOUS_TAB -> Effect.NONE;
+                case OPEN_BROWSER ->
+                    shown.commit()
+                            .map(commit -> browse(repoUrl + "/commit/" + commit.sha()))
+                            .orElse(Effect.NONE);
+                default ->
+                    diffCommand(
+                            shown,
+                            command,
+                            file.commit().isPresent(),
+                            diff -> set.apply(blaming.withDiff(Optional.of(diff))),
+                            () -> set.apply(blaming.withDiff(Optional.empty())));
+            };
+        }
+        int visible = AppView.readerRows(height);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            int cursor = Math.min(Math.max(blaming.cursor() + step.getAsInt(), 0), Math.max(0, file.lineCount() - 1));
+            int scroll = Math.min(file.scroll(), cursor);
+            scroll = Math.max(scroll, cursor - visible + 1);
+            return setRepoPopup(Optional.of(file.withBlaming(Optional.of(blaming.withCursor(cursor)))
+                    .scrolledTo(scroll, file.lineCount() - visible)));
+        }
+        Optional<Blame.Range> chosen = blaming.chosen().filter(Blame.Range::committed);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
+            case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
+            case BRANCHES, CLOSE_OVERLAY -> setRepoPopup(Optional.of(file.withBlaming(Optional.empty())));
+            case EDIT_TITLE -> editFile(file.path());
+            case OPEN_BROWSER ->
+                chosen.map(range -> browse(repoUrl + "/commit/" + range.commit().sha()))
+                        .orElse(Effect.NONE);
+            case OPEN ->
+                chosen.map(range -> {
+                            long id = nextId();
+                            Commit commit = range.commit();
+                            set.apply(blaming.withDiff(Optional.of(PullPopup.Diff.loading(id, commit))));
+                            OpenRepo open = state.open();
+                            return open.path().isPresent() && file.commit().isEmpty()
+                                    ? (Effect) new Effect.LoadLocalCommitDiff(
+                                            id, open.path().get(), commit.sha())
+                                    : new Effect.LoadCommitDiff(id, open.repo(), commit.sha());
+                        })
+                        .orElse(Effect.NONE);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The blame of the file in the viewer, for the read that asked for it. */
+    public void onBlame(long requestId, Blame blame) {
+        updateBlaming(requestId, blaming -> blaming.withBlame(blame));
+    }
+
+    public void onBlameFailure(long requestId, String message) {
+        updateBlaming(requestId, blaming -> blaming.withFailure(message));
+    }
+
+    private void updateBlaming(long requestId, UnaryOperator<RepoPopup.Blaming> change) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.File file
+                && file.blaming()
+                        .filter(blaming -> blaming.requestId() == requestId)
+                        .isPresent()) {
+            setRepoPopup(Optional.of(file.withBlaming(file.blaming().map(change))));
+        }
     }
 
     /** The key e on the overview of a clone: the file under the cursor in the user's editor. A folder does nothing. */
