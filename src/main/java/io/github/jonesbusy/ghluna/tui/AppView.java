@@ -2438,6 +2438,10 @@ public final class AppView {
                 .ifPresent(lines::add);
         subIssuesLine(related(screen.linked(), Linked.Relation.SUB_ISSUE), issue.repo())
                 .ifPresent(lines::add);
+        linkedLine("Blocked by", related(screen.linked(), Linked.Relation.BLOCKED_BY), issue.repo())
+                .ifPresent(lines::add);
+        linkedLine("Blocking", related(screen.linked(), Linked.Relation.BLOCKING), issue.repo())
+                .ifPresent(lines::add);
         linkedLine("Linked", related(screen.linked(), Linked.Relation.CLOSED_BY), issue.repo())
                 .ifPresent(lines::add);
         lines.add(link(issue.url()));
@@ -2882,10 +2886,16 @@ public final class AppView {
     /** The fewest title cells left beside a sub-issue tag: on a narrower row the title wins. */
     private static final int MIN_TAGGED_TITLE = 8;
 
-    /** {@code ↳#12 } on a sub-issue, {@code [3/4] } on a parent, both on an issue that is both; empty otherwise. */
+    /**
+     * {@code ⊘ } on an issue an open issue blocks, {@code ↳#12 } on a sub-issue, {@code [3/4] } on a parent, each that
+     * applies; empty otherwise.
+     */
     static String familyTag(WorkItem item) {
         Family family = item.family();
         StringBuilder tag = new StringBuilder();
+        if (family.isBlocked()) {
+            tag.append("⊘ ");
+        }
         family.parent()
                 .ifPresent(parent ->
                         tag.append("↳").append(parent.reference(item.repo())).append(' '));
@@ -2934,6 +2944,12 @@ public final class AppView {
         item.family().parent().ifPresent(parent -> facts.add("sub-issue of " + parent.reference(item.repo())));
         if (item.family().isParent()) {
             facts.add(item.family().subIssuesDone() + " of " + item.family().subIssues() + " sub-issues closed");
+        }
+        if (item.family().isBlocked()) {
+            facts.add("blocked by " + plural(String.valueOf(item.family().blockedBy()), "open issue"));
+        }
+        if (item.family().isBlocking()) {
+            facts.add("blocking " + plural(String.valueOf(item.family().blocking()), "issue"));
         }
         List<Line> lines = List.of(
                 Line.from(heading),
@@ -5465,6 +5481,8 @@ public final class AppView {
             case CLOSED_BY -> "closed by";
             case PARENT -> "parent";
             case SUB_ISSUE -> "sub-issue";
+            case BLOCKED_BY -> "blocked by";
+            case BLOCKING -> "blocking";
         };
     }
 

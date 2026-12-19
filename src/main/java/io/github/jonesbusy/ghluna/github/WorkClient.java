@@ -481,7 +481,10 @@ public class WorkClient {
                 pullRequest ? Family.NONE : family(node));
     }
 
-    /** The parent from {@code parent_issue_url} and the counts of {@code sub_issues_summary}, as the REST API has them. */
+    /**
+     * The parent from {@code parent_issue_url}, the counts of {@code sub_issues_summary}, and the open blockers and the
+     * issues blocked from {@code issue_dependencies_summary}, as the REST API has them.
+     */
     private static Family family(JsonNode node) {
         Optional<Family.Parent> parent = Optional.empty();
         String address = node.path("parent_issue_url").asText("");
@@ -497,10 +500,13 @@ public class WorkClient {
             }
         }
         JsonNode summary = node.path("sub_issues_summary");
+        JsonNode dependencies = node.path("issue_dependencies_summary");
         return new Family(
                 parent,
                 summary.path("total").asInt(0),
-                summary.path("completed").asInt(0));
+                summary.path("completed").asInt(0),
+                dependencies.path("blocked_by").asInt(0),
+                dependencies.path("total_blocking").asInt(0));
     }
 
     private static Optional<Family.Parent> parentOf(String fullName, int number) {

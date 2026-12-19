@@ -61,7 +61,7 @@ on the marked items, or the one under the cursor.
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
 | `+` | React to the description or the comment under the cursor: `space` ticks or unticks a reaction, `Enter` proposes the change (or the reaction under the cursor when nothing changed) |
 | `v` | Pull request: show the diff (`←` `→` jump between files, `o` opens the files tab on GitHub). `Tab` there lists the commits; Enter on one shows its diff, `Esc` goes back to the commits. Overview of a clone: show what the clone changes against its last commit, staged or not, with its untracked files, opened at the file under the cursor |
-| `J` | Pull request: open the issue it closes. Issue: open its parent, a sub-issue, or the pull request that closes it. With several, or one in another repository, choose from a list (`o` opens one on GitHub). `Esc` comes back |
+| `J` | Pull request: open the issue it closes. Issue: open its parent, a sub-issue, an issue it is blocked by or blocks, or the pull request that closes it. With several, or one in another repository, choose from a list (`o` opens one on GitHub). `Esc` comes back |
 | `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log, `o` opens a check in the browser, `R` proposes to re-run it. Workflow runs awaiting approval are listed first: `a` proposes to approve them |
 | `n` | Issues tab: write a new issue from a template. Issue: write a new issue the same way, created as a sub-issue of this one |
 

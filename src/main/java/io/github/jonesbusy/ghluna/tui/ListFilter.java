@@ -42,6 +42,8 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             "is:pinned",
             "is:sub-issue",
             "is:parent",
+            "is:blocked",
+            "is:blocking",
             "is:stale",
             "no:label");
 
@@ -163,6 +165,8 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             case "pinned" -> Optional.of(item.pinned());
             case "sub-issue" -> Optional.of(item.family().isSubIssue());
             case "parent" -> Optional.of(item.family().isParent());
+            case "blocked" -> Optional.of(item.family().isBlocked());
+            case "blocking" -> Optional.of(item.family().isBlocking());
             case "stale" -> Optional.of(stale(item));
             default -> Optional.empty();
         };

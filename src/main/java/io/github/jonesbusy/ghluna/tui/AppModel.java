@@ -1433,7 +1433,7 @@ public final class AppModel {
             updateDetail(current -> current.withNote(Optional.of(Note.info(
                     pull
                             ? "This pull request closes no issue"
-                            : "No parent, sub-issue or pull request is linked to this issue"))));
+                            : "No parent, sub-issue, dependency or pull request is linked to this issue"))));
             return Effect.NONE;
         }
         if (items.size() == 1 && items.getFirst().repo().equals(state.open().repo())) {

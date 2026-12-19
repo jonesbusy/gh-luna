@@ -608,9 +608,9 @@ public class PullClient {
     }
 
     /**
-     * Blocking. What GitHub links to the issue: its parent, its sub-issues (the first {@link #SUB_ISSUES_LIMIT}), then
-     * the pull requests that close it, open, merged or closed (the first {@link #LINKED_LIMIT}). Only GraphQL lists
-     * them all.
+     * Blocking. What GitHub links to the issue: its parent, its sub-issues (the first {@link #SUB_ISSUES_LIMIT}), the
+     * issues it is blocked by and the ones it blocks, then the pull requests that close it, open, merged or closed (the
+     * first {@link #LINKED_LIMIT} of each). Only GraphQL lists them all in one query.
      */
     public List<Linked> issueLinks(RepoRef repo, int number) throws IOException {
         ObjectNode variables = JSON.createObjectNode();
@@ -627,6 +627,12 @@ public class PullClient {
                               subIssues(first: $subLimit) {
                                 nodes { number title state url repository { nameWithOwner } }
                               }
+                              blockedBy(first: $limit) {
+                                nodes { number title state url repository { nameWithOwner } }
+                              }
+                              blocking(first: $limit) {
+                                nodes { number title state url repository { nameWithOwner } }
+                              }
                               links: closedByPullRequestsReferences(first: $limit, includeClosedPrs: true) {
                                 nodes { number title state url repository { nameWithOwner } }
                               }
@@ -638,6 +644,14 @@ public class PullClient {
         item.path("subIssues")
                 .path("nodes")
                 .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.SUB_ISSUE)
+                        .ifPresent(links::add));
+        item.path("blockedBy")
+                .path("nodes")
+                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.BLOCKED_BY)
+                        .ifPresent(links::add));
+        item.path("blocking")
+                .path("nodes")
+                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.BLOCKING)
                         .ifPresent(links::add));
         item.path("links")
                 .path("nodes")

@@ -230,13 +230,15 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 - **Issue screen:** its title, its state (open, or closed as completed or not planned), author, labels, assignees and
   link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i` and `u` work as on a pull request.
-- **Parent, sub-issues and linked pull requests:** under its labels, the issue shows its parent, its sub-issues with
-  how many are closed (`Sub-issues 1/2 done`), and the pull requests that close it, open, merged or closed. `J` opens
-  the one linked item; with several it lists them, each named `parent`, `sub-issue` or `closed by`, as on a
+- **Parent, sub-issues, dependencies and linked pull requests:** under its labels, the issue shows its parent, its
+  sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
+  with its state, and the pull requests that close it, open, merged or closed. `J` opens the one linked item; with
+  several it lists them, each named `parent`, `sub-issue`, `blocked by`, `blocking` or `closed by`, as on a
   [pull request](#pull-requests). `Esc` comes back to the issue.
-- **Sub-issues in the lists:** a sub-issue's title starts with its parent (`↳#31`), and a parent's with how many of
-  its sub-issues are closed (`[3/4]`). The selected item's detail says the same in words. `/is:sub-issue` and
-  `/is:parent` list only them.
+- **Sub-issues and dependencies in the lists:** a sub-issue's title starts with its parent (`↳#31`), a parent's with
+  how many of its sub-issues are closed (`[3/4]`), and an issue that an open issue blocks with `⊘`. The selected item's
+  detail says the same in words, and how many issues it blocks. `/is:sub-issue`, `/is:parent`, `/is:blocked` and
+  `/is:blocking` list only them.
 - **New issue from a template:** `n` on the issues tab lists the repository's issue templates (issue forms and
   Markdown templates in `.github/ISSUE_TEMPLATE`, or the owner's `.github` repository when it has none), then the blank
   issue when the repository allows one, then its contact links, which `o` opens in the browser. An issue form becomes the Markdown GitHub writes from

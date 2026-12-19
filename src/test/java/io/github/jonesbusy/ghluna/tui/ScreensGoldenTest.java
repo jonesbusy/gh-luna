@@ -456,6 +456,15 @@ class ScreensGoldenTest {
                 relation(
                         PullFixtures.linked(WorkItem.Kind.ISSUE, 106, "Block a remote", WorkItem.State.OPEN),
                         Linked.Relation.SUB_ISSUE),
+                relation(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 12, "Read the config first", WorkItem.State.OPEN),
+                        Linked.Relation.BLOCKED_BY),
+                relation(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 15, "Ship 1.0", WorkItem.State.OPEN),
+                        Linked.Relation.BLOCKING),
+                relation(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 16, "Release notes", WorkItem.State.CLOSED),
+                        Linked.Relation.BLOCKING),
                 PullFixtures.linked(WorkItem.Kind.PULL_REQUEST, 42, "Add the thing", WorkItem.State.MERGED));
     }
 
@@ -834,11 +843,11 @@ class ScreensGoldenTest {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_ISSUES);
         long id = model.state().open().listsId();
-        WorkItem parent = familyItem(31, "Better repository screen", new Family(Optional.empty(), 4, 3));
+        WorkItem parent = familyItem(31, "Better repository screen", new Family(Optional.empty(), 4, 3, 0, 1));
         WorkItem child = familyItem(
                 106,
                 "Block a remote to avoid an accidental push",
-                new Family(Optional.of(new Family.Parent(PullFixtures.GH_LUNA, 31)), 0, 0));
+                new Family(Optional.of(new Family.Parent(PullFixtures.GH_LUNA, 31)), 0, 0, 1, 0));
         WorkItem elsewhere = familyItem(
                 108,
                 "Better issues list",
@@ -847,6 +856,12 @@ class ScreensGoldenTest {
         model.update(Command.MOVE_DOWN);
         assertGolden("issues-sub-issues-80x24.txt", model, 80, 24);
         assertGolden("issues-sub-issues-60x16.txt", model, 60, 16);
+        model.update(Command.HOME);
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 120, 24), 120, 24));
+        assertTrue(frame.contains("blocking 1 issue"), frame);
+        model.update(Command.MOVE_DOWN);
+        frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 120, 24), 120, 24));
+        assertTrue(frame.contains("sub-issue of #31 · blocked by 1 open issue"), frame);
     }
 
     private static WorkItem familyItem(int number, String title, Family family) {

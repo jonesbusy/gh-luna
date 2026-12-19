@@ -5,12 +5,18 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Where an issue sits among GitHub's sub-issues: the parent it belongs to, and how many sub-issues it has and how many
- * of those are closed. A pull request has none.
+ * Where an issue sits among GitHub's sub-issues and dependencies: the parent it belongs to, how many sub-issues it has
+ * and how many of those are closed, how many open issues block it and how many issues it blocks. A pull request has
+ * none.
  */
-public record Family(Optional<Parent> parent, int subIssues, int subIssuesDone) {
+public record Family(Optional<Parent> parent, int subIssues, int subIssuesDone, int blockedBy, int blocking) {
 
     public static final Family NONE = new Family(Optional.empty(), 0, 0);
+
+    /** Without dependencies. */
+    public Family(Optional<Parent> parent, int subIssues, int subIssuesDone) {
+        this(parent, subIssues, subIssuesDone, 0, 0);
+    }
 
     /** The parent issue, which may live in another repository. */
     public record Parent(RepoRef repo, int number) {
@@ -29,6 +35,17 @@ public record Family(Optional<Parent> parent, int subIssues, int subIssuesDone) 
         Objects.requireNonNull(parent, "parent");
         subIssues = Math.max(0, subIssues);
         subIssuesDone = Math.clamp(subIssuesDone, 0, subIssues);
+        blockedBy = Math.max(0, blockedBy);
+        blocking = Math.max(0, blocking);
+    }
+
+    /** Whether an open issue blocks this one. */
+    public boolean isBlocked() {
+        return blockedBy > 0;
+    }
+
+    public boolean isBlocking() {
+        return blocking > 0;
     }
 
     public boolean isSubIssue() {

@@ -890,6 +890,14 @@ class PullClientTest {
                     {"number":104,"title":"File explorer","state":"CLOSED","url":"u104",
                      "repository":{"nameWithOwner":"octocat/gh-luna"}}
                   ]},
+                  "blockedBy":{"nodes":[
+                    {"number":12,"title":"Read the config","state":"OPEN","url":"u12",
+                     "repository":{"nameWithOwner":"octocat/other"}}
+                  ]},
+                  "blocking":{"nodes":[
+                    {"number":15,"title":"Ship 1.0","state":"OPEN","url":"u15",
+                     "repository":{"nameWithOwner":"octocat/gh-luna"}}
+                  ]},
                   "links":{"nodes":[
                     {"number":42,"title":"Fix it","state":"MERGED","url":"u42",
                      "repository":{"nameWithOwner":"octocat/gh-luna"}},
@@ -901,16 +909,29 @@ class PullClientTest {
                 List.of(
                         Linked.Relation.PARENT,
                         Linked.Relation.SUB_ISSUE,
+                        Linked.Relation.BLOCKED_BY,
+                        Linked.Relation.BLOCKING,
                         Linked.Relation.CLOSED_BY,
                         Linked.Relation.CLOSED_BY),
                 links.stream().map(Linked::relation).toList());
         assertEquals(
-                List.of(31, 104, 42, 40), links.stream().map(Linked::number).toList());
+                List.of(31, 104, 12, 15, 42, 40),
+                links.stream().map(Linked::number).toList());
         assertEquals(
-                List.of(WorkItem.State.OPEN, WorkItem.State.CLOSED, WorkItem.State.MERGED, WorkItem.State.CLOSED),
+                List.of(
+                        WorkItem.State.OPEN,
+                        WorkItem.State.CLOSED,
+                        WorkItem.State.OPEN,
+                        WorkItem.State.OPEN,
+                        WorkItem.State.MERGED,
+                        WorkItem.State.CLOSED),
                 links.stream().map(Linked::state).toList());
         assertEquals(WorkItem.Kind.ISSUE, links.get(1).kind());
-        assertEquals(WorkItem.Kind.PULL_REQUEST, links.get(2).kind());
+        assertEquals(WorkItem.Kind.ISSUE, links.get(2).kind());
+        assertEquals(new RepoRef("octocat", "other"), links.get(2).repo());
+        assertEquals(WorkItem.Kind.PULL_REQUEST, links.get(4).kind());
+        assertTrue(lastBody.contains("blockedBy(first: $limit)"), lastBody);
+        assertTrue(lastBody.contains("blocking(first: $limit)"), lastBody);
         assertTrue(lastBody.contains("closedByPullRequestsReferences"), lastBody);
         assertTrue(lastBody.contains("includeClosedPrs: true"), lastBody);
         assertTrue(lastBody.contains("subIssues(first: $subLimit)"), lastBody);

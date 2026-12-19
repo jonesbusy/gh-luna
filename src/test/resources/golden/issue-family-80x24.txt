@@ -6,6 +6,8 @@
 │ Labels    bug                                                                │
 │ Parent    ● #31 Better repository screen                                     │
 │ Sub-issues 1/2 done  ✓ #104  ● #106                                          │
+│ Blocked by ● #12 Read the config first                                       │
+│ Blocking  ● #15  ✓ #16                                                       │
 │ Linked    ◆ #42 Add the thing                                                │
 │ https://github.com/octocat/gh-luna/issues/7                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -16,8 +18,6 @@
 │                                                                              │
 │ No comments yet.                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
 
 
 

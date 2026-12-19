@@ -328,6 +328,24 @@ class WorkClientTest {
     }
 
     @Test
+    void issuesKnowTheirOpenBlockersAndTheIssuesTheyBlock() throws IOException {
+        String blocked = issueJson(12, "Read the config", false)
+                .replace(
+                        "\"labels\":[]",
+                        "\"labels\":[],\"issue_dependencies_summary\":"
+                                + "{\"blocked_by\":1,\"blocking\":0,\"total_blocked_by\":2,\"total_blocking\":3}");
+        bodies.put("/repos/octocat/gh-luna/issues", "[" + blocked + "," + issueJson(7, "Crash on resize", false) + "]");
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, reports::add);
+        List<WorkItem> items = last(reports).items();
+
+        assertEquals(new Family(Optional.empty(), 0, 0, 1, 3), items.get(0).family());
+        assertTrue(items.get(0).family().isBlocked());
+        assertEquals(Family.NONE, items.get(1).family());
+    }
+
+    @Test
     void issuesKnowTheirParentAndTheirSubIssues() throws IOException {
         String parent = issueJson(31, "Better repositories", false)
                 .replace("\"labels\":[]", "\"labels\":[],\"sub_issues_summary\":{\"total\":4,\"completed\":3}");

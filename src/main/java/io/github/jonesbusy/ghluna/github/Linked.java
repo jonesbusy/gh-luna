@@ -5,7 +5,8 @@ import java.util.Objects;
 
 /**
  * A pull request or an issue GitHub links to the one on screen: an issue the pull request closes when it merges, a pull
- * request that closes the issue, or the issue's parent or one of its sub-issues. GitHub links them from a closing
+ * request that closes the issue, the issue's parent or one of its sub-issues, or an issue it is blocked by or blocks.
+ * GitHub links them from a closing
  * keyword in the description or by hand in the sidebar; a bare mention is not a link. The linked item may live in
  * another repository.
  */
@@ -27,7 +28,11 @@ public record Linked(
         /** The parent of the issue on screen. */
         PARENT,
         /** A sub-issue of the issue on screen. */
-        SUB_ISSUE
+        SUB_ISSUE,
+        /** An issue that blocks the issue on screen. */
+        BLOCKED_BY,
+        /** An issue the issue on screen blocks. */
+        BLOCKING
     }
 
     public Linked {
