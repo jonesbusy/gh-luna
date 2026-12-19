@@ -50,6 +50,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -5737,7 +5738,7 @@ public final class AppView {
      */
     private Element diffDialog(PullPopup.Diff diff, PullScreen pull, int width, int height) {
         String subject = diff.commit()
-                .map(commit -> " #" + pull.number() + " · " + commit.shortSha())
+                .map(commit -> " #" + pull.number() + " · " + commit.shortSha() + signedWord(commit))
                 .orElse(" #" + pull.number());
         String keys = diff.commit().isPresent()
                 ? " ↑↓ scroll · ←→ file · esc back"
@@ -6016,7 +6017,9 @@ public final class AppView {
                     .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
                     .orElse(" Diff ");
             String subject = " " + history.branch()
-                    + diff.commit().map(commit -> " · " + commit.shortSha()).orElse("");
+                    + diff.commit()
+                            .map(commit -> " · " + commit.shortSha() + signedWord(commit))
+                            .orElse("");
             return diffDialog(
                     diff,
                     subject,
@@ -6081,7 +6084,10 @@ public final class AppView {
             }
             cursorLine = rows.size() + popup.cursor();
             int authorWidth = Math.min(16, Math.max(6, inner / 5));
-            int headlineWidth = Math.max(8, inner - 2 - 8 - authorWidth - 1 - AGE_WIDTH - 1);
+            boolean signatures =
+                    commits.stream().anyMatch(commit -> commit.signature().isPresent());
+            int signWidth = signatures ? 2 : 0;
+            int headlineWidth = Math.max(8, inner - 2 - 8 - signWidth - authorWidth - 1 - AGE_WIDTH - 1);
             for (int index = 0; index < commits.size(); index++) {
                 Commit commit = commits.get(index);
                 boolean selected = index == popup.cursor();
@@ -6089,6 +6095,7 @@ public final class AppView {
                         List.of(
                                 marker(selected),
                                 Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
+                                signatures ? signMark(commit) : Span.raw(""),
                                 Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
                                 Span.styled(pad(fit(commit.author(), authorWidth), authorWidth + 1), theme.label()),
                                 Span.styled(
@@ -6106,14 +6113,51 @@ public final class AppView {
                 popup.failure().ifPresent(message -> rows.add(failure(message)));
             }
         }
-        int room = Math.max(1, height - 2 - 2 - 2);
+        // Why the commit under the cursor is or is not verified, which its mark alone cannot say
+        Optional<Line> signed = popup.commits()
+                .filter(commits -> popup.cursor() >= 0 && popup.cursor() < commits.size())
+                .flatMap(commits -> commits.get(popup.cursor()).signature())
+                .map(this::signatureLine);
+        int room = Math.max(1, height - 2 - 2 - 2 - (signed.isPresent() ? 1 : 0));
         elements.add(lines(window(rows, cursorLine, room)));
+        signed.ifPresent(line -> elements.add(lineElement(line)));
         elements.add(lineElement(line(keys, theme.label())));
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /** A commit's mark, as GitHub's badge: verified, unverified, or nothing when unsigned. */
+    private Span signMark(Commit commit) {
+        return commit.signature()
+                .map(signature -> switch (signature.state()) {
+                    case VERIFIED -> Span.styled("✓ ", Style.EMPTY.fg(theme.success()));
+                    case UNVERIFIED -> Span.styled("! ", Style.EMPTY.fg(theme.warning()));
+                    case UNSIGNED -> Span.raw("  ");
+                })
+                .orElse(Span.raw("  "));
+    }
+
+    private Line signatureLine(Signature signature) {
+        return switch (signature.state()) {
+            case VERIFIED -> line(" ✓ " + signature.describe(), Style.EMPTY.fg(theme.success()));
+            case UNVERIFIED -> line(" ! " + signature.describe(), Style.EMPTY.fg(theme.warning()));
+            case UNSIGNED -> line("   " + signature.describe(), theme.label());
+        };
+    }
+
+    /** After a commit's hash in a diff's subject: whether it is signed and verified. */
+    private static String signedWord(Commit commit) {
+        return commit.signature()
+                .map(signature -> " · "
+                        + switch (signature.state()) {
+                            case VERIFIED -> "verified";
+                            case UNSIGNED -> "not signed";
+                            case UNVERIFIED -> "unverified";
+                        })
+                .orElse("");
     }
 
     private Style diffStyle(DiffText.Kind kind) {

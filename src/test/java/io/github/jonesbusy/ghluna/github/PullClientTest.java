@@ -861,6 +861,32 @@ class PullClientTest {
     }
 
     @Test
+    void commitsSayWhetherEachIsSignedAndWhyGitHubDoesNotVerifyIt() throws IOException {
+        reply("GET", PULL + "/commits", 200, """
+                [{"sha":"a1","commit":{"message":"Signed","author":{"name":"A"},
+                  "verification":{"verified":true,"reason":"valid","signature":"-----BEGIN PGP"}}},
+                 {"sha":"b2","commit":{"message":"Unknown key","author":{"name":"B"},
+                  "verification":{"verified":false,"reason":"unknown_key","signature":"-----BEGIN PGP"}}},
+                 {"sha":"c3","commit":{"message":"Plain","author":{"name":"C"},
+                  "verification":{"verified":false,"reason":"unsigned","signature":null}}},
+                 {"sha":"d4","commit":{"message":"Not said","author":{"name":"D"}}}]
+                """);
+
+        List<Commit> commits = client(Optional.of(TOKEN)).commits(REPO, 42);
+
+        assertEquals(
+                List.of(
+                        Optional.of(Signature.VERIFIED),
+                        Optional.of(Signature.unverified("unknown_key")),
+                        Optional.of(Signature.UNSIGNED),
+                        Optional.<Signature>empty()),
+                commits.stream().map(Commit::signature).toList());
+        assertEquals(
+                "Unverified: the key is on no GitHub account",
+                commits.get(1).signature().orElseThrow().describe());
+    }
+
+    @Test
     void branchCommitsReadsOnePageOfTheBranchNewestFirstAndSaysWhetherMoreFollow() throws IOException {
         String path = "/repos/octocat/gh-luna/commits";
         reply("GET", path, 200, """
