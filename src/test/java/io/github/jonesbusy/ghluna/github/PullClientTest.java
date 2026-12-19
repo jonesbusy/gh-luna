@@ -939,6 +939,8 @@ class PullClientTest {
                     {"number":15,"title":"Ship 1.0","state":"OPEN","url":"u15",
                      "repository":{"nameWithOwner":"octocat/gh-luna"}}
                   ]},
+                  "duplicateOf":{"number":9,"title":"Crash on start","state":"OPEN","url":"u9",
+                    "repository":{"nameWithOwner":"octocat/gh-luna"}},
                   "links":{"nodes":[
                     {"number":42,"title":"Fix it","state":"MERGED","url":"u42",
                      "repository":{"nameWithOwner":"octocat/gh-luna"}},
@@ -952,16 +954,18 @@ class PullClientTest {
                         Linked.Relation.SUB_ISSUE,
                         Linked.Relation.BLOCKED_BY,
                         Linked.Relation.BLOCKING,
+                        Linked.Relation.DUPLICATE_OF,
                         Linked.Relation.CLOSED_BY,
                         Linked.Relation.CLOSED_BY),
                 links.stream().map(Linked::relation).toList());
         assertEquals(
-                List.of(31, 104, 12, 15, 42, 40),
+                List.of(31, 104, 12, 15, 9, 42, 40),
                 links.stream().map(Linked::number).toList());
         assertEquals(
                 List.of(
                         WorkItem.State.OPEN,
                         WorkItem.State.CLOSED,
+                        WorkItem.State.OPEN,
                         WorkItem.State.OPEN,
                         WorkItem.State.OPEN,
                         WorkItem.State.MERGED,
@@ -970,7 +974,9 @@ class PullClientTest {
         assertEquals(WorkItem.Kind.ISSUE, links.get(1).kind());
         assertEquals(WorkItem.Kind.ISSUE, links.get(2).kind());
         assertEquals(new RepoRef("octocat", "other"), links.get(2).repo());
-        assertEquals(WorkItem.Kind.PULL_REQUEST, links.get(4).kind());
+        assertEquals(WorkItem.Kind.PULL_REQUEST, links.get(5).kind());
+        assertEquals(WorkItem.Kind.ISSUE, links.get(4).kind());
+        assertTrue(lastBody.contains("duplicateOf {"), lastBody);
         assertTrue(lastBody.contains("blockedBy(first: $limit)"), lastBody);
         assertTrue(lastBody.contains("blocking(first: $limit)"), lastBody);
         assertTrue(lastBody.contains("closedByPullRequestsReferences"), lastBody);
@@ -1561,6 +1567,41 @@ class PullClientTest {
         assertEquals("DELETE /repos/octocat/gh-luna/issues/7/dependencies/blocked_by/1200", requests.getLast());
         client.relate(REPO, 7, Linked.Relation.BLOCKING, OTHER, 12, false);
         assertEquals("DELETE /repos/octocat/other/issues/12/dependencies/blocked_by/700", requests.getLast());
+    }
+
+    @Test
+    void aDuplicateClosesTheIssueNamingTheOriginalByItsNodeId() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"id\":700,\"node_id\":\"I_7\",\"number\":7}");
+        reply("GET", "/repos/octocat/other/issues/12", 200, "{\"id\":1200,\"node_id\":\"I_12\",\"number\":12}");
+        reply("POST", "/graphql", 200, "{\"data\":{\"closeIssue\":{\"clientMutationId\":null}}}");
+        client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.DUPLICATE_OF, OTHER, 12, true);
+        assertEquals("POST /graphql", requests.getLast());
+        assertTrue(lastBody.contains("closeIssue"), lastBody);
+        assertTrue(lastBody.contains("stateReason: DUPLICATE"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"I_7\""), lastBody);
+        assertTrue(lastBody.contains("\"original\":\"I_12\""), lastBody);
+    }
+
+    @Test
+    void aPullRequestCannotBeTheOriginalOfADuplicate() {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"id\":700,\"node_id\":\"I_7\",\"number\":7}");
+        reply(
+                "GET",
+                "/repos/octocat/other/issues/12",
+                200,
+                "{\"id\":1200,\"node_id\":\"PR_12\",\"number\":12,\"pull_request\":{}}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.DUPLICATE_OF, OTHER, 12, true));
+        assertEquals("octocat/other#12 is a pull request, not an issue", failure.getMessage());
+        assertFalse(requests.contains("POST /graphql"), requests.toString());
+    }
+
+    @Test
+    void anIssueCannotDuplicateItselfAndNothingIsRead() {
+        assertThrows(
+                IllegalArgumentException.class, () -> client(Optional.of(TOKEN)).closeAsDuplicate(REPO, 7, REPO, 7));
+        assertTrue(requests.isEmpty(), requests.toString());
     }
 
     @Test

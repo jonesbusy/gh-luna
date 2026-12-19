@@ -33,9 +33,9 @@ confirm it.
 - **Pull requests:** reviews, checks, diff, commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
   update the branch (merge commit or rebase), delete it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
-- **Issues:** read, comment, label, assign yourself or others, close or reopen, pin or unpin, and create new ones from the repository's templates, or as a
+- **Issues:** read, comment, label, assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
   sub-issue of the one on screen. `J` jumps between an issue, its parent and sub-issues, the issues it is blocked by or
-  blocks, and the pull requests that close it; `K` adds or removes any of those relationships.
+  blocks, the issue it duplicates, and the pull requests that close it; `K` adds or removes any of those relationships.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start

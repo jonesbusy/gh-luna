@@ -67,7 +67,8 @@
   `RepoPopup` that `AppState.repoPopup` lets over an open issue, and `AppModel.onIssueCreated` then keeps the parent on
   screen and reads its `LINKED` part again. `K` on an issue opens `PullPopup.Relations`: its rows are
   `Relations.rows` of the linked items (no closing pull request), `Delete` proposes `RELATE` with a
-  `PullChange.Relate`, and `a` opens `Relations.Add` (Tab picks the relation, `Add.candidates` filters the issues tab's
+  `PullChange.Relate`, and `a` opens `Relations.Add` (Tab picks the relation, `DUPLICATE_OF` last since it closes the
+  issue; `x` on an issue's proposed close as not planned opens it with that relation; `Add.candidates` filters the issues tab's
   items or takes a typed reference). The popup waits behind the confirmation, stays while the change runs, and its rows
   come back with the `LINKED` part read again. `RelationText` words the question and the result. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is

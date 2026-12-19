@@ -232,16 +232,17 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 ## Issues
 
-- **Issue screen:** its title, its state (open, or closed as completed or not planned), author, labels, assignees and
+- **Issue screen:** its title, its state (open, or closed as completed, not planned or a duplicate), author, labels, assignees and
   link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i`, `u` and `I` work as on a pull request.
 - **Parent, sub-issues, dependencies and linked pull requests:** under its labels, the issue shows its parent, its
   sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
-  with its state, and the pull requests that close it, open, merged or closed. `J` opens the one linked item; with
-  several it lists them, each named `parent`, `sub-issue`, `blocked by`, `blocking` or `closed by`, as on a
+  with its state, the issue it was closed as a duplicate of (`Duplicate`), and the pull requests that close it, open,
+  merged or closed. `J` opens the one linked item; with several it lists them, each named `parent`, `sub-issue`,
+  `blocked by`, `blocking`, `duplicates` or `closed by`, as on a
   [pull request](#pull-requests). `Esc` comes back to the issue.
 - **Change relationships:** `K` lists the issue's parent, sub-issues and dependencies. `Delete` proposes removing the
-  one under the cursor; the issue itself stays. `a` adds one: `Tab` picks the relation (sub-issue, parent, blocked by
-  or blocking), and typing finds the issue among those the issues tab read, by number or by words of its title, or
+  one under the cursor; the issue itself stays. `a` adds one: `Tab` picks the relation (sub-issue, parent, blocked by,
+  blocking, or duplicates, which closes the issue as a duplicate of the one chosen), and typing finds the issue among those the issues tab read, by number or by words of its title, or
   takes a reference such as `#12` or `owner/name#12` for one not listed, in this repository or another. A new parent
   replaces the one the issue has, and the confirmation names it. Once GitHub makes the change, the list and the issue's
   linked items are read again.
@@ -261,7 +262,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   and its sub-issues are read again to list the new one. If GitHub refuses the link, the issue still exists, and the
   status line says why it is not a sub-issue.
 - **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back).
-  It works on the issue's screen, on the issues tab, or on the dashboard.
+  It works on the issue's screen, on the issues tab, or on the dashboard. On the issue's screen, `x` on a proposed
+  close as not planned asks instead for the issue it duplicates (the add form of `K`, with `duplicates` chosen): `Enter`
+  proposes closing it as a duplicate of the one under the cursor, and GitHub then names the original on the issue. A
+  closed issue must be reopened before it is closed as a duplicate.
 - **Reopen issues:** on a closed issue, `x` reopens it, on its screen or on the issues tab with closed issues shown
   (`c`).
 - **Pinned issues** (at most three) come first in the issues tab in the default order, as on GitHub. Their status
@@ -333,7 +337,7 @@ marks.
   squashed or rebased.
 - **Draft or ready:** `t` marks drafts ready for review, or converts ready pull requests to drafts. It acts on the
   marked pull requests, or on the one under the cursor, and the marks must be all drafts or all ready.
-- **Close or assign issues**, as completed or not planned.
+- **Close or assign issues**, as completed or not planned (as a duplicate on the issue's screen).
 - **Pin or unpin issues:** `P` pins the marked issues one after the other, in the order marked, or unpins them when
   every one is pinned.
 - **Reopen:** `x` reopens the marked items when every one is closed without a merge (show them with `c` on the pull
@@ -373,7 +377,8 @@ The full list of writes:
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
-  completed or not planned, reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
+  completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
+  reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
   among the repository's assignable users (`I`), post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own

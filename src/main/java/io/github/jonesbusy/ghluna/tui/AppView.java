@@ -2442,6 +2442,8 @@ public final class AppView {
                 .ifPresent(lines::add);
         linkedLine("Blocking", related(screen.linked(), Linked.Relation.BLOCKING), issue.repo())
                 .ifPresent(lines::add);
+        linkedLine("Duplicate", related(screen.linked(), Linked.Relation.DUPLICATE_OF), issue.repo())
+                .ifPresent(lines::add);
         linkedLine("Linked", related(screen.linked(), Linked.Relation.CLOSED_BY), issue.repo())
                 .ifPresent(lines::add);
         lines.add(link(issue.url()));
@@ -2762,6 +2764,16 @@ public final class AppView {
 
     private static boolean namesIssues(List<WorkItem> items) {
         return items.stream().anyMatch(item -> item.kind() == WorkItem.Kind.ISSUE);
+    }
+
+    /**
+     * On an issue screen, x goes on from not planned to a duplicate, which asks for the original among the linked issues
+     * once they are read.
+     */
+    private List<Span> issueReasonChip(PullOperation proposed, IssueScreen issue) {
+        return proposed == PullOperation.CLOSE_NOT_PLANNED && issue.linked().isPresent()
+                ? List.of(Span.styled(" x ", theme.keyChip()), Span.styled(" duplicate   ", theme.keyLabel()))
+                : reasonChip(proposed);
     }
 
     /** The chip that offers the other reason to close an issue: x switches between completed and not planned. */
@@ -4154,7 +4166,7 @@ public final class AppView {
                 danger = proposed == PullOperation.DELETE_COMMENT;
                 question.add(questionLine(IssuePlan.question(
                         issue.head().get(), proposed, issue.change().filter(ignored -> proposed.edit()))));
-                middle = proposed.closes() ? reasonChip(proposed) : List.of();
+                middle = proposed.closes() ? issueReasonChip(proposed, issue) : List.of();
             } else if (work.popup().orElse(null) instanceof RepoPopup.Commit commit && commit.proposed()) {
                 String files = commit.paths().isEmpty()
                         ? "every change (" + plural(String.valueOf(commit.count()), "file") + ")"
@@ -5634,6 +5646,7 @@ public final class AppView {
             case SUB_ISSUE -> "sub-issue";
             case BLOCKED_BY -> "blocked by";
             case BLOCKING -> "blocking";
+            case DUPLICATE_OF -> "duplicates";
         };
     }
 

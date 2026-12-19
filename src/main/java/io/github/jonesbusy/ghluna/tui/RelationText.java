@@ -19,6 +19,7 @@ final class RelationText {
                                     .orElse("");
                 case BLOCKED_BY -> "Mark " + self + " as blocked by " + other + "?";
                 case BLOCKING -> "Mark " + self + " as blocking " + other + "?";
+                case DUPLICATE_OF -> "Close " + self + " as a duplicate of " + other + "?";
                 case CLOSES, CLOSED_BY -> "Link " + other + " to " + self + "?";
             };
         }
@@ -27,6 +28,7 @@ final class RelationText {
             case PARENT -> "Remove " + self + " from its parent " + other + "?";
             case BLOCKED_BY -> "Mark " + self + " as no longer blocked by " + other + "?";
             case BLOCKING -> "Mark " + self + " as no longer blocking " + other + "?";
+            case DUPLICATE_OF -> "Reopen " + self + " to take back the duplicate of " + other + "?";
             case CLOSES, CLOSED_BY -> "Unlink " + other + " from " + self + "?";
         };
     }
@@ -41,6 +43,7 @@ final class RelationText {
                 case PARENT -> "Made " + other + " the parent of " + self;
                 case BLOCKED_BY -> "Marked " + self + " as blocked by " + other;
                 case BLOCKING -> "Marked " + self + " as blocking " + other;
+                case DUPLICATE_OF -> "Closed " + self + " as a duplicate of " + other;
                 case CLOSES, CLOSED_BY -> "Linked " + other + " to " + self;
             };
         }
@@ -49,6 +52,7 @@ final class RelationText {
             case PARENT -> "Removed " + self + " from its parent " + other;
             case BLOCKED_BY -> "Marked " + self + " as no longer blocked by " + other;
             case BLOCKING -> "Marked " + self + " as no longer blocking " + other;
+            case DUPLICATE_OF -> "Took back the duplicate of " + other + " on " + self;
             case CLOSES, CLOSED_BY -> "Unlinked " + other + " from " + self;
         };
     }

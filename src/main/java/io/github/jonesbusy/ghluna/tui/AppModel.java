@@ -1554,6 +1554,14 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 Linked other = candidates.get(add.clampedCursor(candidates.size()));
+                if (other.relation() == Linked.Relation.DUPLICATE_OF
+                        && issue.head()
+                                .filter(head -> head.state() != WorkItem.State.OPEN)
+                                .isPresent()) {
+                    updateIssue(current -> current.withNote(Optional.of(
+                            new Note(false, "#" + issue.number() + " is already closed: reopen it first"))));
+                    yield Effect.NONE;
+                }
                 Optional<Linked> replacing = other.relation() == Linked.Relation.PARENT
                         ? rows.stream()
                                 .filter(row -> row.relation() == Linked.Relation.PARENT)
@@ -2806,9 +2814,19 @@ public final class AppModel {
         if (open.work().issue().isPresent()) {
             IssueScreen issue = open.work().issue().get();
             Optional<PullOperation> proposed = issue.proposed().filter(PullOperation::closes);
-            proposed.ifPresent(
-                    operation -> updateIssue(screen -> screen.withProposed(Optional.of(operation.otherReason()))));
-            return proposed.isPresent();
+            if (proposed.isEmpty()) {
+                return false;
+            }
+            if (proposed.get() == PullOperation.CLOSE_NOT_PLANNED
+                    && issue.linked().isPresent()) {
+                // A duplicate needs the original: the relationships popup asks for it, then proposes the close
+                updateIssue(screen -> screen.withProposed(Optional.empty())
+                        .withPopup(Optional.of(PullPopup.Relations.of()
+                                .withAdd(Optional.of(PullPopup.Relations.Add.of(Linked.Relation.DUPLICATE_OF))))));
+                return true;
+            }
+            updateIssue(screen -> screen.withProposed(Optional.of(proposed.get().otherReason())));
+            return true;
         }
         if (open.work().detailOpen()) {
             return false;
@@ -6080,10 +6098,12 @@ public final class AppModel {
                     .map(checks -> ((PullPopup.Checks) checks).withChange(Optional.empty()));
         }
         if (operation == PullOperation.RELATE) {
-            // The relationships stay on screen, so the list shows the change once GitHub lists it again
+            // The relationships stay on screen, so the list shows the change once GitHub lists it again. The change
+            // stays too, so its answer knows whether the issue was closed as a duplicate.
             return detail.popup()
                     .filter(PullPopup.Relations.class::isInstance)
-                    .map(relations -> ((PullPopup.Relations) relations).withAdd(Optional.empty()));
+                    .map(PullPopup.Relations.class::cast)
+                    .map(relations -> relations.withAdd(Optional.empty()).withChange(relations.change()));
         }
         return operation == PullOperation.COMMENT
                 ? detail.popup().filter(PullPopup.Compose.class::isInstance)
@@ -6280,6 +6300,14 @@ public final class AppModel {
         if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
+        boolean duplicated = state.open()
+                                .work()
+                                .issue()
+                                .filter(issue -> issue.number() == result.number())
+                                .flatMap(IssueScreen::change)
+                                .orElse(null)
+                        instanceof PullChange.Relate relate
+                && relate.other().relation() == Linked.Relation.DUPLICATE_OF;
         updateIssueNumbered(result.number(), issue -> (IssueScreen) commented(
                 issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
@@ -6296,10 +6324,19 @@ public final class AppModel {
             return loadIssue(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS));
         }
         if (result.operation() == PullOperation.RELATE) {
-            // The other issue's place in the lists changed too: its parent, its sub-issue count or its blockers
-            return result.ok()
-                    ? new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.LINKED)), loadWork()))
-                    : Effect.NONE;
+            updateIssueNumbered(
+                    result.number(),
+                    issue -> issue.popup()
+                            .filter(PullPopup.Relations.class::isInstance)
+                            .map(relations -> issue.withPopup(
+                                    Optional.of(((PullPopup.Relations) relations).withChange(Optional.empty()))))
+                            .orElse(issue));
+            // The other issue's place in the lists changed too: its parent, its sub-issue count or its blockers. A
+            // duplicate closes the issue, so its state is read again.
+            EnumSet<IssueScreen.Part> parts = duplicated
+                    ? EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.LINKED)
+                    : EnumSet.of(IssueScreen.Part.LINKED);
+            return result.ok() ? new Effect.Batch(List.of(loadIssue(parts), loadWork())) : Effect.NONE;
         }
         if (result.ok() && !isAssignment(result.operation())) {
             return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadWork()));
