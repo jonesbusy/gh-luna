@@ -28,6 +28,7 @@ import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -678,7 +679,8 @@ public final class AppView {
     }
 
     /**
-     * Two tiles of facts, the clone and GitHub, side by side when there is room, then the clone's files. The keys are
+     * Two tiles of facts, the clone and GitHub, side by side when there is room, then the clone's files, or for a
+     * repository that is not cloned the files of a branch on GitHub and, when there is room beside them, its README. The keys are
      * on the status bar; what runs, what the last operation reported and why the branch cannot update go underneath.
      */
     private Column overview(AppState.OpenRepo open, Optional<String> login, int width, int bodyRows) {
@@ -710,11 +712,18 @@ public final class AppView {
         List<Line> activity = overviewActivity(open, plan);
         FileTree files = open.work().files();
         List<Element> parts = new ArrayList<>(List.of(facts));
-        if (open.path().isEmpty() || files.isEmpty()) {
+        int room = Math.max(1, bodyRows - factRows - activity.size() - TILE_ROWS);
+        if (open.path().isEmpty()) {
+            parts.add(remoteFiles(open, width, room));
+        } else if (files.isEmpty()) {
             parts.add(spacer());
         } else {
-            int room = Math.max(1, bodyRows - factRows - activity.size() - TILE_ROWS);
-            parts.add(fileTile(files, open.git(), width - TILE_COLUMNS, room));
+            parts.add(fileTile(
+                    files,
+                    open.git(),
+                    width - TILE_COLUMNS,
+                    room,
+                    String.valueOf(files.rows().size())));
         }
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
@@ -727,7 +736,7 @@ public final class AppView {
      * arrows stay quiet, folders stand out from files, and dotfiles step back. A changed file carries its letter, and a
      * folder that holds one a dot. The cursor's row is kept in view.
      */
-    private Element fileTile(FileTree files, Optional<GitStatus> git, int inner, int room) {
+    private Panel fileTile(FileTree files, Optional<GitStatus> git, int inner, int room, String note) {
         List<Line> rows = new ArrayList<>();
         treeLines(files.root().children(), "", true, files, git, rows);
         int cursor = files.clampedCursor();
@@ -735,8 +744,73 @@ public final class AppView {
         for (int index = 0; index < rows.size(); index++) {
             shown.add(selectable(rows.get(index).spans(), index == cursor, inner));
         }
-        return tile("Files", String.valueOf(files.rows().size()), true, lines(window(shown, cursor, room)))
+        return tile("Files", note, true, lines(window(shown, cursor, room))).fill();
+    }
+
+    /** Columns the files take beside the README, on a wide overview: the README gets the rest. */
+    private static int remoteFileColumns(int width) {
+        return Math.max(32, width * 2 / 5);
+    }
+
+    /**
+     * The files of the branch on GitHub, for a repository that is not cloned, with the branch after their count. From
+     * {@link #WIDE} columns the README sits beside them, as GitHub's page shows it under them.
+     */
+    private Element remoteFiles(AppState.OpenRepo open, int width, int room) {
+        RemoteFiles remote = open.work().remote();
+        FileTree files = open.work().files();
+        String branch = remote.branch().or(() -> RepoPlan.defaultBranch(open)).orElse("");
+        boolean wide = width >= WIDE;
+        int columns = wide ? remoteFileColumns(width) : width;
+        Panel tree;
+        if (remote.failure().isPresent()) {
+            tree = tile(
+                    "Files",
+                    branch,
+                    false,
+                    lines(List.of(failure(remote.failure().get()))));
+        } else if (remote.commit().isEmpty()) {
+            tree = tile("Files", branch, false, lines(List.of(pending("Reading the files from GitHub"))));
+        } else if (files.isEmpty()) {
+            tree = tile(
+                    "Files", "0 · " + branch, false, lines(List.of(line("No files on this branch.", theme.label()))));
+        } else {
+            String note = files.rows().size() + " · " + branch + (remote.truncated() ? " · cut short by GitHub" : "");
+            tree = fileTile(files, Optional.empty(), columns - TILE_COLUMNS, room, note);
+        }
+        if (!wide) {
+            return tree.fill();
+        }
+        return row(
+                        tree.length(columns),
+                        readmeTile(remote, branch, width - columns - TILE_COLUMNS, room)
+                                .fill())
                 .fill();
+    }
+
+    /** The top of the README, laid out from Markdown as a comment is; Enter on it in the files reads it all. */
+    private Panel readmeTile(RemoteFiles remote, String branch, int inner, int room) {
+        List<Line> shown = new ArrayList<>();
+        String title = "README";
+        if (remote.failure().isPresent()) {
+            shown.add(line("No files to read.", theme.label()));
+        } else if (!remote.readmeRead()) {
+            shown.add(pending("Reading the README"));
+        } else if (remote.readmeFailure().isPresent()) {
+            shown.add(failure(remote.readmeFailure().get()));
+        } else if (remote.readme().isEmpty()) {
+            shown.add(line("No README on " + branch + ".", theme.label()));
+        } else {
+            ContentClient.Readme readme = remote.readme().get();
+            title = readme.path();
+            for (CommentText.Row row : CommentText.layout(readme.text(), Math.max(1, inner))) {
+                if (shown.size() == room) {
+                    break;
+                }
+                shown.add(Line.from(Span.styled(row.text(), rowStyle(row.kind()))));
+            }
+        }
+        return tile(title, "", false, lines(shown));
     }
 
     /** A folder in the accent colour, bold; a dotfile or dot folder as secondary text; any other file as plain text. */
@@ -3345,7 +3419,8 @@ public final class AppView {
             return switch (state.repoPopup().get()) {
                 case RepoPopup.Branches branches ->
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
-                case RepoPopup.File ignored -> KeyMap.FILE_HINTS;
+                case RepoPopup.File file ->
+                    file.commit().isPresent() ? KeyMap.remoteFileHints(file.markdown()) : KeyMap.FILE_HINTS;
                 case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
                 case RepoPopup.History history ->
                     history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
@@ -5225,8 +5300,11 @@ public final class AppView {
             }
         } else if (branches.shown().isEmpty()) {
             rows.add(lineElement(branches.typedName()
-                    .map(name ->
-                            line(" No branch read matches: enter lists " + name + " if GitHub has it", theme.label()))
+                    .map(name -> line(
+                            " No branch read matches: enter "
+                                    + (branches.overview().isPresent() ? "shows " : "lists ")
+                                    + name + " if GitHub has it",
+                            theme.label()))
                     .orElseGet(() -> line(" No branch matches.", theme.label()))));
         } else {
             List<Line> lines = new ArrayList<>();
@@ -5254,8 +5332,10 @@ public final class AppView {
                         theme.label())));
             }
         }
-        rows.add(lineElement(
-                line(" enter history · esc " + (branches.back().isPresent() ? "back" : "close"), theme.label())));
+        rows.add(lineElement(line(
+                " enter " + (branches.overview().isPresent() ? "files" : "history") + " · esc "
+                        + (branches.back().isPresent() ? "back" : "close"),
+                theme.label())));
         return dialog(" Branches on GitHub ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -5294,6 +5374,17 @@ public final class AppView {
         } else if (file.text().isEmpty()) {
             elements.add(lineElement(line(" " + file.path(), theme.label())));
             elements.add(lines(List.of(pending("Reading the file"))));
+        } else if (file.markdown()) {
+            List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width));
+            elements.add(lineElement(line(" " + file.path() + " · README on GitHub · read-only", theme.label())));
+            int start = Math.min(Math.max(0, file.scroll()), Math.max(0, rows.size() - visible));
+            int end = Math.min(rows.size(), start + visible);
+            List<Line> shown = new ArrayList<>();
+            for (CommentText.Row row : rows.subList(start, end)) {
+                shown.add(Line.from(Span.raw(" "), Span.styled(row.text(), rowStyle(row.kind()))));
+            }
+            elements.add(lines(shown));
+            position = rows.size() > visible ? "  rows %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         } else {
             List<Line> code = CodeView.lines(file.text().get(), language, theme);
             elements.add(lineElement(line(
@@ -5318,7 +5409,9 @@ public final class AppView {
                 position += "  from column " + (file.column() + 1);
             }
         }
-        elements.add(lineElement(line(" ↑↓ scroll · ←→ shift · e edit · esc close" + position, theme.label())));
+        String keys = (file.markdown() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
+                + (file.commit().isPresent() ? " · o github" : " · e edit") + " · esc close";
+        elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(
                         " " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ",
                         elements.toArray(Element[]::new))

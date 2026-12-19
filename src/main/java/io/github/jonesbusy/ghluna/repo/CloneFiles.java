@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Reads a file of a clone for the file viewer. Read-only: nothing here writes. */
+/** Reads a file of a clone for the file viewer, and checks that a file read from GitHub is text. Read-only: nothing here writes. */
 public final class CloneFiles {
 
     /** Larger files are not shown: the viewer keeps the whole text in memory and colours it on screen. */
@@ -35,9 +35,13 @@ public final class CloneFiles {
         }
         long size = Files.size(real);
         if (size > MAX_BYTES) {
-            throw new IOException("Too large to show here (" + size / 1024 + " KB)");
+            throw new IOException(tooLarge(size));
         }
-        byte[] bytes = Files.readAllBytes(real);
+        return text(Files.readAllBytes(real));
+    }
+
+    /** The bytes of a file as text, with Unix line ends. Refused when they hold a NUL byte or are not UTF-8. */
+    public static String text(byte[] bytes) throws IOException {
         for (byte value : bytes) {
             if (value == 0) {
                 throw new IOException("A binary file: nothing to show");
@@ -54,5 +58,10 @@ public final class CloneFiles {
         } catch (CharacterCodingException e) {
             throw new IOException("Not UTF-8 text: nothing to show", e);
         }
+    }
+
+    /** The refusal of a file over {@link #MAX_BYTES}. */
+    public static String tooLarge(long size) {
+        return "Too large to show here (" + size / 1024 + " KB)";
     }
 }

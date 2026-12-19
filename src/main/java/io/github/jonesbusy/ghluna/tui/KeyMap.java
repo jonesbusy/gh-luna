@@ -226,6 +226,18 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** A file read from GitHub: no clone to edit it in, and o opens it there. The README, laid out, has no columns. */
+    public static List<Hint> remoteFileHints(boolean markdown) {
+        List<Hint> hints = new ArrayList<>(
+                List.of(new Hint("o", "github"), new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page")));
+        if (!markdown) {
+            hints.add(new Hint("←→", "shift"));
+        }
+        hints.add(new Hint("esc", "close"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     public static final List<Hint> LABEL_HINTS = List.of(
             new Hint("↑↓", "choose"),
             new Hint("space", "tick"),
@@ -281,9 +293,9 @@ public final class KeyMap {
     public static final List<Hint> GITHUB_BRANCH_HINTS =
             List.of(new Hint("enter", "history"), new Hint("↑↓", "choose"), new Hint("esc", "back"));
 
-    /** The branches on GitHub, over the overview of a repository that is not cloned. */
+    /** The branches on GitHub, over the overview of a repository that is not cloned: Enter shows the files of one. */
     public static final List<Hint> GITHUB_BRANCH_CLOSE_HINTS =
-            List.of(new Hint("enter", "history"), new Hint("↑↓", "choose"), new Hint("esc", "close"));
+            List.of(new Hint("enter", "files"), new Hint("↑↓", "choose"), new Hint("esc", "close"));
 
     /** The diff of one commit: Esc goes back to the commits. */
     public static final List<Hint> COMMIT_DIFF_HINTS = List.of(

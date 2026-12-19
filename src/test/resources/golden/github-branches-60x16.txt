@@ -3,14 +3,14 @@
 │ Path      not cloned yet                                 │
 │ ╭ Branches on GitHub ──────────────────────────────────╮ │
 │ │ branch  ▏                                            │ │
-╰─│› feat/picker  3 ahead · 1 behind                     │─╯
-╭ │  main         default                                │─╮
+╰─│  feat/picker  3 ahead · 1 behind                     │─╯
+╭ │› main         default · shown                        │─╮
 │ │  fix/typo     12 behind                              │ │
 │ │  docs/old     even with main                         │ │
 │ │  orphan       no shared history                      │ │
 ╰─│ The 100 latest only: type a full name to list another│─╯
-  │ enter history · esc close                            │
-  ╰──────────────────────────────────────────────────────╯
-
-
-  enter  history  ↑↓  choose  esc  close                   ⋯
+╭ │ enter files · esc close                              │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  enter  files  ↑↓  choose  esc  close                     ⋯

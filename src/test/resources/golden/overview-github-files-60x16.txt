@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ Path      not cloned yet                                 │
+│ Branch    no clone                                       │
+│ Changes                                                  │
+╰──────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────╮
+│ Fork      not a fork                                     │
+│ Default   main                                           │
+│ Open      0 pull requests · 0 issues                     │
+╰──────────────────────────────────────────────────────────╯
+╭ Files 4 · main ──────────────────────────────────────────╮
+│ ▶ .github/                                               │
+│ ▶ src/                                                   │
+╰──────────────────────────────────────────────────────────╯
+  esc  back  c  clone  b  branch  ?  help  q  quit         ✓

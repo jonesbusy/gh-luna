@@ -58,7 +58,13 @@
   commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. `b`
   there opens `RepoPopup.GitHubBranches` (also `b` on an overview that is not cloned): GitHub's branches with
   `Branch.Gap`, read-only, filtered as typed (`AppState.filtering`); it keeps the history in `back` for Esc, and Enter
-  opens a new `History` of the branch chosen, or of the full name typed when no branch read has it. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
+  opens a new `History` of the branch chosen, or of the full name typed when no branch read has it. Opened on the
+  overview of a repository that is not cloned, it carries `GitHubBranches.overview` instead of `back`, and Enter
+  sets the branch of `RemoteFiles` (`RepoWork.remote`): `Effect.LoadRemoteFiles` reads that branch's tree into
+  `RepoWork.files`, the same `FileTree` a clone fills, then its README. `L` there lists that branch. Enter on a file
+  opens `RepoPopup.File` with its `commit` (`Effect.ReadRemoteFile`, at the tree's commit), and with `markdown` for
+  the README, laid out by `CommentText`; `o` opens it on GitHub and `e` does nothing. From `AppView.WIDE`, the
+  overview puts `AppView.readmeTile` beside the files. An answer after a clone was made is dropped. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
   `confirmDialog` runs. `RepoPlan.commitRefusal`, `pushRefusal` and `pullRefusal` say why a step must wait. `P`
   proposes `RepoOperation.PUSH` on a repository and shows the list elsewhere. On the issues tab, `n` opens the new issue popup
   (`RepoPopup.NewIssue`): the template chooser, then the editor (`NewIssue.Draft`, a title and a `TextEdit`; Tab moves

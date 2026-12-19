@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 0   Actions   Releases
+╭ ╭ pom.xml ─────────────────────────────────────────────────────────────────╮─╮
+│ │ pom.xml · 3 lines · xml · read-only                                      │ │
+│ │ 1 <project>                                                              │ │
+│ │ 2   <artifactId>gh-luna</artifactId>                                     │ │
+╰─│ 3 </project>                                                             │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · ←→ shift · o github · esc close                              │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  o  github  ↑↓  scroll  pgup/dn  page  ←→  shift  esc  close  q  quit  ✓ 13:00

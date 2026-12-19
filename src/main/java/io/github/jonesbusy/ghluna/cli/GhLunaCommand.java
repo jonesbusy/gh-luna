@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.cli;
 
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
+import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.NotificationsClient;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
@@ -69,6 +70,9 @@ public class GhLunaCommand implements Callable<Integer> {
     @Inject
     NotificationsClient notifications;
 
+    @Inject
+    ContentClient contents;
+
     @CommandLine.Spec
     CommandLine.Model.CommandSpec spec;
 
@@ -122,6 +126,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         actions,
                         releases,
                         notifications,
+                        contents,
                         new AppView(Theme.detect(System::getenv), VersionProvider.version()))
                 .run();
         return 0;
