@@ -3678,12 +3678,25 @@ public final class AppModel {
                 && result.operation() != PullOperation.UNAPPROVE
                 && result.operation() != PullOperation.REOPEN
                 && !result.operation().pins()) {
-            // A closed or merged item leaves the open lists now; with closed items shown, the reload
-            // brings it back with its new state
+            // A closed or merged item leaves the open lists now; a list that shows closed items keeps it in its
+            // place with its new state, rather than dropping it until the reload brings it back
             Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
+            WorkItem.State closed =
+                    result.operation() == PullOperation.MERGE || result.operation() == PullOperation.ADMIN_MERGE
+                            ? WorkItem.State.MERGED
+                            : WorkItem.State.CLOSED;
+            UnaryOperator<WorkItem> shut = item -> kept.test(item) ? item : item.withState(closed);
             Dashboard.Bulk retainedBulk = bulk.retaining(kept);
-            setOpen(open.withWork(work.withPulls(Items.filtered(work.pulls().items(), kept), now())
-                    .withIssues(Items.filtered(work.issues().items(), kept), now())
+            setOpen(open.withWork(work.withPulls(
+                            work.closedPulls()
+                                    ? Items.mapped(work.pulls().items(), shut)
+                                    : Items.filtered(work.pulls().items(), kept),
+                            now())
+                    .withIssues(
+                            work.closedIssues()
+                                    ? Items.mapped(work.issues().items(), shut)
+                                    : Items.filtered(work.issues().items(), kept),
+                            now())
                     .withBulk(retainedBulk.finished(note))));
         } else {
             setOpen(open.withWork(work.withBulk(bulk.finished(note))));

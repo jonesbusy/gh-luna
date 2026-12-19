@@ -89,6 +89,26 @@ public record WorkItem(
                 pinned, family, assignees);
     }
 
+    /** The item once it was merged, closed or reopened. */
+    public WorkItem withState(State value) {
+        return new WorkItem(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                value,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees);
+    }
+
     /** The item once its assignees changed. */
     public WorkItem withAssignees(List<String> logins) {
         return new WorkItem(
