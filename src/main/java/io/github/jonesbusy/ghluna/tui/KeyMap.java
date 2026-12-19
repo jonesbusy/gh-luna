@@ -785,6 +785,7 @@ public final class KeyMap {
                 hints.add(new Hint("x", closed ? "close or reopen" : "close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));
+                hints.add(new Hint("P", "pin or unpin"));
             }
         }
         hints.add(new Hint("?", "help"));
@@ -799,7 +800,7 @@ public final class KeyMap {
      */
     /**
      * {@code unapprove} is whether the user's approval stands, so A may withdraw it; {@code reopen} is whether x would
-     * reopen a closed item.
+     * reopen a closed item; {@code pin} is what P would do to an issue, pin or unpin, when GitHub said which applies.
      */
     public record Offers(
             boolean approve,
@@ -808,12 +809,24 @@ public final class KeyMap {
             boolean assign,
             boolean unassign,
             boolean unapprove,
-            boolean reopen) {
+            boolean reopen,
+            Optional<PullOperation> pin) {
 
         public static final Offers NONE = new Offers(false, Optional.empty(), false, false, false);
 
         public Offers(boolean approve, Optional<PullOperation> merge, boolean close, boolean assign, boolean unassign) {
             this(approve, merge, close, assign, unassign, false, false);
+        }
+
+        public Offers(
+                boolean approve,
+                Optional<PullOperation> merge,
+                boolean close,
+                boolean assign,
+                boolean unassign,
+                boolean unapprove,
+                boolean reopen) {
+            this(approve, merge, close, assign, unassign, unapprove, reopen, Optional.empty());
         }
     }
 
@@ -1017,6 +1030,7 @@ public final class KeyMap {
             hints.add(new Hint("n", "sub-issue"));
             hints.add(new Hint("K", "relations"));
         }
+        offers.pin().ifPresent(pin -> hints.add(new Hint("P", pin == PullOperation.PIN ? "pin" : "unpin")));
         hints.add(new Hint("↑↓", "comments"));
         if (read) {
             hints.add(new Hint("enter", "read"));

@@ -957,7 +957,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (load.parts().contains(IssueScreen.Part.HEAD)) {
             part(
                     () -> {
-                        Issue issue = withMyReactions(pulls.issue(load.repo(), number));
+                        Issue issue = issueHead(load.repo(), number);
                         return () -> model.onIssueHead(id, issue);
                     },
                     message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message));
@@ -990,6 +990,10 @@ public final class GhLunaApp extends ToolkitApp {
             case REOPEN -> {
                 pulls.reopenIssue(run.repo(), run.number());
                 yield "Reopened #" + run.number();
+            }
+            case PIN, UNPIN -> {
+                pulls.pin(run.repo(), run.number(), run.operation() == PullOperation.PIN);
+                yield pinnedMessage(run.operation(), run.number());
             }
             case RELATE -> {
                 if (!(run.change().orElse(null) instanceof PullChange.Relate relate)) {
@@ -1463,6 +1467,24 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    /**
+     * The issue, with whether it is pinned, read beside it: only GraphQL says. When that cannot be read, P is not
+     * offered.
+     */
+    private Issue issueHead(RepoRef repo, int number) throws IOException {
+        CompletableFuture<Optional<Boolean>> pinned = CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return Optional.of(pulls.pinned(repo, number));
+                    } catch (IOException | RuntimeException unreadable) {
+                        return Optional.empty();
+                    }
+                },
+                Thread::startVirtualThread);
+        Issue issue = withMyReactions(pulls.issue(repo, number));
+        return pinned.join().map(issue::withPinned).orElse(issue);
+    }
+
     /** The issue with the reactions on its description that are the user's, which REST does not say. */
     private Issue withMyReactions(Issue issue) {
         return descriptionReactions(issue.repo(), issue.number())
@@ -1715,7 +1737,9 @@ public final class GhLunaApp extends ToolkitApp {
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
                     RERUN_CHECK,
-                    RELATE -> throw new IllegalStateException("Not a shared change");
+                    RELATE,
+                    PIN,
+                    UNPIN -> throw new IllegalStateException("Not a shared change");
         };
     }
 
@@ -1746,12 +1770,17 @@ public final class GhLunaApp extends ToolkitApp {
      * keep the order they were marked in.
      */
     private void performBulk(AppModel.Effect.RunBulk run) {
-        List<BulkResult.Outcome> outcomes = throttledAll(
-                run.items(),
-                BULK_PARALLELISM,
-                item -> run.operation() == PullOperation.RELABEL
-                        ? relabelOutcome(item, run.labels())
-                        : bulkOutcome(run.operation(), item));
+        // GitHub lists pinned issues in the order they were pinned, so they go one after the other, as marked
+        List<BulkResult.Outcome> outcomes = run.operation().pins()
+                ? run.items().stream()
+                        .map(item -> bulkOutcome(run.operation(), item))
+                        .toList()
+                : throttledAll(
+                        run.items(),
+                        BULK_PARALLELISM,
+                        item -> run.operation() == PullOperation.RELABEL
+                                ? relabelOutcome(item, run.labels())
+                                : bulkOutcome(run.operation(), item));
         BulkResult done =
                 new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
         post(() -> run(model.onBulkDone(done, run.labels())));
@@ -1788,6 +1817,11 @@ public final class GhLunaApp extends ToolkitApp {
             // An issue closes as completed or as not planned, or reopens; it is read first, as a pull request is, so
             // one
             // already in that state is reported
+            if (item.kind() == WorkItem.Kind.ISSUE && operation.pins()) {
+                pulls.pin(item.repo(), item.number(), operation == PullOperation.PIN);
+                return new BulkResult.Outcome(
+                        item.repo(), item.number(), true, pinnedMessage(operation, item.number()));
+            }
             if (item.kind() == WorkItem.Kind.ISSUE) {
                 if (!operation.closes() && operation != PullOperation.REOPEN) {
                     return new BulkResult.Outcome(
@@ -1870,13 +1904,19 @@ public final class GhLunaApp extends ToolkitApp {
                         COPILOT_REVIEW,
                         APPROVE_RUNS,
                         RERUN_CHECK,
-                        RELATE -> throw new IllegalStateException("Not a bulk change");
+                        RELATE,
+                        PIN,
+                        UNPIN -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {
             return new BulkResult.Outcome(
                     item.repo(), item.number(), false, operation.label() + " failed: " + messageOf(failure));
         }
+    }
+
+    private static String pinnedMessage(PullOperation operation, int number) {
+        return (operation == PullOperation.PIN ? "Pinned #" : "Unpinned #") + number;
     }
 
     /** Pull requests changed at once in a bulk run: enough to finish a batch quickly, few enough to stay polite to GitHub. */

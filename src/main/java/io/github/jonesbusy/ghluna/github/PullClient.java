@@ -180,6 +180,42 @@ public class PullClient {
         patch(repo, ISSUES, number, "state", "open");
     }
 
+    /** Blocking. Whether the issue is pinned to its repository: only GraphQL says. */
+    public boolean pinned(RepoRef repo, int number) throws IOException {
+        return pinState(repo, number).path("isPinned").asBoolean(false);
+    }
+
+    /**
+     * Blocking. Pins the issue to its repository with GraphQL's {@code pinIssue}, or unpins it with {@code unpinIssue}.
+     * It is read first, so one already in that state is reported; GitHub's own reason is shown when it refuses, as it
+     * does once the repository has as many pinned issues as it allows.
+     */
+    public void pin(RepoRef repo, int number, boolean pin) throws IOException {
+        JsonNode issue = pinState(repo, number);
+        String id = text(issue, "id");
+        if (id.isEmpty()) {
+            throw new IOException("GitHub did not find issue #" + number);
+        }
+        if (issue.path("isPinned").asBoolean(false) == pin) {
+            throw new IOException("#" + number + " is already " + (pin ? "pinned" : "unpinned"));
+        }
+        String mutation = pin ? "pinIssue" : "unpinIssue";
+        graphql(
+                "mutation($id: ID!) { " + mutation + "(input: {issueId: $id}) { issue { isPinned } } }",
+                Map.of("id", id));
+    }
+
+    private JsonNode pinState(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("number", number);
+        return graphql("""
+                        query($owner: String!, $name: String!, $number: Int!) {
+                          repository(owner: $owner, name: $name) { issue(number: $number) { id isPinned } }
+                        }""", variables).path("data").path("repository").path("issue");
+    }
+
     /** Blocking. Gives the issue a new title; nothing else about it changes. */
     public void renameIssue(RepoRef repo, int number, String title) throws IOException {
         patch(repo, ISSUES, number, "title", requireTitle(title));

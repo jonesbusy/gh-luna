@@ -138,6 +138,9 @@ public final class PullPlan {
         if (operation == PullOperation.RELATE) {
             return Optional.of("Only an issue has a parent, sub-issues and dependencies");
         }
+        if (operation.pins()) {
+            return Optional.of("Only an issue can be pinned");
+        }
         PullRequest pull = detail.get().pull();
         String name = "#" + pull.number();
         if (operation == PullOperation.COPILOT_REVIEW && pull.state() != WorkItem.State.OPEN) {
@@ -381,6 +384,7 @@ public final class PullPlan {
             case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
             case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
             case RELATE -> "Change a relationship of #" + pull.number() + "?";
+            case PIN, UNPIN -> operation.label() + " #" + pull.number() + "?";
         };
     }
 

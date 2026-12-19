@@ -4,12 +4,13 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * One issue as GitHub reports it. {@code stateReason} is GitHub's word for why it closed: completed, not_planned or
  * duplicate, empty while it is open or when GitHub does not say. {@code body} is the description, in Markdown.
  * {@code labelColors} holds GitHub's colour of each label, as {@code 0xRRGGBB}. {@code reactions} are the reactions on
- * the description.
+ * the description. {@code pinned} says whether it is pinned to its repository, empty when GitHub did not say.
  */
 public record Issue(
         RepoRef repo,
@@ -24,15 +25,49 @@ public record Issue(
         List<String> labels,
         String body,
         Map<String, Integer> labelColors,
-        ReactionTally reactions) {
+        ReactionTally reactions,
+        Optional<Boolean> pinned) {
 
     public Issue {
+        pinned = pinned == null ? Optional.empty() : pinned;
         reactions = reactions == null ? ReactionTally.NONE : reactions;
         labelColors = Map.copyOf(labelColors);
         assignees = List.copyOf(assignees);
         labels = List.copyOf(labels);
         stateReason = stateReason == null ? "" : stateReason;
         body = body == null ? "" : body;
+    }
+
+    /** An issue whose pinned state is not known. */
+    public Issue(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            String stateReason,
+            Instant createdAt,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors,
+            ReactionTally reactions) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                stateReason,
+                createdAt,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                reactions,
+                Optional.empty());
     }
 
     /** An issue without reactions on its description. */
@@ -80,7 +115,27 @@ public record Issue(
                 labels,
                 body,
                 labelColors,
-                value);
+                value,
+                pinned);
+    }
+
+    /** The same issue, pinned to its repository or not. */
+    public Issue withPinned(boolean value) {
+        return new Issue(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                stateReason,
+                createdAt,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                reactions,
+                Optional.of(value));
     }
 
     /** An issue whose labels come without GitHub's colours. */

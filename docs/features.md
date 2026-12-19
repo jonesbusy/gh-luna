@@ -262,6 +262,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   (`c`).
 - **Pinned issues** (at most three) come first in the issues tab in the default order, as on GitHub. Their status
   column reads `pinned`, they are never hidden as stale, and `/is:pinned` lists only them.
+- **Pin and unpin:** `P` pins an issue to its repository, or unpins a pinned one. On the issue's screen the status bar
+  says which (`P pin` or `P unpin`); on the issues tab, `P` acts on the marked issues, or the one under the cursor, and
+  unpins them when every one is pinned. Each is read again first, so one already in that state is reported. GitHub
+  allows three pinned issues: past that, it refuses and gh-luna shows its reason.
 
 ## Comments
 
@@ -326,6 +330,8 @@ marks.
 - **Draft or ready:** `t` marks drafts ready for review, or converts ready pull requests to drafts. It acts on the
   marked pull requests, or on the one under the cursor, and the marks must be all drafts or all ready.
 - **Close or assign issues**, as completed or not planned.
+- **Pin or unpin issues:** `P` pins the marked issues one after the other, in the order marked, or unpins them when
+  every one is pinned.
 - **Reopen:** `x` reopens the marked items when every one is closed without a merge (show them with `c` on the pull
   requests or issues tab), and closes them otherwise. Each is read again first, so one already open or merged is
   reported instead.
@@ -361,7 +367,7 @@ The full list of writes:
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
-  completed or not planned, reopen, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
+  completed or not planned, reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
   reactions on the description or a comment.

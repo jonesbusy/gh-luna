@@ -35,7 +35,9 @@
   that replaces them all; a bulk label change makes the same calls on each item, from the labels the list showed) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
   rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed or as not planned
   (`PATCH .../issues/{n}`, `state` and `state_reason`), reopen (`PATCH .../issues/{n}`, `state` `open` only, in
-  `PullClient.reopenIssue`) and the same label changes, and on a pull request or an issue, adding or removing the signed-in
+  `PullClient.reopenIssue`), pin and unpin (GraphQL `pinIssue` and `unpinIssue` in `PullClient.pin`, after it reads
+  the issue's `id` and `isPinned` again; GitHub's refusal past its limit of pinned issues is shown as it words it) and
+  the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
@@ -75,6 +77,9 @@
   `current_user_can_bypass` as `always`, `pull_requests_only` or `exempt`. GraphQL's `viewerCanMergeAsAdmin` is the
   last resort, for classic branch protection: it is false for a bypass limited to pull requests. All of it is asked by
   `PullClient.pull` only for an open, blocked pull request.
+- Whether an issue is pinned is GraphQL's `isPinned`, read beside the issue head (`PullClient.pinned`, never a
+  failure: unread, `Issue.pinned` is empty and `P` is not offered). The issues tab knows it from the pinned issues it
+  lists first (`WorkItem.pinned`).
 - Linked items are read with GraphQL, which alone has them: `closingIssuesReferences` of a pull request
   (`PullClient.closingIssues`), and of an issue its `parent`, its `subIssues`, its `blockedBy` and `blocking`
   dependencies and its `closedByPullRequestsReferences`, closed pull requests included, in one query
