@@ -147,6 +147,9 @@ public final class PullPlan {
         if (operation == PullOperation.DELETE_BRANCH) {
             return deleteBranchRefusal(pull, name);
         }
+        if (operation == PullOperation.REOPEN) {
+            return reopenRefusal(name, pull.state());
+        }
         // GitHub lets a closed or merged pull request be renamed, relabelled, commented on and assigned
         if (operation.edit()) {
             return Optional.empty();
@@ -160,7 +163,7 @@ public final class PullPlan {
             return Optional.of(
                     pull.state() == WorkItem.State.MERGED
                             ? name + " is already merged"
-                            : name + " is closed: reopen it on GitHub first");
+                            : name + " is closed: reopen it with x first");
         }
         if (operation == PullOperation.APPROVE
                 && login.filter(pull.author()::equalsIgnoreCase).isPresent()) {
@@ -214,6 +217,15 @@ public final class PullPlan {
         return Optional.empty();
     }
 
+    /** Only a closed pull request that was not merged can open again: a merged one stays merged. */
+    static Optional<String> reopenRefusal(String name, WorkItem.State state) {
+        return switch (state) {
+            case OPEN -> Optional.of(name + " is already open");
+            case MERGED -> Optional.of(name + " is merged: a merged pull request cannot be reopened");
+            case CLOSED -> Optional.empty();
+        };
+    }
+
     /**
      * The branch of an open pull request can take its base branch, unless they conflict. Whether it is behind is not
      * always known, as GitHub says "behind" only where branch protection asks for an up-to-date branch: GitHub
@@ -224,7 +236,7 @@ public final class PullPlan {
             return Optional.of(
                     pull.state() == WorkItem.State.MERGED
                             ? name + " is already merged"
-                            : name + " is closed: reopen it on GitHub first");
+                            : name + " is closed: reopen it with x first");
         }
         if (conflicts(pull)) {
             return Optional.of(name + " conflicts with " + pull.base() + ": resolve the conflicts first");
@@ -351,6 +363,7 @@ public final class PullPlan {
             case CONVERT_TO_DRAFT ->
                 "Convert #" + pull.number() + " to a draft? It cannot merge until it is marked ready again.";
             case CLOSE, CLOSE_NOT_PLANNED -> "Close #" + pull.number() + " without merging it?";
+            case REOPEN -> "Reopen #" + pull.number() + "?";
             case ASSIGN -> "Assign #" + pull.number() + " to you?";
             case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";
             case RENAME -> "Rename #" + pull.number() + "?";

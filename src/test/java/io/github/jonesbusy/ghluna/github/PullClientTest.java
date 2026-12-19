@@ -455,6 +455,14 @@ class PullClientTest {
     }
 
     @Test
+    void reopenSendsAStateChangeToOpen() throws IOException {
+        reply("PATCH", PULL, 200, "{\"state\":\"open\"}");
+        client(Optional.of(TOKEN)).reopen(REPO, 42);
+        assertEquals(List.of("PATCH " + PULL), requests);
+        assertEquals("{\"state\":\"open\"}", lastBody);
+    }
+
+    @Test
     void mergeSendsTheHeadItWasShownAndReturnsGitHubsMessage() throws IOException {
         reply(
                 "PUT",
@@ -1040,6 +1048,14 @@ class PullClientTest {
         client(Optional.of(TOKEN)).closeIssue(REPO, 7, CloseReason.NOT_PLANNED);
         assertEquals(List.of("PATCH /repos/octocat/gh-luna/issues/7"), requests);
         assertEquals("{\"state\":\"closed\",\"state_reason\":\"not_planned\"}", lastBody);
+    }
+
+    @Test
+    void reopenIssueSendsOnlyTheOpenState() throws IOException {
+        reply("PATCH", "/repos/octocat/gh-luna/issues/7", 200, "{}");
+        client(Optional.of(TOKEN)).reopenIssue(REPO, 7);
+        assertEquals(List.of("PATCH /repos/octocat/gh-luna/issues/7"), requests);
+        assertEquals("{\"state\":\"open\"}", lastBody);
     }
 
     @Test

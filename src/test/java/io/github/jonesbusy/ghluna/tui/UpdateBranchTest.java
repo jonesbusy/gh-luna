@@ -116,7 +116,7 @@ class UpdateBranchTest {
         closed.update(Command.BRANCHES);
         assertTrue(detail(closed).popup().isEmpty());
         assertEquals(
-                "#42 is closed: reopen it on GitHub first",
+                "#42 is closed: reopen it with x first",
                 detail(closed).note().orElseThrow().text());
 
         AppModel dirty = pullWith(PullFixtures.pull(WorkItem.State.OPEN, false, Optional.of(false), "dirty", false));

@@ -210,6 +210,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   after the pull request was read. GitHub can restore the branch from the pull request page.
 - **Approve, close, draft:** `a` approves, `x` closes without merging, `t` marks a draft ready for review or converts
   it back to a draft.
+- **Reopen:** on a closed pull request, `x` reopens it. A merged pull request cannot be reopened, and GitHub refuses
+  one whose branch or fork is gone.
 - **Withdraw an approval:** `A` dismisses your latest review when it approves, then asks for your review again, so the
   pull request is back in *Review requested*. GitHub shows the dismissal on the pull request with its reason. It is
   offered once the reviews show your approval; on the dashboard, `A` acts on the marked pull requests or the one under
@@ -244,6 +246,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   tile at once, before GitHub's search lists it.
 - **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back).
   It works on the issue's screen, on the issues tab, or on the dashboard.
+- **Reopen issues:** on a closed issue, `x` reopens it, on its screen or on the issues tab with closed issues shown
+  (`c`).
 - **Pinned issues** (at most three) come first in the issues tab in the default order, as on GitHub. Their status
   column reads `pinned`, they are never hidden as stale, and `/is:pinned` lists only them.
 
@@ -310,6 +314,9 @@ marks.
 - **Draft or ready:** `t` marks drafts ready for review, or converts ready pull requests to drafts. It acts on the
   marked pull requests, or on the one under the cursor, and the marks must be all drafts or all ready.
 - **Close or assign issues**, as completed or not planned.
+- **Reopen:** `x` reopens the marked items when every one is closed without a merge (show them with `c` on the pull
+  requests or issues tab), and closes them otherwise. Each is read again first, so one already open or merged is
+  reported instead.
 - **Labels:** `l` opens the label picker for the marked items, all of one repository. The labels every item has start
   ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent
   as adds and removes per item, so a label added on GitHub since the list was read stays.
@@ -339,9 +346,9 @@ The full list of writes:
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
-  ready or convert to a draft, close without merging, ask Copilot
+  ready or convert to a draft, close without merging, reopen a closed one that was not merged, ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
-- **Issues:** create one (from a template or blank), close as completed or not planned.
+- **Issues:** create one (from a template or blank), close as completed or not planned, reopen.
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
   reactions on the description or a comment.
@@ -351,4 +358,4 @@ The full list of writes:
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.
 
-It never edits a comment, comments on the diff, reopens anything, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
+It never edits a comment, comments on the diff, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.

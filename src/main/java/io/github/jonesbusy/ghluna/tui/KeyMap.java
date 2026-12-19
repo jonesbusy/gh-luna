@@ -757,7 +757,7 @@ public final class KeyMap {
             hints.add(new Hint("c", closed ? "open only" : "show closed"));
             if (section == Section.PULLS) {
                 hints.add(new Hint("space", "mark"));
-                hints.add(new Hint("a m x", "approve, merge or close"));
+                hints.add(new Hint("a m x", closed ? "approve, merge, close or reopen" : "approve, merge or close"));
                 hints.add(new Hint("t", "draft/ready"));
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));
@@ -765,7 +765,7 @@ public final class KeyMap {
             if (section == Section.ISSUES) {
                 hints.add(new Hint("n", "new issue"));
                 hints.add(new Hint("space", "mark"));
-                hints.add(new Hint("x", "close"));
+                hints.add(new Hint("x", closed ? "close or reopen" : "close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));
             }
@@ -780,19 +780,23 @@ public final class KeyMap {
      *
      * @param merge the first row of the merge popup, which names the m key; empty when m has nothing to offer
      */
-    /** {@code unapprove} is whether the user's approval stands, so A may withdraw it. */
+    /**
+     * {@code unapprove} is whether the user's approval stands, so A may withdraw it; {@code reopen} is whether x would
+     * reopen a closed item.
+     */
     public record Offers(
             boolean approve,
             Optional<PullOperation> merge,
             boolean close,
             boolean assign,
             boolean unassign,
-            boolean unapprove) {
+            boolean unapprove,
+            boolean reopen) {
 
         public static final Offers NONE = new Offers(false, Optional.empty(), false, false, false);
 
         public Offers(boolean approve, Optional<PullOperation> merge, boolean close, boolean assign, boolean unassign) {
-            this(approve, merge, close, assign, unassign, false);
+            this(approve, merge, close, assign, unassign, false, false);
         }
     }
 
@@ -891,6 +895,9 @@ public final class KeyMap {
         if (offers.close()) {
             hints.add(new Hint("x", "close"));
         }
+        if (offers.reopen()) {
+            hints.add(new Hint("x", "reopen"));
+        }
         draft.ifPresent(
                 operation -> hints.add(new Hint("t", operation == PullOperation.MARK_READY ? "ready" : "draft")));
         if (offers.assign()) {
@@ -965,6 +972,9 @@ public final class KeyMap {
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to issues"));
         if (offers.close()) {
             hints.add(new Hint("x", "close"));
+        }
+        if (offers.reopen()) {
+            hints.add(new Hint("x", "reopen"));
         }
         if (offers.assign()) {
             hints.add(new Hint("i", "assign me"));

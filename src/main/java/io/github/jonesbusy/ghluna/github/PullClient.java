@@ -175,6 +175,11 @@ public class PullClient {
         patch(repo, ISSUES, number, "state", "closed", "state_reason", reason.apiValue());
     }
 
+    /** Blocking. Reopens a closed issue; GitHub records the reason as reopened. */
+    public void reopenIssue(RepoRef repo, int number) throws IOException {
+        patch(repo, ISSUES, number, "state", "open");
+    }
+
     /** Blocking. Gives the issue a new title; nothing else about it changes. */
     public void renameIssue(RepoRef repo, int number, String title) throws IOException {
         patch(repo, ISSUES, number, "title", requireTitle(title));
@@ -1126,6 +1131,14 @@ public class PullClient {
     /** Blocking. Closes the pull request without merging it. GitHub refuses it when it is already closed or merged. */
     public void close(RepoRef repo, int number) throws IOException {
         patch(repo, PULLS, number, "state", "closed");
+    }
+
+    /**
+     * Blocking. Reopens a closed pull request. GitHub refuses it when the pull request is merged, or when its head
+     * branch or its fork is gone.
+     */
+    public void reopen(RepoRef repo, int number) throws IOException {
+        patch(repo, PULLS, number, "state", "open");
     }
 
     /**

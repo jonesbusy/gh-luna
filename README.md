@@ -31,9 +31,9 @@ confirm it.
   once, here and on the remote, update the default branch without leaving yours, or pull your own. From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, or change visibility, on one repository or up to 20 marked ones.
 - **Pull requests:** reviews, checks, diff, commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
-  update the branch (merge commit or rebase), delete it once merged, toggle draft, re-run a flaky check, or ask Copilot
+  update the branch (merge commit or rebase), delete it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
-- **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates. `J` jumps
+- **Issues:** read, comment, label, assign, close or reopen, and create new ones from the repository's templates. `J` jumps
   between an issue, its parent and sub-issues, and the pull requests that close it.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
@@ -41,7 +41,7 @@ confirm it.
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.
 - **Releases:** notes, assets and download links copied to the clipboard.
-- **Bulk changes:** mark items with `space`, then approve, merge, close, draft, label or assign them all at once. On
+- **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On
   the repository list, a change that is hard to take back waits until you type what it does (`delete 3 forks`).
 - **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort.
 - **Works offline:** lists are cached on disk and shown instantly, and the `local` scope needs no token at all.

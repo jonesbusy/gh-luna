@@ -986,6 +986,10 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.closeIssue(run.repo(), run.number(), closeReason(run.operation()));
                 yield closedMessage(run.operation(), run.number());
             }
+            case REOPEN -> {
+                pulls.reopenIssue(run.repo(), run.number());
+                yield "Reopened #" + run.number();
+            }
             case APPROVE, UNAPPROVE, MERGE, ADMIN_MERGE ->
                 throw new IllegalStateException(run.operation().label() + " is for pull requests");
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
@@ -1513,6 +1517,10 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Closed #" + run.number();
             }
             case CLOSE_NOT_PLANNED -> throw new IllegalStateException("A pull request has no close reason");
+            case REOPEN -> {
+                pulls.reopen(run.repo(), run.number());
+                yield "Reopened #" + run.number();
+            }
             case COPILOT_REVIEW -> {
                 if (!(run.change().orElse(null) instanceof PullChange.CopilotReview review)) {
                     throw new IllegalStateException("No effort chosen for #" + run.number());
@@ -1684,6 +1692,7 @@ public final class GhLunaApp extends ToolkitApp {
                     CONVERT_TO_DRAFT,
                     CLOSE,
                     CLOSE_NOT_PLANNED,
+                    REOPEN,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
                     RERUN_CHECK -> throw new IllegalStateException("Not a shared change");
@@ -1756,14 +1765,23 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.unassign(item.repo(), item.number());
                 return new BulkResult.Outcome(item.repo(), item.number(), true, "Unassigned #" + item.number());
             }
-            // An issue closes as completed or as not planned; it is read first, as a pull request is, so a closed one
-            // is reported
+            // An issue closes as completed or as not planned, or reopens; it is read first, as a pull request is, so
+            // one
+            // already in that state is reported
             if (item.kind() == WorkItem.Kind.ISSUE) {
-                if (!operation.closes()) {
+                if (!operation.closes() && operation != PullOperation.REOPEN) {
                     return new BulkResult.Outcome(
                             item.repo(), item.number(), false, operation.label() + " is for pull requests");
                 }
                 Issue issue = pulls.issue(item.repo(), item.number());
+                if (operation == PullOperation.REOPEN) {
+                    if (issue.state() == WorkItem.State.OPEN) {
+                        return new BulkResult.Outcome(
+                                item.repo(), item.number(), false, "#" + item.number() + " is already open");
+                    }
+                    pulls.reopenIssue(item.repo(), item.number());
+                    return new BulkResult.Outcome(item.repo(), item.number(), true, "Reopened #" + item.number());
+                }
                 if (issue.state() != WorkItem.State.OPEN) {
                     return new BulkResult.Outcome(
                             item.repo(), item.number(), false, "#" + item.number() + " is already closed");
@@ -1801,6 +1819,10 @@ public final class GhLunaApp extends ToolkitApp {
                 case CLOSE -> {
                     pulls.close(item.repo(), item.number());
                     yield "Closed #" + item.number();
+                }
+                case REOPEN -> {
+                    pulls.reopen(item.repo(), item.number());
+                    yield "Reopened #" + item.number();
                 }
                 case MARK_READY -> {
                     pulls.markReady(item.repo(), item.number());

@@ -91,7 +91,9 @@
   pull requests, or on the one under the cursor when nothing is marked. `i` and `u` assign or unassign the user on the marked items, or on the one under the cursor. The
   repository pull requests and issues tabs do the same, each on its own marks. The bulk proposal waits in the
   confirmation popup until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
-  between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). `t` proposes `MARK_READY` or
+  between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). `x` proposes `REOPEN` instead on
+  a closed (not merged) item, or on marks that are all closed; on a pull request or an issue screen it does the same
+  from the state read (`PullPlan.reopenRefusal`). `t` proposes `MARK_READY` or
   `CONVERT_TO_DRAFT` from the items' `draft` flag, refused when the marks mix drafts and ready pull requests. `l` opens the bulk label picker
   (`BulkLabels`, held in `Dashboard.Bulk.labels` and shown by `AppState.bulkLabels()`): the ticked labels are what each
   item ends with, Enter proposes `RELABEL` with them in `Proposal.labels`, and the picker waits behind the confirmation

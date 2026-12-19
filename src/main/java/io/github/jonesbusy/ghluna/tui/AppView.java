@@ -2106,7 +2106,8 @@ public final class AppView {
                         PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty(),
-                        PullPlan.approvedBy(detail, login));
+                        PullPlan.approvedBy(detail, login),
+                        PullPlan.refusal(detail, PullOperation.REOPEN).isEmpty());
         return linkedHints(
                 pull,
                 KeyMap.pullHints(
@@ -2492,6 +2493,9 @@ public final class AppView {
                         IssuePlan.refusal(issue.head(), PullOperation.ASSIGN, login)
                                 .isEmpty(),
                         IssuePlan.refusal(issue.head(), PullOperation.UNASSIGN, login)
+                                .isEmpty(),
+                        false,
+                        IssuePlan.refusal(issue.head(), PullOperation.REOPEN, login)
                                 .isEmpty());
         return linkedHints(
                 issue,
@@ -2704,6 +2708,7 @@ public final class AppView {
                         : "Convert " + pulls + " to drafts? They cannot merge until they are marked ready again.";
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> proposal.operation().label() + " on " + pulls + "?";
             case CLOSE, CLOSE_NOT_PLANNED -> closeQuestion(proposal.items(), pulls, proposal.operation());
+            case REOPEN -> "Reopen " + pulls + "? Each is checked first.";
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";

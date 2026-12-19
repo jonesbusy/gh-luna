@@ -32,17 +32,26 @@ class CloseTest {
     }
 
     @Test
-    void aDraftCanBeClosedButAClosedPullRequestCannot() {
+    void aDraftCanBeClosedButAMergedPullRequestCannot() {
         AppModel draft = PullFixtures.openPull(
                 PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, true, Optional.of(true), "draft", false)));
         draft.update(Command.CLOSE);
         assertTrue(draft.state().open().work().pull().orElseThrow().proposed().isPresent());
 
-        AppModel closed = PullFixtures.openPull(PullFixtures.detail(
-                PullFixtures.pull(WorkItem.State.CLOSED, false, Optional.empty(), "unknown", false)));
-        closed.update(Command.CLOSE);
-        assertFalse(closed.state().open().work().pull().orElseThrow().proposed().isPresent());
-        assertTrue(closed.state().open().work().pull().orElseThrow().note().isPresent());
+        AppModel merged = PullFixtures.openPull(PullFixtures.detail(
+                PullFixtures.pull(WorkItem.State.MERGED, false, Optional.empty(), "unknown", false)));
+        merged.update(Command.CLOSE);
+        assertFalse(merged.state().open().work().pull().orElseThrow().proposed().isPresent());
+        assertEquals(
+                "#42 is already merged",
+                merged.state()
+                        .open()
+                        .work()
+                        .pull()
+                        .orElseThrow()
+                        .note()
+                        .orElseThrow()
+                        .text());
     }
 
     @Test
