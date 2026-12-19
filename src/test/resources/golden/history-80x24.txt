@@ -1,9 +1,9 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ History ─────────────────────────────────────────────────────────────────╮─╮
 │ │ main · 3 commits so far                                                  │ │
-│ │› 0000000 ✓ Change number 0                         alice           now   │ │
-│ │  0000001   Change number 1                         bob              1h   │ │
-╰─│  0000002 ! Change number 2                         alice            2h   │─╯
+│ │› 0000000 Change number 0                           alice           now   │ │
+│ │  0000001 Change number 1                           bob              1h   │ │
+╰─│  0000002 Change number 2                           alice            2h   │─╯
 ╭ │  More on GitHub: move down to read them                                  │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -18,7 +18,7 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ✓ Verified                                                               │ │
+│ │                                                                          │ │
 ╰─│ enter diff · b branch · o browser · esc close                            │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   ↑↓  move  enter  diff  b  branch  o  browser  esc  close  q  quit     ✓ 13:00

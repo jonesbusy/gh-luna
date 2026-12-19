@@ -9,7 +9,6 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
-import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
@@ -27,13 +26,7 @@ class BranchHistoryTest {
                 "%07d".formatted(index) + "abcdef0123456789",
                 "Change number " + index,
                 index % 2 == 0 ? "alice" : "bob",
-                TestClock.NOW.minus(Duration.ofHours(index)),
-                Optional.of(
-                        switch (index % 3) {
-                            case 0 -> Signature.VERIFIED;
-                            case 1 -> Signature.UNSIGNED;
-                            default -> Signature.unverified("bad_email");
-                        }));
+                TestClock.NOW.minus(Duration.ofHours(index)));
     }
 
     private static List<Commit> commits(int from, int count) {

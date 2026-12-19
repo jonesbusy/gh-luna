@@ -762,8 +762,7 @@ public class PullClient {
                 text(node, "sha"),
                 (end < 0 ? message : message.substring(0, end)).strip(),
                 login.isEmpty() ? text(commit.path("author"), "name") : login,
-                instant(commit.path("author"), "date"),
-                Signature.of(commit.path("verification")));
+                instant(commit.path("author"), "date"));
     }
 
     /**

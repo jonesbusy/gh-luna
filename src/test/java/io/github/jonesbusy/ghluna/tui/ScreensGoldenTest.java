@@ -19,7 +19,6 @@ import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
-import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
@@ -382,18 +381,12 @@ class ScreensGoldenTest {
         model.onCommits(
                 load.requestId(),
                 List.of(
-                        new Commit(
-                                "0123456789abcdef",
-                                "Add the thing",
-                                "alice",
-                                NOW.minus(Duration.ofDays(2)),
-                                Optional.of(Signature.VERIFIED)),
+                        new Commit("0123456789abcdef", "Add the thing", "alice", NOW.minus(Duration.ofDays(2))),
                         new Commit(
                                 "fedcba9876543210",
                                 "Fix the review comments on the thing and a very long headline",
                                 "bob",
-                                NOW.minus(Duration.ofHours(3)),
-                                Optional.of(Signature.unverified("unknown_key")))));
+                                NOW.minus(Duration.ofHours(3)))));
         model.update(Command.MOVE_DOWN);
         assertGolden("pull-commits-80x24.txt", model, 80, 24);
 
