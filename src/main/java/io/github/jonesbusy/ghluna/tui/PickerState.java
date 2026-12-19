@@ -146,6 +146,70 @@ public record PickerState(
                 marked);
     }
 
+    /**
+     * The list read again after a change made from it: the rows, their marks of a repository GitHub lost and the cursor
+     * stay until the answers replace them, so the list neither empties nor jumps to its top meanwhile.
+     */
+    public PickerState withReload(long newRequestId) {
+        return new PickerState(
+                root,
+                newRequestId,
+                false,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                Context.closed(),
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                sort,
+                List.of(),
+                marked);
+    }
+
+    /** Without the clones in {@code folders}, deleted from the disk: their rows go before the scan says so. */
+    public PickerState withoutClones(Set<Path> folders) {
+        return new PickerState(
+                root,
+                requestId,
+                scanned,
+                locals.stream().filter(clone -> !folders.contains(clone.path())).toList(),
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                sort,
+                remembered.stream()
+                        .filter(clone -> !folders.contains(clone.path()))
+                        .toList(),
+                marked);
+    }
+
+    /** The cursor on the repository it was on in {@code before}, when this list still has it. */
+    PickerState anchoredTo(PickerState before) {
+        Optional<RepoRef> shown = before.selected().map(Entry::repo);
+        if (shown.isEmpty()) {
+            return this;
+        }
+        List<Row> rows = rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index) instanceof Row.Item item && item.entry().repo().equals(shown.get())) {
+                return index == cursor ? this : withCursor(index);
+            }
+        }
+        return this;
+    }
+
     /** GitHub's "not found" for local clones of this load: their rows say the repository is gone. */
     public PickerState withGone(Set<RepoRef> value) {
         return new PickerState(
@@ -209,6 +273,10 @@ public record PickerState(
     }
 
     public PickerState withRemote(RepoListing listing) {
+        // A list read again keeps the full list it had until the last page, rather than growing back page by page
+        if (listing instanceof RepoListing.Partial && remote.orElse(null) instanceof RepoListing.Listed) {
+            return this;
+        }
         return new PickerState(
                 root,
                 requestId,

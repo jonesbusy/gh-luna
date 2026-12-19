@@ -74,7 +74,32 @@ public final class DiffText {
         return layout(diff.files().orElse(List.of()), diff.conflicts(), width, onGitHub);
     }
 
+    /** The last diff laid out, by its files and settings: each key press draws the screen again, the diff has not changed. */
+    private record Laid(
+            List<FileDiff> files,
+            Optional<PullPopup.Conflicts> conflicts,
+            int width,
+            boolean onGitHub,
+            Layout layout) {}
+
+    private static volatile Laid last;
+
     private static Layout layout(
+            List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, int width, boolean onGitHub) {
+        Laid cached = last;
+        if (cached != null
+                && cached.files() == files
+                && cached.conflicts() == conflicts
+                && cached.width() == width
+                && cached.onGitHub() == onGitHub) {
+            return cached.layout();
+        }
+        Layout layout = laidOut(files, conflicts, width, onGitHub);
+        last = new Laid(files, conflicts, width, onGitHub, layout);
+        return layout;
+    }
+
+    private static Layout laidOut(
             List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, int width, boolean onGitHub) {
         int room = Math.max(8, width);
         List<Row> rows = new ArrayList<>();

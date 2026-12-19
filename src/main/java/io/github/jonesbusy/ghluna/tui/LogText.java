@@ -98,6 +98,21 @@ public final class LogText {
 
     /** The lines split to {@code width}: a line wider than the popup is split, never cut. */
     public static Layout layout(List<Line> lines, int width) {
+        Laid cached = last;
+        if (cached != null && cached.lines() == lines && cached.width() == width) {
+            return cached.layout();
+        }
+        Layout layout = laidOut(lines, width);
+        last = new Laid(lines, width, layout);
+        return layout;
+    }
+
+    /** The last log laid out, by its lines and width: each key press draws the screen again, the log has not changed. */
+    private record Laid(List<Line> lines, int width, Layout layout) {}
+
+    private static volatile Laid last;
+
+    private static Layout laidOut(List<Line> lines, int width) {
         int room = Math.max(8, width);
         List<Row> rows = new ArrayList<>();
         List<Integer> groups = new ArrayList<>();

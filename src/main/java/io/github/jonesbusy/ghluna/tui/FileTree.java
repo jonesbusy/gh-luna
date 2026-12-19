@@ -43,7 +43,7 @@ public record FileTree(Node root, Set<String> expanded, int cursor, Set<String> 
         return EMPTY.withPaths(paths);
     }
 
-    /** New paths from the clone: the open folders and the cursor are kept. */
+    /** New paths from the clone: the open folders are kept, and the cursor stays on its file while it is listed. */
     public FileTree withPaths(List<String> paths) {
         Builder top = new Builder();
         for (String path : paths) {
@@ -58,7 +58,18 @@ public record FileTree(Node root, Set<String> expanded, int cursor, Set<String> 
                 at.directory |= folder;
             }
         }
-        return new FileTree(top.build("", ""), expanded, cursor, marked);
+        FileTree next = new FileTree(top.build("", ""), expanded, cursor, marked);
+        Optional<String> shown = selected().map(row -> row.node().path());
+        if (shown.isEmpty()) {
+            return next;
+        }
+        List<Row> rows = next.rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).node().path().equals(shown.get())) {
+                return new FileTree(next.root(), expanded, index, marked);
+            }
+        }
+        return next;
     }
 
     public boolean isEmpty() {

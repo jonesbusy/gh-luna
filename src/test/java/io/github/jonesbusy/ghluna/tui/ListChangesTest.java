@@ -289,6 +289,51 @@ class ListChangesTest {
     }
 
     @Test
+    void afterAChangeTheListKeepsItsRowsAndCursorUntilGitHubsLastPage() {
+        AppModel model = list();
+        select(model, PUBLIC_B);
+        model.update(Command.MARK);
+        model.update(Command.APPROVE);
+        type(model, PUBLIC_B.fullName());
+        Effect.ChangeRepos run = assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN));
+        model.onRepoChangeStep(run.requestId(), PUBLIC_B, true, "Archived");
+        int rows = model.state().picker().rows().size();
+
+        Effect.Load load =
+                assertInstanceOf(Effect.Load.class, model.onRepoActionDone(run.requestId(), true, "1 of 1 done"));
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(rows, model.state().picker().rows().size(), "the GitHub rows stay while the list is read");
+        assertEquals(PUBLIC_B, model.state().picker().selected().orElseThrow().repo());
+        assertTrue(model.state().picker().gone().contains(GONE_A));
+        // A repository listed first now: the cursor stays on its repository, not on its row
+        RepoRef first = new RepoRef("octocat", "aaa");
+        model.onRemote(
+                load.requestId(),
+                new RepoListing.Partial("octocat", "GH_TOKEN", List.of(first, PUBLIC_A), java.util.Map.of()));
+        assertEquals(rows, model.state().picker().rows().size(), "a first page does not replace the whole list");
+        List<RepoRef> repos =
+                new ArrayList<>(List.of(first, FORK_A, FORK_B, PUBLIC_A, PUBLIC_B, SECRET, OLD, UPSTREAM));
+        model.onRemote(load.requestId(), new RepoListing.Listed("octocat", "GH_TOKEN", repos, java.util.Map.of()));
+        assertEquals(PUBLIC_B, model.state().picker().selected().orElseThrow().repo());
+    }
+
+    @Test
+    void aDeletedCloneLeavesTheListAtOnce() {
+        AppModel model = list();
+        mark(model, GONE_A);
+        model.update(Command.CLOSE);
+        type(model, GONE_A.fullName());
+        Effect.ChangeRepos run = assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN));
+        model.onRepoChangeStep(run.requestId(), GONE_A, true, "Deleted /work/gone-a.");
+
+        model.onRepoActionDone(run.requestId(), true, "1 of 1 done");
+
+        assertTrue(model.state().picker().locals().stream()
+                .noneMatch(clone -> clone.repo().equals(GONE_A)));
+    }
+
+    @Test
     void aGoneCloneOutsideTheScannedFolderIsNeverDeleted() {
         AppModel model = list();
         select(model, GONE_OUT);

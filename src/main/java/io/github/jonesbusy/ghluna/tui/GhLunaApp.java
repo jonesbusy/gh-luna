@@ -257,7 +257,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (event instanceof MouseEvent mouse) {
             Size size = runner().tuiRunner().terminal().size();
             AppState state = model.state();
-            Action action = MouseMap.actionFor(mouse, onScreen(state, size), overlay(state));
+            Action action = MouseMap.actionFor(mouse, () -> onScreen(state, size), overlay(state));
             if (action != Action.Command.NONE) {
                 run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
                 return EventResult.HANDLED;
@@ -638,16 +638,16 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** Each list is reported on its own, so a failed one does not hide the other. */
+    /** Each list is read and reported on its own, so a failed or slow one does not hide the other. */
     private void loadWork(AppModel.Effect.LoadWork load) {
         long id = load.requestId();
-        try {
-            showing(
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            pool.execute(() -> showing(
                     report -> work.pullRequests(load.repo(), load.closedPulls(), !load.fresh(), report),
-                    items -> post(() -> model.onPulls(id, items)));
-            showing(
+                    items -> post(() -> model.onPulls(id, items))));
+            pool.execute(() -> showing(
                     report -> work.issues(load.repo(), load.closedIssues(), !load.fresh(), report),
-                    items -> post(() -> model.onIssues(id, items)));
+                    items -> post(() -> model.onIssues(id, items))));
         } finally {
             post(() -> model.onWorkDone(id));
         }
@@ -1619,8 +1619,8 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * The issue, with whether it is pinned, read beside it: only GraphQL says. When that cannot be read, P is not
-     * offered.
+     * The issue, with whether it is pinned and its reactions, both read beside it: only GraphQL says. When the pin
+     * cannot be read, P is not offered.
      */
     private Issue issueHead(RepoRef repo, int number) throws IOException {
         CompletableFuture<Optional<Boolean>> pinned = CompletableFuture.supplyAsync(
@@ -1632,15 +1632,12 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 },
                 Thread::startVirtualThread);
-        Issue issue = withMyReactions(pulls.issue(repo, number));
+        // The reactions with the user's own, which REST does not say
+        CompletableFuture<Optional<ReactionTally>> reactions =
+                CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
+        Issue read = pulls.issue(repo, number);
+        Issue issue = reactions.join().map(read::withReactions).orElse(read);
         return pinned.join().map(issue::withPinned).orElse(issue);
-    }
-
-    /** The issue with the reactions on its description that are the user's, which REST does not say. */
-    private Issue withMyReactions(Issue issue) {
-        return descriptionReactions(issue.repo(), issue.number())
-                .map(issue::withReactions)
-                .orElse(issue);
     }
 
     /** The reactions on a description, with the user's own. Empty when GitHub cannot say: the screen shows none. */

@@ -495,6 +495,9 @@ public final class AppModel {
     /** Ids for repository loads and operations. Shared by all of them, so a result never matches a newer request. */
     private long sequence;
 
+    /** The read of the comments after the user's own comment was posted: the cursor then goes to it, the newest. */
+    private long postedCommentRead;
+
     /** When a list is read: staleness is measured from it. Tests pin it; the app uses the system clock. */
     private final Clock clock;
 
@@ -2280,6 +2283,16 @@ public final class AppModel {
 
     /** Opens the repository screen of an upstream or a fork, with its local clone when one was found. Esc goes home. */
     private Effect openUpstream(RepoRef repo) {
+        if (changeRunsInOpenRepo()) {
+            Optional<AppState.Upstream> popup = state.upstream();
+            if (popup.isPresent()) {
+                AppState.Upstream asked = popup.get();
+                return setUpstream(Optional.of(new AppState.Upstream(
+                        asked.requestId(), asked.fork(), List.of(), 0, Optional.of(WAIT), asked.kind())));
+            }
+            setOpen(state.open().withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
         PickerState picker = state.picker();
         state = new AppState(
                 Screen.REPOSITORY,
@@ -2547,7 +2560,7 @@ public final class AppModel {
     public void onLocals(long requestId, List<LocalClone> locals) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(picker.withLocals(locals));
+            answerList(current -> current.withLocals(locals));
         }
     }
 
@@ -2563,14 +2576,14 @@ public final class AppModel {
     public void onGone(long requestId, Set<RepoRef> gone) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(picker.withGone(gone));
+            answerList(current -> current.withGone(gone));
         }
     }
 
     public void onRemote(long requestId, RepoListing listing) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(picker.withRemote(listing));
+            answerList(current -> current.withRemote(listing));
         }
     }
 
@@ -2631,6 +2644,20 @@ public final class AppModel {
         PickerState picker = state.picker().withLoad(state.picker().requestId() + 1);
         setPicker(picker);
         return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
+    }
+
+    /** The repository list read again after a change made from it: what it shows stays until the answers come. */
+    private Effect reloadList() {
+        PickerState picker = state.picker().withReload(state.picker().requestId() + 1);
+        setPicker(picker);
+        return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
+    }
+
+    /** An answer for the list on screen; one read again keeps the cursor on its repository. */
+    private void answerList(UnaryOperator<PickerState> change) {
+        PickerState before = state.picker();
+        PickerState next = change.apply(before);
+        setPicker(before.remote().orElse(null) instanceof RepoListing.Listed ? next.anchoredTo(before) : next);
     }
 
     /** Loads the dashboard. Items already on screen stay until the new results replace them. */
@@ -3565,6 +3592,46 @@ public final class AppModel {
         return item -> result.succeeded(item.repo(), item.number()) ? item.withAssignees(logins) : item;
     }
 
+    /** Gives the user's login to each item {@code changed} holds, or takes it away. */
+    private static UnaryOperator<WorkItem> selfAssigned(Predicate<WorkItem> changed, String login, boolean assign) {
+        return item -> {
+            if (!changed.test(item) || item.assigned(login) == assign) {
+                return item;
+            }
+            List<String> logins = new ArrayList<>(item.assignees());
+            if (assign) {
+                logins.add(login);
+            } else {
+                logins.removeIf(login::equalsIgnoreCase);
+            }
+            return item.withAssignees(logins);
+        };
+    }
+
+    /**
+     * After i or u succeeded: the rows of the dashboard and of the open repository say who is assigned now, since the
+     * assignee picker starts from them and the search behind the dashboard takes a while to see the change.
+     */
+    private void showAssignment(Predicate<WorkItem> changed, PullOperation operation) {
+        Optional<String> login = state.picker().login();
+        if (!isAssignment(operation) || login.isEmpty()) {
+            return;
+        }
+        UnaryOperator<WorkItem> change = selfAssigned(changed, login.get(), operation == PullOperation.ASSIGN);
+        setDashboard(state.dashboard().withRelabelled(change));
+        if (state.open() != null) {
+            RepoWork work = state.open().work();
+            setOpen(state.open()
+                    .withWork(work.withPulls(
+                                    Items.mapped(work.pulls().items(), change),
+                                    work.pulls().filter().asOf())
+                            .withIssues(
+                                    Items.mapped(work.issues().items(), change),
+                                    work.issues().filter().asOf())
+                            .withBulk(work.bulk().relabelled(change))));
+        }
+    }
+
     /** Gives each pull request the change succeeded on its new draft state, as the lists cannot wait for the search. */
     private static UnaryOperator<WorkItem> redrafted(BulkResult result) {
         boolean draft = result.operation() == PullOperation.CONVERT_TO_DRAFT;
@@ -3587,6 +3654,7 @@ public final class AppModel {
     }
 
     private Effect onRepoBulkDone(BulkResult result, List<String> labels) {
+        showAssignment(item -> result.succeeded(item.repo(), item.number()), result.operation());
         // The dashboard lists the same items: it follows as it does after a change on the dashboard
         setDashboard(changedOnDashboard(
                 state.dashboard(), result, labels, state.picker().login()));
@@ -3624,12 +3692,25 @@ public final class AppModel {
                 && result.operation() != PullOperation.UNAPPROVE
                 && result.operation() != PullOperation.REOPEN
                 && !result.operation().pins()) {
-            // A closed or merged item leaves the open lists now; with closed items shown, the reload
-            // brings it back with its new state
+            // A closed or merged item leaves the open lists now; a list that shows closed items keeps it in its
+            // place with its new state, rather than dropping it until the reload brings it back
             Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
+            WorkItem.State closed =
+                    result.operation() == PullOperation.MERGE || result.operation() == PullOperation.ADMIN_MERGE
+                            ? WorkItem.State.MERGED
+                            : WorkItem.State.CLOSED;
+            UnaryOperator<WorkItem> shut = item -> kept.test(item) ? item : item.withState(closed);
             Dashboard.Bulk retainedBulk = bulk.retaining(kept);
-            setOpen(open.withWork(work.withPulls(Items.filtered(work.pulls().items(), kept), now())
-                    .withIssues(Items.filtered(work.issues().items(), kept), now())
+            setOpen(open.withWork(work.withPulls(
+                            work.closedPulls()
+                                    ? Items.mapped(work.pulls().items(), shut)
+                                    : Items.filtered(work.pulls().items(), kept),
+                            now())
+                    .withIssues(
+                            work.closedIssues()
+                                    ? Items.mapped(work.issues().items(), shut)
+                                    : Items.filtered(work.issues().items(), kept),
+                            now())
                     .withBulk(retainedBulk.finished(note))));
         } else {
             setOpen(open.withWork(work.withBulk(bulk.finished(note))));
@@ -3638,6 +3719,7 @@ public final class AppModel {
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
+        showAssignment(item -> result.succeeded(item.repo(), item.number()), result.operation());
         Dashboard changed = changedOnDashboard(
                 state.dashboard(), result, labels, state.picker().login());
         Note note = new Note(result.allOk(), result.summary());
@@ -4386,6 +4468,25 @@ public final class AppModel {
                 || pull.running().filter(id -> id == requestId).isEmpty()) {
             return Effect.NONE;
         }
+        state.picker()
+                .login()
+                .ifPresent(login -> setDashboard(state.dashboard()
+                        .withOpened(new WorkItem(
+                                WorkItem.Kind.PULL_REQUEST,
+                                repo,
+                                created.number(),
+                                pull.message().title().text().strip(),
+                                login,
+                                WorkItem.State.OPEN,
+                                false,
+                                Optional.empty(),
+                                List.of(),
+                                now(),
+                                created.url(),
+                                Map.of(),
+                                false,
+                                Family.NONE,
+                                List.of()))));
         if (!repo.equals(open.repo())) {
             setOpen(open.withNote(Optional.of(new Note(
                             true,
@@ -6139,9 +6240,12 @@ public final class AppModel {
         List<Effect> effects = new ArrayList<>();
         if (open.work().popup().orElse(null) instanceof RepoPopup.File file
                 && file.path().equals(path)) {
-            effects.add(openFile(path));
+            long id = nextId();
+            setRepoPopup(Optional.of(file.rereading(id)));
+            effects.add(new Effect.ReadFile(id, checkout, path));
         }
-        if (!isBusy(state.open()) && !state.open().progress().busy()) {
+        // A read still running started before the edit: this one replaces it
+        if (!isBusy(state.open())) {
             effects.add(reloadRepo());
         }
         return effects.isEmpty() ? Effect.NONE : new Effect.Batch(effects);
@@ -6470,7 +6574,8 @@ public final class AppModel {
      * open. Each part below does the same for itself.
      */
     public void onPullDetail(long requestId, PullDetail detail) {
-        updatePullPart(detail.pull().number(), pull -> pull.withDetail(requestId, detail));
+        updatePullPart(detail.pull().number(), pull ->
+                (PullScreen) onSameComment(requestId, pull, pull.withDetail(requestId, detail)));
     }
 
     public void onPullHead(long requestId, PullRequest head) {
@@ -6503,7 +6608,28 @@ public final class AppModel {
     }
 
     public void onPullComments(long requestId, int number, List<Comment> comments) {
-        updatePullPart(number, pull -> pull.withComments(requestId, comments));
+        updatePullPart(
+                number, pull -> (PullScreen) onSameComment(requestId, pull, pull.withComments(requestId, comments)));
+    }
+
+    /**
+     * Comments read again keep the cursor on the comment it was on: a newer comment above it would otherwise move it
+     * to another, which R, H or + would then act on.
+     */
+    private DetailScreen onSameComment(long requestId, DetailScreen before, DetailScreen after) {
+        int row = before.clampedCursor();
+        List<Comment> shown = before.conversation();
+        if (after == before || requestId == postedCommentRead || shown.isEmpty() || before.isDescription(row)) {
+            return after;
+        }
+        long id = shown.get(row).id();
+        List<Comment> rows = after.conversation();
+        for (int index = 0; index < rows.size(); index++) {
+            if (id != 0 && rows.get(index).id() == id && !after.isDescription(index)) {
+                return index == after.clampedCursor() ? after : after.withCursor(index);
+            }
+        }
+        return after;
     }
 
     public void onPullLinked(long requestId, int number, List<Linked> linked) {
@@ -6537,8 +6663,10 @@ public final class AppModel {
                 pull.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
         if (result.ok()) {
-            setDashboard(
-                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
+            RepoRef repo = state.open().repo();
+            showAssignment(
+                    item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
+            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
         }
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
@@ -6547,8 +6675,8 @@ public final class AppModel {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists keep each item's assignees, which the assignee picker starts from
             case REASSIGN -> new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
-            case COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
-                loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
+            case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
+            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE, UNAPPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
@@ -6771,7 +6899,17 @@ public final class AppModel {
     }
 
     public void onIssueComments(long requestId, int number, List<Comment> comments) {
-        updateIssuePart(number, issue -> issue.withComments(requestId, comments));
+        updateIssuePart(number, issue ->
+                (IssueScreen) onSameComment(requestId, issue, issue.withComments(requestId, comments)));
+    }
+
+    private Effect postedCommentRead(Effect read) {
+        if (read instanceof Effect.LoadPull load) {
+            postedCommentRead = load.requestId();
+        } else if (read instanceof Effect.LoadIssue load) {
+            postedCommentRead = load.requestId();
+        }
+        return read;
     }
 
     public void onIssueLinked(long requestId, int number, List<Linked> linked) {
@@ -6802,12 +6940,15 @@ public final class AppModel {
                 issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
         if (result.ok()) {
-            setDashboard(
-                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
+            RepoRef repo = state.open().repo();
+            showAssignment(
+                    item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
+            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
         }
-        if (result.ok()
-                && (result.operation() == PullOperation.COMMENT
-                        || result.operation().moderates())) {
+        if (result.ok() && result.operation() == PullOperation.COMMENT) {
+            return postedCommentRead(loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS)));
+        }
+        if (result.ok() && result.operation().moderates()) {
             return loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS));
         }
         if (result.ok() && result.operation() == PullOperation.REACT) {
@@ -7431,12 +7572,17 @@ public final class AppModel {
                     state = state.withScreen(Screen.PICKER, Screen.PICKER);
                 }
             }
-            return load();
+            setPicker(state.picker()
+                    .withoutClones(bulk.targets().stream()
+                            .filter(target -> changed.contains(target.repo()))
+                            .flatMap(target -> target.folder().stream())
+                            .collect(Collectors.toSet())));
+            return reloadList();
         }
         if (onIt && state.screen() == Screen.REPOSITORY) {
-            return new Effect.Batch(List.of(load(), reloadRepo()));
+            return new Effect.Batch(List.of(reloadList(), reloadRepo()));
         }
-        return load();
+        return reloadList();
     }
 
     /** What GitHub answered a fork or a delete. After a change, the list is read again to show it. */
@@ -7459,7 +7605,7 @@ public final class AppModel {
         if (ok && done instanceof RepoAction.Delete delete && delete.folder().isPresent()) {
             return cloneDeleted(delete.repo(), delete.folder().get());
         }
-        return ok ? load() : Effect.NONE;
+        return ok ? reloadList() : Effect.NONE;
     }
 
     /** The clone is gone from the disk: the repository list takes its place, read again without it. */
@@ -7469,7 +7615,8 @@ public final class AppModel {
             state = state.withOpen(open.withPath(Optional.empty()).withGit(Optional.empty()));
         }
         state = state.withScreen(Screen.PICKER, Screen.PICKER);
-        return load();
+        setPicker(state.picker().withoutClones(Set.of(clone)));
+        return reloadList();
     }
 
     private Effect setRepoAction(Optional<RepoAction> value) {

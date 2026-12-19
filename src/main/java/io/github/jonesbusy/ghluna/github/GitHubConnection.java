@@ -7,6 +7,7 @@ import org.kohsuke.github.GitHubAbuseLimitHandler;
 import org.kohsuke.github.GitHubBuilder;
 import org.kohsuke.github.GitHubRateLimitHandler;
 import org.kohsuke.github.HttpException;
+import org.kohsuke.github.authorization.AuthorizationProvider;
 
 /** Shared setup for the read-only GitHub calls: one client builder, one mapping of HTTP errors. */
 final class GitHubConnection {
@@ -16,7 +17,8 @@ final class GitHubConnection {
     static GitHub open(String endpoint, Token token) throws IOException {
         return new GitHubBuilder()
                 .withEndpoint(endpoint)
-                .withOAuthToken(token.value())
+                // Not withOAuthToken: the library then asks GitHub for the user's login before every first call
+                .withAuthorizationProvider((AuthorizationProvider) () -> "token " + token.value())
                 // Never block the UI for minutes: report limits as errors instead of waiting
                 .withRateLimitHandler(GitHubRateLimitHandler.FAIL)
                 .withAbuseLimitHandler(GitHubAbuseLimitHandler.FAIL)

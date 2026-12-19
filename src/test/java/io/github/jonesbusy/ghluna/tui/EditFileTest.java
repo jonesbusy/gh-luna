@@ -66,6 +66,46 @@ class EditFileTest {
     }
 
     @Test
+    void backFromTheEditorTheViewerKeepsTheFileAndItsPlaceWhileItIsReadAgain() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), "line\n".repeat(200));
+        model.update(Command.PAGE_DOWN);
+        int scroll = ((RepoPopup.File) model.state().repoPopup().orElseThrow()).scroll();
+        assertTrue(scroll > 0);
+
+        Effect.Batch batch = (Effect.Batch) model.onEdited(CloneFixtures.CLONE, "README.md", Optional.empty());
+        RepoPopup.File rereading = (RepoPopup.File) model.state().repoPopup().orElseThrow();
+        assertEquals(Optional.of("line\n".repeat(200)), rereading.text());
+        assertEquals(scroll, rereading.scroll());
+
+        Effect.ReadFile again = batch.effects().stream()
+                .filter(Effect.ReadFile.class::isInstance)
+                .map(Effect.ReadFile.class::cast)
+                .findFirst()
+                .orElseThrow();
+        model.onFile(again.requestId(), "line\n".repeat(201));
+        assertEquals(scroll, ((RepoPopup.File) model.state().repoPopup().orElseThrow()).scroll());
+    }
+
+    @Test
+    void backFromTheEditorTheCloneIsReadAgainEvenWhileAnEarlierReadRuns() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.REFRESH);
+        assertTrue(model.state().open().progress().busy());
+
+        Effect edited = model.onEdited(CloneFixtures.CLONE, "README.md", Optional.empty());
+
+        assertTrue(
+                assertInstanceOf(Effect.Batch.class, edited).effects().stream()
+                        .filter(Effect.Batch.class::isInstance)
+                        .flatMap(reload -> ((Effect.Batch) reload).effects().stream())
+                        .anyMatch(Effect.LoadRepo.class::isInstance),
+                "the clone is read again");
+    }
+
+    @Test
     void anEditorThatFailsIsReported() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.onEdited(CloneFixtures.CLONE, "README.md", Optional.of("Cannot start vi: not found"));

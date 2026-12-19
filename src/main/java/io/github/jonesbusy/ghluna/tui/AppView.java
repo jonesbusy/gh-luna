@@ -461,8 +461,10 @@ public final class AppView {
 
     private List<Line> windowed(PickerState picker, List<PickerState.Row> rows, int room, int inner) {
         List<Line> lines = new ArrayList<>();
-        int cursor = picker.clampedCursor();
-        for (int index = 0; index < rows.size(); index++) {
+        // As clampedCursor, without building the rows again
+        int cursor = Math.min(Math.max(picker.cursor(), 0), rows.size() - 1);
+        int start = windowStart(rows.size(), cursor, room);
+        for (int index = start; index < Math.min(rows.size(), start + room); index++) {
             boolean selected = index == cursor;
             Line row = switch (rows.get(index)) {
                 case PickerState.Row.Header header -> groupHeader(header, selected, inner);
@@ -472,7 +474,7 @@ public final class AppView {
             };
             lines.add(MouseMap.picking(row, Optional.empty(), index));
         }
-        return window(lines, cursor, room);
+        return lines;
     }
 
     /** One or two lines saying what GitHub answered, and what to do about it. Each line fits in 80 columns. */
@@ -973,10 +975,19 @@ public final class AppView {
                 if (visible.isEmpty()) {
                     lines.add(noRows(filter, pane.staleHidden(), ready));
                 } else {
-                    int cursor = pane.clampedCursor();
-                    List<Line> rows = new ArrayList<>();
-                    for (int index = 0; index < visible.size(); index++) {
-                        rows.add(MouseMap.picking(
+                    // As clampedCursor, without filtering and sorting the items again
+                    int cursor = Math.min(Math.max(pane.cursor(), 0), visible.size() - 1);
+                    int room = Math.max(
+                            1,
+                            bodyRows
+                                    - TILE_ROWS
+                                    - DETAIL_ROWS
+                                    - (notice.isPresent() ? 1 : 0)
+                                    - (status.isPresent() ? 1 : 0)
+                                    - (filter.active() ? 1 : 0));
+                    int start = windowStart(visible.size(), cursor, room);
+                    for (int index = start; index < Math.min(visible.size(), start + room); index++) {
+                        lines.add(MouseMap.picking(
                                 listRow(
                                         section,
                                         visible.get(index),
@@ -987,15 +998,6 @@ public final class AppView {
                                 Optional.empty(),
                                 index));
                     }
-                    int room = Math.max(
-                            1,
-                            bodyRows
-                                    - TILE_ROWS
-                                    - DETAIL_ROWS
-                                    - (notice.isPresent() ? 1 : 0)
-                                    - (status.isPresent() ? 1 : 0)
-                                    - (filter.active() ? 1 : 0));
-                    lines.addAll(window(rows, cursor, room));
                     selected = Optional.of(visible.get(cursor));
                 }
             }
@@ -3249,8 +3251,13 @@ public final class AppView {
 
     /** The slice of rows that holds the cursor, kept near the middle so the selection stays in view. */
     static List<Line> window(List<Line> lines, int cursorLine, int room) {
-        int start = Math.max(0, Math.min(cursorLine - room / 2, lines.size() - room));
+        int start = windowStart(lines.size(), cursorLine, room);
         return lines.subList(start, Math.min(lines.size(), start + room));
+    }
+
+    /** The first of {@code size} rows that {@link #window} shows: a long list draws only the rows from there. */
+    static int windowStart(int size, int cursorLine, int room) {
+        return Math.max(0, Math.min(cursorLine - room / 2, size - room));
     }
 
     // Overview facts
