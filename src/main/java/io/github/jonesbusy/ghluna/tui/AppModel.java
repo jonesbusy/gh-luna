@@ -2560,7 +2560,7 @@ public final class AppModel {
     public void onLocals(long requestId, List<LocalClone> locals) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(picker.withLocals(locals));
+            answerList(current -> current.withLocals(locals));
         }
     }
 
@@ -2576,14 +2576,14 @@ public final class AppModel {
     public void onGone(long requestId, Set<RepoRef> gone) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(picker.withGone(gone));
+            answerList(current -> current.withGone(gone));
         }
     }
 
     public void onRemote(long requestId, RepoListing listing) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
-            setPicker(picker.withRemote(listing));
+            answerList(current -> current.withRemote(listing));
         }
     }
 
@@ -2644,6 +2644,20 @@ public final class AppModel {
         PickerState picker = state.picker().withLoad(state.picker().requestId() + 1);
         setPicker(picker);
         return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
+    }
+
+    /** The repository list read again after a change made from it: what it shows stays until the answers come. */
+    private Effect reloadList() {
+        PickerState picker = state.picker().withReload(state.picker().requestId() + 1);
+        setPicker(picker);
+        return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
+    }
+
+    /** An answer for the list on screen; one read again keeps the cursor on its repository. */
+    private void answerList(UnaryOperator<PickerState> change) {
+        PickerState before = state.picker();
+        PickerState next = change.apply(before);
+        setPicker(before.remote().orElse(null) instanceof RepoListing.Listed ? next.anchoredTo(before) : next);
     }
 
     /** Loads the dashboard. Items already on screen stay until the new results replace them. */
@@ -7558,12 +7572,17 @@ public final class AppModel {
                     state = state.withScreen(Screen.PICKER, Screen.PICKER);
                 }
             }
-            return load();
+            setPicker(state.picker()
+                    .withoutClones(bulk.targets().stream()
+                            .filter(target -> changed.contains(target.repo()))
+                            .flatMap(target -> target.folder().stream())
+                            .collect(Collectors.toSet())));
+            return reloadList();
         }
         if (onIt && state.screen() == Screen.REPOSITORY) {
-            return new Effect.Batch(List.of(load(), reloadRepo()));
+            return new Effect.Batch(List.of(reloadList(), reloadRepo()));
         }
-        return load();
+        return reloadList();
     }
 
     /** What GitHub answered a fork or a delete. After a change, the list is read again to show it. */
@@ -7586,7 +7605,7 @@ public final class AppModel {
         if (ok && done instanceof RepoAction.Delete delete && delete.folder().isPresent()) {
             return cloneDeleted(delete.repo(), delete.folder().get());
         }
-        return ok ? load() : Effect.NONE;
+        return ok ? reloadList() : Effect.NONE;
     }
 
     /** The clone is gone from the disk: the repository list takes its place, read again without it. */
@@ -7596,7 +7615,8 @@ public final class AppModel {
             state = state.withOpen(open.withPath(Optional.empty()).withGit(Optional.empty()));
         }
         state = state.withScreen(Screen.PICKER, Screen.PICKER);
-        return load();
+        setPicker(state.picker().withoutClones(Set.of(clone)));
+        return reloadList();
     }
 
     private Effect setRepoAction(Optional<RepoAction> value) {
