@@ -51,7 +51,7 @@ public sealed interface Action {
         EDIT_LABELS,
         /** L: on the overview, the commits of the default branch; elsewhere, as l. */
         HISTORY,
-        /** R: reply to the comment under the cursor on a pull request or an issue; refresh elsewhere. */
+        /** R: reply to the comment under the cursor on a pull request or an issue; the README on the overview. */
         REPLY,
         /** H: hide, unhide or delete the comment under the cursor on a pull request or an issue; h elsewhere. */
         MODERATE,
@@ -106,6 +106,9 @@ public sealed interface Action {
 
     /** Text pasted into the terminal: typed into an open editor, ignored elsewhere. */
     record Paste(String text) implements Action {}
+
+    /** The wheel over the README tile on the overview: scrolls it by {@code rows}, up when negative. */
+    record ScrollReadme(int rows) implements Action {}
 
     /** A click on a link: opens it in the browser, as {@code o} would. */
     record OpenLink(String url) implements Action {}

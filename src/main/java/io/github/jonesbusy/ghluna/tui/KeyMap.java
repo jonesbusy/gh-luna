@@ -218,14 +218,17 @@ public final class KeyMap {
     public static final List<Hint> BRANCH_DELETE_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "delete"), new Hint("esc", "back"));
 
-    public static final List<Hint> FILE_HINTS = List.of(
-            new Hint("e", "edit"),
-            new Hint("b", "blame"),
-            new Hint("↑↓", "scroll"),
-            new Hint("pgup/dn", "page"),
-            new Hint("←→", "shift"),
-            new Hint("esc", "close"),
-            new Hint("q", "quit"));
+    /** A file of the clone: e edits it. The README, laid out, has no columns. */
+    public static List<Hint> fileHints(boolean markdown) {
+        List<Hint> hints = new ArrayList<>(List.of(
+                new Hint("e", "edit"), new Hint("b", "blame"), new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page")));
+        if (!markdown) {
+            hints.add(new Hint("←→", "shift"));
+        }
+        hints.add(new Hint("esc", "close"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
 
     /** A file read from GitHub: no clone to edit it in, and o opens it there. The README, laid out, has no columns. */
     public static List<Hint> remoteFileHints(boolean markdown) {
@@ -813,6 +816,7 @@ public final class KeyMap {
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
             hints.add(new Hint("enter", "open"));
+            hints.add(new Hint("R", "readme"));
             hints.add(new Hint("e", "edit"));
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("←→", "fold"));
@@ -1144,7 +1148,7 @@ public final class KeyMap {
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
             new Hint("c", "Comment; scope, clone, or show closed"),
-            new Hint("r R H +", "Refresh; on a comment: reply, manage, react"),
+            new Hint("r R H +", "Refresh; reply, manage, react; README"),
             new Hint("s f F", "Sync the fork, open its upstream, or your fork"),
             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
             new Hint("a v", "List: archive, or change visibility"),
@@ -1251,9 +1255,8 @@ public final class KeyMap {
         if (event.isChar('r')) {
             return Command.REFRESH;
         }
-        // R replies on a pull request or an issue and re-runs a job or a check in their popups; the model refreshes
-        // with
-        // it everywhere else
+        // R replies on a pull request or an issue, re-runs a job or a check in their popups and reads the README on the
+        // overview; the model refreshes with it everywhere else
         if (event.isChar('R')) {
             return Command.REPLY;
         }

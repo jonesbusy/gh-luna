@@ -58,7 +58,7 @@ on the marked items, or the one under the cursor.
 | `l` | Edit labels: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked labels |
 | `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it). Overview of a clone, or the file viewer: open the file in your editor (see [Editor](configuration.md#editor)) |
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
-| `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. Elsewhere, `R` refreshes as `r` does |
+| `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. On the overview, cloned or not: read the whole README in the file viewer. Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
 | `z` | Lock the conversation: choose no reason or one of GitHub's (off-topic, too heated, resolved, spam), `Enter` proposes it. On a locked conversation, propose unlocking it |
 | `+` | React to the description or the comment under the cursor: `space` ticks or unticks a reaction, `Enter` proposes the change (or the reaction under the cursor when nothing changed) |
@@ -95,6 +95,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
 | `n` | Overview of a clone, or the pull requests tab: open a pull request from the pushed branch. A fork's goes to its parent by default (`←` `→` on *Into* switches). The title is the last commit's, the description the pull request template's. `Ctrl+S` proposes it, `Enter` confirms |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
+| `R` | Overview, cloned or not: read the whole README, laid out from Markdown, whatever row the tree is on and at any width (`e` edits it in a clone, `b` blames it, `o` opens it on GitHub without a clone) |
 | `L` | Overview: list the commits of the default branch (without a clone, of the branch whose files the overview shows), newest first, 100 more each time the cursor reaches the last one. `Enter` shows a commit's diff (`Esc` goes back), `o` opens it on GitHub, `b` picks another branch. On a pull request or an issue, as `l` |
 | `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub. Repository list: sync the marked forks, or the one under the cursor |
 | `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |
@@ -126,7 +127,8 @@ browser either: `o` does.
 - **Branches on GitHub (`b`):** list the commits of the branch under the cursor, or of the full name typed (`Esc`
   clears the filter, then goes back).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
-  opens it in your editor).
+  opens it in your editor). The README shows laid out from Markdown, as on GitHub; `e` still edits it and `b` blames
+  its source lines.
 - **Overview of a repository that is not cloned:** the same on the files of the branch on GitHub. The README shows
   laid out from Markdown; `o` opens the file on GitHub.
 - **Blame (`b` in the file viewer):** show the diff of the commit that last changed the line under the cursor (`Esc`
@@ -144,7 +146,7 @@ browser either: `o` does.
 | Click a tab | Switch to it, as `Tab` or `1` to `5` would |
 | Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal |
 | Click a link | Open it in your browser, as `o` would |
-| Wheel | Move the selection, as `↑` `↓` would |
+| Wheel | Move the selection, as `↑` `↓` would. Over the README tile of the overview, scroll the README |
 
 Clicks do nothing while the help or a dialog is open. Terminals without mouse reporting send no mouse events, and the
 keys keep working.

@@ -29,7 +29,6 @@ import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
-import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -115,8 +114,11 @@ public final class AppView {
     /** Items a dashboard group shows while the selection is in another group. */
     static final int PEEK_ROWS = 3;
 
-    /** From this width the overview puts its two fact tiles side by side. */
+    /** From this width the overview puts its two fact tiles side by side, and the README beside the files. */
     static final int WIDE = 100;
+
+    /** Lines of each fact tile on the overview: the clone's path, branch and changes; GitHub's fork, default, open. */
+    private static final int FACT_LINES = 3;
 
     /** Rows of the checks tile before the list is cut short: the first ones are the ones that need attention. */
     private static final int MAX_CHECK_ROWS = 5;
@@ -681,8 +683,9 @@ public final class AppView {
 
     /**
      * Two tiles of facts, the clone and GitHub, side by side when there is room, then the clone's files, or for a
-     * repository that is not cloned the files of a branch on GitHub and, when there is room beside them, its README. The keys are
-     * on the status bar; what runs, what the last operation reported and why the branch cannot update go underneath.
+     * repository that is not cloned the files of a branch on GitHub, and from {@link #WIDE} columns the README beside
+     * them. The keys are on the status bar; what runs, what the last operation reported and why the branch cannot
+     * update go underneath.
      */
     private Column overview(AppState.OpenRepo open, Optional<String> login, int width, int bodyRows) {
         RepoPlan plan = RepoPlan.of(open);
@@ -719,12 +722,29 @@ public final class AppView {
         } else if (files.isEmpty()) {
             parts.add(spacer());
         } else {
-            parts.add(fileTile(
+            boolean wide = width >= WIDE;
+            int columns = wide ? fileColumns(width) : width;
+            Panel tree = fileTile(
                     files,
                     open.git(),
-                    width - TILE_COLUMNS,
+                    columns - TILE_COLUMNS,
                     room,
-                    String.valueOf(files.rows().size())));
+                    String.valueOf(files.rows().size()));
+            String branch = open.git().map(GitStatus::branch).orElse("this branch");
+            parts.add(
+                    wide
+                            ? row(
+                                            tree.length(columns),
+                                            readmeTile(
+                                                            open.work().readme(),
+                                                            Optional.empty(),
+                                                            branch,
+                                                            open.git(),
+                                                            readmeWidth(width),
+                                                            room)
+                                                    .fill())
+                                    .fill()
+                            : tree);
         }
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
@@ -749,8 +769,22 @@ public final class AppView {
     }
 
     /** Columns the files take beside the README, on a wide overview: the README gets the rest. */
-    private static int remoteFileColumns(int width) {
+    private static int fileColumns(int width) {
         return Math.max(32, width * 2 / 5);
+    }
+
+    /** Columns of text in the README tile, on a wide overview. */
+    static int readmeWidth(int width) {
+        return Math.max(1, width - fileColumns(width) - TILE_COLUMNS);
+    }
+
+    /**
+     * Rows of text in the README tile at {@code height}: the overview's body, less the facts, the lines of activity
+     * under the files and the tile's borders. The model bounds the wheel with it.
+     */
+    static int readmeRows(AppState.OpenRepo open, int height) {
+        int factRows = FACT_LINES + TILE_ROWS;
+        return Math.max(1, height - CHROME_ROWS - factRows - activityRows(open, RepoPlan.of(open)) - TILE_ROWS);
     }
 
     /**
@@ -762,7 +796,7 @@ public final class AppView {
         FileTree files = open.work().files();
         String branch = remote.branch().or(() -> RepoPlan.defaultBranch(open)).orElse("");
         boolean wide = width >= WIDE;
-        int columns = wide ? remoteFileColumns(width) : width;
+        int columns = wide ? fileColumns(width) : width;
         Panel tree;
         if (remote.failure().isPresent()) {
             tree = tile(
@@ -782,36 +816,68 @@ public final class AppView {
         if (!wide) {
             return tree.fill();
         }
+        Optional<String> unavailable = remote.failure().isPresent()
+                ? Optional.of("No files to read.")
+                : remote.commit().isEmpty() ? Optional.of("") : Optional.empty();
         return row(
                         tree.length(columns),
-                        readmeTile(remote, branch, width - columns - TILE_COLUMNS, room)
+                        readmeTile(
+                                        open.work().readme(),
+                                        unavailable,
+                                        branch,
+                                        Optional.empty(),
+                                        readmeWidth(width),
+                                        room)
                                 .fill())
                 .fill();
     }
 
-    /** The top of the README, laid out from Markdown as a comment is; Enter on it in the files reads it all. */
-    private Panel readmeTile(RemoteFiles remote, String branch, int inner, int room) {
+    /**
+     * The README from the row the wheel scrolled it to, laid out from Markdown as a comment is, or as plain text. When
+     * it does not fit, the last row says how much is left: R, or Enter on it in the files, reads it all. A clone's
+     * README with local changes carries the letter the tree shows. The wheel over the tile scrolls it.
+     *
+     * @param unavailable why there is nothing to read yet: the tree is still read (blank) or could not be
+     */
+    private Panel readmeTile(
+            ReadmeTile tile,
+            Optional<String> unavailable,
+            String branch,
+            Optional<GitStatus> git,
+            int inner,
+            int room) {
         List<Line> shown = new ArrayList<>();
         String title = "README";
-        if (remote.failure().isPresent()) {
-            shown.add(line("No files to read.", theme.label()));
-        } else if (!remote.readmeRead()) {
+        String note = "";
+        if (unavailable.isPresent()) {
+            shown.add(
+                    unavailable.get().isEmpty()
+                            ? pending("Reading the README")
+                            : line(unavailable.get(), theme.label()));
+        } else if (!tile.read()) {
             shown.add(pending("Reading the README"));
-        } else if (remote.readmeFailure().isPresent()) {
-            shown.add(failure(remote.readmeFailure().get()));
-        } else if (remote.readme().isEmpty()) {
+        } else if (tile.failure().isPresent()) {
+            shown.add(failure(tile.failure().get()));
+        } else if (tile.readme().isEmpty()) {
             shown.add(line("No README on " + branch + ".", theme.label()));
         } else {
-            ContentClient.Readme readme = remote.readme().get();
-            title = readme.path();
-            for (CommentText.Row row : CommentText.layout(readme.text(), Math.max(1, inner))) {
-                if (shown.size() == room) {
-                    break;
-                }
+            String path = tile.readme().get().path();
+            title = path;
+            note = git.flatMap(status -> status.change(path))
+                    .map(change -> change.letter() + " " + change.name().toLowerCase(Locale.ROOT))
+                    .orElse("");
+            List<CommentText.Row> rows = tile.rows(inner);
+            int start = Math.min(Math.max(0, tile.scroll()), Math.max(0, rows.size() - room));
+            int end = Math.min(rows.size(), start + room);
+            for (CommentText.Row row : rows.subList(start, end)) {
                 shown.add(Line.from(Span.styled(row.text(), rowStyle(row.kind()))));
             }
+            if (end < rows.size()) {
+                int left = rows.size() - end + 1;
+                shown.set(shown.size() - 1, line("… " + plural(String.valueOf(left), "more line"), theme.label()));
+            }
         }
-        return tile(title, "", false, lines(shown));
+        return tile(title, note, false, lines(shown)).style(MouseMap.wheeling(Style.EMPTY));
     }
 
     /** A folder in the accent colour, bold; a dotfile or dot folder as secondary text; any other file as plain text. */
@@ -3274,14 +3340,25 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         open.running().ifPresent(operation -> lines.add(pending(operation.label() + " running")));
         open.note().ifPresent(note -> lines.add(noteLine(note)));
-        // A refused u already says why in the note: the reason is shown once
-        boolean said = open.note()
-                .filter(note -> plan.blocked().map(note.text()::equals).orElse(false))
-                .isPresent();
-        if (open.running().isEmpty() && plan.update().isEmpty() && !said) {
+        if (blockedShown(open, plan)) {
             plan.blocked().ifPresent(reason -> lines.add(line(reason, theme.label())));
         }
         return lines;
+    }
+
+    /** How many lines {@link #overviewActivity} takes under the files. */
+    private static int activityRows(AppState.OpenRepo open, RepoPlan plan) {
+        return (open.running().isPresent() ? 1 : 0)
+                + (open.note().isPresent() ? 1 : 0)
+                + (blockedShown(open, plan) && plan.blocked().isPresent() ? 1 : 0);
+    }
+
+    /** Whether the reason the branch cannot update is shown: a refused u already says it in the note, once. */
+    private static boolean blockedShown(AppState.OpenRepo open, RepoPlan plan) {
+        boolean said = open.note()
+                .filter(note -> plan.blocked().map(note.text()::equals).orElse(false))
+                .isPresent();
+        return open.running().isEmpty() && plan.update().isEmpty() && !said;
     }
 
     /** Names the operation's outcome in plain words, and the exact change it will make. */
@@ -3423,7 +3500,9 @@ public final class AppView {
                 case RepoPopup.File file ->
                     file.blaming().isPresent()
                             ? KeyMap.blameHints(file.blaming().get().diff().isPresent())
-                            : file.commit().isPresent() ? KeyMap.remoteFileHints(file.laidOut()) : KeyMap.FILE_HINTS;
+                            : file.commit().isPresent()
+                                    ? KeyMap.remoteFileHints(file.laidOut())
+                                    : KeyMap.fileHints(file.laidOut());
                 case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
                 case RepoPopup.History history ->
                     history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
@@ -5399,7 +5478,8 @@ public final class AppView {
             elements.add(lines(List.of(pending("Reading the file"))));
         } else if (file.laidOut()) {
             List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width));
-            elements.add(lineElement(line(" " + file.path() + " · README on GitHub · read-only", theme.label())));
+            String where = file.commit().isPresent() ? " · README on GitHub" : "";
+            elements.add(lineElement(line(" " + file.path() + where + " · read-only", theme.label())));
             int start = Math.min(Math.max(0, file.scroll()), Math.max(0, rows.size() - visible));
             int end = Math.min(rows.size(), start + visible);
             List<Line> shown = new ArrayList<>();

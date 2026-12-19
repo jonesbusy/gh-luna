@@ -67,7 +67,11 @@
   sets `File.blaming` (`RepoPopup.Blaming`, `Effect.LoadBlame`): a cursor on a line, a gutter drawn by
   `AppView.blameSpans`, and Enter holds that line's commit as a `PullPopup.Diff` (`Effect.LoadCommitDiff` from
   GitHub, `Effect.LoadLocalCommitDiff` with `git show` in a clone), answered through `onDiff` as the history's is. From `AppView.WIDE`, the
-  overview puts `AppView.readmeTile` beside the files. An answer after a clone was made is dropped. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
+  overview, cloned or not, puts `AppView.readmeTile` beside the files: `RepoWork.readme` (`ReadmeTile`), GitHub's
+  through `onReadme`, or the clone's, chosen by `Readmes.choose` and read from disk with the files (`Effect.LoadRepo`),
+  through `onLocalReadme`. The wheel over it is `MouseMap.Wheel`, which becomes `Action.ScrollReadme`, bounded by
+  `AppView.readmeRows`. `R` (`Command.REPLY`) on the overview opens it in a `RepoPopup.File` from the text held. A
+  GitHub answer after a clone was made is dropped. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
   `confirmDialog` runs. `RepoPlan.commitRefusal`, `pushRefusal` and `pullRefusal` say why a step must wait. `P`
   proposes `RepoOperation.PUSH` on a repository and shows the list elsewhere. On the issues tab, `n` opens the new issue popup
   (`RepoPopup.NewIssue`): the template chooser, then the editor (`NewIssue.Draft`, a title and a `TextEdit`; Tab moves

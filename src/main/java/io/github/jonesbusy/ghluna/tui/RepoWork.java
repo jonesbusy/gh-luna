@@ -15,6 +15,7 @@ import java.util.Optional;
  *     run over the actions tab, or a release over the releases tab
  * @param actions the workflow runs of the actions tab
  * @param releases the releases of the releases tab
+ * @param readme the README the overview shows beside the files: the clone's, or the one GitHub names for the branch
  */
 public record RepoWork(
         Section section,
@@ -29,7 +30,8 @@ public record RepoWork(
         Optional<RepoPopup> popup,
         ActionsTab actions,
         ReleasesTab releases,
-        RemoteFiles remote) {
+        RemoteFiles remote,
+        ReadmeTile readme) {
 
     public static RepoWork initial() {
         return new RepoWork(
@@ -45,7 +47,8 @@ public record RepoWork(
                 Optional.empty(),
                 ActionsTab.initial(),
                 ReleasesTab.initial(),
-                RemoteFiles.NONE);
+                RemoteFiles.NONE,
+                ReadmeTile.UNREAD);
     }
 
     /** The pull request or the issue on screen, if one is open. */
@@ -80,7 +83,8 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withPulls(Items items, Instant readAt) {
@@ -97,7 +101,8 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withIssues(Items items, Instant readAt) {
@@ -114,7 +119,8 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
@@ -137,7 +143,8 @@ public record RepoWork(
                         popup,
                         actions,
                         releases,
-                        remote);
+                        remote,
+                        readme);
             case ISSUES ->
                 new RepoWork(
                         section,
@@ -152,7 +159,8 @@ public record RepoWork(
                         popup,
                         actions,
                         releases,
-                        remote);
+                        remote,
+                        readme);
         };
     }
 
@@ -170,7 +178,8 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     /** Opening an issue closes the pull request, and the other way round. */
@@ -188,7 +197,8 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withFiles(FileTree value) {
@@ -205,7 +215,8 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withRemote(RemoteFiles value) {
@@ -222,6 +233,25 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
+                value,
+                readme);
+    }
+
+    public RepoWork withReadme(ReadmeTile value) {
+        return new RepoWork(
+                section,
+                pulls,
+                issues,
+                pull,
+                issue,
+                files,
+                bulk,
+                closedPulls,
+                closedIssues,
+                popup,
+                actions,
+                releases,
+                remote,
                 value);
     }
 
@@ -239,7 +269,8 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withClosedPulls(boolean value) {
@@ -256,12 +287,26 @@ public record RepoWork(
                 popup,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withClosedIssues(boolean value) {
         return new RepoWork(
-                section, pulls, issues, pull, issue, files, bulk, closedPulls, value, popup, actions, releases, remote);
+                section,
+                pulls,
+                issues,
+                pull,
+                issue,
+                files,
+                bulk,
+                closedPulls,
+                value,
+                popup,
+                actions,
+                releases,
+                remote,
+                readme);
     }
 
     public RepoWork withPopup(Optional<RepoPopup> value) {
@@ -278,7 +323,8 @@ public record RepoWork(
                 value,
                 actions,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withActions(ActionsTab value) {
@@ -295,7 +341,8 @@ public record RepoWork(
                 popup,
                 value,
                 releases,
-                remote);
+                remote,
+                readme);
     }
 
     public RepoWork withReleases(ReleasesTab value) {
@@ -312,7 +359,8 @@ public record RepoWork(
                 popup,
                 actions,
                 value,
-                remote);
+                remote,
+                readme);
     }
 
     /** The list of pull requests or issues on the current tab, or empty on the other tabs. */
@@ -350,7 +398,8 @@ public record RepoWork(
                         popup,
                         actions,
                         releases,
-                        remote);
+                        remote,
+                        readme);
             case ISSUES ->
                 new RepoWork(
                         section,
@@ -365,7 +414,8 @@ public record RepoWork(
                         popup,
                         actions,
                         releases,
-                        remote);
+                        remote,
+                        readme);
             case ACTIONS -> withActions(actions.moved(delta));
             case RELEASES -> withReleases(releases.moved(delta));
         };

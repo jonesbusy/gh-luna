@@ -121,8 +121,8 @@ class RemoteFilesTest {
                 model.state().open().work().files().rows().stream()
                         .map(row -> row.node().path())
                         .toList());
-        assertEquals(Optional.of(README), remote(model).readme());
-        assertTrue(remote(model).isReadme("README.md"));
+        assertEquals(Optional.of(README), model.state().open().work().readme().readme());
+        assertTrue(model.state().open().work().readme().isReadme("README.md"));
     }
 
     @Test
@@ -242,7 +242,8 @@ class RemoteFilesTest {
         model.onReadmeFailure(id, "Too large to show here (2048 KB)");
 
         assertEquals(
-                Optional.of("Too large to show here (2048 KB)"), remote(model).readmeFailure());
+                Optional.of("Too large to show here (2048 KB)"),
+                model.state().open().work().readme().failure());
         assertFalse(model.state().open().work().files().isEmpty());
     }
 
