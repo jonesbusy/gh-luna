@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Diff ────────────────────────────────────────────────────────────────────╮─╮
+│ │ #42 · 1 file · +1 -1                                                     │ │
+│ │ ✗ Conflicts with main: 1 file                                            │ │
+│ │   ✗ src/App.java  1 conflict                                             │ │
+│ │                                                                          │ │
+│ │ M src/App.java +1 -1                                                     │ │
+╰─│                                                                          │─╯
+╭ │ ▌ ✗ src/App.java  1 conflict with main                                   │─╮
+│ │ @@ conflict 1 of 1                                                       │ │
+╰─│  class App {                                                             │─╯
+╭ │ <<<<<<< this pull request                                                │─╮
+│ │      mine();                                                             │ │
+│ │ ||||||| merge base                                                       │ │
+│ │      old();                                                              │ │
+│ │ =======                                                                  │ │
+│ │      theirs();                                                           │ │
+╰─│ >>>>>>> main                                                             │─╯
+  │  }                                                                       │
+  │                                                                          │
+  │ ▌ src/App.java  +1 -1                                                    │
+  │ ↑↓ scroll · ←→ file · tab commits · esc close  lines 1–18 of 23          │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  scroll  ←→  file  tab  commits  esc  close  q  quit               ✓ 13:00

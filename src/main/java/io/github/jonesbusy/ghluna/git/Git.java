@@ -503,6 +503,51 @@ public class Git {
         }
     }
 
+    /**
+     * The conflicting regions of a three-way merge of {@code ours} and {@code theirs} from {@code base}, empty when the
+     * merge is clean. The three texts go to a temporary folder that is deleted afterwards: no repository is needed.
+     *
+     * @throws IOException when git cannot merge them, such as a binary text
+     */
+    public List<Conflict.Hunk> merge(String ours, String base, String theirs) throws IOException {
+        Path folder = Files.createTempDirectory("gh-luna-merge");
+        try {
+            Path oursFile = Files.writeString(folder.resolve("ours"), ours);
+            Path baseFile = Files.writeString(folder.resolve("base"), base);
+            Path theirsFile = Files.writeString(folder.resolve("theirs"), theirs);
+            List<String> command = List.of(
+                    executable,
+                    "merge-file",
+                    "-p",
+                    "--diff3",
+                    "-L",
+                    "ours",
+                    "-L",
+                    "base",
+                    "-L",
+                    "theirs",
+                    oursFile.toString(),
+                    baseFile.toString(),
+                    theirsFile.toString());
+            Processes.Result result;
+            try {
+                result = Processes.run(command, Optional.of(folder), environment, false, TIMEOUT);
+            } catch (Processes.TimedOut late) {
+                throw new IOException("git merge-file did not finish in time", late);
+            }
+            // The exit code counts the conflicts; git gives a negative one, read as 255, when it cannot merge
+            if (result.exitCode() < 0 || result.exitCode() > 127) {
+                throw new IOException("git merge-file cannot merge these files");
+            }
+            return result.exitCode() == 0 ? List.of() : Conflict.hunks(result.output());
+        } finally {
+            for (String name : List.of("ours", "base", "theirs")) {
+                Files.deleteIfExists(folder.resolve(name));
+            }
+            Files.deleteIfExists(folder);
+        }
+    }
+
     /** The destination must not exist yet. */
     public void clone(String url, Path destination) throws IOException {
         Path parent = destination.toAbsolutePath().getParent();

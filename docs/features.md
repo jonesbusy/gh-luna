@@ -167,6 +167,14 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   `←` `→` jump between files, and `o` opens the files tab on GitHub. It shows the first 100 files; a binary file, or
   one too large for GitHub to send, says so.
+- **Conflicts in the diff:** GitHub says that a pull request conflicts with its base branch, not where. When it does,
+  the diff starts with the files that conflict, then shows each conflicting region as git writes it in a merge with
+  `--diff3`: the pull request's lines, the merge base's, then the base branch's, a few lines around them, between
+  `<<<<<<<`, `|||||||`, `=======` and `>>>>>>>`. `←` `→` stop on each file in conflict. A file deleted on one side
+  and changed on the other, or a binary file changed on both, is named without regions. gh-luna reads three versions
+  of each file both sides changed (at most 30) and merges them with `git merge-file`, in a temporary folder it deletes
+  at once: no clone is needed, and nothing is resolved. A conflict that comes from a renamed or moved file is not
+  found; the diff says so when it finds none.
 - **Linked issues:** the issues the pull request closes when it merges show under its title, each with its state:
   those GitHub links from a closing keyword in the description (`Fixes #12`) or by hand in the sidebar. A bare `#12`
   mention is not a link. `J` opens the linked issue; with several, or one in another repository, it lists them to

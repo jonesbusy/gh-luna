@@ -5502,7 +5502,7 @@ public final class AppView {
                             + deletions,
                     theme.label())));
             List<DiffText.Row> rows =
-                    DiffText.layout(files, readerTextWidth(width), onGitHub).rows();
+                    DiffText.layout(diff, readerTextWidth(width), onGitHub).rows();
             int start = Math.min(Math.max(0, diff.scroll()), Math.max(0, rows.size() - visible));
             int end = Math.min(rows.size(), start + visible);
             List<Line> text = new ArrayList<>();
@@ -5839,6 +5839,10 @@ public final class AppView {
             case REMOVED -> Style.EMPTY.fg(theme.error());
             case CONTEXT -> Style.EMPTY;
             case NOTE -> theme.label().italic();
+            case CONFLICT -> Style.EMPTY.fg(theme.error()).bold();
+            case OURS -> Style.EMPTY.fg(theme.success());
+            case BASE -> theme.label();
+            case THEIRS -> Style.EMPTY.fg(theme.warning());
         };
     }
 

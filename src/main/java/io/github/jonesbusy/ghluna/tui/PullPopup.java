@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
@@ -306,13 +307,15 @@ public sealed interface PullPopup {
      * @param files empty while GitHub is asked
      * @param scroll the first row shown
      * @param commit the commit whose files these are, empty for the whole pull request
+     * @param conflicts the files that conflict with the base branch, for a pull request GitHub says conflicts
      */
     record Diff(
             long requestId,
             Optional<List<FileDiff>> files,
             Optional<String> failure,
             int scroll,
-            Optional<Commit> commit)
+            Optional<Commit> commit,
+            Optional<Conflicts> conflicts)
             implements PullPopup {
 
         public Diff {
@@ -320,23 +323,62 @@ public sealed interface PullPopup {
         }
 
         static Diff loading(long requestId) {
-            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.empty());
+            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty());
+        }
+
+        /** A pull request that conflicts with {@code base}: which files do is found once the files are read. */
+        static Diff loading(long requestId, String base) {
+            return new Diff(
+                    requestId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    Optional.empty(),
+                    Optional.of(Conflicts.checking(base)));
         }
 
         static Diff loading(long requestId, Commit commit) {
-            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.of(commit));
+            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.of(commit), Optional.empty());
         }
 
         Diff withFiles(List<FileDiff> value) {
-            return new Diff(requestId, Optional.of(value), Optional.empty(), 0, commit);
+            return new Diff(requestId, Optional.of(value), Optional.empty(), 0, commit, conflicts);
         }
 
         Diff withFailure(String message) {
-            return new Diff(requestId, files, Optional.of(message), scroll, commit);
+            return new Diff(requestId, files, Optional.of(message), scroll, commit, conflicts);
+        }
+
+        Diff withConflicts(Conflicts value) {
+            return new Diff(requestId, files, failure, scroll, commit, Optional.of(value));
         }
 
         Diff scrolledTo(int row, int last) {
-            return new Diff(requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)), commit);
+            return new Diff(
+                    requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)), commit, conflicts);
+        }
+    }
+
+    /**
+     * Which files of a pull request conflict with its base branch: GitHub only says that some do.
+     *
+     * @param base the base branch
+     * @param report empty while the files are merged
+     * @param failure why they could not be
+     * @param complete false when the base branch changed more files than GitHub lists in a comparison
+     */
+    record Conflicts(String base, Optional<MergeConflicts.Report> report, Optional<String> failure, boolean complete) {
+
+        static Conflicts checking(String base) {
+            return new Conflicts(base, Optional.empty(), Optional.empty(), true);
+        }
+
+        Conflicts found(MergeConflicts.Report value, boolean whole) {
+            return new Conflicts(base, Optional.of(value), Optional.empty(), whole);
+        }
+
+        Conflicts failed(String message) {
+            return new Conflicts(base, Optional.empty(), Optional.of(message), complete);
         }
     }
 

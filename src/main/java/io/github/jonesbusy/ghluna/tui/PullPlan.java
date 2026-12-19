@@ -545,7 +545,8 @@ public final class PullPlan {
         return Character.toLowerCase(text.charAt(0)) + text.substring(1);
     }
 
-    private static boolean conflicts(PullRequest pull) {
+    /** Whether GitHub says the pull request conflicts with its base branch. */
+    static boolean conflicts(PullRequest pull) {
         return pull.mergeable().map(mergeable -> !mergeable).orElse(false) || "dirty".equals(pull.mergeState());
     }
 }

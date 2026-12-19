@@ -354,6 +354,26 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void diffWithConflicts80x24() throws IOException {
+        AppModel model = DiffConflictsTest.conflicting();
+        AppModel.Effect.LoadDiff load = (AppModel.Effect.LoadDiff) model.update(Command.VIEW_DIFF);
+        model.onDiff(
+                load.requestId(),
+                List.of(new FileDiff(
+                        "src/App.java",
+                        "",
+                        "modified",
+                        1,
+                        1,
+                        Optional.of("@@ -1,3 +1,3 @@\n class App {\n-    old();\n+    mine();\n }"))));
+        model.onConflicts(
+                load.requestId(),
+                new io.github.jonesbusy.ghluna.git.MergeConflicts.Report(List.of(DiffConflictsTest.APP), 0),
+                true);
+        assertGolden("pull-diff-conflicts-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void commits80x24() throws IOException {
         AppModel model = PullFixtures.openPull(readyPull());
         model.update(Command.VIEW_DIFF);
