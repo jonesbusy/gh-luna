@@ -605,10 +605,63 @@ public final class AppModel {
         if (state.overlaid() || !onOverview() || state.open().proposed().isPresent()) {
             return Effect.NONE;
         }
+        return setReadme(readme -> readme.scrolled(rows, readmeLast()));
+    }
+
+    /** The scroll that puts the README's last row at the bottom of its tile. */
+    private int readmeLast() {
         RepoWork work = state.open().work();
-        int last = work.readme().rows(AppView.readmeWidth(width)).size() - AppView.readmeRows(state.open(), height);
-        setOpen(state.open().withWork(work.withReadme(work.readme().scrolled(rows, last))));
+        return work.readme().rows(AppView.readmeWidth(width)).size() - AppView.readmeRows(state.open(), height);
+    }
+
+    private Effect setReadme(UnaryOperator<ReadmeTile> change) {
+        RepoWork work = state.open().work();
+        setOpen(state.open().withWork(work.withReadme(change.apply(work.readme()))));
         return Effect.NONE;
+    }
+
+    /**
+     * Whether the keys go to the README tile: R moved the focus there, on an overview wide enough to show it, with
+     * nothing proposed or filtered.
+     */
+    private boolean readmeFocused() {
+        return state.screen() == Screen.REPOSITORY
+                && onOverview()
+                && state.open().proposed().isEmpty()
+                && !state.filtering()
+                && state.open().work().readme().focused()
+                && width >= AppView.WIDE;
+    }
+
+    /**
+     * The README tile with the focus: the arrows, the page keys, Home and End scroll it, Enter reads it whole, and Esc
+     * or R gives the keys back to the files. Any other key does what it does on the overview.
+     */
+    private Optional<Effect> readmeCommand(Command command) {
+        int page = Math.max(1, AppView.readmeRows(state.open(), height) - 1);
+        OptionalInt step = scrollStep(command, page);
+        if (step.isPresent()) {
+            return Optional.of(setReadme(readme -> readme.scrolled(step.getAsInt(), readmeLast())));
+        }
+        return switch (command) {
+            case OPEN -> Optional.of(openReadme());
+            case CLOSE_OVERLAY, REPLY -> Optional.of(setReadme(readme -> readme.withFocus(false)));
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * The key R on the overview: the focus moves to the README tile when it is on screen and holds a README, otherwise
+     * the whole README opens in the file viewer.
+     */
+    private Effect readmeKey() {
+        ReadmeTile tile = state.open().work().readme();
+        if (width >= AppView.WIDE
+                && tile.readme().isPresent()
+                && state.open().proposed().isEmpty()) {
+            return setReadme(readme -> readme.withFocus(true));
+        }
+        return openReadme();
     }
 
     /**
@@ -748,6 +801,12 @@ public final class AppModel {
         }
         if (state.screen() == Screen.INBOX) {
             return inboxCommand(command, pageRows);
+        }
+        if (readmeFocused()) {
+            Optional<Effect> handled = readmeCommand(command);
+            if (handled.isPresent()) {
+                return handled.get();
+            }
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -926,7 +985,7 @@ public final class AppModel {
             case REPLY ->
                 detailOpen()
                         ? (popupAllowed() ? openReply(Optional.empty()) : Effect.NONE)
-                        : onOverview() ? openReadme() : refresh();
+                        : onOverview() ? readmeKey() : refresh();
             case CHANGE_SCOPE -> {
                 if (detailOpen()) {
                     yield popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;

@@ -279,7 +279,8 @@ class KeyMapTest {
                 false,
                 Optional.empty(),
                 false);
-        assertTrue(overview.contains(new KeyMap.Hint("R", "readme")), overview.toString());
+        List<KeyMap.Hint> wide = KeyMap.withReadme(overview);
+        assertEquals(new KeyMap.Hint("r", "refresh"), wide.get(wide.indexOf(new KeyMap.Hint("R", "readme")) + 1));
         assertFalse(KeyMap.fileHints(true).stream().anyMatch(hint -> hint.key().equals("←→")));
         assertTrue(KeyMap.fileHints(false).contains(new KeyMap.Hint("e", "edit")));
         assertTrue(KeyMap.fileHints(true).contains(new KeyMap.Hint("e", "edit")));

@@ -816,7 +816,6 @@ public final class KeyMap {
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
             hints.add(new Hint("enter", "open"));
-            hints.add(new Hint("R", "readme"));
             hints.add(new Hint("e", "edit"));
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("←→", "fold"));
@@ -1102,6 +1101,29 @@ public final class KeyMap {
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
     }
+
+    /**
+     * The overview's hints with R, beside a README tile that holds a README: R moves the keys to it. It comes before
+     * refresh, where the bar keeps it.
+     */
+    public static List<Hint> withReadme(List<Hint> hints) {
+        List<Hint> result = new ArrayList<>(hints);
+        int at = result.indexOf(new Hint("r", "refresh"));
+        if (at >= 0) {
+            result.add(at, new Hint("R", "readme"));
+        }
+        return List.copyOf(result);
+    }
+
+    /** The README tile with the keys: they scroll it, Enter reads it whole, Esc or R gives the keys back. */
+    public static final List<Hint> README_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("pgup/dn", "page"),
+            new Hint("enter", "read all"),
+            new Hint("R", "files"),
+            new Hint("esc", "files"),
+            new Hint("?", "help"),
+            new Hint("q", "quit"));
 
     public static final List<Hint> FILTER_HINTS = List.of(
             new Hint("type", "to filter"),

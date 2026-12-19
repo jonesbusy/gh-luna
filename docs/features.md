@@ -127,10 +127,11 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   with any extension, in any case. A Markdown README is laid out as a comment is; any other shows as plain text. The
   tile carries the file's letter when it has local changes (`M modified`, `A added`, `U untracked`), and is read
   again with the files: on `r`, after `e`, and after a branch switch, an update, a pull or a reset. When it does not
-  fit, its last line says how much is left (`… 140 more lines`); the mouse wheel over it scrolls it, and over the
-  files still moves the cursor. `R` on the overview reads the whole README in the file viewer, whatever row the tree
-  is on and at any width. Enter on the README in the tree shows it the same way: `e` still opens it in your editor,
-  and `b` blames its source lines.
+  fit, its last line says how much is left (`… 140 more lines`). The mouse wheel over it scrolls it, and over the
+  files still moves the cursor. `R` moves the keys from the files to the README, whose border lights up: `↑` `↓`,
+  `PgUp` `PgDn`, `Home` `End` scroll it, Enter reads it whole in the file viewer, and `Esc` or `R` gives the keys back
+  to the files. Below 100 columns, where there is no tile, `R` reads it whole straight away. Enter on the README in
+  the tree shows it laid out too: `e` still opens it in your editor, and `b` blames its source lines.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the

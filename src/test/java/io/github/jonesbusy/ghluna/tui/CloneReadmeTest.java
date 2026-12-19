@@ -135,7 +135,7 @@ class CloneReadmeTest {
     }
 
     @Test
-    void rOpensTheWholeReadmeWhateverTheRowAndAtAnyWidth() {
+    void belowTheTileROpensTheWholeReadmeWhateverTheRow() {
         AppModel model = withReadme(README, 80, 24);
         model.update(Command.END);
 
@@ -147,6 +147,62 @@ class CloneReadmeTest {
         assertEquals(Optional.of(README.text()), file.text());
         assertTrue(file.laidOut());
         assertEquals(new Effect.EditFile(CloneFixtures.CLONE, "README.md"), model.update(Command.EDIT_TITLE));
+    }
+
+    @Test
+    void besideTheFilesRGivesTheKeysToTheReadmeAndTheArrowsScrollIt() {
+        AppModel model = withReadme(LONG, 120, 24);
+        int room = AppView.readmeRows(model.state().open(), 24);
+
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+        assertTrue(tile(model).focused());
+        assertTrue(model.state().open().work().popup().isEmpty(), "the tile scrolls in place");
+
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(2, tile(model).scroll());
+        model.update(Command.PAGE_DOWN);
+        assertEquals(2 + room - 1, tile(model).scroll());
+        model.update(Command.END);
+        assertEquals(LONG.text().split("\n").length - room, tile(model).scroll());
+        model.update(Command.HOME);
+        assertEquals(0, tile(model).scroll());
+        assertEquals(0, model.state().open().work().files().clampedCursor(), "the files keep their cursor");
+    }
+
+    @Test
+    void enterReadsTheFocusedReadmeWholeAndEscOrRGivesTheKeysBack() {
+        AppModel model = withReadme(LONG, 120, 24);
+        model.update(Command.REPLY);
+
+        model.update(Command.OPEN);
+        RepoPopup.File file =
+                (RepoPopup.File) model.state().open().work().popup().orElseThrow();
+        assertEquals("README.md", file.path());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(tile(model).focused(), "closing the viewer comes back to the tile");
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(tile(model).focused());
+        assertEquals(AppState.Screen.REPOSITORY, model.state().screen(), "Esc leaves the tile, not the repository");
+        model.update(Command.MOVE_DOWN);
+        assertEquals(0, tile(model).scroll());
+        assertEquals(1, model.state().open().work().files().clampedCursor());
+
+        model.update(Command.REPLY);
+        model.update(Command.REPLY);
+        assertFalse(tile(model).focused());
+    }
+
+    @Test
+    void onANarrowTerminalTheArrowsGoBackToTheFiles() {
+        AppModel model = withReadme(LONG, 120, 24);
+        model.update(Command.REPLY);
+
+        model.update(Command.MOVE_DOWN, 10, 80, 24);
+
+        assertEquals(0, tile(model).scroll());
+        assertEquals(1, model.state().open().work().files().clampedCursor());
     }
 
     @Test
@@ -217,6 +273,14 @@ class CloneReadmeTest {
     void readingTheReadme120x24() throws IOException {
         ScreensGoldenTest.assertGolden(
                 "overview-clone-readme-reading-120x24.txt", CloneFixtures.insideAClone(CloneFixtures.clean()), 120, 24);
+    }
+
+    @Test
+    void focusedReadme120x24() throws IOException {
+        AppModel model = withReadme(LONG, 120, 24);
+        model.update(Command.REPLY);
+        model.update(Command.PAGE_DOWN);
+        ScreensGoldenTest.assertGolden("overview-clone-readme-focused-120x24.txt", model, 120, 24);
     }
 
     @Test

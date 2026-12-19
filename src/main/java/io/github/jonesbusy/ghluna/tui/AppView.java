@@ -729,7 +729,8 @@ public final class AppView {
                     open.git(),
                     columns - TILE_COLUMNS,
                     room,
-                    String.valueOf(files.rows().size()));
+                    String.valueOf(files.rows().size()),
+                    !readmeFocused(open, width));
             String branch = open.git().map(GitStatus::branch).orElse("this branch");
             parts.add(
                     wide
@@ -741,7 +742,8 @@ public final class AppView {
                                                             branch,
                                                             open.git(),
                                                             readmeWidth(width),
-                                                            room)
+                                                            room,
+                                                            readmeFocused(open, width))
                                                     .fill())
                                     .fill()
                             : tree);
@@ -757,7 +759,7 @@ public final class AppView {
      * arrows stay quiet, folders stand out from files, and dotfiles step back. A changed file carries its letter, and a
      * folder that holds one a dot. The cursor's row is kept in view.
      */
-    private Panel fileTile(FileTree files, Optional<GitStatus> git, int inner, int room, String note) {
+    private Panel fileTile(FileTree files, Optional<GitStatus> git, int inner, int room, String note, boolean focused) {
         List<Line> rows = new ArrayList<>();
         treeLines(files.root().children(), "", true, files, git, rows);
         int cursor = files.clampedCursor();
@@ -765,7 +767,14 @@ public final class AppView {
         for (int index = 0; index < rows.size(); index++) {
             shown.add(selectable(rows.get(index).spans(), index == cursor, inner));
         }
-        return tile("Files", note, true, lines(window(shown, cursor, room))).fill();
+        return tile("Files", note, focused, lines(window(shown, cursor, room))).fill();
+    }
+
+    /** Whether R gave the keys to the README tile, on an overview wide enough to show it, with nothing proposed. */
+    static boolean readmeFocused(AppState.OpenRepo open, int width) {
+        return width >= WIDE
+                && open.work().readme().focused()
+                && open.proposed().isEmpty();
     }
 
     /** Columns the files take beside the README, on a wide overview: the README gets the rest. */
@@ -811,7 +820,7 @@ public final class AppView {
                     "Files", "0 · " + branch, false, lines(List.of(line("No files on this branch.", theme.label()))));
         } else {
             String note = files.rows().size() + " · " + branch + (remote.truncated() ? " · cut short by GitHub" : "");
-            tree = fileTile(files, Optional.empty(), columns - TILE_COLUMNS, room, note);
+            tree = fileTile(files, Optional.empty(), columns - TILE_COLUMNS, room, note, !readmeFocused(open, width));
         }
         if (!wide) {
             return tree.fill();
@@ -827,15 +836,17 @@ public final class AppView {
                                         branch,
                                         Optional.empty(),
                                         readmeWidth(width),
-                                        room)
+                                        room,
+                                        readmeFocused(open, width))
                                 .fill())
                 .fill();
     }
 
     /**
      * The README from the row the wheel scrolled it to, laid out from Markdown as a comment is, or as plain text. When
-     * it does not fit, the last row says how much is left: R, or Enter on it in the files, reads it all. A clone's
-     * README with local changes carries the letter the tree shows. The wheel over the tile scrolls it.
+     * it does not fit, the last row says how much is left. R gives it the keys, which then scroll it, and Enter on it
+     * reads it all. A clone's README with local changes carries the letter the tree shows. The wheel over the tile
+     * scrolls it.
      *
      * @param unavailable why there is nothing to read yet: the tree is still read (blank) or could not be
      */
@@ -845,7 +856,8 @@ public final class AppView {
             String branch,
             Optional<GitStatus> git,
             int inner,
-            int room) {
+            int room,
+            boolean focused) {
         List<Line> shown = new ArrayList<>();
         String title = "README";
         String note = "";
@@ -877,7 +889,7 @@ public final class AppView {
                 shown.set(shown.size() - 1, line("… " + plural(String.valueOf(left), "more line"), theme.label()));
             }
         }
-        return tile(title, note, false, lines(shown)).style(MouseMap.wheeling(Style.EMPTY));
+        return tile(title, note, focused, lines(shown)).style(MouseMap.wheeling(Style.EMPTY));
     }
 
     /** A folder in the accent colour, bold; a dotfile or dot folder as secondary text; any other file as plain text. */
@@ -3426,7 +3438,7 @@ public final class AppView {
     private Element statusBar(AppState state, int width) {
         Element label = statusLabel(state, width);
         int room = width - 1 - statusLabelWidth(state, width);
-        List<KeyMap.Hint> hints = new ArrayList<>(hintsFor(state));
+        List<KeyMap.Hint> hints = new ArrayList<>(hintsFor(state, width));
         // While the terminal has the mouse, clicks do nothing: the bar says so first, with the way back
         if (state.mouseReleased()) {
             hints.addFirst(KeyMap.SELECTING_HINT);
@@ -3455,6 +3467,11 @@ public final class AppView {
     }
 
     static List<KeyMap.Hint> hintsFor(AppState state) {
+        return hintsFor(state, WIDE);
+    }
+
+    /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
+    static List<KeyMap.Hint> hintsFor(AppState state, int width) {
         if (state.quitAsked()) {
             return KeyMap.QUIT_HINTS;
         }
@@ -3658,6 +3675,9 @@ public final class AppView {
             if (state.filtering()) {
                 return KeyMap.FILTER_HINTS;
             }
+            if (open.work().section() == Section.OVERVIEW && readmeFocused(open, width)) {
+                return KeyMap.README_HINTS;
+            }
             RepoPlan plan = RepoPlan.of(open);
             List<KeyMap.Hint> hints = KeyMap.repositoryTabHints(
                     open.work().section(),
@@ -3701,6 +3721,12 @@ public final class AppView {
                                             .orElse(java.util.Set.of()))
                                     .size()),
                     RepoPlan.defaultBranch(open).isPresent());
+            // Below WIDE there is no tile: R still opens the viewer, but the narrow bar keeps its room for other keys
+            if (open.work().section() == Section.OVERVIEW
+                    && width >= WIDE
+                    && open.work().readme().readme().isPresent()) {
+                hints = KeyMap.withReadme(hints);
+            }
             return open.work().section() == Section.ACTIONS
                             && open.work()
                                     .actions()
