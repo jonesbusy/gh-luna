@@ -155,7 +155,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 ## Pull requests
 
-- **Pull request screen:** its link, its merge status, who approved or asked for changes, the checks of its head
+- **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes, the checks of its head
   commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
   description, and every conversation comment and diff comment, so the tile counts them all. The description and
   the comments read as one conversation: the description on top, then the comments newest first, as on GitHub, so the

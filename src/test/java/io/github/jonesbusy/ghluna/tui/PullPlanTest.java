@@ -89,6 +89,14 @@ class PullPlanTest {
     }
 
     @Test
+    void aDraftStillShowsItsConflicts() {
+        PullPlan.Status status = PullPlan.status(
+                PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, true, CONFLICT, "dirty", false)));
+        assertEquals("Draft that conflicts with the base branch", status.text());
+        assertEquals(Tone.ERROR, status.tone());
+    }
+
+    @Test
     void approvalIsRefusedOnlyWhileLoadingOrWhenTheRequestIsNotOpen() {
         assertEquals(
                 "Still loading the pull request",
