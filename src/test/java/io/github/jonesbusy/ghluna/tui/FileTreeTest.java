@@ -67,6 +67,19 @@ class FileTreeTest {
     }
 
     @Test
+    void newPathsKeepTheCursorOnItsFileAndOnItsRowOnceTheFileIsGone() {
+        FileTree onPom = FileTree.of(PATHS).moved(2);
+        assertEquals("pom.xml", selected(onPom));
+
+        // A file deleted above the cursor must not move it to another file, which Enter or e would then open
+        FileTree fewer = onPom.withPaths(List.of("src/main/App.java", "pom.xml"));
+        assertEquals("pom.xml", selected(fewer));
+
+        FileTree gone = fewer.withPaths(List.of("src/main/App.java", "README.md"));
+        assertEquals("README.md", selected(gone));
+    }
+
+    @Test
     void anEmptyListGivesAnEmptyTree() {
         FileTree tree = FileTree.of(List.of());
         assertTrue(tree.isEmpty());
