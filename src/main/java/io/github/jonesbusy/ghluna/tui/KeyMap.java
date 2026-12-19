@@ -394,6 +394,7 @@ public final class KeyMap {
         hints.add(new Hint("x", "close"));
         hints.add(new Hint("t", "draft/ready"));
         hints.add(new Hint("l", "labels"));
+        hints.add(new Hint("I", "assignees"));
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
@@ -778,6 +779,7 @@ public final class KeyMap {
                 hints.add(new Hint("t", "draft/ready"));
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));
+                hints.add(new Hint("I", "assignees"));
             }
             if (section == Section.ISSUES) {
                 hints.add(new Hint("n", "new issue"));
@@ -785,6 +787,7 @@ public final class KeyMap {
                 hints.add(new Hint("x", closed ? "close or reopen" : "close"));
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));
+                hints.add(new Hint("I", "assignees"));
                 hints.add(new Hint("P", "pin or unpin"));
             }
         }
@@ -957,6 +960,7 @@ public final class KeyMap {
             hints.add(new Hint("C", "checks"));
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
+            hints.add(new Hint("I", "assignees"));
         }
         if (copilot) {
             hints.add(new Hint("g", "copilot"));
@@ -1027,6 +1031,7 @@ public final class KeyMap {
         if (edit) {
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
+            hints.add(new Hint("I", "assignees"));
             hints.add(new Hint("n", "sub-issue"));
             hints.add(new Hint("K", "relations"));
         }
@@ -1090,7 +1095,7 @@ public final class KeyMap {
             new Hint("a v", "List: archive, or change visibility"),
             new Hint("space C", "Mark for a bulk change or a commit; commit"),
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
-            new Hint("i u", "Assign or unassign yourself (or the marked)"),
+            new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
             new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
             new Hint("v e l g C b", "Diff, title, labels, Copilot, checks, branch"),
             new Hint("esc", "Close, or leave a repository (back home)"),
@@ -1270,8 +1275,11 @@ public final class KeyMap {
         if (event.isChar('w') || event.isChar('W')) {
             return Command.RESET;
         }
-        if (event.isChar('i') || event.isChar('I')) {
+        if (event.isChar('i')) {
             return Command.ASSIGN;
+        }
+        if (event.isChar('I')) {
+            return Command.ASSIGNEES;
         }
         if (event.isChar('f')) {
             return Command.UPSTREAM;

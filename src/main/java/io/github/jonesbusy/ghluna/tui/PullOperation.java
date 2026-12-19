@@ -43,6 +43,8 @@ public enum PullOperation {
     ASSIGN("Assign to you", "Assigning you", "assigned to you"),
     /** Removes the signed-in user from the assignees; the other assignees stay. */
     UNASSIGN("Unassign you", "Unassigning you", "unassigned from you"),
+    /** Adds and removes the assignees changed in the assignee picker; the others stay. */
+    REASSIGN("Change assignees", "Changing the assignees", "reassigned"),
     /** Gives the pull request the title typed in the editor. */
     RENAME("Rename", "Renaming", "renamed"),
     /** Adds and removes the labels changed in the picker; the others stay. */
@@ -126,6 +128,7 @@ public enum PullOperation {
     public boolean edit() {
         return this == RENAME
                 || this == RELABEL
+                || this == REASSIGN
                 || this == EDIT_BODY
                 || this == COMMENT
                 || this == REACT

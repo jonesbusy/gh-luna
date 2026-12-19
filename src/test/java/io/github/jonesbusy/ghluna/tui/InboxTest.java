@@ -173,6 +173,17 @@ class InboxTest {
     }
 
     @Test
+    void shiftIMarksReadAsGitHubsInboxDoes() {
+        AppModel model = inbox();
+
+        model.update(Command.ASSIGNEES);
+
+        assertEquals(
+                InboxOperation.READ,
+                model.state().inbox().triage().proposed().orElseThrow().operation());
+    }
+
+    @Test
     void markingReadLeavesOutTheThreadsAlreadyRead() {
         AppModel model = inbox();
         model.update(Command.MARK);

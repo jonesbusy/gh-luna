@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
@@ -178,6 +179,12 @@ public final class AppModel {
 
         /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
         record LoadLabels(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * The users the repository lets be assigned, for the assignee picker, reported through {@link #onAssignees}.
+         * Read-only.
+         */
+        record LoadAssignees(long requestId, RepoRef repo) implements Effect {}
 
         /**
          * The reactions on the description of #{@code number}, or on the comment {@code commentNodeId}, reported
@@ -785,6 +792,7 @@ public final class AppModel {
             case DELETE, SAVE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
+            case ASSIGNEES -> editAssignees();
             case HISTORY -> onOverview() && !state.helpVisible() ? openHistory() : editLabels();
             case VIEW_DIFF ->
                 state.screen() == Screen.PICKER
@@ -1338,7 +1346,10 @@ public final class AppModel {
             case OPEN ->
                 labels.available().isEmpty()
                         ? setPopup(Optional.empty())
-                        : finishEdit(labels.change(), PullOperation.RELABEL, "The labels are unchanged");
+                        : finishEdit(
+                                labels.change(),
+                                labels.picking().operation(),
+                                "The " + labels.picking().plural() + " are unchanged");
             default -> Effect.NONE;
         };
     }
@@ -1649,17 +1660,20 @@ public final class AppModel {
         return proposeDetail(operation);
     }
 
-    /** What the editors start from: the title and the labels GitHub has, once the pull request or issue arrived. */
-    private record Editable(String title, List<String> labels, String body) {}
+    /**
+     * What the editors start from: the title, the labels and the assignees GitHub has, once the pull request or issue
+     * arrived.
+     */
+    private record Editable(String title, List<String> labels, List<String> assignees, String body) {}
 
     private Optional<Editable> editable() {
         RepoWork work = state.open().work();
         return work.pull()
                 .flatMap(PullScreen::head)
-                .map(pull -> new Editable(pull.title(), pull.labels(), pull.body()))
+                .map(pull -> new Editable(pull.title(), pull.labels(), pull.assignees(), pull.body()))
                 .or(() -> work.issue()
                         .flatMap(IssueScreen::head)
-                        .map(issue -> new Editable(issue.title(), issue.labels(), issue.body())));
+                        .map(issue -> new Editable(issue.title(), issue.labels(), issue.assignees(), issue.body())));
     }
 
     /** The key e: the title editor, filled with the title GitHub has. */
@@ -1676,6 +1690,16 @@ public final class AppModel {
             long id = nextId();
             updateDetail(current -> current.withPopup(Optional.of(PullPopup.Labels.loading(id, item.labels()))));
             return new Effect.LoadLabels(id, state.open().repo());
+        });
+    }
+
+    /** The key I: the assignee picker, with the item's assignees ticked while the repository's users are read. */
+    private Effect openAssignees() {
+        return openEditor(item -> {
+            long id = nextId();
+            updateDetail(current ->
+                    current.withPopup(Optional.of(PullPopup.Labels.loading(Picking.ASSIGNEES, id, item.assignees()))));
+            return new Effect.LoadAssignees(id, state.open().repo());
         });
     }
 
@@ -1722,6 +1746,17 @@ public final class AppModel {
     public void onLabels(long requestId, List<String> labels, Map<String, Integer> colors) {
         updateLabels(requestId, picker -> picker.withAvailable(labels, colors));
         updateBulkLabels(requestId, picker -> picker.withAvailable(labels, colors));
+    }
+
+    /** The users the repository lets be assigned, for the assignee picker that asked for them. */
+    public void onAssignees(long requestId, List<String> logins) {
+        updateLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
+        updateBulkLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
+    }
+
+    public void onAssigneesFailure(long requestId, String message) {
+        updateLabels(requestId, picker -> picker.withFailure("Cannot read the assignable users: " + message));
+        updateBulkLabels(requestId, picker -> picker.withFailure("Cannot read the assignable users: " + message));
     }
 
     public void onLabelsFailure(long requestId, String message) {
@@ -3001,10 +3036,10 @@ public final class AppModel {
     }
 
     /**
-     * l on the dashboard or a repository tab: the label picker for the marked items, or the one under the cursor when
-     * nothing is marked. The items must be of one repository, since each has its own labels.
+     * l or I on the dashboard or a repository tab: the label or assignee picker for the marked items, or the one under
+     * the cursor when nothing is marked. The items must be of one repository, since each has its own labels and users.
      */
-    private Effect openBulkLabels() {
+    private Effect openBulkLabels(Picking picking) {
         boolean dashboard = state.screen() == Screen.DASHBOARD;
         Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
@@ -3020,14 +3055,15 @@ public final class AppModel {
         }
         RepoRef repo = items.getFirst().repo();
         if (items.stream().anyMatch(item -> !item.repo().equals(repo))) {
+            String what = picking == Picking.LABELS ? "Labels" : "Assignees";
             return setListBulk(bulk.withNote(Optional.of(
-                    new Note(false, "Labels change in one repository at a time: mark items of one repository"))));
+                    new Note(false, what + " change in one repository at a time: mark items of one repository"))));
         }
         long id = nextId();
         setListBulk(new Dashboard.Bulk(
                         bulk.marked(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
-                .withLabels(Optional.of(BulkLabels.loading(id, repo, items))));
-        return new Effect.LoadLabels(id, repo);
+                .withLabels(Optional.of(BulkLabels.loading(picking, id, repo, items))));
+        return picking == Picking.LABELS ? new Effect.LoadLabels(id, repo) : new Effect.LoadAssignees(id, repo);
     }
 
     /** The item under the cursor of the list on screen: the dashboard's focused tile, or the repository tab. */
@@ -3113,9 +3149,10 @@ public final class AppModel {
                 List<WorkItem> changed = labels.changed();
                 if (changed.isEmpty()) {
                     yield setListBulk(bulk.withLabels(Optional.empty())
-                            .withNote(Optional.of(new Note(false, "The labels are unchanged"))));
+                            .withNote(Optional.of(
+                                    new Note(false, "The " + labels.picking().plural() + " are unchanged"))));
                 }
-                yield setListBulk(bulk.proposingLabels(changed, labels.target()));
+                yield setListBulk(bulk.proposingLabels(labels.picking(), changed, labels.target()));
             }
             default -> Effect.NONE;
         };
@@ -3262,6 +3299,11 @@ public final class AppModel {
         };
     }
 
+    /** Gives each item the assignee change succeeded on the logins it now has on GitHub. */
+    private static UnaryOperator<WorkItem> reassigned(BulkResult result, List<String> logins) {
+        return item -> result.succeeded(item.repo(), item.number()) ? item.withAssignees(logins) : item;
+    }
+
     /** Gives each pull request the change succeeded on its new draft state, as the lists cannot wait for the search. */
     private static UnaryOperator<WorkItem> redrafted(BulkResult result) {
         boolean draft = result.operation() == PullOperation.CONVERT_TO_DRAFT;
@@ -3285,7 +3327,8 @@ public final class AppModel {
 
     private Effect onRepoBulkDone(BulkResult result, List<String> labels) {
         // The dashboard lists the same items: it follows as it does after a change on the dashboard
-        setDashboard(changedOnDashboard(state.dashboard(), result, labels));
+        setDashboard(changedOnDashboard(
+                state.dashboard(), result, labels, state.picker().login()));
         OpenRepo open = state.open();
         RepoWork work = open.work();
         Dashboard.Bulk bulk = work.bulk();
@@ -3301,6 +3344,13 @@ public final class AppModel {
         if (isAssignment(result.operation())) {
             setOpen(open.withWork(work.withBulk(bulk.finished(note))));
             return Effect.NONE;
+        }
+        if (result.operation() == PullOperation.REASSIGN) {
+            UnaryOperator<WorkItem> change = reassigned(result, labels);
+            setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
+                    .withIssues(Items.mapped(work.issues().items(), change), now())
+                    .withBulk(bulk.relabelled(change).finished(note))));
+            return loadWork();
         }
         if (isDraftChange(result.operation())) {
             UnaryOperator<WorkItem> change = redrafted(result);
@@ -3327,7 +3377,8 @@ public final class AppModel {
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
-        Dashboard changed = changedOnDashboard(state.dashboard(), result, labels);
+        Dashboard changed = changedOnDashboard(
+                state.dashboard(), result, labels, state.picker().login());
         Note note = new Note(result.allOk(), result.summary());
         setDashboard(changed.withBulk(changed.bulk().finished(note)));
         return Effect.NONE;
@@ -3337,9 +3388,28 @@ public final class AppModel {
      * The dashboard once a change succeeded on some of its items. GitHub's search takes a while to see a change, and a
      * search read now would bring the old rows back, so the tiles change here instead.
      */
-    private static Dashboard changedOnDashboard(Dashboard dashboard, BulkResult result, List<String> labels) {
+    private static Dashboard changedOnDashboard(
+            Dashboard dashboard, BulkResult result, List<String> labels, Optional<String> login) {
         if (result.operation() == PullOperation.RELABEL) {
             return dashboard.withRelabelled(relabelled(result, labels));
+        }
+        if (result.operation() == PullOperation.REASSIGN) {
+            Dashboard changed = dashboard.withRelabelled(reassigned(result, labels));
+            if (login.isEmpty()) {
+                return changed;
+            }
+            // The user's own place in the assigned tile follows the logins chosen, as i and u move it
+            boolean mine = labels.stream().anyMatch(login.get()::equalsIgnoreCase);
+            for (BulkResult.Outcome outcome : result.outcomes()) {
+                if (outcome.ok()) {
+                    changed = changedOnDashboard(
+                            changed,
+                            outcome.repo(),
+                            outcome.number(),
+                            mine ? PullOperation.ASSIGN : PullOperation.UNASSIGN);
+                }
+            }
+            return changed;
         }
         if (isDraftChange(result.operation())) {
             return dashboard.withRelabelled(redrafted(result));
@@ -4159,7 +4229,16 @@ public final class AppModel {
     }
 
     private Effect editLabels() {
-        return popupAllowed() ? openLabels() : !state.helpVisible() && onItemList() ? openBulkLabels() : Effect.NONE;
+        return popupAllowed()
+                ? openLabels()
+                : !state.helpVisible() && onItemList() ? openBulkLabels(Picking.LABELS) : Effect.NONE;
+    }
+
+    /** I: the assignee picker, on the pull request or issue on screen, or on the marked items of a list. */
+    private Effect editAssignees() {
+        return popupAllowed()
+                ? openAssignees()
+                : !state.helpVisible() && onItemList() ? openBulkLabels(Picking.ASSIGNEES) : Effect.NONE;
     }
 
     // Commit history
@@ -5362,7 +5441,9 @@ public final class AppModel {
                 now(),
                 created.url(),
                 Map.of(),
-                false);
+                false,
+                Family.NONE,
+                draft.assignees());
     }
 
     /** GitHub refused the issue: the editor comes back with the text as it was, and GitHub's reason under it. */
@@ -5960,6 +6041,8 @@ public final class AppModel {
         }
         return switch (result.operation()) {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
+            // The lists keep each item's assignees, which the assignee picker starts from
+            case REASSIGN -> new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
             case COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
                 loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE, UNAPPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
@@ -6030,6 +6113,7 @@ public final class AppModel {
                     REOPEN,
                     ASSIGN,
                     UNASSIGN,
+                    REASSIGN,
                     RENAME,
                     RELABEL,
                     EDIT_BODY,
@@ -6429,7 +6513,7 @@ public final class AppModel {
                 yield Effect.NONE;
             }
             // GitHub's own inbox keys: I marks read, E marks done, M unsubscribes; x closes as it does elsewhere
-            case ASSIGN -> proposeInbox(InboxOperation.READ);
+            case ASSIGN, ASSIGNEES -> proposeInbox(InboxOperation.READ);
             case EDIT_TITLE, CLOSE -> proposeInbox(InboxOperation.DONE);
             case MERGE -> proposeInbox(InboxOperation.UNSUBSCRIBE);
             case CHANGE_SCOPE -> {

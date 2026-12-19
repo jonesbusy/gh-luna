@@ -183,6 +183,7 @@ public class WorkClient {
                       author { login }
                       parent { number repository { nameWithOwner } }
                       subIssuesSummary { total completed }
+                      assignees(first: 20) { nodes { login } }
                       labels(first: 20) { nodes { name color } }
                     }
                   }
@@ -225,7 +226,8 @@ public class WorkClient {
                                             .asText(""),
                                     issue.path("parent").path("number").asInt(0)),
                             issue.path("subIssuesSummary").path("total").asInt(0),
-                            issue.path("subIssuesSummary").path("completed").asInt(0))));
+                            issue.path("subIssuesSummary").path("completed").asInt(0)),
+                    PullClient.logins(issue.path("assignees").path("nodes"))));
         }
         return items;
     }
@@ -478,7 +480,8 @@ public class WorkClient {
                 node.path("html_url").asText(""),
                 PullClient.colors(node.path("labels")),
                 false,
-                pullRequest ? Family.NONE : family(node));
+                pullRequest ? Family.NONE : family(node),
+                PullClient.logins(node.path("assignees")));
     }
 
     /**

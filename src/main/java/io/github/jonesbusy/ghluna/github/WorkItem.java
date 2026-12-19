@@ -11,7 +11,7 @@ import java.util.Optional;
  * A pull request or an issue, read from GitHub. Only what the lists and their detail line show. {@code labelColors}
  * holds GitHub's colour of each label, as {@code 0xRRGGBB}; a label without one is left out. {@code pinned} is set on
  * an issue pinned to its repository, at most three of them, which the issues tab lists first. {@code family} is the
- * issue's parent and sub-issues.
+ * issue's parent and sub-issues. {@code assignees} are the logins assigned to it, as the list read them.
  */
 public record WorkItem(
         Kind kind,
@@ -27,7 +27,8 @@ public record WorkItem(
         String url,
         Map<String, Integer> labelColors,
         boolean pinned,
-        Family family) {
+        Family family,
+        List<String> assignees) {
 
     public enum Kind {
         PULL_REQUEST,
@@ -44,13 +45,73 @@ public record WorkItem(
         labels = List.copyOf(labels);
         labelColors = Map.copyOf(labelColors);
         Objects.requireNonNull(family, "family");
+        assignees = List.copyOf(assignees);
+    }
+
+    /** An item nobody is assigned to. */
+    public WorkItem(
+            Kind kind,
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            State state,
+            boolean draft,
+            Optional<String> branch,
+            List<String> labels,
+            Instant updatedAt,
+            String url,
+            Map<String, Integer> labelColors,
+            boolean pinned,
+            Family family) {
+        this(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                List.of());
     }
 
     /** The item as a newer read shows it: its title, its draft state and its labels. */
     public WorkItem withShown(String newTitle, boolean newDraft, List<String> newLabels, Map<String, Integer> colors) {
         return new WorkItem(
                 kind, repo, number, newTitle, author, state, newDraft, branch, newLabels, updatedAt, url, colors,
-                pinned, family);
+                pinned, family, assignees);
+    }
+
+    /** The item once its assignees changed. */
+    public WorkItem withAssignees(List<String> logins) {
+        return new WorkItem(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                logins);
+    }
+
+    /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
+    public boolean assigned(String login) {
+        return assignees.stream().anyMatch(login::equalsIgnoreCase);
     }
 
     /** An item without sub-issues and without a parent. */

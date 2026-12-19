@@ -447,6 +447,47 @@ class PullClientTest {
     }
 
     @Test
+    void assignableReadsTheLoginsGitHubLetsBeAssigned() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/assignees", 200, "[{\"login\":\"alice\"},{\"login\":\"bob\"}]");
+        assertEquals(List.of("alice", "bob"), client(Optional.of(TOKEN)).assignable(REPO));
+        assertEquals("per_page=100", lastQuery);
+    }
+
+    @Test
+    void reassignAddsAndRemovesOnlyTheChangedLogins() throws IOException {
+        reply("POST", ASSIGNEES, 201, "{\"assignees\":[{\"login\":\"alice\"},{\"login\":\"bob\"}]}");
+        reply("DELETE", ASSIGNEES, 200, "{\"assignees\":[{\"login\":\"alice\"}]}");
+        client(Optional.of(TOKEN)).reassign(REPO, 42, List.of("alice", "bob"), List.of("carol"));
+        assertEquals(List.of("POST " + ASSIGNEES, "DELETE " + ASSIGNEES), requests);
+        assertEquals("{\"assignees\":[\"carol\"]}", lastBody);
+    }
+
+    @Test
+    void reassignSendsTheAddedLoginsInOneRequest() throws IOException {
+        reply("POST", ASSIGNEES, 201, "{\"assignees\":[{\"login\":\"Alice\"},{\"login\":\"bob\"}]}");
+        client(Optional.of(TOKEN)).reassign(REPO, 42, List.of("alice", "bob"), List.of());
+        assertEquals(List.of("POST " + ASSIGNEES), requests);
+        assertEquals("{\"assignees\":[\"alice\",\"bob\"]}", lastBody);
+    }
+
+    @Test
+    void aLoginGitHubSilentlyDoesNotAssignIsReported() {
+        reply("POST", ASSIGNEES, 201, "{\"assignees\":[{\"login\":\"alice\"}]}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).reassign(REPO, 42, List.of("alice", "mallory"), List.of()));
+        assertEquals("GitHub did not assign #42 to mallory", failure.getMessage());
+    }
+
+    @Test
+    void aLoginGitHubKeepsAfterTheRemovalIsReported() {
+        reply("DELETE", ASSIGNEES, 200, "{\"assignees\":[{\"login\":\"bob\"}]}");
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).reassign(REPO, 42, List.of(), List.of("bob")));
+        assertEquals("GitHub did not remove bob from #42", failure.getMessage());
+    }
+
+    @Test
     void closeSendsAStateChangeWithoutMerging() throws IOException {
         reply("PATCH", PULL, 200, "{\"state\":\"closed\"}");
         client(Optional.of(TOKEN)).close(REPO, 42);

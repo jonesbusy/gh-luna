@@ -54,6 +54,7 @@ on the marked items, or the one under the cursor.
 | `t` | Mark drafts ready for review, or convert pull requests to drafts. In a list, the marked pull requests must be all drafts or all ready |
 | `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive) |
 | `i` / `u` | Add / remove yourself as an assignee. Other assignees stay |
+| `I` | Edit assignees among the users the repository lets be assigned: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked assignees. In the inbox, `I` marks read |
 | `l` | Edit labels: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked labels |
 | `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it). Overview of a clone, or the file viewer: open the file in your editor (see [Editor](configuration.md#editor)) |
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |

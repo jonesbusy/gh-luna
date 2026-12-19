@@ -128,6 +128,7 @@ class WorkClientTest {
                  "url":"https://api.github.com/repos/octocat/gh-luna/pulls/%1$d",
                  "user":{"login":"octocat","id":1,"type":"User"},
                  "labels":[{"id":5,"name":"docs"}],
+                 "assignees":[{"login":"alice"},{"login":"bob"}],
                  "head":{"ref":"feat/%1$d","sha":"abc","label":"octocat:feat/%1$d"},
                  "base":{"ref":"main","sha":"def"},
                  "updated_at":"2026-12-12T10:00:00Z","merged_at":%5$s}""".formatted(
@@ -170,6 +171,7 @@ class WorkClientTest {
         assertTrue(draft.draft());
         assertEquals(Optional.of("feat/42"), draft.branch());
         assertEquals(List.of("docs"), draft.labels());
+        assertEquals(List.of("alice", "bob"), draft.assignees());
         assertEquals("https://github.com/octocat/gh-luna/pull/42", draft.url());
         assertEquals(GH_LUNA, draft.repo());
         assertEquals(WorkItem.State.MERGED, items.get(1).state());
@@ -379,7 +381,8 @@ class WorkClientTest {
                 {"data":{"repository":{"pinnedIssues":{"nodes":[
                   {"issue":{"number":9,"title":"Dependency Dashboard","state":"OPEN",
                     "updatedAt":"2026-12-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/9",
-                    "author":{"login":"renovate"},"labels":{"nodes":[{"name":"deps","color":"0366d6"}]}}},
+                    "author":{"login":"renovate"},"labels":{"nodes":[{"name":"deps","color":"0366d6"}]},
+                    "assignees":{"nodes":[{"login":"carol"}]}}},
                   {"issue":{"number":3,"title":"Roadmap","state":"OPEN",
                     "updatedAt":"2025-01-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/3",
                     "author":null,"labels":{"nodes":[]}}},
@@ -398,6 +401,7 @@ class WorkClientTest {
                 last(reports).items().stream().map(WorkItem::pinned).toList());
         assertEquals("ghost", last(reports).items().get(1).author());
         assertEquals(Map.of("deps", 0x0366d6), last(reports).items().get(0).labelColors());
+        assertEquals(List.of("carol"), last(reports).items().get(0).assignees());
 
         // A second open shows the saved pinned issues at once, before GitHub answers
         List<WorkClient.Listed> again = new ArrayList<>();

@@ -39,6 +39,9 @@
   the issue's `id` and `isPinned` again; GitHub's refusal past its limit of pinned issues is shown as it words it) and
   the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),
+  the assignees ticked in the assignee picker (`PullClient.reassign`: one `POST` with the added logins and one
+  `DELETE` with the removed ones on the same endpoint, each answer checked, since GitHub ignores a login it cannot
+  assign; the choice is read with `GET /repos/{repo}/assignees`, `PullClient.assignable`, up to `ASSIGNEE_PAGES`),
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
