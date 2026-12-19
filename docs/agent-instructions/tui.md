@@ -148,6 +148,14 @@
   the description or a comment). In
   these modes letters are text, never commands, so `q` is typed and only Ctrl+C quits.
 - When you add or change a key, update `docs/keys.md` (and the quick start table in `README.md` if it lists the key) and the `KeyMapTest` cases.
+- `V` (`Command.SELECT_TEXT`) works on every screen and popup: `AppModel.command` flips `mouseReleased`, kept in the
+  model across screens, and returns `Effect.MouseCapture`, which `GhLunaApp` applies to the backend. The terminal never
+  reports its own copy, so `AppModel.update` captures the mouse again on the next action, in an `Effect.Batch` with
+  that action's effect. A screen started
+  again after the editor reads the flag in `configure()`. `AppState.mouseReleased` only shows it in the status bar.
+- Bracketed paste is on: a paste is one `PasteEvent`. Outside `Mode.BROWSE` it becomes `Action.Paste`; in browse
+  mode it is dropped, so pasted text never runs as keys. `AppModel.paste` types it into a filter or the scope, never
+  into the name that confirms a deletion.
 - `MouseMap` is the only place that turns a mouse event into an `Action`. The view marks clickable tabs, rows and
   links with `MouseMap.clicking` or `MouseMap.picking`; a click reads the mark from the rendered frame. A click never
   confirms a proposal. Test new click targets in `MouseMapTest`.

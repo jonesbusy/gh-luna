@@ -3275,6 +3275,10 @@ public final class AppView {
         Element label = statusLabel(state, width);
         int room = width - 1 - statusLabelWidth(state, width);
         List<KeyMap.Hint> hints = new ArrayList<>(hintsFor(state));
+        // While the terminal has the mouse, clicks do nothing: the bar says so first, with the way back
+        if (state.mouseReleased()) {
+            hints.addFirst(KeyMap.SELECTING_HINT);
+        }
         // Esc keeps its chip on a narrow bar; where it goes back to is in the header
         if (chipsWidth(hints) > room) {
             hints.replaceAll(hint -> hint.label().startsWith("back to ") ? new KeyMap.Hint(hint.key(), "back") : hint);

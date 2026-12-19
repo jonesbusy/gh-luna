@@ -85,6 +85,11 @@ public sealed interface Action {
         TAB_RELEASES,
         /** y: copies a link to the clipboard: a release page on the releases tab, a file's download in a release. */
         COPY_LINK,
+        /**
+         * V: releases the mouse so the terminal selects and copies text as usual, or captures it again for clicks and
+         * the wheel.
+         */
+        SELECT_TEXT,
         NEXT_TAB,
         PREVIOUS_TAB,
         NONE
