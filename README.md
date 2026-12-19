@@ -32,7 +32,7 @@ confirm it.
   Create a branch, commit the files you mark, push, and open a pull request from it. Clean up branches, several at
   once, here and on the remote, update the default branch without leaving yours, or pull your own. From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, or change visibility, on one repository or up to 20 marked ones.
-- **Pull requests:** reviews, checks, diff (with the files in conflict with the base branch), commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
+- **Pull requests:** reviews, checks, diff (with the files in conflict with the base branch), commits (each with its own diff and whether GitHub verifies its signature), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
   update the branch (merge commit or rebase), delete it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
 - **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with

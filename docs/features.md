@@ -68,8 +68,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too (each tab on its
   own); `c` again goes back to open ones only.
 - **Commit history:** `L` on the overview lists the commits of the default branch, newest first, with their short
-  hash, headline, author and age, whether the repository is cloned or not. GitHub sends them 100 at a time: once the
-  cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
+  hash, signature (as in a pull request's commits), headline, author and age, whether the repository is cloned or not. GitHub sends
+  them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
   `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
 - **Branches on GitHub:** `b` in the commit history, or on the overview of a repository that is not cloned, lists the
   repository's branches on GitHub, the most recently committed first, each with how many commits it is ahead of and
@@ -206,8 +206,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   choose from (`o` there opens one on GitHub). `Esc` comes back to the pull request. An issue in another repository
   opens on GitHub only.
 - **Commits:** `Tab` in the diff lists the commits of the pull request, oldest first (the first 100), with their short
-  hash, headline, author and age. Enter on a commit shows its own diff, laid out as the whole diff is; `Esc` goes back
-  to the commits, and `Tab` back to the whole diff. `o` opens the commit on GitHub.
+  hash, signature, headline, author and age. Enter on a commit shows its own diff, laid out as the whole diff is;
+  `Esc` goes back to the commits, and `Tab` back to the whole diff. `o` opens the commit on GitHub.
+- **Signatures:** each commit, in a pull request's commits and in a branch's history, is marked as GitHub marks it:
+  `✓` verified, `!` unverified, nothing when it is not signed. The line under the list says it in words for the commit
+  under the cursor, with GitHub's reason when the signature is not verified (an unknown key, an email that is not the
+  committer's, an expired key…), and a commit's diff says it after the hash.
 - **Every check:** `C` lists every check of the head commit (up to a thousand check runs and a thousand commit
   statuses), failing ones first, with what each reported and how long it ran. Enter on a GitHub Actions check shows
   the [log of its job](#github-actions); `o` opens any check in the browser.
