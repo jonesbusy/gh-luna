@@ -76,6 +76,53 @@ class RepoWritesTest {
                 {"full_name":"%1$s/%2$s","name":"%2$s","fork":%3$s,"owner":{"login":"%1$s"}}""".formatted(owner, name, fork);
     }
 
+    private static String watching(String state, boolean can) {
+        return """
+                {"data":{"repository":{"id":"R_1","viewerSubscription":"%s","viewerCanSubscribe":%s}}}""".formatted(state, can);
+    }
+
+    @Test
+    void watchingReadsHowTheUserWatchesTheRepository() throws IOException {
+        replies.put("POST /graphql", watching("IGNORED", true));
+        assertEquals(Subscription.IGNORED, client().watching(UPSTREAM));
+        assertTrue(bodies.getFirst().contains("viewerSubscription"), bodies.getFirst());
+        assertTrue(bodies.getFirst().contains("\"owner\":\"jenkinsci\""), bodies.getFirst());
+    }
+
+    @Test
+    void watchReadsTheRepositoryThenUpdatesItsSubscriptionByItsId() throws IOException {
+        replies.put("POST /graphql", watching("UNSUBSCRIBED", true));
+        client().watch(UPSTREAM, Subscription.SUBSCRIBED);
+        assertEquals(List.of("POST /graphql", "POST /graphql"), asked);
+        String mutation = bodies.getLast();
+        assertTrue(mutation.contains("updateSubscription(input: {subscribableId: $id, state: $state})"), mutation);
+        assertTrue(mutation.contains("\"id\":\"R_1\""), mutation);
+        assertTrue(mutation.contains("\"state\":\"SUBSCRIBED\""), mutation);
+    }
+
+    @Test
+    void aWatchTheUserAlreadyHasIsReportedWithoutAChange() {
+        replies.put("POST /graphql", watching("IGNORED", true));
+        IOException refused = assertThrows(IOException.class, () -> client().watch(UPSTREAM, Subscription.IGNORED));
+        assertEquals("You already have jenkinsci/plugin on Ignore", refused.getMessage());
+        assertEquals(List.of("POST /graphql"), asked);
+    }
+
+    @Test
+    void aRepositoryGitHubDoesNotLetTheUserWatchIsRefusedBeforeAnyChange() {
+        replies.put("POST /graphql", watching("UNSUBSCRIBED", false));
+        IOException refused = assertThrows(IOException.class, () -> client().watch(UPSTREAM, Subscription.SUBSCRIBED));
+        assertEquals("GitHub does not let you watch jenkinsci/plugin", refused.getMessage());
+        assertEquals(List.of("POST /graphql"), asked);
+    }
+
+    @Test
+    void aRefusedWatchSaysWhatGitHubSaid() {
+        replies.put("POST /graphql", "{\"errors\":[{\"message\":\"Could not resolve to a Repository\"}]}");
+        IOException refused = assertThrows(IOException.class, () -> client().watching(UPSTREAM));
+        assertEquals("Could not resolve to a Repository", refused.getMessage());
+    }
+
     @Test
     void forksIntoThePersonalAccountWithoutNamingIt() throws IOException {
         replies.put("POST /repos/jenkinsci/plugin/forks", repo("octocat", "plugin", true));

@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.util.ArrayList;
@@ -149,6 +150,9 @@ public final class PullPlan {
         if (operation.locks()) {
             return lockRefusal(name, pull.lock(), operation);
         }
+        if (operation.subscribes()) {
+            return subscriptionRefusal(name, pull.subscription(), operation);
+        }
         if (operation == PullOperation.COPILOT_REVIEW && pull.state() != WorkItem.State.OPEN) {
             return Optional.of("Copilot reviews open pull requests only: " + name + " is "
                     + (pull.state() == WorkItem.State.MERGED ? "merged" : "closed"));
@@ -253,6 +257,36 @@ public final class PullPlan {
 
     static String unlockQuestion(int number) {
         return "Unlock the conversation of #" + number + "? Anyone may comment and react again.";
+    }
+
+    /**
+     * Subscribe needs a thread the user is not subscribed to, unsubscribe one they are. Empty means GitHub did not say,
+     * or does not let the user subscribe.
+     */
+    static Optional<String> subscriptionRefusal(
+            String name, Optional<Subscription> subscription, PullOperation operation) {
+        if (subscription.isEmpty()) {
+            return Optional.of("GitHub did not say whether you can subscribe to " + name + ": refresh with r");
+        }
+        boolean subscribed = subscription.get() == Subscription.SUBSCRIBED;
+        if (operation == PullOperation.SUBSCRIBE && subscribed) {
+            return Optional.of("You are already subscribed to " + name + ": W unsubscribes");
+        }
+        if (operation == PullOperation.UNSUBSCRIBE && !subscribed) {
+            return Optional.of("You are not subscribed to " + name);
+        }
+        return Optional.empty();
+    }
+
+    /** Unsubscribe when the user is subscribed, subscribe otherwise: an ignored thread is subscribed again. */
+    public static PullOperation subscriptionToggle(Subscription subscription) {
+        return subscription == Subscription.SUBSCRIBED ? PullOperation.UNSUBSCRIBE : PullOperation.SUBSCRIBE;
+    }
+
+    static String subscriptionQuestion(int number, PullOperation operation) {
+        return operation == PullOperation.SUBSCRIBE
+                ? "Subscribe to #" + number + "? GitHub notifies you of all its activity."
+                : "Unsubscribe from #" + number + "? GitHub notifies you only when you take part or are mentioned.";
     }
 
     /** Only a closed pull request that was not merged can open again: a merged one stays merged. */
@@ -435,6 +469,7 @@ public final class PullPlan {
             case PIN, UNPIN -> operation.label() + " #" + pull.number() + "?";
             case LOCK -> "Lock the conversation of #" + pull.number() + "?";
             case UNLOCK -> unlockQuestion(pull.number());
+            case SUBSCRIBE, UNSUBSCRIBE -> subscriptionQuestion(pull.number(), operation);
         };
     }
 

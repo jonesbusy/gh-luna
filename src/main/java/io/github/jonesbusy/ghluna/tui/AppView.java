@@ -51,6 +51,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -237,6 +238,8 @@ public final class AppView {
                         case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
                         case RepoPopup.ApproveRun approve -> approveRunDialog(approve, width);
                         case RepoPopup.RerunJob rerun -> rerunJobDialog(rerun, width);
+                        case RepoPopup.Watch watch ->
+                            watchDialog(watch, state.open().repo(), width);
                         case RepoPopup.ReleasePage page -> releaseDialog(page, width, height, now);
                     });
         }
@@ -1477,6 +1480,51 @@ public final class AppView {
                 .length(rows.size() + 2);
     }
 
+    /**
+     * The watch popup: GitHub's three states, the current one marked with ●, each with what it notifies of. GitHub's
+     * custom watch is only on its page, which o opens.
+     */
+    private Element watchDialog(RepoPopup.Watch watch, RepoRef repo, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        if (watch.current().isEmpty() && watch.note().isEmpty()) {
+            rows.add(lineElement(padded(pending("Asking GitHub how you watch " + repo.fullName()))));
+        } else if (watch.current().isPresent()) {
+            for (int index = 0; index < RepoPopup.Watch.CHOICES.size(); index++) {
+                Subscription choice = RepoPopup.Watch.CHOICES.get(index);
+                boolean selected = index == watch.cursor();
+                boolean current = watch.current().get() == choice;
+                rows.add(lineElement(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.styled(current ? "● " : "  ", Style.EMPTY.fg(theme.accent())),
+                                Span.styled(choice.watchLabel(), current ? Style.EMPTY.bold() : Style.EMPTY),
+                                Span.styled("  " + choice.watchHelp(), theme.label())),
+                        selected,
+                        inner)));
+            }
+            rows.add(lineElement(Line.empty()));
+            wrap(
+                            line(
+                                    "Custom, such as releases only: o opens GitHub, where only its own menu sets it.",
+                                    theme.label()),
+                            dialogWidth - 5)
+                    .forEach(row -> rows.add(lineElement(padded(row))));
+        }
+        if (watch.running().isPresent()) {
+            rows.add(lineElement(padded(pending("Asking GitHub to change it"))));
+        }
+        watch.note()
+                .ifPresent(note ->
+                        wrap(noteLine(note), dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row)))));
+        return dialog(" Watch " + repo.fullName() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
     private Element dispatchDialog(RepoPopup.Dispatch dispatch, int width, int height) {
         int room = readerTextWidth(width) - 1;
         List<Line> rows = new ArrayList<>();
@@ -2302,16 +2350,20 @@ public final class AppView {
     }
 
     /**
-     * J where the screen has linked items, and Esc naming the one J came from. z locks or unlocks the conversation once
-     * GitHub said which applies.
+     * J where the screen has linked items, and Esc naming the one J came from. z locks or unlocks the conversation, and W
+     * subscribes or unsubscribes, once GitHub said which applies.
      */
     private static List<KeyMap.Hint> linkedHints(DetailScreen detail, List<KeyMap.Hint> hints) {
         boolean idle = detail.running().isEmpty();
         boolean linked =
                 idle && detail.linked().filter(items -> !items.isEmpty()).isPresent();
         Optional<PullOperation> lock = idle ? detail.lock().map(PullPlan::lockToggle) : Optional.empty();
+        Optional<PullOperation> subscription =
+                idle ? detail.subscription().map(PullPlan::subscriptionToggle) : Optional.empty();
         return KeyMap.withLinked(
-                KeyMap.withLock(hints, lock), linked, detail.back().map(back -> "#" + back.number()));
+                KeyMap.withSubscription(KeyMap.withLock(hints, lock), subscription),
+                linked,
+                detail.back().map(back -> "#" + back.number()));
     }
 
     // Issue
@@ -2905,6 +2957,8 @@ public final class AppView {
             case UNPIN -> "Unpin " + pulls + "?";
             case LOCK -> "Lock the conversation of " + pulls + "?";
             case UNLOCK -> "Unlock the conversation of " + pulls + "?";
+            case SUBSCRIBE -> "Subscribe to " + pulls + "?";
+            case UNSUBSCRIBE -> "Unsubscribe from " + pulls + "?";
             case ASSIGN -> "Assign " + pulls + " to you?";
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";
@@ -3384,6 +3438,16 @@ public final class AppView {
         return open.running().isEmpty() && plan.update().isEmpty() && !said;
     }
 
+    /** The watch popup's question, naming the repository and what the new state notifies of. */
+    static String watchQuestion(RepoRef repo, Subscription state) {
+        return switch (state) {
+            case SUBSCRIBED -> "Watch " + repo.fullName() + "? GitHub notifies you of every conversation in it.";
+            case UNSUBSCRIBED ->
+                "Stop watching " + repo.fullName() + "? GitHub notifies you only when you take part or are mentioned.";
+            case IGNORED -> "Ignore " + repo.fullName() + "? GitHub never notifies you of it, not even when mentioned.";
+        };
+    }
+
     /** Names the operation's outcome in plain words, and the exact change it will make. */
     private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
         if (operation == RepoOperation.RESET) {
@@ -3556,6 +3620,15 @@ public final class AppView {
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
+                case RepoPopup.Watch watch -> {
+                    if (watch.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (watch.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield watch.current().isPresent() ? KeyMap.WATCH_HINTS : KeyMap.WATCH_LOADING_HINTS;
+                }
                 case RepoPopup.RerunJob rerun -> {
                     if (rerun.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -4412,6 +4485,8 @@ public final class AppView {
                 question.add(questionLine(RunApprovalText.question(approval)));
                 question.addAll(approvalCautions(approval, false));
                 danger = approval.changesWorkflows();
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {
+                question.add(questionLine(watchQuestion(open.repo(), watch.chosen())));
             } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {
                 WorkflowRun run = rerun.back().run();
                 question.add(questionLine("Re-run the job \u201c" + rerun.job().name() + "\u201d of " + run.workflow()

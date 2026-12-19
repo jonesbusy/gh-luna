@@ -63,6 +63,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Filter and sort every list:** `/` filters with GitHub-style qualifiers (`label:bug -is:draft`), and `S` sorts by
   date, number, title, author, labels, repository or last push. See
   [Filtering and sorting](configuration.md#filtering-and-sorting).
+- **Watch:** `W` on any repository tab opens the watch popup with GitHub's three states, the one you have marked `●`:
+  *Participating and @mentions* (GitHub's default), *All Activity* and *Ignore*. It reads how you watch the repository
+  each time it opens. Enter on another state proposes it, and a second Enter changes it; the popup stays with the new
+  state marked. GitHub's custom watch (releases only, or issues, pull requests, discussions, security alerts) is not in
+  its API: GitHub reports it as one of the three states, and `o` opens the repository on GitHub, where its own menu
+  sets it.
 - **Repository screens:** an overview (local clone, branch, fork), every open pull request, every open issue, the
   latest GitHub Actions runs and the latest releases. The pull requests and issues are read 100 at a time, up to
   1000; past that, the tab and the overview count end with `+` (`1000+`), and `/` and `S` work on the ones loaded. A pull request row shows its labels, author and
@@ -334,6 +340,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   Enter locks it. On a locked conversation, `z` proposes unlocking it instead. The status bar says which (`z lock` or
   `z unlock`). It is read again first, so one already in that state is reported; GitHub refuses it without push
   access, and gh-luna shows its reason.
+- **Subscribe and unsubscribe:** `W` on a pull request or an issue proposes subscribing to it, so GitHub notifies you
+  of all its activity, or unsubscribing from it when you are subscribed: GitHub then notifies you only when you take
+  part or are mentioned. An ignored thread is subscribed to again. The status bar says which (`W subscribe` or
+  `W unsubscribe`); it is read with the item, and not offered when GitHub does not let you subscribe.
 - **Reactions:** `+` on the description or a comment (or in the popup that reads it) lists GitHub's eight reactions
   with how many each has, your own ticked. `space` ticks or unticks one, Enter proposes what changed (with nothing
   changed, the reaction under the cursor), and a second Enter adds and removes your reactions. Nobody else's
@@ -435,9 +445,12 @@ The full list of writes:
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
   among the repository's assignable users (`I`), post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
-  reactions on the description or a comment, lock the conversation (with a reason or none) or unlock it.
+  reactions on the description or a comment, lock the conversation (with a reason or none) or unlock it, subscribe to
+  it or unsubscribe from it (GraphQL `updateSubscription`).
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
   nothing.
+- **Watching:** watch a repository (all activity), stop watching it (participating and @mentions) or ignore it, with
+  GraphQL `updateSubscription`. GitHub's custom watch is not in its API, so gh-luna never sets it.
 - **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job, approve a workflow run
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.

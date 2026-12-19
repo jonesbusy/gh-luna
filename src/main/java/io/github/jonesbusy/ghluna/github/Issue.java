@@ -11,7 +11,8 @@ import java.util.Optional;
  * duplicate, empty while it is open or when GitHub does not say. {@code body} is the description, in Markdown.
  * {@code labelColors} holds GitHub's colour of each label, as {@code 0xRRGGBB}. {@code reactions} are the reactions on
  * the description. {@code pinned} says whether it is pinned to its repository, empty when GitHub did not say.
- * {@code lock} says whether its conversation is locked, and why.
+ * {@code lock} says whether its conversation is locked, and why. {@code subscription} says whether the user is
+ * subscribed to it, empty when GitHub did not say.
  */
 public record Issue(
         RepoRef repo,
@@ -28,10 +29,12 @@ public record Issue(
         Map<String, Integer> labelColors,
         ReactionTally reactions,
         Optional<Boolean> pinned,
-        Lock lock) {
+        Lock lock,
+        Optional<Subscription> subscription) {
 
     public Issue {
         lock = lock == null ? Lock.UNLOCKED : lock;
+        subscription = subscription == null ? Optional.empty() : subscription;
         pinned = pinned == null ? Optional.empty() : pinned;
         reactions = reactions == null ? ReactionTally.NONE : reactions;
         labelColors = Map.copyOf(labelColors);
@@ -39,6 +42,42 @@ public record Issue(
         labels = List.copyOf(labels);
         stateReason = stateReason == null ? "" : stateReason;
         body = body == null ? "" : body;
+    }
+
+    /** An issue whose subscription is not known. */
+    public Issue(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            String stateReason,
+            Instant createdAt,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors,
+            ReactionTally reactions,
+            Optional<Boolean> pinned,
+            Lock lock) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                stateReason,
+                createdAt,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                reactions,
+                pinned,
+                lock,
+                Optional.empty());
     }
 
     /** An issue whose conversation is not locked. */
@@ -154,7 +193,8 @@ public record Issue(
                 labelColors,
                 value,
                 pinned,
-                lock);
+                lock,
+                subscription);
     }
 
     /** The same issue, pinned to its repository or not. */
@@ -174,7 +214,8 @@ public record Issue(
                 labelColors,
                 reactions,
                 Optional.of(value),
-                lock);
+                lock,
+                subscription);
     }
 
     /** The same issue, with its conversation locked or not. */
@@ -194,7 +235,8 @@ public record Issue(
                 labelColors,
                 reactions,
                 pinned,
-                value);
+                value,
+                subscription);
     }
 
     /** An issue whose labels come without GitHub's colours. */
@@ -216,5 +258,26 @@ public record Issue(
     /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
     public boolean assigned(String login) {
         return assignees.stream().anyMatch(login::equalsIgnoreCase);
+    }
+
+    /** The same issue, with whether the user is subscribed to it. */
+    public Issue withSubscription(Subscription value) {
+        return new Issue(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                stateReason,
+                createdAt,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                reactions,
+                pinned,
+                lock,
+                Optional.of(value));
     }
 }

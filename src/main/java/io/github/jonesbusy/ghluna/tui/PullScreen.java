@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDetail.Checks;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -482,6 +483,11 @@ public record PullScreen(
     @Override
     public Optional<Lock> lock() {
         return head.map(PullRequest::lock);
+    }
+
+    @Override
+    public Optional<Subscription> subscription() {
+        return head.flatMap(PullRequest::subscription);
     }
 
     /** The rename or label change the editor holds: what a confirmed proposal writes. */

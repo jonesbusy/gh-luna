@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
@@ -95,6 +96,80 @@ public sealed interface RepoPopup {
         /** Whether the confirmation waits for Enter: everything is read, and nothing failed or runs. */
         public boolean proposed() {
             return approval.isPresent() && failure.isEmpty() && running.isEmpty();
+        }
+    }
+
+    /**
+     * How the user watches the repository, as GitHub's watch menu offers it, opened with W on any repository tab: its
+     * state is read each time. Enter on another state proposes it and the confirmation waits for Enter; Esc there comes
+     * back to the list. Once GitHub has it, the popup stays with the new state marked and says so.
+     *
+     * @param current the state GitHub reports, once read
+     * @param note why it could not be read or changed, or what changed
+     * @param proposed whether the state under the cursor waits for Enter in the confirmation
+     * @param running the request of the change once Enter confirmed it
+     */
+    record Watch(
+            long requestId,
+            Optional<Subscription> current,
+            Optional<AppState.OpenRepo.Note> note,
+            int cursor,
+            boolean proposed,
+            Optional<Long> running)
+            implements RepoPopup {
+
+        /** GitHub's order: the default first, then all activity, then ignore. */
+        public static final List<Subscription> CHOICES =
+                List.of(Subscription.UNSUBSCRIBED, Subscription.SUBSCRIBED, Subscription.IGNORED);
+
+        public Watch {
+            cursor = Math.min(Math.max(cursor, 0), CHOICES.size() - 1);
+        }
+
+        static Watch loading(long requestId) {
+            return new Watch(requestId, Optional.empty(), Optional.empty(), 0, false, Optional.empty());
+        }
+
+        /** The state read: the cursor starts on it. */
+        Watch withCurrent(Subscription value) {
+            return new Watch(requestId, Optional.of(value), note, CHOICES.indexOf(value), false, Optional.empty());
+        }
+
+        /** A refused read or change: nothing waits or runs any more. */
+        Watch withFailure(String message) {
+            return new Watch(
+                    requestId,
+                    current,
+                    Optional.of(new AppState.OpenRepo.Note(false, message)),
+                    cursor,
+                    false,
+                    Optional.empty());
+        }
+
+        /** GitHub has the new state: it is the one marked now. */
+        Watch changed(Subscription value, String message) {
+            return withCurrent(value).withNote(new AppState.OpenRepo.Note(true, message));
+        }
+
+        private Watch withNote(AppState.OpenRepo.Note value) {
+            return new Watch(requestId, current, Optional.of(value), cursor, proposed, running);
+        }
+
+        Watch moved(int delta) {
+            return new Watch(requestId, current, note, cursor + delta, false, running);
+        }
+
+        Watch proposing(boolean value) {
+            return new Watch(requestId, current, Optional.empty(), cursor, value, running);
+        }
+
+        Watch started(long id) {
+            return new Watch(requestId, current, Optional.empty(), cursor, false, Optional.of(id));
+        }
+
+        /** The state under the cursor. */
+        public Subscription chosen() {
+            return CHOICES.get(cursor);
         }
     }
 

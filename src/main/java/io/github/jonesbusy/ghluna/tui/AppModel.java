@@ -31,6 +31,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -269,6 +270,15 @@ public final class AppModel {
          * or {@link #onJobRerunRefused}.
          */
         record RerunJob(long requestId, RepoRef repo, long jobId, String name) implements Effect {}
+
+        /** How the user watches a repository, reported through {@link #onWatching}. Read-only. */
+        record LoadWatch(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * Watches a repository, stops watching it or ignores it, once the user confirmed it in the watch popup. Reported
+         * through {@link #onWatched} or {@link #onWatchRefused}.
+         */
+        record Watch(long requestId, RepoRef repo, Subscription state) implements Effect {}
 
         /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
@@ -968,6 +978,12 @@ public final class AppModel {
             }
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
             case LOCK -> popupAllowed() && detailOpen() ? lockOrUnlock() : Effect.NONE;
+            case WATCH -> {
+                if (detailOpen()) {
+                    yield popupAllowed() ? subscribeOrUnsubscribe() : Effect.NONE;
+                }
+                yield state.screen() == Screen.REPOSITORY && !state.helpVisible() ? openWatch() : Effect.NONE;
+            }
             case DRAFT ->
                 onActions()
                         ? openDispatch()
@@ -1295,6 +1311,16 @@ public final class AppModel {
                 .withNote(Optional.empty())
                 .withPopup(Optional.of(PullPopup.Lock.of())));
         return Effect.NONE;
+    }
+
+    /**
+     * The key W on a pull request or an issue: proposes to unsubscribe from a thread the user is subscribed to, and to
+     * subscribe to any other. The refusal says when GitHub has not said which applies.
+     */
+    private Effect subscribeOrUnsubscribe() {
+        DetailScreen detail = state.open().work().detail().orElseThrow();
+        return proposeDetail(
+                detail.subscription().map(PullPlan::subscriptionToggle).orElse(PullOperation.SUBSCRIBE));
     }
 
     /** Enter on a reason proposes the lock: the popup waits behind the confirmation, and Esc there comes back to it. */
@@ -4691,6 +4717,7 @@ public final class AppModel {
                     case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
                     case RepoPopup.ReleasePage ignored -> false;
                     case RepoPopup.RerunJob ignored -> false;
+                    case RepoPopup.Watch watch -> watch.requestId() == requestId;
                     case RepoPopup.History history -> history.commits().requestId() == requestId;
                     case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
                 })
@@ -4714,6 +4741,7 @@ public final class AppModel {
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
             case RepoPopup.RerunJob rerun -> rerunJobCommand(rerun, command);
+            case RepoPopup.Watch watch -> watchCommand(watch, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
@@ -4949,6 +4977,57 @@ public final class AppModel {
         long id = nextId();
         setActions(state.open().work().actions().narrowedTo(workflow, id));
         return new Effect.LoadRuns(id, state.open().repo(), workflow.map(Workflow::id));
+    }
+
+    /** The key W on a repository tab: the watch popup, with how the user watches the repository read again. */
+    private Effect openWatch() {
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.Watch.loading(id)));
+        return new Effect.LoadWatch(id, state.open().repo());
+    }
+
+    /**
+     * Enter on a state other than the current one proposes it, and Enter again in the confirmation changes it on GitHub:
+     * the only place gh-luna changes how a repository is watched. Enter on the current state closes the popup, as
+     * GitHub's menu does.
+     */
+    private Effect watchCommand(RepoPopup.Watch watch, Command command) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (watch.running().isPresent()) {
+            return Effect.NONE;
+        }
+        if (watch.proposed()) {
+            return switch (command) {
+                case OPEN -> {
+                    long id = nextId();
+                    setRepoPopup(Optional.of(watch.started(id)));
+                    yield new Effect.Watch(id, state.open().repo(), watch.chosen());
+                }
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(watch.proposing(false)));
+                default -> Effect.NONE;
+            };
+        }
+        return switch (command) {
+            case MOVE_UP -> setRepoPopup(Optional.of(watch.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(watch.moved(1)));
+            case HOME -> setRepoPopup(Optional.of(watch.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(watch.moved(FAR)));
+            case OPEN -> {
+                if (watch.current().isEmpty()) {
+                    yield Effect.NONE;
+                }
+                yield watch.current().get() == watch.chosen()
+                        ? setRepoPopup(Optional.empty())
+                        : setRepoPopup(Optional.of(watch.proposing(true)));
+            }
+            // GitHub's own menu has the custom watch, releases only among them, which its API cannot set
+            case OPEN_BROWSER ->
+                browse("https://github.com/" + state.open().repo().fullName());
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
     }
 
     /** The key w on the actions tab: the workflows of the repository, to narrow the runs to one. */
@@ -5539,6 +5618,40 @@ public final class AppModel {
             return;
         }
         setActions(change.apply(state.open().work().actions()));
+    }
+
+    public void onWatching(long requestId, Subscription current) {
+        updateRepoPopup(requestId, RepoPopup.Watch.class, popup -> popup.withCurrent(current));
+    }
+
+    public void onWatchingFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Watch.class,
+                popup -> popup.withFailure("Cannot read how you watch it: " + message));
+    }
+
+    /** GitHub has the new state: the popup stays, with it marked, and says so. */
+    public void onWatched(long requestId, Subscription state, String message) {
+        runningWatch(requestId).ifPresent(watch -> setRepoPopup(Optional.of(watch.changed(state, message))));
+    }
+
+    /** GitHub refused the change: the popup stays on the state it has, with GitHub's reason. */
+    public void onWatchRefused(long requestId, String message) {
+        runningWatch(requestId)
+                .ifPresent(watch -> setRepoPopup(Optional.of(watch.withFailure("Not changed: " + message))));
+    }
+
+    private Optional<RepoPopup.Watch> runningWatch(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Watch.class::isInstance)
+                .map(RepoPopup.Watch.class::cast)
+                .filter(watch -> watch.running().filter(id -> id == requestId).isPresent());
     }
 
     public void onWorkflows(long requestId, List<Workflow> workflows) {
@@ -6759,6 +6872,8 @@ public final class AppModel {
             case RELATE, PIN, UNPIN -> Effect.NONE;
             // The head says whether the conversation is locked, so z offers the other change
             case LOCK, UNLOCK -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
+            // The head says whether the user is subscribed, so W offers the other change
+            case SUBSCRIBE, UNSUBSCRIBE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -6825,6 +6940,8 @@ public final class AppModel {
                     UNPIN,
                     LOCK,
                     UNLOCK,
+                    SUBSCRIBE,
+                    UNSUBSCRIBE,
                     REACT,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
@@ -7017,8 +7134,8 @@ public final class AppModel {
         if (result.ok() && result.operation() == PullOperation.REACT) {
             return loadIssue(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS));
         }
-        // The lists do not show whether a conversation is locked: only the head is read again
-        if (result.operation().locks()) {
+        // The lists do not show whether a conversation is locked or subscribed to: only the head is read again
+        if (result.operation().locks() || result.operation().subscribes()) {
             return loadIssue(EnumSet.of(IssueScreen.Part.HEAD));
         }
         if (result.operation() == PullOperation.RELATE) {

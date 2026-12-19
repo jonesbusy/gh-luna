@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,9 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
 
     /** Whether the conversation is locked, once the item has arrived. */
     Optional<Lock> lock();
+
+    /** Whether the user is subscribed, once the item has arrived and GitHub said so. */
+    Optional<Subscription> subscription();
 
     DetailScreen moved(int delta);
 

@@ -13,7 +13,8 @@ import java.util.Optional;
  * empty when auto-merge is off; {@code settings} is what the repository allows. {@code adminAccess} says the user may
  * merge past branch protection: an admin of the repository, or a bypass actor of its rulesets. {@code reactions} are
  * the reactions on the description. {@code headBranch} is the head branch as GitHub has it now, read for a merged pull
- * request only. {@code lock} says whether its conversation is locked, and why.
+ * request only. {@code lock} says whether its conversation is locked, and why. {@code subscription} says whether the
+ * user is subscribed to it, empty when GitHub did not say.
  */
 public record PullRequest(
         RepoRef repo,
@@ -37,16 +38,68 @@ public record PullRequest(
         MergeSettings settings,
         ReactionTally reactions,
         HeadBranch headBranch,
-        Lock lock) {
+        Lock lock,
+        Optional<Subscription> subscription) {
 
     public PullRequest {
         lock = lock == null ? Lock.UNLOCKED : lock;
+        subscription = subscription == null ? Optional.empty() : subscription;
         reactions = reactions == null ? ReactionTally.NONE : reactions;
         headBranch = headBranch == null ? HeadBranch.UNKNOWN : headBranch;
         labelColors = Map.copyOf(labelColors);
         assignees = List.copyOf(assignees);
         labels = List.copyOf(labels);
         body = body == null ? "" : body;
+    }
+
+    /** A pull request whose subscription is not known. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors,
+            Optional<MergeMethod> autoMerge,
+            MergeSettings settings,
+            ReactionTally reactions,
+            HeadBranch headBranch,
+            Lock lock) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                reactions,
+                headBranch,
+                lock,
+                Optional.empty());
     }
 
     /** A pull request without auto-merge, whose repository's merge settings are not known. */
@@ -252,7 +305,8 @@ public record PullRequest(
                 settings,
                 reactions,
                 headBranch,
-                value);
+                value,
+                subscription);
     }
 
     /** The same pull request, with its head branch as GitHub has it now. */
@@ -279,7 +333,8 @@ public record PullRequest(
                 settings,
                 reactions,
                 value,
-                lock);
+                lock,
+                subscription);
     }
 
     /** The same pull request, with {@code value} as the reactions on its description. */
@@ -306,7 +361,8 @@ public record PullRequest(
                 settings,
                 value,
                 headBranch,
-                lock);
+                lock,
+                subscription);
     }
 
     /** The same pull request, with whether the user may merge it past branch protection. */
@@ -333,7 +389,8 @@ public record PullRequest(
                 settings,
                 reactions,
                 headBranch,
-                lock);
+                lock,
+                subscription);
     }
 
     /** The same pull request, with what its repository allows when it merges. */
@@ -360,7 +417,8 @@ public record PullRequest(
                 value,
                 reactions,
                 headBranch,
-                lock);
+                lock,
+                subscription);
     }
 
     /** A pull request whose labels come without GitHub's colours. */
@@ -507,5 +565,33 @@ public record PullRequest(
     /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
     public boolean assigned(String login) {
         return assignees.stream().anyMatch(login::equalsIgnoreCase);
+    }
+
+    /** The same pull request, with whether the user is subscribed to it. */
+    public PullRequest withSubscription(Subscription value) {
+        return new PullRequest(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                reactions,
+                headBranch,
+                lock,
+                Optional.of(value));
     }
 }

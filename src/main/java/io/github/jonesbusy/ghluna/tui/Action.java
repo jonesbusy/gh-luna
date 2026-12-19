@@ -59,6 +59,11 @@ public sealed interface Action {
         REACT,
         /** z: on a pull request or an issue, lock its conversation for a reason, or unlock it. */
         LOCK,
+        /**
+         * W: on a pull request or an issue, subscribe to it or unsubscribe; elsewhere in a repository, the watch popup
+         * that chooses which notifications its activity sends.
+         */
+        WATCH,
         /** g: the Copilot popup on a pull request, to ask Copilot for a review. */
         COPILOT,
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */

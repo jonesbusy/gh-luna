@@ -252,6 +252,60 @@ public class PullClient {
                         }""", variables).path("data").path("repository").path("issue");
     }
 
+    /**
+     * Blocking. Whether the user is subscribed to the issue or pull request: only GraphQL says. Empty when GitHub does
+     * not let the user subscribe to it.
+     */
+    public Optional<Subscription> subscription(RepoRef repo, int number) throws IOException {
+        JsonNode item = subscriptionState(repo, number);
+        if (!item.path("viewerCanSubscribe").asBoolean(false)) {
+            return Optional.empty();
+        }
+        return Subscription.of(text(item, "viewerSubscription"));
+    }
+
+    /**
+     * Blocking. Subscribes the user to the issue or pull request with GraphQL's {@code updateSubscription}, or
+     * unsubscribes them: they are then notified only when they take part or are mentioned. It is read first, so one
+     * already in that state is reported.
+     */
+    public void subscribe(RepoRef repo, int number, Subscription state) throws IOException {
+        JsonNode item = subscriptionState(repo, number);
+        String id = text(item, "id");
+        if (id.isEmpty()) {
+            throw new IOException("GitHub did not find #" + number);
+        }
+        if (!item.path("viewerCanSubscribe").asBoolean(false)) {
+            throw new IOException("GitHub does not let you subscribe to #" + number);
+        }
+        if (Subscription.of(text(item, "viewerSubscription"))
+                .filter(state::equals)
+                .isPresent()) {
+            throw new IOException("You are already "
+                    + (state == Subscription.SUBSCRIBED ? "subscribed" : "unsubscribed") + " to #" + number);
+        }
+        graphql("""
+                mutation($id: ID!, $state: SubscriptionState!) {
+                  updateSubscription(input: {subscribableId: $id, state: $state}) { subscribable { viewerSubscription } }
+                }""", Map.of("id", id, "state", state.apiValue()));
+    }
+
+    private JsonNode subscriptionState(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("number", number);
+        return graphql("""
+                        query($owner: String!, $name: String!, $number: Int!) {
+                          repository(owner: $owner, name: $name) {
+                            issueOrPullRequest(number: $number) {
+                              ... on Issue { id viewerSubscription viewerCanSubscribe }
+                              ... on PullRequest { id viewerSubscription viewerCanSubscribe }
+                            }
+                          }
+                        }""", variables).path("data").path("repository").path("issueOrPullRequest");
+    }
+
     /** Blocking. Gives the issue a new title; nothing else about it changes. */
     public void renameIssue(RepoRef repo, int number, String title) throws IOException {
         patch(repo, ISSUES, number, "title", requireTitle(title));

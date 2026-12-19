@@ -52,6 +52,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
@@ -533,6 +534,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-approve-runs").start(() -> approveRuns(approve));
             case AppModel.Effect.RerunJob rerun ->
                 Thread.ofVirtual().name("gh-luna-rerun-job").start(() -> rerunJob(rerun));
+            case AppModel.Effect.LoadWatch load ->
+                Thread.ofVirtual().name("gh-luna-watching").start(() -> loadWatch(load));
+            case AppModel.Effect.Watch watch ->
+                Thread.ofVirtual().name("gh-luna-watch").start(() -> watch(watch));
             case AppModel.Effect.FindUpstream find ->
                 Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
             case AppModel.Effect.FindForks find ->
@@ -1546,6 +1551,32 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void loadWatch(AppModel.Effect.LoadWatch load) {
+        try {
+            Subscription current = infos.watching(load.repo());
+            post(() -> model.onWatching(load.requestId(), current));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onWatchingFailure(load.requestId(), message));
+        }
+    }
+
+    /** The one place a repository's watch changes on GitHub: only a state the user confirmed in the popup reaches it. */
+    private void watch(AppModel.Effect.Watch watch) {
+        try {
+            infos.watch(watch.repo(), watch.state());
+            String message = switch (watch.state()) {
+                case SUBSCRIBED -> "Watching all activity in " + watch.repo().fullName();
+                case UNSUBSCRIBED -> "Notified only when you take part or are mentioned";
+                case IGNORED -> "Ignoring " + watch.repo().fullName();
+            };
+            post(() -> model.onWatched(watch.requestId(), watch.state(), message));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onWatchRefused(watch.requestId(), message));
+        }
+    }
+
     private void loadJobLog(AppModel.Effect.LoadJobLog load) {
         try {
             JobLog log = actions.log(load.repo(), load.jobId());
@@ -1596,7 +1627,8 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * The pull request with what its repository allows when it merges, both read side by side. The settings are only
+     * The pull request with what its repository allows when it merges, its reactions and the user's subscription, all
+     * read side by side. The settings are only
      * a hint for the merge popup: when they cannot be read, every method is offered and GitHub refuses the others.
      */
     private PullRequest pullWithSettings(RepoRef repo, int number) throws IOException {
@@ -1611,8 +1643,11 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread::startVirtualThread);
         CompletableFuture<Optional<ReactionTally>> reactions =
                 CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
+        CompletableFuture<Optional<Subscription>> subscription =
+                CompletableFuture.supplyAsync(() -> subscription(repo, number), Thread::startVirtualThread);
         PullRequest pull = withHeadBranch(pulls.pull(repo, number)).withSettings(settings.join());
-        return reactions.join().map(pull::withReactions).orElse(pull);
+        PullRequest reacted = reactions.join().map(pull::withReactions).orElse(pull);
+        return subscription.join().map(reacted::withSubscription).orElse(reacted);
     }
 
     /**
@@ -1631,8 +1666,8 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * The issue, with whether it is pinned and its reactions, both read beside it: only GraphQL says. When the pin
-     * cannot be read, P is not offered.
+     * The issue, with whether it is pinned, its reactions and the user's subscription, all read beside it: only GraphQL
+     * says. When the pin cannot be read, P is not offered.
      */
     private Issue issueHead(RepoRef repo, int number) throws IOException {
         CompletableFuture<Optional<Boolean>> pinned = CompletableFuture.supplyAsync(
@@ -1647,9 +1682,24 @@ public final class GhLunaApp extends ToolkitApp {
         // The reactions with the user's own, which REST does not say
         CompletableFuture<Optional<ReactionTally>> reactions =
                 CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
+        CompletableFuture<Optional<Subscription>> subscription =
+                CompletableFuture.supplyAsync(() -> subscription(repo, number), Thread::startVirtualThread);
         Issue read = pulls.issue(repo, number);
-        Issue issue = reactions.join().map(read::withReactions).orElse(read);
-        return pinned.join().map(issue::withPinned).orElse(issue);
+        Issue reacted = reactions.join().map(read::withReactions).orElse(read);
+        Issue issue = pinned.join().map(reacted::withPinned).orElse(reacted);
+        return subscription.join().map(issue::withSubscription).orElse(issue);
+    }
+
+    /**
+     * Whether the user is subscribed to an issue or a pull request. Empty when GitHub cannot say, or does not let them
+     * subscribe: W is not offered then.
+     */
+    private Optional<Subscription> subscription(RepoRef repo, int number) {
+        try {
+            return pulls.subscription(repo, number);
+        } catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
     }
 
     /** The reactions on a description, with the user's own. Empty when GitHub cannot say: the screen shows none. */
@@ -1851,6 +1901,14 @@ public final class GhLunaApp extends ToolkitApp {
             case UNLOCK -> {
                 pulls.unlock(repo, number);
                 yield "Unlocked the conversation of #" + number;
+            }
+            case SUBSCRIBE -> {
+                pulls.subscribe(repo, number, Subscription.SUBSCRIBED);
+                yield "Subscribed to #" + number;
+            }
+            case UNSUBSCRIBE -> {
+                pulls.subscribe(repo, number, Subscription.UNSUBSCRIBED);
+                yield "Unsubscribed from #" + number + ": GitHub notifies you only when you take part or are mentioned";
             }
             case REACT -> {
                 if (!(change.orElse(null) instanceof PullChange.Reactions reactions)) {
@@ -2115,7 +2173,9 @@ public final class GhLunaApp extends ToolkitApp {
                         PIN,
                         UNPIN,
                         LOCK,
-                        UNLOCK -> throw new IllegalStateException("Not a bulk change");
+                        UNLOCK,
+                        SUBSCRIBE,
+                        UNSUBSCRIBE -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

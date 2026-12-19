@@ -115,6 +115,12 @@
   .../check-runs/{id}/rerequest` (`PullClient.rerequestCheck`): GitHub refuses it to OAuth apps and classic tokens, and
   the refusal is shown as GitHub words it. There is no re-run of a whole workflow and no cancel: adding one is a write,
   so update the scope in `docs/features.md#what-gh-luna-writes` first.
+- Subscriptions are GraphQL's `SubscriptionState` (`Subscription`: subscribed, unsubscribed, ignored), the only states
+  `updateSubscription` sets: GitHub's custom watch (releases only, say) is not in its API, so never fake one. A pull
+  request's or an issue's is read beside its head (`PullClient.subscription`, `issueOrPullRequest { viewerSubscription
+  viewerCanSubscribe }`, never a failure: unread, `W` is not offered) and changed with `PullClient.subscribe`. A
+  repository's is read when the watch popup opens (`RepoInfoClient.watching`) and changed with
+  `RepoInfoClient.watch`. Each write reads the state again first and reports one already set.
 - The inbox is in `NotificationsClient`: `GET /notifications` (one page of 50, unread only until the user asks for
   the read ones with `all=true`), and three writes on a thread, each after its confirmation: mark read (`PATCH
   /notifications/threads/{id}`), mark done (`DELETE /notifications/threads/{id}`) and unsubscribe (`DELETE

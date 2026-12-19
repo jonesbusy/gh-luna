@@ -302,6 +302,66 @@ public class RepoInfoClient {
     }
 
     /**
+     * Blocking. How the user watches {@code repo}, as GraphQL's {@code viewerSubscription} says: a custom watch
+     * (releases only, say) is reported as one of the three states, since the API has no other.
+     */
+    public Subscription watching(RepoRef repo) throws IOException {
+        JsonNode repository = watchState(repo);
+        return Subscription.of(repository.path("viewerSubscription").asText(""))
+                .orElseThrow(() -> new IOException("GitHub did not say whether you watch " + repo.fullName()));
+    }
+
+    /**
+     * Blocking. Watches {@code repo} (all activity), stops watching it (participating and @mentions only) or ignores it,
+     * with GraphQL's {@code updateSubscription}. It is read first, so a state the user already has is reported.
+     */
+    public void watch(RepoRef repo, Subscription state) throws IOException {
+        JsonNode repository = watchState(repo);
+        String id = repository.path("id").asText("");
+        if (!repository.path("viewerCanSubscribe").asBoolean(false)) {
+            throw new IOException("GitHub does not let you watch " + repo.fullName());
+        }
+        if (state.apiValue().equals(repository.path("viewerSubscription").asText(""))) {
+            throw new IOException("You already have " + repo.fullName() + " on " + state.watchLabel());
+        }
+        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
+        variables.put("id", id);
+        variables.put("state", state.apiValue());
+        graphql("""
+                mutation($id: ID!, $state: SubscriptionState!) {
+                  updateSubscription(input: {subscribableId: $id, state: $state}) { subscribable { viewerSubscription } }
+                }""", variables, "GitHub refused the change");
+    }
+
+    private JsonNode watchState(RepoRef repo) throws IOException {
+        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        JsonNode repository =
+                graphql("""
+                        query($owner: String!, $name: String!) {
+                          repository(owner: $owner, name: $name) { id viewerSubscription viewerCanSubscribe }
+                        }""", variables, "GitHub did not answer").path("data").path("repository");
+        if (repository.isMissingNode() || repository.isNull()) {
+            throw new IOException("GitHub cannot find " + repo.fullName());
+        }
+        return repository;
+    }
+
+    private JsonNode graphql(String query, ObjectNode variables, String refused) throws IOException {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        body.put("query", query);
+        body.set("variables", variables);
+        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
+        JsonNode errors = reply.path("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            String message = errors.get(0).path("message").asText("");
+            throw new IOException(message.isEmpty() ? refused : message);
+        }
+        return reply;
+    }
+
+    /**
      * Blocking. Archives {@code repo}, which makes it read-only on GitHub, or with {@code archived} false makes it
      * writable again. GitHub lets only an admin of the repository do either.
      */

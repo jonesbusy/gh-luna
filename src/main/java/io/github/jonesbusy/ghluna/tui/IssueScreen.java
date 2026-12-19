@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -132,6 +133,11 @@ public record IssueScreen(
     @Override
     public Optional<Lock> lock() {
         return head.map(Issue::lock);
+    }
+
+    @Override
+    public Optional<Subscription> subscription() {
+        return head.flatMap(Issue::subscription);
     }
 
     @Override
