@@ -1127,6 +1127,7 @@ public final class KeyMap {
 
     public static final List<Hint> FILTER_HINTS = List.of(
             new Hint("type", "to filter"),
+            new Hint("↑↓", "pick"),
             new Hint("tab", "complete"),
             new Hint("enter", "open"),
             new Hint("esc", "clear"));

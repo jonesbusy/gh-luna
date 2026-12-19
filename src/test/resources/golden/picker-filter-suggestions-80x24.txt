@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  type  to filter  tab  complete  enter  open  esc  clear             ✓ 3 repos
+  type  to filter  ↑↓  pick  tab  complete  enter  open  esc  clear   ✓ 3 repos

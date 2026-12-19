@@ -33,7 +33,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 
 | Key | Action |
 | --- | --- |
-| `/` | Filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `PgUp` `PgDn` `Home` `End` move the list while you type; `Enter` opens and ends typing; `Esc` clears |
+| `/` | Filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing; `Esc` clears |
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20 |
