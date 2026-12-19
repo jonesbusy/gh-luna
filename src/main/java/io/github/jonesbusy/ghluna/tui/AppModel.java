@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -194,8 +195,14 @@ public final class AppModel {
         record LoadReactions(long requestId, RepoRef repo, int number, Optional<String> commentNodeId)
                 implements Effect {}
 
-        /** The changed files of a pull request, reported through {@link #onDiff}. Read-only. */
-        record LoadDiff(long requestId, RepoRef repo, int number) implements Effect {}
+        /**
+         * The changed files of a pull request, reported through {@link #onDiff}. Read-only.
+         *
+         * @param conflicting the pull request when GitHub says it conflicts: the files that do are then found and
+         *     reported through {@link #onConflicts}
+         */
+        record LoadDiff(long requestId, RepoRef repo, int number, Optional<PullRequest> conflicting)
+                implements Effect {}
 
         /** The commits of a pull request, reported through {@link #onCommits}. Read-only. */
         record LoadCommits(long requestId, RepoRef repo, int number) implements Effect {}
@@ -1414,8 +1421,7 @@ public final class AppModel {
             boolean onGitHub,
             Function<PullPopup.Diff, Effect> set,
             Supplier<Effect> close) {
-        DiffText.Layout layout =
-                DiffText.layout(diff.files().orElse(List.of()), AppView.readerTextWidth(width), onGitHub);
+        DiffText.Layout layout = DiffText.layout(diff, AppView.readerTextWidth(width), onGitHub);
         int visible = AppView.diffRows(height, diff);
         int last = layout.rows().size() - visible;
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
@@ -1774,10 +1780,14 @@ public final class AppModel {
     private Effect openDiff() {
         long id = nextId();
         PullScreen pull = state.open().work().pull().orElseThrow();
+        Optional<PullRequest> conflicting = pull.head().filter(PullPlan::conflicts);
+        PullPopup.Diff diff = conflicting
+                .map(head -> PullPopup.Diff.loading(id, head.base()))
+                .orElseGet(() -> PullPopup.Diff.loading(id));
         updatePull(current -> current.withProposed(Optional.empty())
                 .withNote(Optional.empty())
-                .withPopup(Optional.of(PullPopup.Diff.loading(id))));
-        return new Effect.LoadDiff(id, state.open().repo(), pull.number());
+                .withPopup(Optional.of(diff)));
+        return new Effect.LoadDiff(id, state.open().repo(), pull.number(), conflicting);
     }
 
     /** Tab in the diff: the commits of the pull request, read from GitHub each time they open. */
@@ -1856,6 +1866,27 @@ public final class AppModel {
 
     public void onDiffFailure(long requestId, String message) {
         updateDiff(requestId, diff -> diff.withFailure(message));
+    }
+
+    /**
+     * The files of the pull request that conflict with its base branch.
+     *
+     * @param complete false when GitHub listed only part of what the base branch changed
+     */
+    public void onConflicts(long requestId, MergeConflicts.Report report, boolean complete) {
+        updateDiff(
+                requestId,
+                diff -> diff.conflicts()
+                        .map(conflicts -> diff.withConflicts(conflicts.found(report, complete)))
+                        .orElse(diff));
+    }
+
+    public void onConflictsFailure(long requestId, String message) {
+        updateDiff(
+                requestId,
+                diff -> diff.conflicts()
+                        .map(conflicts -> diff.withConflicts(conflicts.failed(message)))
+                        .orElse(diff));
     }
 
     private void updateDiff(long requestId, UnaryOperator<PullPopup.Diff> change) {

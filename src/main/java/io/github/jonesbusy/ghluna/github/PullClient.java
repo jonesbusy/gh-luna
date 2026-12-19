@@ -604,6 +604,68 @@ public class PullClient {
         return fileDiffs(files);
     }
 
+    /** GitHub lists at most this many files in a comparison of two commits. */
+    static final int COMPARE_FILE_LIMIT = 300;
+
+    /**
+     * What a base branch changed since a pull request left it.
+     *
+     * @param mergeBase the last commit the base branch and the pull request share
+     * @param tip the latest commit of the base branch
+     * @param files the files the base branch changed since {@code mergeBase}
+     * @param complete false when GitHub listed only its first {@link #COMPARE_FILE_LIMIT} files
+     */
+    public record BaseChanges(String mergeBase, String tip, List<FileDiff> files, boolean complete) {
+
+        public BaseChanges {
+            files = List.copyOf(files);
+        }
+    }
+
+    /** Blocking. Two comparisons: the base branch with the head commit, then the merge base with the base branch. */
+    public BaseChanges baseChanges(RepoRef repo, String base, String headSha) throws IOException {
+        JsonNode sides =
+                send("GET", "/repos/" + repo.fullName() + "/compare/" + ref(base) + "..." + ref(headSha), null);
+        String mergeBase = sides.path("merge_base_commit").path("sha").asText("");
+        String tip = sides.path("base_commit").path("sha").asText("");
+        if (mergeBase.isEmpty() || tip.isEmpty()) {
+            throw new IOException("GitHub gave no merge base for " + base + " and " + headSha);
+        }
+        JsonNode since =
+                send("GET", "/repos/" + repo.fullName() + "/compare/" + mergeBase + "..." + tip + "?per_page=1", null);
+        List<FileDiff> files = fileDiffs(since.path("files"));
+        return new BaseChanges(mergeBase, tip, files, files.size() < COMPARE_FILE_LIMIT);
+    }
+
+    /** Blocking. The text of {@code path} at commit {@code sha}, empty when the file is not there. */
+    public Optional<String> fileAt(RepoRef repo, String path, String sha) throws IOException {
+        String segments = String.join(
+                "/",
+                List.of(path.split("/")).stream()
+                        .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8)
+                                .replace("+", "%20"))
+                        .toList());
+        String url = "/repos/" + repo.fullName() + "/contents/" + segments + "?ref=" + ref(sha);
+        GitHubHttp.Response response = http.exchange(
+                http.token(),
+                "GET",
+                url,
+                Optional.empty(),
+                Map.of("Accept", "application/vnd.github.raw+json"),
+                GitHubHttp.TIMEOUT);
+        if (response.status() == 404) {
+            return Optional.empty();
+        }
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, url);
+        }
+        return Optional.of(response.body());
+    }
+
+    private static String ref(String name) {
+        return URLEncoder.encode(name, StandardCharsets.UTF_8);
+    }
+
     /** Blocking. The commits of the pull request, oldest first, as GitHub lists them: the first {@link #PAGE_LIMIT}. */
     public List<Commit> commits(RepoRef repo, int number) throws IOException {
         JsonNode commits =

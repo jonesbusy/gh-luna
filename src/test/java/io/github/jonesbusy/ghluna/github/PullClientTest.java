@@ -792,6 +792,54 @@ class PullClientTest {
     }
 
     @Test
+    void baseChangesFindTheMergeBaseThenWhatTheBaseBranchChangedSince() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/compare/main...abc123", 200, """
+                {"base_commit":{"sha":"tip1"},"merge_base_commit":{"sha":"mb1"},"files":[]}
+                """);
+        reply("GET", "/repos/octocat/gh-luna/compare/mb1...tip1", 200, """
+                {"files":[{"filename":"src/App.java","status":"modified","additions":1,"deletions":1}]}
+                """);
+
+        PullClient.BaseChanges changes = client(Optional.of(TOKEN)).baseChanges(REPO, "main", "abc123");
+
+        assertEquals("mb1", changes.mergeBase());
+        assertEquals("tip1", changes.tip());
+        assertEquals(
+                List.of("src/App.java"),
+                changes.files().stream().map(FileDiff::path).toList());
+        assertTrue(changes.complete());
+        assertEquals("per_page=1", lastQuery);
+    }
+
+    @Test
+    void baseChangesSayWhenGitHubListedOnlyPartOfTheFiles() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/compare/main...abc123", 200, """
+                {"base_commit":{"sha":"tip1"},"merge_base_commit":{"sha":"mb1"}}
+                """);
+        StringBuilder files = new StringBuilder();
+        for (int index = 0; index < PullClient.COMPARE_FILE_LIMIT; index++) {
+            files.append(index == 0 ? "" : ",")
+                    .append("{\"filename\":\"f")
+                    .append(index)
+                    .append("\"}");
+        }
+        reply("GET", "/repos/octocat/gh-luna/compare/mb1...tip1", 200, "{\"files\":[" + files + "]}");
+
+        assertFalse(
+                client(Optional.of(TOKEN)).baseChanges(REPO, "main", "abc123").complete());
+    }
+
+    @Test
+    void fileAtReadsOneVersionAndAMissingFileIsEmpty() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/contents/docs/my%20notes.md", 200, "line one\n");
+        PullClient client = client(Optional.of(TOKEN));
+
+        assertEquals(Optional.of("line one\n"), client.fileAt(REPO, "docs/my notes.md", "abc123"));
+        assertEquals("ref=abc123", lastQuery);
+        assertEquals(Optional.empty(), client.fileAt(REPO, "gone.txt", "abc123"));
+    }
+
+    @Test
     void commitsListsEachCommitWithItsHeadlineAndAuthor() throws IOException {
         reply("GET", PULL + "/commits", 200, """
                 [{"sha":"0123456789abcdef","author":{"login":"alice"},

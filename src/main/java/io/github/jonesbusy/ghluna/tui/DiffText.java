@@ -1,8 +1,11 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.Conflict;
+import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The changed files of a pull request laid out for the terminal: an index of the files, then each file's patch. Every
@@ -19,7 +22,15 @@ public final class DiffText {
         ADDED,
         REMOVED,
         CONTEXT,
-        NOTE
+        NOTE,
+        /** A file that conflicts with the base branch. */
+        CONFLICT,
+        /** A line of the pull request's side of a conflict. */
+        OURS,
+        /** A line of the merge base in a conflict. */
+        BASE,
+        /** A line of the base branch's side of a conflict. */
+        THEIRS
     }
 
     public record Row(String text, Kind kind) {}
@@ -55,9 +66,20 @@ public final class DiffText {
 
     /** @param onGitHub whether the files are on GitHub, where a file without a patch can still be seen */
     public static Layout layout(List<FileDiff> files, int width, boolean onGitHub) {
+        return layout(files, Optional.empty(), width, onGitHub);
+    }
+
+    /** The files of a diff popup, with the conflicts of its pull request first. */
+    public static Layout layout(PullPopup.Diff diff, int width, boolean onGitHub) {
+        return layout(diff.files().orElse(List.of()), diff.conflicts(), width, onGitHub);
+    }
+
+    private static Layout layout(
+            List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, int width, boolean onGitHub) {
         int room = Math.max(8, width);
         List<Row> rows = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
+        conflicts.ifPresent(value -> conflictSummary(value, room, rows));
         if (files.isEmpty()) {
             rows.add(new Row("No files changed.", Kind.NOTE));
             return new Layout(rows, starts);
@@ -67,6 +89,12 @@ public final class DiffText {
             String name = symbol(file.status()) + " " + file.path();
             CommentText.split(name + counts, room).forEach(part -> rows.add(new Row(part, Kind.INDEX)));
         }
+        conflicts
+                .flatMap(PullPopup.Conflicts::report)
+                .ifPresent(report -> report.conflicts().stream()
+                        .filter(conflict -> conflict.kind() == Conflict.Kind.CONTENT)
+                        .forEach(conflict ->
+                                conflictSection(conflict, conflicts.get().base(), room, rows, starts)));
         for (FileDiff file : files) {
             rows.add(new Row("", Kind.CONTEXT));
             starts.add(rows.size());
@@ -85,6 +113,98 @@ public final class DiffText {
             }
         }
         return new Layout(rows, starts);
+    }
+
+    /** Which files conflict with the base branch, above the index, or why that is not known yet. */
+    private static void conflictSummary(PullPopup.Conflicts conflicts, int room, List<Row> rows) {
+        String base = conflicts.base();
+        if (conflicts.failure().isPresent()) {
+            note(
+                    "Cannot tell which files conflict with " + base + ": "
+                            + conflicts.failure().get(),
+                    room,
+                    rows);
+        } else if (conflicts.report().isEmpty()) {
+            note("⋯ Finding the files that conflict with " + base, room, rows);
+        } else {
+            MergeConflicts.Report report = conflicts.report().get();
+            List<Conflict> found = report.conflicts();
+            if (found.isEmpty()) {
+                note(
+                        "GitHub says this pull request conflicts with " + base + ", but no file changed on both"
+                                + " sides conflicts line by line: a renamed or moved file may.",
+                        room,
+                        rows);
+            } else {
+                String files = found.size() == 1 ? "1 file" : found.size() + " files";
+                CommentText.split("✗ Conflicts with " + base + ": " + files, room)
+                        .forEach(part -> rows.add(new Row(part, Kind.CONFLICT)));
+                for (Conflict conflict : found) {
+                    CommentText.split("  ✗ " + conflict.path() + "  " + why(conflict, base), room)
+                            .forEach(part -> rows.add(new Row(part, Kind.CONFLICT)));
+                }
+            }
+            if (report.unchecked() > 0) {
+                note(
+                        report.unchecked() + " more " + (report.unchecked() == 1 ? "file" : "files")
+                                + " changed on both sides not checked.",
+                        room,
+                        rows);
+            }
+            if (!conflicts.complete()) {
+                note(
+                        base + " changed more files than GitHub lists in a comparison: some conflicts may be"
+                                + " missing.",
+                        room,
+                        rows);
+            }
+        }
+        rows.add(new Row("", Kind.CONTEXT));
+    }
+
+    private static String why(Conflict conflict, String base) {
+        return switch (conflict.kind()) {
+            case CONTENT ->
+                conflict.hunks().size() == 1 ? "1 conflict" : conflict.hunks().size() + " conflicts";
+            case DELETED_BY_OURS -> "deleted here, changed on " + base;
+            case DELETED_BY_THEIRS -> "changed here, deleted on " + base;
+            case BINARY -> "binary, changed on both sides";
+        };
+    }
+
+    /**
+     * Each conflicting region of a file as git writes it in a merge with {@code --diff3}: the pull request's lines, the
+     * merge base's, then the base branch's, between markers that read without colour.
+     */
+    private static void conflictSection(
+            Conflict conflict, String base, int room, List<Row> rows, List<Integer> starts) {
+        rows.add(new Row("", Kind.CONTEXT));
+        starts.add(rows.size());
+        CommentText.split("▌ ✗ " + conflict.path() + "  " + why(conflict, base) + " with " + base, room)
+                .forEach(part -> rows.add(new Row(part, Kind.CONFLICT)));
+        List<Conflict.Hunk> hunks = conflict.hunks();
+        for (int index = 0; index < hunks.size(); index++) {
+            Conflict.Hunk hunk = hunks.get(index);
+            code("@@ conflict " + (index + 1) + " of " + hunks.size(), Kind.HUNK, room, rows);
+            hunk.before().forEach(line -> code(" " + line, Kind.CONTEXT, room, rows));
+            code("<<<<<<< this pull request", Kind.HUNK, room, rows);
+            hunk.ours().forEach(line -> code(" " + line, Kind.OURS, room, rows));
+            code("||||||| merge base", Kind.HUNK, room, rows);
+            hunk.base().forEach(line -> code(" " + line, Kind.BASE, room, rows));
+            code("=======", Kind.HUNK, room, rows);
+            hunk.theirs().forEach(line -> code(" " + line, Kind.THEIRS, room, rows));
+            code(">>>>>>> " + base, Kind.HUNK, room, rows);
+            hunk.after().forEach(line -> code(" " + line, Kind.CONTEXT, room, rows));
+        }
+    }
+
+    private static void code(String line, Kind kind, int room, List<Row> rows) {
+        String text = line.replace("\t", "    ");
+        CommentText.split(text.isEmpty() ? " " : text, room).forEach(part -> rows.add(new Row(part, kind)));
+    }
+
+    private static void note(String text, int room, List<Row> rows) {
+        CommentText.wrap(text, "", "", room).forEach(part -> rows.add(new Row(part, Kind.NOTE)));
     }
 
     private static Kind kindOf(String line) {

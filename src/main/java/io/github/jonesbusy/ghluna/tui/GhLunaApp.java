@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -1172,12 +1173,34 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadDiff(AppModel.Effect.LoadDiff load) {
+        List<FileDiff> files;
         try {
-            List<FileDiff> files = pulls.files(load.repo(), load.number());
+            files = pulls.files(load.repo(), load.number());
             post(() -> model.onDiff(load.requestId(), files));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onDiffFailure(load.requestId(), message));
+            return;
+        }
+        load.conflicting().ifPresent(pull -> loadConflicts(load, pull, files));
+    }
+
+    /** The files both sides changed, merged as git would: GitHub says that the pull request conflicts, not where. */
+    private void loadConflicts(AppModel.Effect.LoadDiff load, PullRequest pull, List<FileDiff> files) {
+        try {
+            PullClient.BaseChanges base = pulls.baseChanges(load.repo(), pull.base(), pull.headSha());
+            MergeConflicts.Report report = MergeConflicts.find(
+                    git,
+                    (path, sha) -> pulls.fileAt(load.repo(), path, sha),
+                    base.mergeBase(),
+                    pull.headSha(),
+                    base.tip(),
+                    files,
+                    base.files());
+            post(() -> model.onConflicts(load.requestId(), report, base.complete()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onConflictsFailure(load.requestId(), message));
         }
     }
 
