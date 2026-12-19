@@ -1110,6 +1110,7 @@ public sealed interface RepoPopup {
      * @param proposed whether the draft waits for Enter in the confirmation
      * @param running the id of the create call while it runs
      * @param note why Ctrl+S or GitHub refused the draft, shown under the editor until the next key
+     * @param parent the number of the open issue that the new issue becomes a sub-issue of, once GitHub creates it
      */
     record NewIssue(
             long requestId,
@@ -1119,10 +1120,15 @@ public sealed interface RepoPopup {
             Optional<Draft> draft,
             boolean proposed,
             Optional<Long> running,
-            Optional<String> note)
+            Optional<String> note,
+            Optional<Integer> parent)
             implements RepoPopup {
 
         static NewIssue loading(long requestId) {
+            return loading(requestId, Optional.empty());
+        }
+
+        static NewIssue loading(long requestId, Optional<Integer> parent) {
             return new NewIssue(
                     requestId,
                     Optional.empty(),
@@ -1131,7 +1137,8 @@ public sealed interface RepoPopup {
                     Optional.empty(),
                     false,
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty(),
+                    parent);
         }
 
         /** What the chooser lists: the templates and the blank issue. A failed read still offers a blank issue. */
@@ -1151,6 +1158,11 @@ public sealed interface RepoPopup {
             return templates.isEmpty() && failure.isEmpty();
         }
 
+        /** Whether the new issue becomes a sub-issue of the open issue. */
+        public boolean sub() {
+            return parent.isPresent();
+        }
+
         int rows() {
             return choices().size() + links().size();
         }
@@ -1165,11 +1177,12 @@ public sealed interface RepoPopup {
         }
 
         NewIssue withTemplates(IssueTemplates value) {
-            return new NewIssue(requestId, Optional.of(value), Optional.empty(), 0, draft, proposed, running, note);
+            return new NewIssue(
+                    requestId, Optional.of(value), Optional.empty(), 0, draft, proposed, running, note, parent);
         }
 
         NewIssue withFailure(String message) {
-            return new NewIssue(requestId, templates, Optional.of(message), 0, draft, proposed, running, note);
+            return new NewIssue(requestId, templates, Optional.of(message), 0, draft, proposed, running, note, parent);
         }
 
         NewIssue moved(int delta) {
@@ -1182,24 +1195,26 @@ public sealed interface RepoPopup {
                     draft,
                     proposed,
                     running,
-                    note);
+                    note,
+                    parent);
         }
 
         NewIssue withDraft(Optional<Draft> value) {
             return new NewIssue(
-                    requestId, templates, failure, cursor, value, false, Optional.empty(), Optional.empty());
+                    requestId, templates, failure, cursor, value, false, Optional.empty(), Optional.empty(), parent);
         }
 
         NewIssue withProposed(boolean value) {
-            return new NewIssue(requestId, templates, failure, cursor, draft, value, running, Optional.empty());
+            return new NewIssue(requestId, templates, failure, cursor, draft, value, running, Optional.empty(), parent);
         }
 
         NewIssue started(long id) {
-            return new NewIssue(requestId, templates, failure, cursor, draft, false, Optional.of(id), Optional.empty());
+            return new NewIssue(
+                    requestId, templates, failure, cursor, draft, false, Optional.of(id), Optional.empty(), parent);
         }
 
         NewIssue withNote(Optional<String> value) {
-            return new NewIssue(requestId, templates, failure, cursor, draft, false, Optional.empty(), value);
+            return new NewIssue(requestId, templates, failure, cursor, draft, false, Optional.empty(), value, parent);
         }
 
         /**

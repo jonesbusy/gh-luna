@@ -405,7 +405,8 @@ public final class AppModel {
         record LoadIssueTemplates(long requestId, RepoRef repo) implements Effect {}
 
         /** Creates the issue the user confirmed, reported through {@link #onIssueCreated} or {@link #onIssueRefused}. */
-        record CreateIssue(long requestId, RepoRef repo, IssueDraft draft) implements Effect {}
+        record CreateIssue(long requestId, RepoRef repo, IssueDraft draft, Optional<Integer> parent)
+                implements Effect {}
 
         /**
          * Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when
@@ -736,6 +737,9 @@ public final class AppModel {
                 }
                 if (repoIssueList()) {
                     yield openNewIssue();
+                }
+                if (issueOpen()) {
+                    yield popupAllowed() ? openNewSubIssue() : Effect.NONE;
                 }
                 yield onOverview() || repoPullList() ? openNewPull() : Effect.NONE;
             }
@@ -4976,6 +4980,18 @@ public final class AppModel {
         return new Effect.LoadIssueTemplates(id, open.repo());
     }
 
+    /** The key n on an issue: the same flow, for an issue GitHub then adds as a sub-issue of this one. */
+    private Effect openNewSubIssue() {
+        return openEditor(ignored -> {
+            long id = nextId();
+            OpenRepo open = state.open();
+            int parent = open.work().issue().orElseThrow().number();
+            setOpen(open.withWork(
+                    open.work().withPopup(Optional.of(RepoPopup.NewIssue.loading(id, Optional.of(parent))))));
+            return new Effect.LoadIssueTemplates(id, open.repo());
+        });
+    }
+
     public void onIssueTemplates(long requestId, IssueTemplates templates) {
         updateRepoPopup(requestId, RepoPopup.NewIssue.class, issue -> {
             RepoPopup.NewIssue loaded = issue.withTemplates(templates);
@@ -5130,7 +5146,7 @@ public final class AppModel {
         }
         long id = nextId();
         setRepoPopup(Optional.of(issue.started(id)));
-        return new Effect.CreateIssue(id, state.open().repo(), draft.get());
+        return new Effect.CreateIssue(id, state.open().repo(), draft.get(), issue.parent());
     }
 
     /**
@@ -5138,6 +5154,14 @@ public final class AppModel {
      * assigned to the user joins the dashboard's assigned tile now, not when GitHub's search catches up.
      */
     public Effect onIssueCreated(long requestId, IssueDraft.Created created) {
+        return onIssueCreated(requestId, created, Optional.empty());
+    }
+
+    /**
+     * GitHub created the issue, and {@code unlinked} says why it could not make it a sub-issue when it was meant as one.
+     * A sub-issue leaves the open issue on screen, its linked items read again to list it.
+     */
+    public Effect onIssueCreated(long requestId, IssueDraft.Created created, Optional<String> unlinked) {
         Optional<RepoPopup.NewIssue> issue = runningNewIssue(requestId);
         if (issue.isEmpty()) {
             return Effect.NONE;
@@ -5149,10 +5173,19 @@ public final class AppModel {
                 .filter(draft -> assignsTheUser(draft.assignees()))
                 .ifPresent(draft ->
                         setDashboard(state.dashboard().withAssigned(createdItem(open.repo(), draft, created), true)));
-        String text = "Created #" + created.number()
-                + created.typeDropped()
-                        .map(type -> " without the type " + type + ", which GitHub refused")
-                        .orElse("");
+        String dropped = created.typeDropped()
+                .map(type -> " without the type " + type + ", which GitHub refused")
+                .orElse("");
+        String text = "Created #" + created.number() + dropped;
+        Optional<Integer> parent = issue.get().parent();
+        if (parent.isPresent() && issueOpen() && open.work().issue().get().number() == parent.get()) {
+            Note note = unlinked.map(reason -> new Note(false, text + "; not added as a sub-issue: " + reason))
+                    .orElseGet(() -> new Note(
+                            true, "Created #" + created.number() + " as a sub-issue of #" + parent.get() + dropped));
+            setOpen(open.withWork(open.work().withPopup(Optional.empty())));
+            updateIssue(current -> current.withNote(Optional.of(note)));
+            return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.LINKED)), loadWork()));
+        }
         setOpen(open.withWork(open.work()
                 .withPopup(Optional.empty())
                 .withSection(Section.ISSUES)

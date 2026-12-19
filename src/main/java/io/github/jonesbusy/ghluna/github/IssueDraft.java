@@ -28,7 +28,8 @@ public record IssueDraft(
     /**
      * The issue GitHub created.
      *
+     * @param id GitHub's id of the issue, which the sub-issue calls take rather than its number
      * @param typeDropped the type GitHub refused, which the issue was then created without
      */
-    public record Created(int number, String url, Optional<String> typeDropped) {}
+    public record Created(long id, int number, String url, Optional<String> typeDropped) {}
 }

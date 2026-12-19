@@ -330,14 +330,16 @@ public record AppState(
 
     /**
      * The popup over a repository tab that the keys go to, if any: one that only reads (the file viewer, the workflow
-     * picker, a run), or the branch picker until a branch is picked and its switch waits for Enter.
+     * picker, a run), or the branch picker until a branch is picked and its switch waits for Enter. Over an issue, only
+     * the new sub-issue popup.
      */
     public Optional<RepoPopup> repoPopup() {
-        if (screen != Screen.REPOSITORY || open == null || open.work().detailOpen()) {
+        if (screen != Screen.REPOSITORY || open == null) {
             return Optional.empty();
         }
         return open.work()
                 .popup()
+                .filter(popup -> !open.work().detailOpen() || popup instanceof RepoPopup.NewIssue issue && issue.sub())
                 .filter(popup -> popup.readOnly() || open.proposed().isEmpty());
     }
 

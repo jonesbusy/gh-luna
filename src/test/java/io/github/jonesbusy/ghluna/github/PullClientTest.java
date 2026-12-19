@@ -1344,13 +1344,14 @@ class PullClientTest {
                 "POST",
                 "/repos/octocat/gh-luna/issues",
                 201,
-                "{\"number\":77,\"html_url\":\"https://github.com/octocat/gh-luna/issues/77\"}");
+                "{\"id\":7700,\"number\":77,\"html_url\":\"https://github.com/octocat/gh-luna/issues/77\"}");
         IssueDraft.Created created = client(Optional.of(TOKEN))
                 .createIssue(
                         REPO,
                         new IssueDraft("Crash", "### What\n\nIt fails", List.of("bug"), List.of(), Optional.of("Bug")));
         assertEquals(
-                new IssueDraft.Created(77, "https://github.com/octocat/gh-luna/issues/77", Optional.empty()), created);
+                new IssueDraft.Created(7700, 77, "https://github.com/octocat/gh-luna/issues/77", Optional.empty()),
+                created);
         assertEquals(
                 "{\"title\":\"Crash\",\"body\":\"### What\\n\\nIt fails\",\"labels\":[\"bug\"],\"type\":\"Bug\"}",
                 lastBody);
@@ -1378,6 +1379,26 @@ class PullClientTest {
         assertEquals(78, created.number());
         assertEquals(Optional.of("Gone"), created.typeDropped());
         assertEquals(List.of("{\"title\":\"Crash\",\"type\":\"Gone\"}", "{\"title\":\"Crash\"}"), bodies);
+    }
+
+    @Test
+    void addSubIssueSendsTheIdOfTheNewIssueToItsParent() throws IOException {
+        reply("POST", "/repos/octocat/gh-luna/issues/12/sub_issues", 201, "{\"number\":12}");
+        client(Optional.of(TOKEN)).addSubIssue(REPO, 12, 7700);
+        assertEquals(List.of("POST /repos/octocat/gh-luna/issues/12/sub_issues"), requests);
+        assertEquals("{\"sub_issue_id\":7700}", lastBody);
+    }
+
+    @Test
+    void aRefusedSubIssueSaysWhyBeyondValidationFailed() {
+        reply(
+                "POST",
+                "/repos/octocat/gh-luna/issues/12/sub_issues",
+                422,
+                "{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"Parent cannot have more than 100 sub-issues\"}]}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).addSubIssue(REPO, 12, 7700));
+        assertEquals("Validation Failed: Parent cannot have more than 100 sub-issues", failure.getMessage());
     }
 
     @Test

@@ -851,7 +851,22 @@ public class PullClient {
             throw GitHubHttp.failure(response, path);
         }
         JsonNode node = response.json();
-        return new IssueDraft.Created(node.path("number").asInt(), text(node, "html_url"), dropped);
+        return new IssueDraft.Created(
+                node.path("id").asLong(), node.path("number").asInt(), text(node, "html_url"), dropped);
+    }
+
+    /** Blocking. Makes the issue with GitHub's id {@code subIssueId} a sub-issue of issue {@code parent}. */
+    public void addSubIssue(RepoRef repo, int parent, long subIssueId) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issues";
+        ObjectNode body = JSON.createObjectNode();
+        body.put("sub_issue_id", subIssueId);
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            String detail = validationDetail(response);
+            IOException failure = GitHubHttp.failure(response, path);
+            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
+        }
     }
 
     /**

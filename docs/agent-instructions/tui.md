@@ -63,7 +63,9 @@
   proposes `RepoOperation.PUSH` on a repository and shows the list elsewhere. On the issues tab, `n` opens the new issue popup
   (`RepoPopup.NewIssue`): the template chooser, then the editor (`NewIssue.Draft`, a title and a `TextEdit`; Tab moves
   between them, as `Mode.EDIT` turns Tab into `NEXT_TAB`), then the confirmation, which `confirmDialog` asks while the
-  popup is `proposed`. Esc goes back to the tab, or to the dashboard when
+  popup is `proposed`. `n` on an issue screen opens the same popup with `NewIssue.parent` set: it is the one
+  `RepoPopup` that `AppState.repoPopup` lets over an open issue, and `AppModel.onIssueCreated` then keeps the parent on
+  screen and reads its `LINKED` part again. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
 - The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`, and `RepoWork.onItemList()` is false on

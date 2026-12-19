@@ -197,7 +197,7 @@ class NewIssueTest {
 
         Effect after = model.onIssueCreated(
                 create.requestId(),
-                new IssueDraft.Created(77, "https://github.com/octocat/gh-luna/issues/77", Optional.empty()));
+                new IssueDraft.Created(7700, 77, "https://github.com/octocat/gh-luna/issues/77", Optional.empty()));
         assertInstanceOf(Effect.Batch.class, after);
         IssueScreen issue = model.state().open().work().issue().orElseThrow();
         assertEquals(77, issue.number());
@@ -224,7 +224,7 @@ class NewIssueTest {
 
         model.onIssueCreated(
                 create.requestId(),
-                new IssueDraft.Created(78, "https://github.com/octocat/gh-luna/issues/78", Optional.empty()));
+                new IssueDraft.Created(7800, 78, "https://github.com/octocat/gh-luna/issues/78", Optional.empty()));
 
         List<WorkItem> assigned = model.state().dashboard().rows(Dashboard.Group.ASSIGNED);
         assertEquals(1, assigned.size());
@@ -252,7 +252,7 @@ class NewIssueTest {
 
         model.onIssueCreated(
                 create.requestId(),
-                new IssueDraft.Created(79, "https://github.com/octocat/gh-luna/issues/79", Optional.empty()));
+                new IssueDraft.Created(7900, 79, "https://github.com/octocat/gh-luna/issues/79", Optional.empty()));
 
         assertTrue(model.state().dashboard().rows(Dashboard.Group.ASSIGNED).isEmpty());
     }

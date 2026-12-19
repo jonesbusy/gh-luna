@@ -244,6 +244,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   `Tab` moves between the title and the description, `Ctrl+S` finishes, and the issue is created with the template's
   labels, assignees and type, then opens. When the assignees include you, it joins the dashboard's *Assigned to you*
   tile at once, before GitHub's search lists it.
+- **New sub-issue:** `n` on an issue's screen starts the same flow, and the confirmation names the issue on screen as
+  the parent. Once GitHub creates the new issue, gh-luna adds it as a sub-issue of that one. The parent stays on screen,
+  and its sub-issues are read again to list the new one. If GitHub refuses the link, the issue still exists, and the
+  status line says why it is not a sub-issue.
 - **Close issues:** `x` closes an issue as completed, and `x` again on the proposal switches to not planned (and back).
   It works on the issue's screen, on the issues tab, or on the dashboard.
 - **Reopen issues:** on a closed issue, `x` reopens it, on its screen or on the issues tab with closed issues shown
@@ -348,7 +352,8 @@ The full list of writes:
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
-- **Issues:** create one (from a template or blank), close as completed or not planned, reopen.
+- **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
+  completed or not planned, reopen.
 - **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
   reactions on the description or a comment.

@@ -1010,7 +1010,16 @@ public final class GhLunaApp extends ToolkitApp {
     private void createIssue(AppModel.Effect.CreateIssue create) {
         try {
             IssueDraft.Created created = pulls.createIssue(create.repo(), create.draft());
-            post(() -> run(model.onIssueCreated(create.requestId(), created)));
+            Optional<String> unlinked = Optional.empty();
+            if (create.parent().isPresent()) {
+                try {
+                    pulls.addSubIssue(create.repo(), create.parent().get(), created.id());
+                } catch (IOException | RuntimeException failure) {
+                    unlinked = Optional.of(messageOf(failure));
+                }
+            }
+            Optional<String> reason = unlinked;
+            post(() -> run(model.onIssueCreated(create.requestId(), created, reason)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onIssueRefused(create.requestId(), message));
