@@ -3565,6 +3565,46 @@ public final class AppModel {
         return item -> result.succeeded(item.repo(), item.number()) ? item.withAssignees(logins) : item;
     }
 
+    /** Gives the user's login to each item {@code changed} holds, or takes it away. */
+    private static UnaryOperator<WorkItem> selfAssigned(Predicate<WorkItem> changed, String login, boolean assign) {
+        return item -> {
+            if (!changed.test(item) || item.assigned(login) == assign) {
+                return item;
+            }
+            List<String> logins = new ArrayList<>(item.assignees());
+            if (assign) {
+                logins.add(login);
+            } else {
+                logins.removeIf(login::equalsIgnoreCase);
+            }
+            return item.withAssignees(logins);
+        };
+    }
+
+    /**
+     * After i or u succeeded: the rows of the dashboard and of the open repository say who is assigned now, since the
+     * assignee picker starts from them and the search behind the dashboard takes a while to see the change.
+     */
+    private void showAssignment(Predicate<WorkItem> changed, PullOperation operation) {
+        Optional<String> login = state.picker().login();
+        if (!isAssignment(operation) || login.isEmpty()) {
+            return;
+        }
+        UnaryOperator<WorkItem> change = selfAssigned(changed, login.get(), operation == PullOperation.ASSIGN);
+        setDashboard(state.dashboard().withRelabelled(change));
+        if (state.open() != null) {
+            RepoWork work = state.open().work();
+            setOpen(state.open()
+                    .withWork(work.withPulls(
+                                    Items.mapped(work.pulls().items(), change),
+                                    work.pulls().filter().asOf())
+                            .withIssues(
+                                    Items.mapped(work.issues().items(), change),
+                                    work.issues().filter().asOf())
+                            .withBulk(work.bulk().relabelled(change))));
+        }
+    }
+
     /** Gives each pull request the change succeeded on its new draft state, as the lists cannot wait for the search. */
     private static UnaryOperator<WorkItem> redrafted(BulkResult result) {
         boolean draft = result.operation() == PullOperation.CONVERT_TO_DRAFT;
@@ -3587,6 +3627,7 @@ public final class AppModel {
     }
 
     private Effect onRepoBulkDone(BulkResult result, List<String> labels) {
+        showAssignment(item -> result.succeeded(item.repo(), item.number()), result.operation());
         // The dashboard lists the same items: it follows as it does after a change on the dashboard
         setDashboard(changedOnDashboard(
                 state.dashboard(), result, labels, state.picker().login()));
@@ -3638,6 +3679,7 @@ public final class AppModel {
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
+        showAssignment(item -> result.succeeded(item.repo(), item.number()), result.operation());
         Dashboard changed = changedOnDashboard(
                 state.dashboard(), result, labels, state.picker().login());
         Note note = new Note(result.allOk(), result.summary());
@@ -6537,8 +6579,10 @@ public final class AppModel {
                 pull.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
         if (result.ok()) {
-            setDashboard(
-                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
+            RepoRef repo = state.open().repo();
+            showAssignment(
+                    item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
+            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
         }
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
@@ -6802,8 +6846,10 @@ public final class AppModel {
                 issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
         if (result.ok()) {
-            setDashboard(
-                    changedOnDashboard(state.dashboard(), state.open().repo(), result.number(), result.operation()));
+            RepoRef repo = state.open().repo();
+            showAssignment(
+                    item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
+            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
         }
         if (result.ok()
                 && (result.operation() == PullOperation.COMMENT

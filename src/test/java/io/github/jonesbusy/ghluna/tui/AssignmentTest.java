@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -39,6 +40,44 @@ class AssignmentTest {
             model.onDashboardDone(id, group);
         }
         return model;
+    }
+
+    /** The dashboard once GitHub named the signed-in user, octocat. */
+    private static AppModel signedIn() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        List<Effect> effects = ((Effect.Batch) model.start()).effects();
+        long picker = effects.stream()
+                .filter(Effect.Load.class::isInstance)
+                .map(effect -> ((Effect.Load) effect).requestId())
+                .findFirst()
+                .orElseThrow();
+        model.onOwners(picker, new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
+        long id = effects.stream()
+                .filter(Effect.LoadDashboard.class::isInstance)
+                .map(effect -> ((Effect.LoadDashboard) effect).requestId())
+                .findFirst()
+                .orElseThrow();
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of()));
+        model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of(PullFixtures.item(42))));
+        model.onDashboard(
+                id,
+                Dashboard.Group.ASSIGNED,
+                new Items.Ready(
+                        List.of(WorkNavigationTest.issue(GH_LUNA, 7).withAssignees(List.of("bob", "Octocat")))));
+        model.onDashboard(id, Dashboard.Group.REVIEWED, new Items.Ready(List.of()));
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboardDone(id, group);
+        }
+        return model;
+    }
+
+    private static List<String> assignees(AppModel model, Dashboard.Group group, int number) {
+        return model.state().dashboard().rows(group).stream()
+                .filter(row -> row.number() == number)
+                .findFirst()
+                .orElseThrow()
+                .assignees();
     }
 
     private static List<Integer> numbers(AppModel model, Dashboard.Group group) {
@@ -187,6 +226,50 @@ class AssignmentTest {
 
         assertEquals(List.of(), numbers(model, Dashboard.Group.REVIEW));
         assertEquals(List.of(42, 7), numbers(model, Dashboard.Group.ASSIGNED));
+    }
+
+    @Test
+    void theAssigneePickerStartsFromTheUserJustAssignedOrUnassigned() {
+        AppModel model = signedIn();
+        model.update(Command.ASSIGN);
+        Effect.RunBulk assign = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        model.onBulkDone(new BulkResult(
+                assign.requestId(),
+                PullOperation.ASSIGN,
+                List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Assigned #42"))));
+
+        assertEquals(List.of("octocat"), assignees(model, Dashboard.Group.ASSIGNED, 42));
+
+        model.update(Command.PAGE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.UPDATE);
+        Effect.RunBulk unassign = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        assertEquals(List.of(7), unassign.items().stream().map(WorkItem::number).toList());
+        model.onBulkDone(new BulkResult(
+                unassign.requestId(),
+                PullOperation.UNASSIGN,
+                List.of(new BulkResult.Outcome(GH_LUNA, 7, true, "Unassigned #7"))));
+
+        assertEquals(List.of(42), numbers(model, Dashboard.Group.ASSIGNED));
+        assertEquals(List.of("octocat"), assignees(model, Dashboard.Group.ASSIGNED, 42));
+    }
+
+    @Test
+    void assigningFromThePullRequestScreenGivesItsRowsTheUser() {
+        AppModel model = signedIn();
+        long id = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullDetail(id, PullFixtures.detail(PullFixtures.clean()));
+        long lists = model.state().open().listsId();
+        model.onPulls(lists, new Items.Ready(List.of(PullFixtures.item(42), PullFixtures.item(43))));
+
+        model.update(Command.ASSIGN);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.ASSIGN, 42, true, "Assigned"));
+
+        assertEquals(List.of("octocat"), assignees(model, Dashboard.Group.ASSIGNED, 42));
+        List<WorkItem> rows = ((Items.Ready) model.state().open().work().pulls().items()).items();
+        assertEquals(List.of("octocat"), rows.get(0).assignees());
+        assertEquals(List.of(), rows.get(1).assignees());
     }
 
     @Test
