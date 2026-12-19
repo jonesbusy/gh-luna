@@ -2,7 +2,10 @@ package io.github.jonesbusy.ghluna.tui;
 
 import dev.tamboui.text.CharWidth;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -37,7 +40,40 @@ public final class CommentText {
 
     private CommentText() {}
 
+    /** The texts laid out lately, by text and width: each key press draws the screen again, a text has not changed. */
+    private record Laid(String body, int width) {}
+
+    private static final int LAID_TEXTS = 256;
+
+    private static final int LAID_CHARS = 4_000_000;
+
+    private static final Map<Laid, List<Row>> LAID = new LinkedHashMap<>(64, 0.75f, true);
+
+    private static int laidChars;
+
     public static List<Row> layout(String body, int width) {
+        Laid key = new Laid(body == null ? "" : body, width);
+        synchronized (LAID) {
+            List<Row> cached = LAID.get(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        List<Row> rows = List.copyOf(laidOut(key.body(), width));
+        synchronized (LAID) {
+            if (LAID.put(key, rows) == null) {
+                laidChars += key.body().length();
+            }
+            Iterator<Laid> eldest = LAID.keySet().iterator();
+            while ((LAID.size() > LAID_TEXTS || laidChars > LAID_CHARS) && LAID.size() > 1) {
+                laidChars -= eldest.next().body().length();
+                eldest.remove();
+            }
+        }
+        return rows;
+    }
+
+    private static List<Row> laidOut(String body, int width) {
         int room = Math.max(4, width);
         List<Row> rows = new ArrayList<>();
         String text = HTML_COMMENT.matcher(body == null ? "" : body).replaceAll("");
