@@ -34,7 +34,9 @@
   .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`
   that replaces them all; a bulk label change makes the same calls on each item, from the labels the list showed) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
   rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed or as not planned
-  (`PATCH .../issues/{n}`, `state` and `state_reason`), reopen (`PATCH .../issues/{n}`, `state` `open` only, in
+  (`PATCH .../issues/{n}`, `state` and `state_reason`), close as a duplicate of another issue (GraphQL `closeIssue`
+  with `stateReason: DUPLICATE` and `duplicateIssueId`, in `PullClient.closeAsDuplicate`, after it reads both issues'
+  `node_id` and refuses a pull request: REST cannot name the original), reopen (`PATCH .../issues/{n}`, `state` `open` only, in
   `PullClient.reopenIssue`), pin and unpin (GraphQL `pinIssue` and `unpinIssue` in `PullClient.pin`, after it reads
   the issue's `id` and `isPinned` again; GitHub's refusal past its limit of pinned issues is shown as it words it) and
   the same label changes, and on a pull request or an issue, adding or removing the signed-in
@@ -85,7 +87,7 @@
   lists first (`WorkItem.pinned`).
 - Linked items are read with GraphQL, which alone has them: `closingIssuesReferences` of a pull request
   (`PullClient.closingIssues`), and of an issue its `parent`, its `subIssues`, its `blockedBy` and `blocking`
-  dependencies and its `closedByPullRequestsReferences`, closed pull requests included, in one query
+  dependencies, its `duplicateOf` and its `closedByPullRequestsReferences`, closed pull requests included, in one query
   (`PullClient.issueLinks`). Each `Linked` carries its `Relation`. The lists read an issue's parent, sub-issue counts
   and dependency counts from the REST fields `parent_issue_url`, `sub_issues_summary` and `issue_dependencies_summary`
   (`WorkItem.family`: `blocked_by` counts the open blockers only). They are what GitHub links from a closing keyword or by hand, never a parse of the

@@ -686,8 +686,9 @@ public class PullClient {
 
     /**
      * Blocking. What GitHub links to the issue: its parent, its sub-issues (the first {@link #SUB_ISSUES_LIMIT}), the
-     * issues it is blocked by and the ones it blocks, then the pull requests that close it, open, merged or closed (the
-     * first {@link #LINKED_LIMIT} of each). Only GraphQL lists them all in one query.
+     * issues it is blocked by and the ones it blocks, the issue it was closed as a duplicate of, then the pull requests
+     * that close it, open, merged or closed (the first {@link #LINKED_LIMIT} of each). Only GraphQL lists them all in
+     * one query.
      */
     public List<Linked> issueLinks(RepoRef repo, int number) throws IOException {
         ObjectNode variables = JSON.createObjectNode();
@@ -710,6 +711,7 @@ public class PullClient {
                               blocking(first: $limit) {
                                 nodes { number title state url repository { nameWithOwner } }
                               }
+                              duplicateOf { number title state url repository { nameWithOwner } }
                               links: closedByPullRequestsReferences(first: $limit, includeClosedPrs: true) {
                                 nodes { number title state url repository { nameWithOwner } }
                               }
@@ -730,6 +732,8 @@ public class PullClient {
                 .path("nodes")
                 .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.BLOCKING)
                         .ifPresent(links::add));
+        linkOf(item.path("duplicateOf"), WorkItem.Kind.ISSUE, Linked.Relation.DUPLICATE_OF)
+                .ifPresent(links::add);
         item.path("links")
                 .path("nodes")
                 .forEach(node -> linkOf(node, WorkItem.Kind.PULL_REQUEST, Linked.Relation.CLOSED_BY)
@@ -963,11 +967,18 @@ public class PullClient {
 
     /**
      * Blocking. Adds or removes how the issue {@code other} relates to issue {@code number}: a parent, a sub-issue, an
-     * issue it is blocked by or one it blocks. GitHub's calls take issue ids, read first; a pull request is refused.
-     * Setting a parent on an issue that has one replaces it.
+     * issue it is blocked by or one it blocks, or the issue it duplicates, which closes it. GitHub's calls take issue
+     * ids, read first; a pull request is refused. Setting a parent on an issue that has one replaces it.
      */
     public void relate(RepoRef repo, int number, Linked.Relation relation, RepoRef otherRepo, int other, boolean add)
             throws IOException {
+        if (relation == Linked.Relation.DUPLICATE_OF) {
+            if (!add) {
+                throw new IllegalArgumentException("Reopen the issue to take back a duplicate");
+            }
+            closeAsDuplicate(repo, number, otherRepo, other);
+            return;
+        }
         long self = issueId(repo, number);
         long otherId = issueId(otherRepo, other);
         switch (relation) {
@@ -976,7 +987,30 @@ public class PullClient {
             case BLOCKED_BY -> blockedBy(repo, number, otherId, add);
             case BLOCKING -> blockedBy(otherRepo, other, self, add);
             case CLOSES, CLOSED_BY -> throw new IllegalArgumentException("GitHub links a pull request by its keywords");
+            case DUPLICATE_OF -> throw new IllegalStateException("A duplicate closes the issue");
         }
+    }
+
+    /**
+     * Blocking. Closes the issue as a duplicate of issue {@code original}, which GitHub then names on the issue. REST's
+     * {@code state_reason} cannot name the original, so this is GraphQL's {@code closeIssue} with {@code
+     * duplicateIssueId}; both node ids are read first, and a pull request is refused.
+     */
+    public void closeAsDuplicate(RepoRef repo, int number, RepoRef originalRepo, int original) throws IOException {
+        if (repo.equals(originalRepo) && number == original) {
+            throw new IllegalArgumentException("#" + number + " cannot be a duplicate of itself");
+        }
+        String id = issueNode(repo, number).path("node_id").asText("");
+        String originalId = issueNode(originalRepo, original).path("node_id").asText("");
+        if (id.isEmpty() || originalId.isEmpty()) {
+            throw new IOException("GitHub gave no id for #" + (id.isEmpty() ? number : original));
+        }
+        graphql("""
+                mutation($id: ID!, $original: ID!) {
+                  closeIssue(input: {issueId: $id, stateReason: DUPLICATE, duplicateIssueId: $original}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", id, "original", originalId));
     }
 
     private void subIssue(RepoRef repo, int parent, long childId, boolean add, boolean replaceParent)
@@ -1003,6 +1037,11 @@ public class PullClient {
 
     /** GitHub's id of issue {@code number}, which its relationship calls take; a pull request is refused. */
     private long issueId(RepoRef repo, int number) throws IOException {
+        return issueNode(repo, number).path("id").asLong();
+    }
+
+    /** Issue {@code number} as REST gives it, with both its ids; a pull request is refused. */
+    private JsonNode issueNode(RepoRef repo, int number) throws IOException {
         String path = "/repos/" + repo.fullName() + "/issues/" + number;
         GitHubHttp.Response response =
                 http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
@@ -1013,7 +1052,7 @@ public class PullClient {
         if (node.hasNonNull("pull_request")) {
             throw new IOException(repo.fullName() + "#" + number + " is a pull request, not an issue");
         }
-        return node.path("id").asLong();
+        return node;
     }
 
     /** A write whose answer says nothing but whether it worked; a refusal carries GitHub's first reason. */

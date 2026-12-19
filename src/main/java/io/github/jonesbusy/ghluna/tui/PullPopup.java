@@ -735,17 +735,25 @@ public sealed interface PullPopup {
          */
         public record Add(Linked.Relation relation, Title query, int cursor) {
 
-            /** The order Tab goes through the relations: the most common first. */
+            /**
+             * The order Tab goes through the relations: the most common first. A duplicate is last, since it closes the
+             * issue.
+             */
             public static final List<Linked.Relation> CHOICES = List.of(
                     Linked.Relation.SUB_ISSUE,
                     Linked.Relation.PARENT,
                     Linked.Relation.BLOCKED_BY,
-                    Linked.Relation.BLOCKING);
+                    Linked.Relation.BLOCKING,
+                    Linked.Relation.DUPLICATE_OF);
 
             private static final Pattern REFERENCE = Pattern.compile("^(?:([\\w.-]+/[\\w.-]+))?#?(\\d{1,9})$");
 
             static Add of() {
-                return new Add(Linked.Relation.SUB_ISSUE, Title.of(""), 0);
+                return of(Linked.Relation.SUB_ISSUE);
+            }
+
+            static Add of(Linked.Relation relation) {
+                return new Add(relation, Title.of(""), 0);
             }
 
             Add switched(int delta) {

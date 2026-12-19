@@ -199,6 +199,7 @@ class RelationsTest {
         model.update(Command.RELATIONS);
         model.update(Command.APPROVE);
         model.update(Command.PREVIOUS_TAB);
+        model.update(Command.PREVIOUS_TAB);
         type(model, "15");
         model.update(Command.OPEN);
         assertEquals(Optional.of(PullOperation.RELATE), screen(model).proposed());
@@ -251,5 +252,73 @@ class RelationsTest {
         model.update(Command.RELATIONS);
         model.update(Command.OPEN);
         assertEquals(31, screen(model).number());
+    }
+
+    @Test
+    void xAfterNotPlannedAsksForTheOriginalOfADuplicate() {
+        AppModel model = issueWith(List.of());
+        model.update(Command.CLOSE);
+        assertEquals(Optional.of(PullOperation.CLOSE), screen(model).proposed());
+        model.update(Command.CLOSE);
+        assertEquals(Optional.of(PullOperation.CLOSE_NOT_PLANNED), screen(model).proposed());
+        assertTrue(frame(model).contains("duplicate"), frame(model));
+
+        model.update(Command.CLOSE);
+        assertEquals(Optional.empty(), screen(model).proposed());
+        assertEquals(
+                Linked.Relation.DUPLICATE_OF, popup(model).add().orElseThrow().relation());
+
+        type(model, "15");
+        model.update(Command.OPEN);
+        assertEquals(Optional.of(PullOperation.RELATE), screen(model).proposed());
+        assertTrue(frame(model).contains("Close #7 as a duplicate of #15?"), frame(model));
+        Effect.RunIssue run = assertInstanceOf(Effect.RunIssue.class, model.update(Command.OPEN));
+        PullChange.Relate change =
+                assertInstanceOf(PullChange.Relate.class, run.change().orElseThrow());
+        assertEquals(Linked.Relation.DUPLICATE_OF, change.other().relation());
+        assertEquals(15, change.other().number());
+    }
+
+    @Test
+    void aDuplicateReadsTheIssueAgainSinceItIsClosed() {
+        AppModel model = issueWith(List.of());
+        model.update(Command.RELATIONS);
+        model.update(Command.APPROVE);
+        model.update(Command.PREVIOUS_TAB);
+        type(model, "15");
+        model.update(Command.OPEN);
+        Effect.RunIssue run = assertInstanceOf(Effect.RunIssue.class, model.update(Command.OPEN));
+
+        Effect after = model.onIssueActionDone(new PullActionResult(
+                run.requestId(), PullOperation.RELATE, 7, true, "Closed #7 as a duplicate of #15"));
+
+        Effect.LoadIssue load = assertInstanceOf(
+                Effect.LoadIssue.class,
+                assertInstanceOf(Effect.Batch.class, after).effects().getFirst());
+        assertEquals(Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.LINKED), load.parts());
+        assertEquals(Optional.empty(), popup(model).change());
+    }
+
+    @Test
+    void aClosedIssueIsNotClosedAgainAsADuplicate() {
+        AppModel model = IssueFixtures.opened(
+                IssueFixtures.issue(WorkItem.State.CLOSED, "completed", List.of(), List.of(), ""), List.of());
+        model.update(Command.RELATIONS);
+        model.update(Command.APPROVE);
+        model.update(Command.PREVIOUS_TAB);
+        type(model, "15");
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Optional.empty(), screen(model).proposed());
+        assertEquals(
+                "#7 is already closed: reopen it first",
+                screen(model).note().orElseThrow().text());
+    }
+
+    @Test
+    void theIssueScreenNamesTheOriginalOfADuplicate() {
+        AppModel model = issueWith(List.of(relation(15, "Ship 1.0", Linked.Relation.DUPLICATE_OF)));
+        String frame = frame(model);
+        assertTrue(frame.contains("Duplicate"), frame);
+        assertTrue(frame.contains("#15 Ship 1.0"), frame);
     }
 }
