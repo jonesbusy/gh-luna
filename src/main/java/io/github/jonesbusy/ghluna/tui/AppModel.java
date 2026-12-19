@@ -6210,9 +6210,12 @@ public final class AppModel {
         List<Effect> effects = new ArrayList<>();
         if (open.work().popup().orElse(null) instanceof RepoPopup.File file
                 && file.path().equals(path)) {
-            effects.add(openFile(path));
+            long id = nextId();
+            setRepoPopup(Optional.of(file.rereading(id)));
+            effects.add(new Effect.ReadFile(id, checkout, path));
         }
-        if (!isBusy(state.open()) && !state.open().progress().busy()) {
+        // A read still running started before the edit: this one replaces it
+        if (!isBusy(state.open())) {
             effects.add(reloadRepo());
         }
         return effects.isEmpty() ? Effect.NONE : new Effect.Batch(effects);

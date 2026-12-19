@@ -1143,9 +1143,24 @@ public sealed interface RepoPopup {
                             .orElse(0);
         }
 
+        /** The text read; a file read again keeps its place, as far as its new length allows. */
         File withText(String value) {
+            int last = Math.max(0, (int) value.lines().count() - 1);
             return new File(
-                    requestId, path, Optional.of(value), Optional.empty(), 0, 0, commit, markdown, Optional.empty());
+                    requestId,
+                    path,
+                    Optional.of(value),
+                    Optional.empty(),
+                    Math.min(scroll, last),
+                    column,
+                    commit,
+                    markdown,
+                    Optional.empty());
+        }
+
+        /** The same file read again: it stays on screen until the new text comes, without its blame. */
+        File rereading(long id) {
+            return new File(id, path, text, Optional.empty(), scroll, column, commit, markdown, Optional.empty());
         }
 
         File withFailure(String message) {
