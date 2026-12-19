@@ -45,4 +45,7 @@ Read the file that matches the task before you start:
 - [Testing](docs/agent-instructions/testing.md): test types, what each covers, when to add one.
 - [Native image and releases](docs/agent-instructions/release-and-native.md): native constraints, tags, Homebrew, Nix.
 
+Skills in `.claude/skills/`: `work-on-luna` (the change loop: state, effect, answer, view, test), `bug-hunt` (the
+pass for stale data, flicker and performance before a release) and `open-pr`.
+
 `README.md` and the user guides it links in `docs/` are the source of truth for behaviour. Keep it current instead of adding planning documents.
