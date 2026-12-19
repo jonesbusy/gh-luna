@@ -102,6 +102,20 @@ class TextSelectionTest {
     }
 
     @Test
+    void escOnlyEndsTheSelection() {
+        AppModel model = dashboard();
+        model.update(Command.START_FILTER);
+        model.update(new Action.Type('4'));
+        model.update(Command.SELECT_TEXT);
+
+        assertEquals(new Effect.MouseCapture(true), model.update(Command.CLOSE_OVERLAY));
+
+        assertFalse(model.state().mouseReleased());
+        assertEquals("4", keyword(model));
+        assertTrue(model.state().filtering());
+    }
+
+    @Test
     void aLetterTypedInAFilterCapturesTheMouseToo() {
         AppModel model = dashboard();
         model.update(Command.START_FILTER);
@@ -134,7 +148,7 @@ class TextSelectionTest {
         model.update(Command.SELECT_TEXT);
 
         String bar = statusBar(model);
-        assertTrue(bar.strip().startsWith("any key  end text selection"), bar);
+        assertTrue(bar.strip().startsWith("esc  end text selection"), bar);
         assertTrue(bar.contains("help"), bar);
         assertTrue(bar.contains("quit"), bar);
     }

@@ -1098,7 +1098,7 @@ public final class KeyMap {
     }
 
     /** Leads the status bar while V leaves the mouse to the terminal's own text selection, until the next key. */
-    public static final Hint SELECTING_HINT = new Hint("any key", "end text selection");
+    public static final Hint SELECTING_HINT = new Hint("esc", "end text selection");
 
     public static final List<Hint> ALL_HINTS = List.of(
             new Hint("↑ ↓ j k J K", "Move the selection; J linked, K relationships"),

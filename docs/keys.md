@@ -152,7 +152,7 @@ screen, such as a title, a link, a branch or a log line:
 
 | Key | Action |
 | --- | --- |
-| `V` | Release the mouse: drag to select and copy as the terminal always does. The next key gives the mouse back to gh-luna for clicks and the wheel, and still does its usual job. Works on any screen and over any popup; the status bar starts with `any key end text selection` meanwhile |
+| `V` | Release the mouse: drag to select and copy as the terminal always does. `Esc` gives the mouse back to gh-luna for clicks and the wheel, and does nothing else. Any other key gives it back too, and still does its usual job. Works on any screen and over any popup; the status bar starts with `esc end text selection` meanwhile |
 | `Shift` + drag | Select without releasing the mouse, in most terminals (`Option` on macOS Terminal and iTerm2) |
 
 A paste goes into the editors and forms (a title, a description, a comment, a commit message), the filter and the

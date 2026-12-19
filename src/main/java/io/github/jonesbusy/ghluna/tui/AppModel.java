@@ -550,6 +550,11 @@ public final class AppModel {
         this.height = height;
         // The terminal never says when its selection was copied: the next key after it hands the mouse back
         boolean recapture = mouseReleased && action != Command.SELECT_TEXT;
+        // Esc then only ends the selection: going back as well would leave the screen just copied from
+        if (recapture && action == Command.CLOSE_OVERLAY) {
+            mouseReleased = false;
+            return new Effect.MouseCapture(true);
+        }
         Effect effect = act(action, pageRows);
         if (!recapture) {
             return effect;

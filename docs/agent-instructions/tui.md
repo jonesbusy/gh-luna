@@ -151,7 +151,7 @@
 - `V` (`Command.SELECT_TEXT`) works on every screen and popup: `AppModel.command` flips `mouseReleased`, kept in the
   model across screens, and returns `Effect.MouseCapture`, which `GhLunaApp` applies to the backend. The terminal never
   reports its own copy, so `AppModel.update` captures the mouse again on the next action, in an `Effect.Batch` with
-  that action's effect. A screen started
+  that action's effect. `Esc` there only captures the mouse: it never goes back from the screen just copied from. A screen started
   again after the editor reads the flag in `configure()`. `AppState.mouseReleased` only shows it in the status bar.
 - Bracketed paste is on: a paste is one `PasteEvent`. Outside `Mode.BROWSE` it becomes `Action.Paste`; in browse
   mode it is dropped, so pasted text never runs as keys. `AppModel.paste` types it into a filter or the scope, never
