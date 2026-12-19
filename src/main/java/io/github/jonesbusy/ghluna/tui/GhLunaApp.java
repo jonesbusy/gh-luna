@@ -65,6 +65,7 @@ import io.github.jonesbusy.ghluna.repo.CloneRemover;
 import io.github.jonesbusy.ghluna.repo.CloneUrls;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.PullTemplate;
+import io.github.jonesbusy.ghluna.repo.Readmes;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
@@ -740,21 +741,48 @@ public final class GhLunaApp extends ToolkitApp {
                 String message = "Could not fetch from GitHub: " + messageOf(failure);
                 post(() -> model.onRepoFailure(load.requestId(), message));
             }
+            Set<String> deleted = Set.of();
             try {
                 GitStatus status = git.status(path);
+                deleted = Set.copyOf(status.deleted());
                 post(() -> model.onGitStatus(load.requestId(), status));
             } catch (IOException | RuntimeException failure) {
                 String message = "Could not read the clone: " + messageOf(failure);
                 post(() -> model.onRepoFailure(load.requestId(), message));
             }
+            List<String> files;
             try {
-                List<String> files = git.files(path);
-                post(() -> model.onFiles(load.requestId(), files));
+                files = git.files(path);
+                List<String> listed = files;
+                post(() -> model.onFiles(load.requestId(), listed));
             } catch (IOException | RuntimeException failure) {
                 String message = "Could not list the files: " + messageOf(failure);
                 post(() -> model.onRepoFailure(load.requestId(), message));
+                post(() -> model.onLocalReadmeFailure(load.requestId(), message));
+                return;
             }
+            Set<String> gone = deleted;
+            readLocalReadme(
+                    load.requestId(),
+                    path,
+                    files.stream().filter(file -> !gone.contains(file)).toList());
         });
+    }
+
+    /** The clone's README as it is on disk, chosen among its files as GitHub chooses it. */
+    private void readLocalReadme(long requestId, Path clone, List<String> files) {
+        Optional<String> chosen = Readmes.choose(files);
+        if (chosen.isEmpty()) {
+            post(() -> model.onLocalReadme(requestId, Optional.empty()));
+            return;
+        }
+        try {
+            ContentClient.Readme readme = new ContentClient.Readme(chosen.get(), CloneFiles.read(clone, chosen.get()));
+            post(() -> model.onLocalReadme(requestId, Optional.of(readme)));
+        } catch (IOException | RuntimeException failure) {
+            String message = chosen.get() + ": " + messageOf(failure);
+            post(() -> model.onLocalReadmeFailure(requestId, message));
+        }
     }
 
     /**

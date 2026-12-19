@@ -596,7 +596,72 @@ public final class AppModel {
             case Action.Pick pick -> pick(pick);
             case Action.OpenLink link -> link.url().isBlank() ? Effect.NONE : new Effect.OpenUrl(link.url());
             case Action.Paste paste -> paste(paste.text());
+            case Action.ScrollReadme scroll -> scrollReadme(scroll.rows());
         };
+    }
+
+    /** The wheel over the README tile: scrolls it, bounded so its last row stays at the bottom of the tile. */
+    private Effect scrollReadme(int rows) {
+        if (state.overlaid() || !onOverview() || state.open().proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        return setReadme(readme -> readme.scrolled(rows, readmeLast()));
+    }
+
+    /** The scroll that puts the README's last row at the bottom of its tile. */
+    private int readmeLast() {
+        RepoWork work = state.open().work();
+        return work.readme().rows(AppView.readmeWidth(width)).size() - AppView.readmeRows(state.open(), height);
+    }
+
+    private Effect setReadme(UnaryOperator<ReadmeTile> change) {
+        RepoWork work = state.open().work();
+        setOpen(state.open().withWork(work.withReadme(change.apply(work.readme()))));
+        return Effect.NONE;
+    }
+
+    /**
+     * Whether the keys go to the README tile: R moved the focus there, on an overview wide enough to show it, with
+     * nothing proposed or filtered.
+     */
+    private boolean readmeFocused() {
+        return state.screen() == Screen.REPOSITORY
+                && onOverview()
+                && state.open().proposed().isEmpty()
+                && !state.filtering()
+                && state.open().work().readme().focused()
+                && width >= AppView.WIDE;
+    }
+
+    /**
+     * The README tile with the focus: the arrows, the page keys, Home and End scroll it, Enter reads it whole, and Esc
+     * or R gives the keys back to the files. Any other key does what it does on the overview.
+     */
+    private Optional<Effect> readmeCommand(Command command) {
+        int page = Math.max(1, AppView.readmeRows(state.open(), height) - 1);
+        OptionalInt step = scrollStep(command, page);
+        if (step.isPresent()) {
+            return Optional.of(setReadme(readme -> readme.scrolled(step.getAsInt(), readmeLast())));
+        }
+        return switch (command) {
+            case OPEN -> Optional.of(openReadme());
+            case CLOSE_OVERLAY, REPLY -> Optional.of(setReadme(readme -> readme.withFocus(false)));
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * The key R on the overview: the focus moves to the README tile when it is on screen and holds a README, otherwise
+     * the whole README opens in the file viewer.
+     */
+    private Effect readmeKey() {
+        ReadmeTile tile = state.open().work().readme();
+        if (width >= AppView.WIDE
+                && tile.readme().isPresent()
+                && state.open().proposed().isEmpty()) {
+            return setReadme(readme -> readme.withFocus(true));
+        }
+        return openReadme();
     }
 
     /**
@@ -736,6 +801,12 @@ public final class AppModel {
         }
         if (state.screen() == Screen.INBOX) {
             return inboxCommand(command, pageRows);
+        }
+        if (readmeFocused()) {
+            Optional<Effect> handled = readmeCommand(command);
+            if (handled.isPresent()) {
+                return handled.get();
+            }
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -911,7 +982,10 @@ public final class AppModel {
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
-            case REPLY -> detailOpen() ? (popupAllowed() ? openReply(Optional.empty()) : Effect.NONE) : refresh();
+            case REPLY ->
+                detailOpen()
+                        ? (popupAllowed() ? openReply(Optional.empty()) : Effect.NONE)
+                        : onOverview() ? readmeKey() : refresh();
             case CHANGE_SCOPE -> {
                 if (detailOpen()) {
                     yield popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
@@ -3701,7 +3775,9 @@ public final class AppModel {
         RepoWork next =
                 branch.equals(work.remote().branch()) && work.remote().requestId() != RemoteFiles.NONE.requestId()
                         ? work.withRemote(work.remote().rereading(id))
-                        : work.withRemote(RemoteFiles.reading(id, branch)).withFiles(FileTree.EMPTY);
+                        : work.withRemote(RemoteFiles.reading(id, branch))
+                                .withFiles(FileTree.EMPTY)
+                                .withReadme(ReadmeTile.UNREAD);
         setOpen(state.open().withWork(next));
         return new Effect.LoadRemoteFiles(id, state.open().repo(), branch);
     }
@@ -3916,24 +3992,53 @@ public final class AppModel {
     }
 
     /**
-     * Enter on a file of the clone, or of the branch on GitHub: shows it, read-only. The README GitHub names is laid out
-     * as Markdown. Nothing is written.
+     * Enter on a file of the clone, or of the branch on GitHub: shows it, read-only. The README the overview shows is
+     * laid out when it is Markdown. Nothing is written.
      */
     private Effect openFile(String path) {
         OpenRepo open = state.open();
         long id = nextId();
+        ReadmeTile readme = open.work().readme();
+        boolean markdown = readme.isReadme(path) && readme.markdown();
         if (open.path().isEmpty()) {
             RemoteFiles remote = open.work().remote();
             if (remote.commit().isEmpty()) {
                 return Effect.NONE;
             }
             String commit = remote.commit().get();
-            setOpen(open.withWork(open.work()
-                    .withPopup(Optional.of(RepoPopup.File.onGitHub(id, path, commit, remote.isReadme(path))))));
+            setOpen(open.withWork(
+                    open.work().withPopup(Optional.of(RepoPopup.File.onGitHub(id, path, commit, markdown)))));
             return new Effect.ReadRemoteFile(id, open.repo(), path, commit);
         }
-        setOpen(open.withWork(open.work().withPopup(Optional.of(RepoPopup.File.loading(id, path)))));
+        setOpen(open.withWork(open.work().withPopup(Optional.of(RepoPopup.File.loading(id, path, markdown)))));
         return new Effect.ReadFile(id, open.path().orElseThrow(), path);
+    }
+
+    /**
+     * The key R on the overview: the whole README in the file viewer, from the text the tile holds, whatever row the
+     * tree is on. Nothing is read again.
+     */
+    private Effect openReadme() {
+        OpenRepo open = state.open();
+        ReadmeTile tile = open.work().readme();
+        if (open.proposed().isPresent() || tile.readme().isEmpty()) {
+            if (tile.read() && tile.failure().isEmpty() && open.proposed().isEmpty()) {
+                setOpen(open.withNote(Optional.of(Note.info("No README to read."))));
+            }
+            return Effect.NONE;
+        }
+        ContentClient.Readme readme = tile.readme().get();
+        Optional<String> commit = open.path().isEmpty() ? open.work().remote().commit() : Optional.empty();
+        if (open.path().isEmpty() && commit.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        RepoPopup.File file = commit.isPresent()
+                ? RepoPopup.File.onGitHub(id, readme.path(), commit.get(), tile.markdown())
+                : RepoPopup.File.loading(id, readme.path(), tile.markdown());
+        setOpen(open.withNote(Optional.empty())
+                .withWork(open.work().withPopup(Optional.of(file.withText(readme.text())))));
+        return Effect.NONE;
     }
 
     /** The key v on the overview of a clone: what it changes, read from git each time. Nothing is staged. */
@@ -4401,11 +4506,28 @@ public final class AppModel {
 
     /** The README of the branch on GitHub, or empty when it has none. */
     public void onReadme(long requestId, Optional<ContentClient.Readme> readme) {
-        updateRemote(requestId, (work, remote) -> work.withRemote(remote.withReadme(readme)));
+        updateRemote(requestId, (work, remote) -> work.withReadme(work.readme().withReadme(readme)));
     }
 
     public void onReadmeFailure(long requestId, String message) {
-        updateRemote(requestId, (work, remote) -> work.withRemote(remote.withReadmeFailure(message)));
+        updateRemote(requestId, (work, remote) -> work.withReadme(work.readme().withFailure(message)));
+    }
+
+    /** The README of the clone, read from its disk with its files, or empty when it has none. */
+    public void onLocalReadme(long requestId, Optional<ContentClient.Readme> readme) {
+        updateLocalReadme(requestId, tile -> tile.withReadme(readme));
+    }
+
+    public void onLocalReadmeFailure(long requestId, String message) {
+        updateLocalReadme(requestId, tile -> tile.withFailure(message));
+    }
+
+    /** An answer for an older read of the clone, or one that comes after the screen left the clone, is dropped. */
+    private void updateLocalReadme(long requestId, UnaryOperator<ReadmeTile> change) {
+        if (isCurrent(requestId) && state.open().path().isPresent()) {
+            RepoWork work = state.open().work();
+            setOpen(state.open().withWork(work.withReadme(change.apply(work.readme()))));
+        }
     }
 
     /** A clone made meanwhile shows its own files: an answer from GitHub that comes after it is dropped. */

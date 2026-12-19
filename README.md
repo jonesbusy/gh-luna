@@ -26,8 +26,9 @@ confirm it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`L`, then `b` to pick the branch, with how far each is ahead of and
-  behind the default branch), cloned or not. Without a clone, browse a branch's files and read its README straight from
-  GitHub. Blame any file (`b` in the file viewer) and jump from a line to its commit.
+  behind the default branch), cloned or not. The overview shows the README beside the files, from the clone's disk or,
+  without a clone, straight from GitHub, where you can also browse a branch's files; `R` moves the keys to it to scroll
+  it. Blame any file (`b` in the file viewer) and jump from a line to its commit.
   Create a branch, commit the files you mark, push, and open a pull request from it. Clean up branches, several at
   once, here and on the remote, update the default branch without leaving yours, or pull your own. From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, or change visibility, on one repository or up to 20 marked ones.

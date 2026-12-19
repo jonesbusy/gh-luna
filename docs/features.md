@@ -79,8 +79,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   its own `b`, the picker of its local branches.
 - **Files on GitHub:** the overview of a repository that is not cloned shows the files of the default branch, or of
   the branch picked with `b`, as a tree read from GitHub: the arrows move and open folders as in a clone. The tile
-  names the branch and says when GitHub cut a very large tree short. From 100 columns, the top of the README sits
-  beside the files, laid out from Markdown as a comment is. Enter on a file shows it, read-only, with syntax colours;
+  names the branch and says when GitHub cut a very large tree short. From 100 columns the README sits beside the
+  files, as in a clone (see the README under [Local clones](#local-clones)). Enter on a file shows it, read-only, with syntax colours;
   on the README, laid out from Markdown. Files over 1 MB, binary files and files that are not UTF-8 are not shown, as
   in a clone. The tree, the files and the README are read at one commit, so a file opened later matches the tree. `o`
   in the viewer opens the file on GitHub; `r` reads the branch again.
@@ -122,6 +122,16 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits. `v` shows the
   diff of the clone against its last commit, staged or not, then each untracked file as a new one, in the same popup
   as a pull request's diff; it opens at the file under the cursor when that file changed. Nothing is staged.
+- **README:** from 100 columns, the overview shows the README beside the files, cloned or not. In a clone it is read
+  from the disk, chosen as GitHub chooses it: in `.github/`, then at the root, then in `docs/`, a file named `README`
+  with any extension, in any case. A Markdown README is laid out as a comment is; any other shows as plain text. The
+  tile carries the file's letter when it has local changes (`M modified`, `A added`, `U untracked`), and is read
+  again with the files: on `r`, after `e`, and after a branch switch, an update, a pull or a reset. When it does not
+  fit, its last line says how much is left (`… 140 more lines`). The mouse wheel over it scrolls it, and over the
+  files still moves the cursor. `R` moves the keys from the files to the README, whose border lights up: `↑` `↓`,
+  `PgUp` `PgDn`, `Home` `End` scroll it, Enter reads it whole in the file viewer, and `Esc` or `R` gives the keys back
+  to the files. Below 100 columns, where there is no tile, `R` reads it whole straight away. Enter on the README in
+  the tree shows it laid out too: `e` still opens it in your editor, and `b` blames its source lines.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the

@@ -264,6 +264,29 @@ class KeyMapTest {
     }
 
     @Test
+    void theOverviewWithFilesOffersTheReadmeAndTheLaidOutReadmeHasNoColumns() {
+        List<KeyMap.Hint> overview = KeyMap.repositoryTabHints(
+                Section.OVERVIEW,
+                Optional.empty(),
+                false,
+                false,
+                "dashboard",
+                true,
+                false,
+                true,
+                false,
+                false,
+                false,
+                Optional.empty(),
+                false);
+        List<KeyMap.Hint> wide = KeyMap.withReadme(overview);
+        assertEquals(new KeyMap.Hint("r", "refresh"), wide.get(wide.indexOf(new KeyMap.Hint("R", "readme")) + 1));
+        assertFalse(KeyMap.fileHints(true).stream().anyMatch(hint -> hint.key().equals("←→")));
+        assertTrue(KeyMap.fileHints(false).contains(new KeyMap.Hint("e", "edit")));
+        assertTrue(KeyMap.fileHints(true).contains(new KeyMap.Hint("e", "edit")));
+    }
+
+    @Test
     void thePullRequestsTabOffersApproveMergeAndCloseOnTheCursorOrTheMarks() {
         List<KeyMap.Hint> bare = KeyMap.repositoryTabHints(
                 Section.PULLS,

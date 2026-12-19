@@ -12,18 +12,30 @@ import java.util.Optional;
 /**
  * Maps mouse events to {@link Action}s, as {@link KeyMap} does for keys. The view marks what can be clicked (tabs,
  * list rows, links) with a {@link Click} in the style of its cells; a click reads the mark under the pointer in the
- * frame on screen. The wheel moves the selection as the arrow keys do.
+ * frame on screen. The wheel moves the selection as the arrow keys do, except over a tile marked with a {@link Wheel},
+ * whose own text it scrolls.
  */
 public final class MouseMap {
 
     /** The action a click on a cell starts. Kept in the cell's style, never written to the terminal. */
     public record Click(Action action) {}
 
+    /** Marks a tile whose own text the wheel scrolls, rather than moving the selection. */
+    public record Wheel() {}
+
+    /** Rows the wheel scrolls a text in a tile by, per notch. */
+    static final int WHEEL_ROWS = 3;
+
     private MouseMap() {}
 
     /** The style, marked so a click on it starts {@code action}. */
     static Style clicking(Style style, Action action) {
         return style.withExtension(Click.class, new Click(action));
+    }
+
+    /** The style, marked so the wheel over it scrolls the README tile. */
+    static Style wheeling(Style style) {
+        return style.withExtension(Wheel.class, new Wheel());
     }
 
     /** A list row a click selects and opens. */
@@ -36,16 +48,17 @@ public final class MouseMap {
      * @param overlay whether the help or a dialog covers the screen: clicks then do nothing, the wheel still moves
      */
     public static Action actionFor(MouseEvent event, Buffer screen, boolean overlay) {
-        if (event.kind() == MouseEventKind.SCROLL_UP) {
-            return Command.MOVE_UP;
-        }
-        if (event.kind() == MouseEventKind.SCROLL_DOWN) {
-            return Command.MOVE_DOWN;
+        if (event.kind() == MouseEventKind.SCROLL_UP || event.kind() == MouseEventKind.SCROLL_DOWN) {
+            boolean up = event.kind() == MouseEventKind.SCROLL_UP;
+            if (!overlay && over(event, screen, Wheel.class)) {
+                return new Action.ScrollReadme(up ? -WHEEL_ROWS : WHEEL_ROWS);
+            }
+            return up ? Command.MOVE_UP : Command.MOVE_DOWN;
         }
         if (overlay || event.kind() != MouseEventKind.PRESS || event.button() != MouseButton.LEFT) {
             return Command.NONE;
         }
-        if (event.x() < 0 || event.y() < 0 || event.x() >= screen.width() || event.y() >= screen.height()) {
+        if (!inside(event, screen)) {
             return Command.NONE;
         }
         return screen.get(event.x(), event.y())
@@ -53,5 +66,14 @@ public final class MouseMap {
                 .extension(Click.class)
                 .map(Click::action)
                 .orElse(Command.NONE);
+    }
+
+    private static boolean over(MouseEvent event, Buffer screen, Class<?> mark) {
+        return inside(event, screen)
+                && screen.get(event.x(), event.y()).style().extension(mark).isPresent();
+    }
+
+    private static boolean inside(MouseEvent event, Buffer screen) {
+        return event.x() >= 0 && event.y() >= 0 && event.x() < screen.width() && event.y() < screen.height();
     }
 }
