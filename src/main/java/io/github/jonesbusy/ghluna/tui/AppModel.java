@@ -495,6 +495,9 @@ public final class AppModel {
     /** Ids for repository loads and operations. Shared by all of them, so a result never matches a newer request. */
     private long sequence;
 
+    /** The read of the comments after the user's own comment was posted: the cursor then goes to it, the newest. */
+    private long postedCommentRead;
+
     /** When a list is read: staleness is measured from it. Tests pin it; the app uses the system clock. */
     private final Clock clock;
 
@@ -6544,7 +6547,8 @@ public final class AppModel {
      * open. Each part below does the same for itself.
      */
     public void onPullDetail(long requestId, PullDetail detail) {
-        updatePullPart(detail.pull().number(), pull -> pull.withDetail(requestId, detail));
+        updatePullPart(detail.pull().number(), pull ->
+                (PullScreen) onSameComment(requestId, pull, pull.withDetail(requestId, detail)));
     }
 
     public void onPullHead(long requestId, PullRequest head) {
@@ -6577,7 +6581,28 @@ public final class AppModel {
     }
 
     public void onPullComments(long requestId, int number, List<Comment> comments) {
-        updatePullPart(number, pull -> pull.withComments(requestId, comments));
+        updatePullPart(
+                number, pull -> (PullScreen) onSameComment(requestId, pull, pull.withComments(requestId, comments)));
+    }
+
+    /**
+     * Comments read again keep the cursor on the comment it was on: a newer comment above it would otherwise move it
+     * to another, which R, H or + would then act on.
+     */
+    private DetailScreen onSameComment(long requestId, DetailScreen before, DetailScreen after) {
+        int row = before.clampedCursor();
+        List<Comment> shown = before.conversation();
+        if (after == before || requestId == postedCommentRead || shown.isEmpty() || before.isDescription(row)) {
+            return after;
+        }
+        long id = shown.get(row).id();
+        List<Comment> rows = after.conversation();
+        for (int index = 0; index < rows.size(); index++) {
+            if (id != 0 && rows.get(index).id() == id && !after.isDescription(index)) {
+                return index == after.clampedCursor() ? after : after.withCursor(index);
+            }
+        }
+        return after;
     }
 
     public void onPullLinked(long requestId, int number, List<Linked> linked) {
@@ -6623,8 +6648,8 @@ public final class AppModel {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists keep each item's assignees, which the assignee picker starts from
             case REASSIGN -> new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
-            case COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
-                loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
+            case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
+            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE, UNAPPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
@@ -6847,7 +6872,17 @@ public final class AppModel {
     }
 
     public void onIssueComments(long requestId, int number, List<Comment> comments) {
-        updateIssuePart(number, issue -> issue.withComments(requestId, comments));
+        updateIssuePart(number, issue ->
+                (IssueScreen) onSameComment(requestId, issue, issue.withComments(requestId, comments)));
+    }
+
+    private Effect postedCommentRead(Effect read) {
+        if (read instanceof Effect.LoadPull load) {
+            postedCommentRead = load.requestId();
+        } else if (read instanceof Effect.LoadIssue load) {
+            postedCommentRead = load.requestId();
+        }
+        return read;
     }
 
     public void onIssueLinked(long requestId, int number, List<Linked> linked) {
@@ -6883,9 +6918,10 @@ public final class AppModel {
                     item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
             setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
         }
-        if (result.ok()
-                && (result.operation() == PullOperation.COMMENT
-                        || result.operation().moderates())) {
+        if (result.ok() && result.operation() == PullOperation.COMMENT) {
+            return postedCommentRead(loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS)));
+        }
+        if (result.ok() && result.operation().moderates()) {
             return loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS));
         }
         if (result.ok() && result.operation() == PullOperation.REACT) {
