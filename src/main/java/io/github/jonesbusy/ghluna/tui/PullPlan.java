@@ -41,11 +41,13 @@ public final class PullPlan {
         if (pull.state() == WorkItem.State.CLOSED) {
             return new Status("✗", "Closed without merging", Tone.ERROR);
         }
+        if (conflicts(pull)) {
+            return pull.draft()
+                    ? new Status("✗", "Draft that conflicts with the base branch", Tone.ERROR)
+                    : new Status("✗", "Conflicts with the base branch", Tone.ERROR);
+        }
         if (pull.draft()) {
             return new Status("◌", "Draft: mark it ready for review to merge", Tone.MUTED);
-        }
-        if (conflicts(pull)) {
-            return new Status("✗", "Conflicts with the base branch", Tone.ERROR);
         }
         if (pull.autoMerge().isPresent()) {
             return new Status(
