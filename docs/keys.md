@@ -49,7 +49,7 @@ on the marked items, or the one under the cursor.
 | `a` | Approve pull requests |
 | `A` | Withdraw your approval of pull requests: GitHub dismisses it and asks for your review again, so each one is back in *Review requested* |
 | `m` | Pull request: open the merge popup (merge commit, squash, rebase, auto-merge with one of them, admin merge, or turning auto-merge off). In a list: merge the marked pull requests, or the one under the cursor, never as an admin |
-| `x` | Close pull requests without merging, or issues as completed. On the proposal, `x` again switches an issue between completed and not planned; on an issue's screen, `x` on not planned asks for the issue it duplicates instead. On a closed issue or a closed, unmerged pull request (or marks that are all closed), reopen instead |
+| `x` | Close pull requests without merging, or issues as completed. On the proposal, `x` again switches an issue between completed and not planned; on an issue's screen, `x` on not planned asks for the issue it duplicates instead. On a closed issue or a closed, unmerged pull request (or marks that are all closed), reopen instead. On a merged pull request's screen, open a pull request that reverts it |
 | `b` | Open pull request: update its branch with the base branch, with a merge commit or by rebasing. Merged pull request: propose deleting its branch on GitHub. `Enter` sends it |
 | `t` | Mark drafts ready for review, or convert pull requests to drafts. In a list, the marked pull requests must be all drafts or all ready |
 | `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive) |

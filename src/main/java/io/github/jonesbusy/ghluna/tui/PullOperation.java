@@ -25,6 +25,11 @@ public enum PullOperation {
      * pull request.
      */
     DELETE_BRANCH("Delete branch", "Deleting the branch", "branch deleted"),
+    /**
+     * Opens a new pull request that reverts a merged one, as GitHub's "Revert" button does. The merged pull request
+     * itself does not change.
+     */
+    REVERT("Revert", "Opening a pull request that reverts it", "reverted by a new pull request"),
     /** Marks a draft ready for review, so it can merge. */
     MARK_READY("Mark ready for review", "Marking it ready for review", "ready for review"),
     /** Turns the pull request back into a draft, which cannot merge. */
