@@ -30,11 +30,12 @@
   review and back to draft
   (GraphQL `markPullRequestReadyForReview` and `convertPullRequestToDraft`, in `PullClient.markReady` and
   `convertToDraft`), close (`PATCH
-  .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
+  .../pulls/{n}`, state `closed`), reopen (`PATCH .../pulls/{n}`, state `open`, in `PullClient.reopen`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
   .../issues/{n}/labels` for the added ones, `DELETE .../issues/{n}/labels/{name}` for each removed one, never the `PUT`
   that replaces them all; a bulk label change makes the same calls on each item, from the labels the list showed) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
   rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed or as not planned
-  (`PATCH .../issues/{n}`, `state` and `state_reason`) and the same label changes, and on a pull request or an issue, adding or removing the signed-in
+  (`PATCH .../issues/{n}`, `state` and `state_reason`), reopen (`PATCH .../issues/{n}`, `state` `open` only, in
+  `PullClient.reopenIssue`) and the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and

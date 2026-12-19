@@ -755,7 +755,7 @@ public final class AppModel {
                 if (onOverview()) {
                     yield RepoPlan.cloneGone(state.open()) ? proposeDeleteClone() : proposeDeleteOpenFork();
                 }
-                yield detailOpen() ? proposeDetail(PullOperation.CLOSE) : Effect.NONE;
+                yield detailOpen() ? proposeDetail(detailCloseOrReopen()) : Effect.NONE;
             }
             case ASSIGN -> {
                 if (state.screen() == Screen.DASHBOARD) {
@@ -2693,7 +2693,7 @@ public final class AppModel {
     /**
      * x on the pull requests or issues tab, as on the dashboard: proposes closing the marked items, or the one under the
      * cursor when nothing is marked, for Enter to confirm. x again on a proposal that names an issue closes it as not
-     * planned.
+     * planned. On closed items, x reopens them instead.
      */
     private Effect proposeRepoClose() {
         OpenRepo open = state.open();
@@ -2702,17 +2702,34 @@ public final class AppModel {
         }
         List<WorkItem> marked = repoMarks();
         if (!marked.isEmpty()) {
-            return proposeRepoOn(PullOperation.CLOSE, marked);
+            return proposeRepoOn(closeOrReopen(marked), marked);
         }
         Optional<WorkItem> item = open.work().pane().flatMap(Pane::selected);
         if (item.isEmpty()) {
             return refuseRepoBulk("Nothing selected");
         }
-        if (item.get().state() != WorkItem.State.OPEN) {
-            return refuseRepoBulk("#" + item.get().number() + " is already "
-                    + (item.get().state() == WorkItem.State.MERGED ? "merged" : "closed"));
+        if (item.get().state() == WorkItem.State.MERGED) {
+            return refuseRepoBulk("#" + item.get().number() + " is already merged");
         }
-        return proposeRepoOn(PullOperation.CLOSE, List.of(item.get()));
+        return proposeRepoOn(closeOrReopen(List.of(item.get())), List.of(item.get()));
+    }
+
+    /** x reopens the items when every one is closed without a merge, and closes them otherwise. */
+    private static PullOperation closeOrReopen(List<WorkItem> items) {
+        return items.stream().allMatch(item -> item.state() == WorkItem.State.CLOSED)
+                ? PullOperation.REOPEN
+                : PullOperation.CLOSE;
+    }
+
+    /** x on a pull request or an issue screen: a closed one is reopened, any other is closed. */
+    private PullOperation detailCloseOrReopen() {
+        RepoWork work = state.open().work();
+        Optional<WorkItem.State> shown = issueOpen()
+                ? work.issue().flatMap(IssueScreen::head).map(Issue::state)
+                : work.pull()
+                        .flatMap(PullScreen::detail)
+                        .map(detail -> detail.pull().state());
+        return shown.filter(WorkItem.State.CLOSED::equals).isPresent() ? PullOperation.REOPEN : PullOperation.CLOSE;
     }
 
     /**
@@ -2726,13 +2743,14 @@ public final class AppModel {
             return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
-            return proposeOn(PullOperation.CLOSE, bulk.marked());
+            return proposeOn(closeOrReopen(bulk.marked()), bulk.marked());
         }
         Optional<Dashboard.Row> row = dashboard.selected();
         if (row.isEmpty()) {
             return refuseBulk("Nothing selected");
         }
-        return proposeOn(PullOperation.CLOSE, List.of(row.get().item()));
+        return proposeOn(
+                closeOrReopen(List.of(row.get().item())), List.of(row.get().item()));
     }
 
     private boolean repoPullList() {
@@ -3139,7 +3157,9 @@ public final class AppModel {
                     .withBulk(changed.finished(note))));
             return loadWork();
         }
-        if (result.operation() != PullOperation.APPROVE && result.operation() != PullOperation.UNAPPROVE) {
+        if (result.operation() != PullOperation.APPROVE
+                && result.operation() != PullOperation.UNAPPROVE
+                && result.operation() != PullOperation.REOPEN) {
             // A closed or merged item leaves the open lists now; with closed items shown, the reload
             // brings it back with its new state
             Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
@@ -5776,7 +5796,7 @@ public final class AppModel {
             case REACT -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS));
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
             case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
-            case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, RENAME, RELABEL, EDIT_BODY ->
+            case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
     }
@@ -5817,6 +5837,7 @@ public final class AppModel {
                     DELETE_BRANCH,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
+                    REOPEN,
                     ASSIGN,
                     UNASSIGN,
                     RENAME,

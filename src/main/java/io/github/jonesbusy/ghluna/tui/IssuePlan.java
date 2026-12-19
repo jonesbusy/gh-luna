@@ -42,6 +42,8 @@ public final class IssuePlan {
                 issue.get().state() == WorkItem.State.OPEN
                         ? Optional.empty()
                         : Optional.of(name + " is already closed");
+            case REOPEN ->
+                issue.get().state() == WorkItem.State.OPEN ? Optional.of(name + " is already open") : Optional.empty();
             case ASSIGN, UNASSIGN -> {
                 boolean assign = operation == PullOperation.ASSIGN;
                 yield login.filter(user -> issue.get().assigned(user) == assign)

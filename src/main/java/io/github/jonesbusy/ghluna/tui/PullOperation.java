@@ -33,6 +33,8 @@ public enum PullOperation {
     CLOSE("Close", "Closing", "closed"),
     /** Closes the issue as not planned. A pull request has no reason: it closes without merging. */
     CLOSE_NOT_PLANNED("Close as not planned", "Closing as not planned", "closed as not planned"),
+    /** Opens a closed issue, or a closed pull request that was not merged, again. */
+    REOPEN("Reopen", "Reopening", "reopened"),
     /** Adds the signed-in user as an assignee; the other assignees stay. */
     ASSIGN("Assign to you", "Assigning you", "assigned to you"),
     /** Removes the signed-in user from the assignees; the other assignees stay. */

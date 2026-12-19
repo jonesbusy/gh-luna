@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.util.List;
@@ -25,16 +24,6 @@ class IssueCloseTest {
                 IssuePlan.question(issue.head().orElseThrow(), PullOperation.CLOSE, Optional.empty()));
         Effect.RunIssue run = assertInstanceOf(Effect.RunIssue.class, model.update(Command.OPEN));
         assertEquals(PullOperation.CLOSE, run.operation());
-    }
-
-    @Test
-    void aClosedIssueIsNotClosedAgain() {
-        AppModel model = IssueFixtures.opened(
-                IssueFixtures.issue(WorkItem.State.CLOSED, "completed", List.of(), List.of(), ""), List.of());
-        model.update(Command.CLOSE);
-        IssueScreen issue = model.state().open().work().issue().orElseThrow();
-        assertTrue(issue.proposed().isEmpty());
-        assertEquals("#7 is already closed", issue.note().orElseThrow().text());
     }
 
     @Test
