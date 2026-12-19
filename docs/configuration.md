@@ -64,7 +64,7 @@ half typed, is left out, so the list does not empty while you type.
 
 | List | Qualifiers |
 | --- | --- |
-| Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:stale` |
+| Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stale` |
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |

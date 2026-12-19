@@ -204,7 +204,7 @@ public final class AppView {
         }
         if (state.detailPopup().isPresent()) {
             DetailScreen detail = state.open().work().detail().orElseThrow();
-            return stack(screen, detailPopup(state.detailPopup().get(), detail, width, height));
+            return stack(screen, detailPopup(state.detailPopup().get(), detail, state.open(), width, height));
         }
         if (state.bulkLabels().isPresent()) {
             return stack(screen, bulkLabelDialog(state.bulkLabels().get(), width, height));
@@ -2438,6 +2438,10 @@ public final class AppView {
                 .ifPresent(lines::add);
         subIssuesLine(related(screen.linked(), Linked.Relation.SUB_ISSUE), issue.repo())
                 .ifPresent(lines::add);
+        linkedLine("Blocked by", related(screen.linked(), Linked.Relation.BLOCKED_BY), issue.repo())
+                .ifPresent(lines::add);
+        linkedLine("Blocking", related(screen.linked(), Linked.Relation.BLOCKING), issue.repo())
+                .ifPresent(lines::add);
         linkedLine("Linked", related(screen.linked(), Linked.Relation.CLOSED_BY), issue.repo())
                 .ifPresent(lines::add);
         lines.add(link(issue.url()));
@@ -2724,7 +2728,8 @@ public final class AppView {
                     UPDATE_BRANCH,
                     DELETE_BRANCH,
                     APPROVE_RUNS,
-                    RERUN_CHECK -> proposal.operation().label() + " on " + pulls + "?";
+                    RERUN_CHECK,
+                    RELATE -> proposal.operation().label() + " on " + pulls + "?";
         };
     }
 
@@ -2882,10 +2887,16 @@ public final class AppView {
     /** The fewest title cells left beside a sub-issue tag: on a narrower row the title wins. */
     private static final int MIN_TAGGED_TITLE = 8;
 
-    /** {@code ↳#12 } on a sub-issue, {@code [3/4] } on a parent, both on an issue that is both; empty otherwise. */
+    /**
+     * {@code ⊘ } on an issue an open issue blocks, {@code ↳#12 } on a sub-issue, {@code [3/4] } on a parent, each that
+     * applies; empty otherwise.
+     */
     static String familyTag(WorkItem item) {
         Family family = item.family();
         StringBuilder tag = new StringBuilder();
+        if (family.isBlocked()) {
+            tag.append("⊘ ");
+        }
         family.parent()
                 .ifPresent(parent ->
                         tag.append("↳").append(parent.reference(item.repo())).append(' '));
@@ -2934,6 +2945,12 @@ public final class AppView {
         item.family().parent().ifPresent(parent -> facts.add("sub-issue of " + parent.reference(item.repo())));
         if (item.family().isParent()) {
             facts.add(item.family().subIssuesDone() + " of " + item.family().subIssues() + " sub-issues closed");
+        }
+        if (item.family().isBlocked()) {
+            facts.add("blocked by " + plural(String.valueOf(item.family().blockedBy()), "open issue"));
+        }
+        if (item.family().isBlocking()) {
+            facts.add("blocking " + plural(String.valueOf(item.family().blocking()), "issue"));
         }
         List<Line> lines = List.of(
                 Line.from(heading),
@@ -3362,6 +3379,8 @@ public final class AppView {
                 case PullPopup.React ignored -> KeyMap.REACT_HINTS;
                 case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
                 case PullPopup.Update ignored -> KeyMap.UPDATE_HINTS;
+                case PullPopup.Relations relations ->
+                    relations.writing() ? KeyMap.RELATION_ADD_HINTS : KeyMap.RELATIONS_HINTS;
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
                         yield KeyMap.LOG_HINTS;
@@ -4020,7 +4039,7 @@ public final class AppView {
                 .length(height - 2);
     }
 
-    private Element detailPopup(PullPopup popup, DetailScreen detail, int width, int height) {
+    private Element detailPopup(PullPopup popup, DetailScreen detail, AppState.OpenRepo open, int width, int height) {
         return switch (popup) {
             case PullPopup.Title title -> titleDialog(title, detail, width);
             case PullPopup.Body body -> bodyDialog(body, detail, width, height);
@@ -4044,6 +4063,8 @@ public final class AppView {
                 checks.log().isPresent()
                         ? logDialog(checks.log().get(), width, height)
                         : checksDialog(checks, (PullScreen) detail, width, height);
+            // Only an issue has relationships
+            case PullPopup.Relations relations -> relationsDialog(relations, (IssueScreen) detail, open, width, height);
         };
     }
 
@@ -5458,6 +5479,117 @@ public final class AppView {
 
     private static final int RELATION_WIDTH = 11;
 
+    /**
+     * The relationships of an issue, one row each, or the add form: the relation Tab picks, the issue typed, then what
+     * Enter can add.
+     */
+    private Element relationsDialog(
+            PullPopup.Relations relations, IssueScreen issue, AppState.OpenRepo open, int width, int height) {
+        int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
+        int inner = dialogWidth - 4;
+        RepoRef from = open.repo();
+        List<Linked> rows = PullPopup.Relations.rows(issue.linked());
+        int room = Math.max(1, height - 2 - 2 - 2);
+        List<Element> elements = new ArrayList<>();
+        String title;
+        if (relations.add().isPresent()) {
+            PullPopup.Relations.Add add = relations.add().get();
+            title = " Add to #" + issue.number() + " ";
+            elements.add(lineElement(Line.from(
+                    Span.styled(" " + pad("Relation", LABEL_WIDTH), theme.label()),
+                    Span.styled("‹ " + relationWord(add.relation()) + " ›", Style.EMPTY.bold()),
+                    Span.styled("  tab changes it", theme.label()))));
+            List<Span> query =
+                    new ArrayList<>(List.of(Span.styled(" " + pad("Issue", LABEL_WIDTH - 1), theme.label())));
+            query.addAll(titleLine(add.query(), inner - LABEL_WIDTH - 1, true).spans());
+            elements.add(lineElement(Line.from(query)));
+            elements.add(lineElement(Line.empty()));
+            List<Linked> candidates =
+                    add.candidates(from, issue.number(), open.work().issues().allRows(), rows);
+            int cursor = add.clampedCursor(candidates.size());
+            List<Line> lines = new ArrayList<>();
+            if (candidates.isEmpty()) {
+                lines.add(line(" Type an issue number, or words of its title", theme.label()));
+            }
+            for (int index = 0; index < candidates.size(); index++) {
+                Linked item = candidates.get(index);
+                boolean selected = index == cursor;
+                List<Span> spans = new ArrayList<>(List.of(
+                        marker(selected),
+                        Span.styled(linkedIcon(item), linkedStyle(item)),
+                        Span.styled(item.reference(from), referenceStyle())));
+                if (!item.title().isBlank()) {
+                    spans.add(Span.raw(" " + item.title()));
+                }
+                lines.add(selectable(spans, selected, inner));
+            }
+            elements.add(lines(window(lines, cursor, Math.max(1, room - 3))));
+            elements.add(lineElement(Line.empty()));
+            elements.add(lineElement(padded(Line.from(
+                    Span.styled(" tab ", theme.keyChip()),
+                    Span.styled(" relation   ", theme.keyLabel()),
+                    Span.styled(" enter ", theme.keyChip()),
+                    Span.styled(" add   ", theme.keyLabel()),
+                    Span.styled(" esc ", theme.keyChip()),
+                    Span.styled(" back", theme.keyLabel())))));
+        } else {
+            title = " Relationships of #" + issue.number() + " ";
+            int cursor = relations.clampedCursor(rows.size());
+            List<Line> lines = new ArrayList<>();
+            if (rows.isEmpty()) {
+                lines.add(line(" No parent, sub-issue or dependency yet", theme.label()));
+            }
+            int referenceWidth = rows.stream()
+                    .mapToInt(item -> CharWidth.of(item.reference(from)))
+                    .max()
+                    .orElse(0);
+            for (int index = 0; index < rows.size(); index++) {
+                Linked item = rows.get(index);
+                boolean selected = index == cursor;
+                lines.add(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.styled(linkedIcon(item), linkedStyle(item)),
+                                Span.styled(pad(relationWord(item.relation()), RELATION_WIDTH), theme.label()),
+                                Span.styled(pad(item.reference(from), referenceWidth + 1), referenceStyle()),
+                                Span.raw(" " + item.title())),
+                        selected,
+                        inner));
+            }
+            elements.add(lines(window(lines, cursor, room)));
+            elements.add(lineElement(Line.empty()));
+            List<Span> chips = new ArrayList<>(
+                    List.of(Span.styled(" a ", theme.keyChip()), Span.styled(" add   ", theme.keyLabel())));
+            if (!rows.isEmpty()) {
+                chips.addAll(List.of(
+                        Span.styled(" del ", theme.keyChip()),
+                        Span.styled(" remove   ", theme.keyLabel()),
+                        Span.styled(" enter ", theme.keyChip()),
+                        Span.styled(" open   ", theme.keyLabel())));
+            }
+            chips.addAll(List.of(Span.styled(" esc ", theme.keyChip()), Span.styled(" close", theme.keyLabel())));
+            elements.add(lineElement(padded(Line.from(chips))));
+        }
+        return dialog(title, elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(Math.min(height - 2, relationsHeight(relations, rows, issue, open, room) + 2));
+    }
+
+    /** The rows the relationships popup takes inside its border, as tall as its content up to the screen. */
+    private static int relationsHeight(
+            PullPopup.Relations relations, List<Linked> rows, IssueScreen issue, AppState.OpenRepo open, int room) {
+        if (relations.add().isEmpty()) {
+            return Math.min(Math.max(1, rows.size()), room) + 2;
+        }
+        PullPopup.Relations.Add add = relations.add().get();
+        int candidates = add.candidates(
+                        open.repo(), issue.number(), open.work().issues().allRows(), rows)
+                .size();
+        return 3 + Math.min(Math.max(1, candidates), Math.max(1, room - 3)) + 2;
+    }
+
     /** How a linked item relates to the one on screen, in the words GitHub's sidebar uses. */
     private static String relationWord(Linked.Relation relation) {
         return switch (relation) {
@@ -5465,6 +5597,8 @@ public final class AppView {
             case CLOSED_BY -> "closed by";
             case PARENT -> "parent";
             case SUB_ISSUE -> "sub-issue";
+            case BLOCKED_BY -> "blocked by";
+            case BLOCKING -> "blocking";
         };
     }
 

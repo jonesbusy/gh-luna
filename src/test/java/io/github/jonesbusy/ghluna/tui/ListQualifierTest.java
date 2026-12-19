@@ -64,6 +64,16 @@ class ListQualifierTest {
         assertEquals(List.of(3), numbers(new ListFilter("-is:sub-issue -is:parent", false, false, READ).apply(items)));
     }
 
+    @Test
+    void blockedAndBlockingIssuesHaveTheirOwnQualifiers() {
+        WorkItem blocked = family(12, new Family(Optional.empty(), 0, 0, 1, 0));
+        WorkItem blocking = family(15, new Family(Optional.empty(), 0, 0, 0, 2));
+        List<WorkItem> items = List.of(blocked, blocking, ISSUE);
+        assertEquals(List.of(12), numbers(new ListFilter("is:blocked", false, false, READ).apply(items)));
+        assertEquals(List.of(15), numbers(new ListFilter("is:blocking", false, false, READ).apply(items)));
+        assertEquals(List.of(3), numbers(new ListFilter("-is:blocked -is:blocking", false, false, READ).apply(items)));
+    }
+
     private static WorkItem family(int number, Family family) {
         return new WorkItem(
                 WorkItem.Kind.ISSUE,

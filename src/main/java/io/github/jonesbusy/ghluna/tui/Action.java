@@ -62,6 +62,8 @@ public sealed interface Action {
         VIEW_DIFF,
         /** J: on a pull request, the issues it closes; on an issue, the pull requests that close it. */
         LINKED,
+        /** K: on an issue, its parent, sub-issues and dependencies, to add or remove one. */
+        RELATIONS,
         /** C: every check of a pull request's head commit, and the log of a GitHub Actions job among them. */
         CHECKS,
         /** P: pushes the clone's branch on the overview; the repository list elsewhere, as p. */

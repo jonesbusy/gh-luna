@@ -32,6 +32,8 @@ class KeyMapTest {
         assertEquals(Command.MOVE_DOWN, KeyMap.actionFor(KeyEvent.ofChar('j'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_UP, KeyMap.actionFor(KeyEvent.ofChar('k'), KeyMap.Mode.BROWSE));
         assertEquals(Command.LINKED, KeyMap.actionFor(KeyEvent.ofChar('J'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.RELATIONS, KeyMap.actionFor(KeyEvent.ofChar('K'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.DELETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DELETE), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_DOWN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DOWN), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_UP, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.UP), KeyMap.Mode.BROWSE));
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.BROWSE));

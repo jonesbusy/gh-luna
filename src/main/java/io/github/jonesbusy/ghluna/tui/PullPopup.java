@@ -9,6 +9,8 @@ import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,6 +21,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
@@ -654,6 +658,162 @@ public sealed interface PullPopup {
         /** The update the row under the cursor asks for. */
         Optional<PullChange> change() {
             return Optional.of(new PullChange.UpdateBranch(choices().get(cursor)));
+        }
+    }
+
+    /**
+     * The relationships popup of an issue: its parent, sub-issues and dependencies, as GitHub listed them with the
+     * issue. Delete proposes removing the one under the cursor, {@code a} opens {@link Add}. A change only proposes,
+     * and the popup waits behind the confirmation.
+     *
+     * @param add the form that adds one, while it is open
+     * @param change what the confirmation will write, fixed when it is proposed
+     */
+    record Relations(int cursor, Optional<Add> add, Optional<PullChange> change) implements PullPopup {
+
+        /** The relations an issue can change here: a closing pull request is linked by its keywords, not by hand. */
+        static final List<Linked.Relation> EDITABLE = List.of(
+                Linked.Relation.PARENT,
+                Linked.Relation.SUB_ISSUE,
+                Linked.Relation.BLOCKED_BY,
+                Linked.Relation.BLOCKING);
+
+        static Relations of() {
+            return new Relations(0, Optional.empty(), Optional.empty());
+        }
+
+        /** The rows the popup lists, from what GitHub links to the issue. */
+        public static List<Linked> rows(Optional<List<Linked>> linked) {
+            return linked.orElse(List.of()).stream()
+                    .filter(item -> EDITABLE.contains(item.relation()))
+                    .toList();
+        }
+
+        public int clampedCursor(int size) {
+            return Math.min(Math.max(cursor, 0), Math.max(0, size - 1));
+        }
+
+        Relations moved(int delta, int size) {
+            return new Relations(
+                    Math.min(Math.max(clampedCursor(size) + delta, 0), Math.max(0, size - 1)), add, change);
+        }
+
+        Relations withAdd(Optional<Add> value) {
+            return new Relations(cursor, value, Optional.empty());
+        }
+
+        Relations withChange(Optional<PullChange> value) {
+            return new Relations(cursor, add, value);
+        }
+
+        /** Whether the add form takes the keys as text. */
+        public boolean writing() {
+            return add.isPresent();
+        }
+
+        /**
+         * The add form: the relation the new issue gets, chosen with Tab, and the issue, typed. The candidates are the
+         * repository's issues the issues tab read, filtered by the text, and the reference typed when it names one
+         * ({@code #12}, {@code 12} or {@code owner/name#12}), which may be in another repository or not read yet.
+         */
+        public record Add(Linked.Relation relation, Title query, int cursor) {
+
+            /** The order Tab goes through the relations: the most common first. */
+            public static final List<Linked.Relation> CHOICES = List.of(
+                    Linked.Relation.SUB_ISSUE,
+                    Linked.Relation.PARENT,
+                    Linked.Relation.BLOCKED_BY,
+                    Linked.Relation.BLOCKING);
+
+            private static final Pattern REFERENCE = Pattern.compile("^(?:([\\w.-]+/[\\w.-]+))?#?(\\d{1,9})$");
+
+            static Add of() {
+                return new Add(Linked.Relation.SUB_ISSUE, Title.of(""), 0);
+            }
+
+            Add switched(int delta) {
+                int index = Math.floorMod(CHOICES.indexOf(relation) + delta, CHOICES.size());
+                return new Add(CHOICES.get(index), query, 0);
+            }
+
+            Add withQuery(Title value) {
+                return new Add(relation, value, 0);
+            }
+
+            Add moved(int delta, int size) {
+                return new Add(relation, query, Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)));
+            }
+
+            public int clampedCursor(int size) {
+                return Math.min(Math.max(cursor, 0), Math.max(0, size - 1));
+            }
+
+            /**
+             * What Enter can add, as linked items with the relation chosen: the typed reference first, then the issues
+             * read whose number or title matches. Neither the issue on screen nor one already related that way is
+             * offered.
+             */
+            public List<Linked> candidates(RepoRef repo, int self, List<WorkItem> issues, List<Linked> existing) {
+                List<Linked> found = new ArrayList<>();
+                String text = query.text().strip();
+                Matcher typed = REFERENCE.matcher(text);
+                if (typed.matches()) {
+                    RepoRef where = Optional.ofNullable(typed.group(1))
+                            .flatMap(RepoRef::parse)
+                            .orElse(repo);
+                    int number = Integer.parseInt(typed.group(2));
+                    if (number > 0) {
+                        Optional<WorkItem> known = where.equals(repo)
+                                ? issues.stream()
+                                        .filter(item -> item.number() == number)
+                                        .findFirst()
+                                : Optional.empty();
+                        found.add(new Linked(
+                                WorkItem.Kind.ISSUE,
+                                where,
+                                number,
+                                known.map(WorkItem::title).orElse(""),
+                                known.map(WorkItem::state).orElse(WorkItem.State.OPEN),
+                                known.map(WorkItem::url)
+                                        .orElse("https://github.com/" + where.fullName() + "/issues/" + number),
+                                relation));
+                    }
+                }
+                String lower = text.toLowerCase(java.util.Locale.ROOT);
+                for (WorkItem item : issues) {
+                    if (item.kind() != WorkItem.Kind.ISSUE) {
+                        continue;
+                    }
+                    boolean matches = lower.isEmpty()
+                            || item.title().toLowerCase(java.util.Locale.ROOT).contains(lower)
+                            || ("#" + item.number()).startsWith(lower.startsWith("#") ? lower : "#" + lower);
+                    if (matches) {
+                        found.add(new Linked(
+                                WorkItem.Kind.ISSUE,
+                                item.repo(),
+                                item.number(),
+                                item.title(),
+                                item.state(),
+                                item.url(),
+                                relation));
+                    }
+                }
+                List<Linked> offered = new ArrayList<>();
+                for (Linked candidate : found) {
+                    boolean itself = candidate.repo().equals(repo) && candidate.number() == self;
+                    boolean known = existing.stream()
+                            .anyMatch(link -> link.relation() == relation
+                                    && link.repo().equals(candidate.repo())
+                                    && link.number() == candidate.number());
+                    boolean twice = offered.stream()
+                            .anyMatch(link ->
+                                    link.repo().equals(candidate.repo()) && link.number() == candidate.number());
+                    if (!itself && !known && !twice) {
+                        offered.add(candidate);
+                    }
+                }
+                return List.copyOf(offered);
+            }
         }
     }
 }

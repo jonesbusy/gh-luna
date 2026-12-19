@@ -456,6 +456,23 @@ public final class KeyMap {
     }
 
     /** The linked items popup: Enter opens one here, o on GitHub. */
+    /** The relationships popup of an issue: a adds one, Delete proposes removing the one under the cursor. */
+    public static final List<Hint> RELATIONS_HINTS = List.of(
+            new Hint("a", "add"),
+            new Hint("del", "remove"),
+            new Hint("↑↓", "choose"),
+            new Hint("enter", "open"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The add form of the relationships popup: Tab picks the relation, the text finds the issue. */
+    public static final List<Hint> RELATION_ADD_HINTS = List.of(
+            new Hint("tab", "relation"),
+            new Hint("type", "issue"),
+            new Hint("↑↓", "choose"),
+            new Hint("enter", "add"),
+            new Hint("esc", "back"));
+
     public static final List<Hint> LINKS_HINTS = List.of(
             new Hint("↑↓", "choose"),
             new Hint("enter", "open"),
@@ -998,6 +1015,7 @@ public final class KeyMap {
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
             hints.add(new Hint("n", "sub-issue"));
+            hints.add(new Hint("K", "relations"));
         }
         hints.add(new Hint("↑↓", "comments"));
         if (read) {
@@ -1041,7 +1059,7 @@ public final class KeyMap {
     }
 
     public static final List<Hint> ALL_HINTS = List.of(
-            new Hint("↑ ↓ j k J", "Move the selection; J: linked pull or issue"),
+            new Hint("↑ ↓ j k J K", "Move the selection; J linked, K relationships"),
             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
             new Hint("tab", "Next tab; shift+tab goes back"),
             new Hint("d N p", "Dashboard, inbox, or the repository list"),
@@ -1145,6 +1163,10 @@ public final class KeyMap {
         }
         if (event.isKey(KeyCode.END)) {
             return Command.END;
+        }
+        // The relationships popup removes the row under the cursor with it; no screen acts on it otherwise
+        if (event.isKey(KeyCode.DELETE)) {
+            return Command.DELETE;
         }
         if (event.hasCtrl() || event.hasAlt()) {
             return Command.NONE;
@@ -1293,6 +1315,9 @@ public final class KeyMap {
         }
         if (event.isChar('J')) {
             return Command.LINKED;
+        }
+        if (event.isChar('K')) {
+            return Command.RELATIONS;
         }
         if (event.isChar('k')) {
             return Command.MOVE_UP;

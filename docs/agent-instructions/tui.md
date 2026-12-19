@@ -65,7 +65,11 @@
   between them, as `Mode.EDIT` turns Tab into `NEXT_TAB`), then the confirmation, which `confirmDialog` asks while the
   popup is `proposed`. `n` on an issue screen opens the same popup with `NewIssue.parent` set: it is the one
   `RepoPopup` that `AppState.repoPopup` lets over an open issue, and `AppModel.onIssueCreated` then keeps the parent on
-  screen and reads its `LINKED` part again. Esc goes back to the tab, or to the dashboard when
+  screen and reads its `LINKED` part again. `K` on an issue opens `PullPopup.Relations`: its rows are
+  `Relations.rows` of the linked items (no closing pull request), `Delete` proposes `RELATE` with a
+  `PullChange.Relate`, and `a` opens `Relations.Add` (Tab picks the relation, `Add.candidates` filters the issues tab's
+  items or takes a typed reference). The popup waits behind the confirmation, stays while the change runs, and its rows
+  come back with the `LINKED` part read again. `RelationText` words the question and the result. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
 - The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`, and `RepoWork.onItemList()` is false on

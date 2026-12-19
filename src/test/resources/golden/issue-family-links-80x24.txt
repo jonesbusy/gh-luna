@@ -4,20 +4,20 @@
 │ octocat/gh-luna · by bob · opened 2d ago                                     │
 │ State     ● Open                                                             │
 │ Labels    bug                                                                │
-│ Parent    ● #31 Better repository screen                                     │
-│ Sub-issues 1/2 done  ✓ #104  ● #106                                          │
-│ Li╭ Linked to #7 ────────────────────────────────────────────────────────╮   │
-│ ht│› ● parent     #31   Better repository screen                         │   │
-╰───│  ✓ sub-issue  #104  File explorer                                    │───╯
-╭ Co│  ● sub-issue  #106  Block a remote                                   │───╮
-│ › │  ◆ closed by  #42   Add the thing                                    │── │
-│   │                                                                      │   │
+│ Pa╭ Linked to #7 ────────────────────────────────────────────────────────╮   │
+│ Su│› ● parent     #31   Better repository screen                         │   │
+│ Bl│  ✓ sub-issue  #104  File explorer                                    │   │
+│ Bl│  ● sub-issue  #106  Block a remote                                   │   │
+│ Li│  ● blocked by #12   Read the config first                            │   │
+│ ht│  ● blocking   #15   Ship 1.0                                         │   │
+╰───│  ✓ blocking   #16   Release notes                                    │───╯
+╭ Co│  ◆ closed by  #42   Add the thing                                    │───╮
+│ › │                                                                      │── │
 │   │  enter  open    o  browser    esc  close                             │   │
 │   ╰──────────────────────────────────────────────────────────────────────╯   │
+│                                                                              │
 │ No comments yet.                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
 
 
 

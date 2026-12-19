@@ -381,7 +381,8 @@ public record AppState(
         return detailPopup()
                 .filter(popup -> popup instanceof PullPopup.Title
                         || popup instanceof PullPopup.Body
-                        || popup instanceof PullPopup.Compose)
+                        || popup instanceof PullPopup.Compose
+                        || popup instanceof PullPopup.Relations relations && relations.writing())
                 .isPresent();
     }
 

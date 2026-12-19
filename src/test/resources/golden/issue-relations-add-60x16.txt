@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls   Issues 4   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────╮
+│ #7  Crash on start                                       │
+│ ╭ Add to #7 ───────────────────────────────────────────╮ │
+│ │ Relation  ‹ blocked by ›  tab changes it             │ │
+│ │ Issue                                                │ │
+│ │                                                      │ │
+│ │› ● #15 Ship 1.0                                      │ │
+│ │  ● #31 Better repository screen                      │ │
+│ │                                                      │ │
+╰─│  tab  relation    enter  add    esc  back            │─╯
+╭ ╰──────────────────────────────────────────────────────╯─╮
+│ › bob · opened 2d ago · description ──────────────────── │
+│   │ It crashes every time.                               │
+╰──────────────────────────────────────────────────────────╯
+  tab  relation  type  issue  enter  add  esc  back        ✓
