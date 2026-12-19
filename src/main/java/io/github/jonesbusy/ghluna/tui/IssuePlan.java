@@ -55,6 +55,7 @@ public final class IssuePlan {
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
+                    DELETE_BRANCH,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     COPILOT_REVIEW,

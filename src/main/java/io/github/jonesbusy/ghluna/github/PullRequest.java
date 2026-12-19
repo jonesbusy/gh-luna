@@ -12,7 +12,8 @@ import java.util.Optional;
  * each label, as {@code 0xRRGGBB}. {@code autoMerge} is the method GitHub will merge with once the requirements pass,
  * empty when auto-merge is off; {@code settings} is what the repository allows. {@code adminAccess} says the user may
  * merge past branch protection: an admin of the repository, or a bypass actor of its rulesets. {@code reactions} are
- * the reactions on the description.
+ * the reactions on the description. {@code headBranch} is the head branch as GitHub has it now, read for a merged pull
+ * request only.
  */
 public record PullRequest(
         RepoRef repo,
@@ -34,10 +35,12 @@ public record PullRequest(
         Map<String, Integer> labelColors,
         Optional<MergeMethod> autoMerge,
         MergeSettings settings,
-        ReactionTally reactions) {
+        ReactionTally reactions,
+        HeadBranch headBranch) {
 
     public PullRequest {
         reactions = reactions == null ? ReactionTally.NONE : reactions;
+        headBranch = headBranch == null ? HeadBranch.UNKNOWN : headBranch;
         labelColors = Map.copyOf(labelColors);
         assignees = List.copyOf(assignees);
         labels = List.copyOf(labels);
@@ -129,6 +132,78 @@ public record PullRequest(
                 ReactionTally.NONE);
     }
 
+    /** A pull request whose head branch is not read. */
+    public PullRequest(
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            WorkItem.State state,
+            boolean draft,
+            String base,
+            String head,
+            String headSha,
+            Optional<Boolean> mergeable,
+            String mergeState,
+            boolean adminAccess,
+            String url,
+            List<String> assignees,
+            List<String> labels,
+            String body,
+            Map<String, Integer> labelColors,
+            Optional<MergeMethod> autoMerge,
+            MergeSettings settings,
+            ReactionTally reactions) {
+        this(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                reactions,
+                HeadBranch.UNKNOWN);
+    }
+
+    /** The same pull request, with its head branch as GitHub has it now. */
+    public PullRequest withHeadBranch(HeadBranch value) {
+        return new PullRequest(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                reactions,
+                value);
+    }
+
     /** The same pull request, with {@code value} as the reactions on its description. */
     public PullRequest withReactions(ReactionTally value) {
         return new PullRequest(
@@ -151,7 +226,8 @@ public record PullRequest(
                 labelColors,
                 autoMerge,
                 settings,
-                value);
+                value,
+                headBranch);
     }
 
     /** The same pull request, with whether the user may merge it past branch protection. */
@@ -176,7 +252,8 @@ public record PullRequest(
                 labelColors,
                 autoMerge,
                 settings,
-                reactions);
+                reactions,
+                headBranch);
     }
 
     /** The same pull request, with what its repository allows when it merges. */
@@ -201,7 +278,8 @@ public record PullRequest(
                 labelColors,
                 autoMerge,
                 value,
-                reactions);
+                reactions,
+                headBranch);
     }
 
     /** A pull request whose labels come without GitHub's colours. */

@@ -2123,7 +2123,8 @@ public final class AppView {
                         Optional.of(PullPlan.draftToggle(detail))
                                 .filter(operation -> idle
                                         && PullPlan.refusal(detail, operation).isEmpty()),
-                        idle && PullPlan.updateOffer(detail)));
+                        idle && PullPlan.updateOffer(detail),
+                        idle && PullPlan.deleteBranchOffer(detail)));
     }
 
     /** J where the screen has linked items, and Esc naming the one J came from. */
@@ -2716,6 +2717,7 @@ public final class AppView {
                     REACT,
                     COPILOT_REVIEW,
                     UPDATE_BRANCH,
+                    DELETE_BRANCH,
                     APPROVE_RUNS,
                     RERUN_CHECK -> proposal.operation().label() + " on " + pulls + "?";
         };

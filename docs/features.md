@@ -203,6 +203,11 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   asks for an up-to-date branch, but `b` works on any open pull request without conflicts. A rebase gives the commits
   new shas, so the confirmation reminds you to reset a local copy of the branch. GitHub refuses the update when a newer
   commit has arrived since you opened the pull request, or when the rebase conflicts.
+- **Delete the branch:** on a merged pull request, `b` deletes its branch, as GitHub's *Delete branch* button does,
+  also when the branch is on your fork. The status bar offers it while the branch is still on GitHub and you can push
+  to its repository. It is refused for the repository's default branch, a branch that branch protection or a ruleset
+  keeps from deletion, a branch another open pull request comes from or goes into, and a branch with commits pushed
+  after the pull request was read. GitHub can restore the branch from the pull request page.
 - **Approve, close, draft:** `a` approves, `x` closes without merging, `t` marks a draft ready for review or converts
   it back to a draft.
 - **Withdraw an approval:** `A` dismisses your latest review when it approves, then asks for your review again, so the
@@ -332,7 +337,8 @@ The full list of writes:
   unarchive, make public or private (once you type the name or the count). Up to 20 at once.
 - **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your approval (dismiss your approving review and request your own review
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
-  blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), mark a draft
+  blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the
+  branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), close as completed or not planned.

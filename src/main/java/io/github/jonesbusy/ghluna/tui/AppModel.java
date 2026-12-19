@@ -801,7 +801,7 @@ public final class AppModel {
                                         : Effect.NONE;
             case BRANCHES ->
                 popupAllowed() && pullOpen()
-                        ? openUpdate()
+                        ? branchOfPull()
                         : onOverview() && !state.helpVisible()
                                 ? state.open().path().isPresent()
                                         ? openBranches()
@@ -809,7 +809,7 @@ public final class AppModel {
                                 : Effect.NONE;
             case PULL_BRANCH ->
                 popupAllowed() && pullOpen()
-                        ? openUpdate()
+                        ? branchOfPull()
                         : onOverview() && !state.helpVisible() ? propose(RepoOperation.PULL) : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
@@ -1056,7 +1056,21 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** The key b on a pull request: the update popup, to bring the base branch into its branch. */
+    /**
+     * The key b on a pull request: on a merged one, the proposal to delete its branch; on any other, the update popup.
+     */
+    private Effect branchOfPull() {
+        return state.open()
+                        .work()
+                        .pull()
+                        .flatMap(PullScreen::head)
+                        .filter(head -> head.state() == WorkItem.State.MERGED)
+                        .isPresent()
+                ? proposePull(PullOperation.DELETE_BRANCH)
+                : openUpdate();
+    }
+
+    /** The update popup, to bring the base branch into the pull request's branch. */
     private Effect openUpdate() {
         PullScreen pull = state.open().work().pull().orElseThrow();
         if (detailBusy(state.open())) {
@@ -5754,6 +5768,8 @@ public final class AppModel {
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
             // A new head commit: its checks start again, and GitHub works out the merge state anew
             case UPDATE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
+            // The head says the branch is gone, so b is no longer offered
+            case DELETE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The reactions show under the description and under each comment
@@ -5798,6 +5814,7 @@ public final class AppModel {
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
+                    DELETE_BRANCH,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     ASSIGN,

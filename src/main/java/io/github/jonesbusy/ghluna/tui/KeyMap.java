@@ -857,6 +857,21 @@ public final class KeyMap {
             boolean copilot,
             Optional<PullOperation> draft,
             boolean update) {
+        return pullHints(offers, fromDashboard, read, edit, reply, manage, copilot, draft, update, false);
+    }
+
+    /** {@code deleteBranch} is whether b may delete the branch of the merged pull request. */
+    public static List<Hint> pullHints(
+            Offers offers,
+            boolean fromDashboard,
+            boolean read,
+            boolean edit,
+            boolean reply,
+            boolean manage,
+            boolean copilot,
+            Optional<PullOperation> draft,
+            boolean update,
+            boolean deleteBranch) {
         // Esc comes first: it is the way out, and the bar keeps the first hints when it is narrow
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("esc", fromDashboard ? "back to dashboard" : "back to pulls"));
@@ -868,6 +883,9 @@ public final class KeyMap {
         }
         if (update) {
             hints.add(new Hint("b", "update branch"));
+        }
+        if (deleteBranch) {
+            hints.add(new Hint("b", "delete branch"));
         }
         offers.merge().ifPresent(operation -> hints.add(new Hint("m", mergeHint(operation))));
         if (offers.close()) {
@@ -1031,7 +1049,7 @@ public final class KeyMap {
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u", "Assign or unassign yourself (or the marked)"),
             new Hint("e I M", "Inbox: mark done, mark read, unsubscribe"),
-            new Hint("v e l g C b", "Diff, title, labels, Copilot, checks, update"),
+            new Hint("v e l g C b", "Diff, title, labels, Copilot, checks, branch"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"));
 

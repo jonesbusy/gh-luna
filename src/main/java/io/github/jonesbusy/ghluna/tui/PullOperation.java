@@ -20,6 +20,11 @@ public enum PullOperation {
      * popup.
      */
     UPDATE_BRANCH("Update branch", "Updating the branch", "updated with its base branch"),
+    /**
+     * Deletes the head branch of a merged pull request, as GitHub's "Delete branch" does. GitHub can restore it from the
+     * pull request.
+     */
+    DELETE_BRANCH("Delete branch", "Deleting the branch", "branch deleted"),
     /** Marks a draft ready for review, so it can merge. */
     MARK_READY("Mark ready for review", "Marking it ready for review", "ready for review"),
     /** Turns the pull request back into a draft, which cannot merge. */

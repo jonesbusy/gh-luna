@@ -31,7 +31,8 @@ confirm it.
   once, here and on the remote, update the default branch without leaving yours, or pull your own. From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, or change visibility, on one repository or up to 20 marked ones.
 - **Pull requests:** reviews, checks, diff, commits (each with its own diff), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
-  update the branch (merge commit or rebase), toggle draft, re-run a flaky check, or ask Copilot for a review.
+  update the branch (merge commit or rebase), delete it once merged, toggle draft, re-run a flaky check, or ask Copilot
+  for a review.
 - **Issues:** read, comment, label, assign, close, and create new ones from the repository's templates. `J` jumps
   between an issue, its parent and sub-issues, and the pull requests that close it.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes

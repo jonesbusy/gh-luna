@@ -104,12 +104,20 @@ class UpdateBranchTest {
     }
 
     @Test
-    void aMergedOrConflictingPullRequestIsRefusedWithTheReason() {
-        AppModel merged = pullWith(PullFixtures.pull(WorkItem.State.MERGED, false, Optional.of(true), "clean", false));
-        merged.update(Command.BRANCHES);
-        assertTrue(detail(merged).popup().isEmpty());
+    void aClosedOrConflictingPullRequestIsRefusedWithTheReason() {
         assertEquals(
-                "#42 is already merged", detail(merged).note().orElseThrow().text());
+                Optional.of("#42 is already merged"),
+                PullPlan.refusal(
+                        Optional.of(PullFixtures.detail(
+                                PullFixtures.pull(WorkItem.State.MERGED, false, Optional.of(true), "clean", false))),
+                        PullOperation.UPDATE_BRANCH));
+
+        AppModel closed = pullWith(PullFixtures.pull(WorkItem.State.CLOSED, false, Optional.empty(), "unknown", false));
+        closed.update(Command.BRANCHES);
+        assertTrue(detail(closed).popup().isEmpty());
+        assertEquals(
+                "#42 is closed: reopen it on GitHub first",
+                detail(closed).note().orElseThrow().text());
 
         AppModel dirty = pullWith(PullFixtures.pull(WorkItem.State.OPEN, false, Optional.of(false), "dirty", false));
         dirty.update(Command.BRANCHES);
