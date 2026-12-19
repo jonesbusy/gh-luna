@@ -60,7 +60,8 @@ a word or qualifier excludes what it matches, and double quotes keep spaces toge
 qualifier gh-luna does not know is matched as plain text. While you type, the filter line lists the qualifiers the
 list knows, narrowed to the ones the current word could become (`is:` shows `is:fork is:archived …`). `Tab` completes
 the word as far as those qualifiers agree (`is:f` becomes `is:fork`). A qualifier with no value yet, such as `label:`
-half typed, is left out, so the list does not empty while you type.
+half typed, is left out, so the list does not empty while you type. Moving the cursor stops typing and keeps the
+keyword: the keys act on the filtered list again (`a` archives the repository under the cursor), and `/` types on.
 
 | List | Qualifiers |
 | --- | --- |

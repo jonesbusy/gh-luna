@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -151,5 +152,97 @@ class ListFilteringTest {
         assertEquals(AppState.Screen.REPOSITORY, model.state().screen());
         model.update(Command.TOGGLE_STALE);
         assertEquals(3, model.state().open().work().pulls().rows().size());
+    }
+
+    @Test
+    void movingOnATileEndsTypingSoTheNextKeyActsOnTheFilteredItem() {
+        AppModel model = dashboard();
+        model.update(Command.START_FILTER);
+        type(model, "4");
+
+        model.update(Command.MOVE_DOWN);
+        assertFalse(model.state().filtering(), "the keys are commands again");
+        model.update(Command.MARK);
+
+        Dashboard.Group focus = model.state().dashboard().focus();
+        assertEquals("4", model.state().dashboard().filter(focus).keyword(), "the keyword stays");
+        assertEquals(
+                List.of(43),
+                model.state().dashboard().bulk().marked().stream()
+                        .map(WorkItem::number)
+                        .toList());
+
+        // Slash types again from the same keyword
+        model.update(Command.START_FILTER);
+        type(model, "2");
+        assertEquals(List.of(42), mine(model));
+    }
+
+    @Test
+    void movingOnTheRepositoryListEndsTypingSoAKeyActsOnTheFilteredRepository() {
+        AppModel model = RepoActionTest.list();
+        model.update(Command.START_FILTER);
+        type(model, "octocat");
+        model.update(Command.MOVE_DOWN);
+        RepoRef selected = model.state().picker().selected().orElseThrow().repo();
+
+        assertFalse(model.state().filtering());
+        assertEquals("octocat", model.state().picker().filter());
+
+        model.update(Command.APPROVE);
+
+        RepoAction.Bulk archive = assertInstanceOf(RepoAction.Bulk.class, RepoActionTest.popup(model));
+        assertEquals(
+                List.of(selected),
+                archive.targets().stream().map(RepoAction.Target::repo).toList());
+        assertEquals(selected, model.state().picker().selected().orElseThrow().repo(), "the cursor stays");
+    }
+
+    @Test
+    void movingInTheInboxEndsTypingSoSpaceMarksTheFilteredThread() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        long id = find(model.start(), Effect.LoadInbox.class).requestId();
+        model.onInbox(id, List.of(InboxTest.REVIEW, InboxTest.MENTION, InboxTest.RELEASE));
+        model.update(Command.SHOW_INBOX);
+        model.update(Command.START_FILTER);
+        type(model, "o");
+
+        model.update(Command.MOVE_DOWN);
+        assertFalse(model.state().filtering());
+        model.update(Command.MARK);
+
+        assertEquals(
+                List.of(model.state().inbox().selected().orElseThrow()),
+                model.state().inbox().triage().marked());
+        assertEquals("o", model.state().inbox().filter().keyword());
+    }
+
+    @Test
+    void movingOnARepositoryTabEndsTypingSoSpaceMarksTheFilteredItem() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(GH_LUNA), false), TestClock.FIXED);
+        model.start();
+        long id = model.state().open().requestId();
+        model.onPulls(
+                id,
+                new Items.Ready(List.of(
+                        WorkNavigationTest.pull(GH_LUNA, 41),
+                        WorkNavigationTest.pull(GH_LUNA, 42),
+                        WorkNavigationTest.pull(GH_LUNA, 43))));
+        model.update(Command.TAB_PULLS);
+        model.update(Command.START_FILTER);
+        type(model, "4");
+
+        model.update(Command.END);
+        assertFalse(model.state().filtering());
+        model.update(Command.MARK);
+
+        assertEquals(
+                List.of(43),
+                model.state().open().work().bulk().marked().stream()
+                        .map(WorkItem::number)
+                        .toList());
+        assertEquals("4", model.state().open().work().filter().orElseThrow().keyword());
     }
 }

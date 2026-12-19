@@ -2523,9 +2523,13 @@ public final class AppModel {
         }
     }
 
-    /** Enter and a click-through end typing: the keyword stays, and the keys are commands again. */
+    /** Enter, a click-through and a cursor move end typing: the keyword stays, and the keys are commands again. */
     private void stopTyping() {
         if (state.screen() == Screen.PICKER) {
+            PickerState picker = state.picker();
+            if (picker.filtering() && !picker.context().open()) {
+                setPicker(picker.withFilter(picker.filter(), false, picker.clampedCursor()));
+            }
             return;
         }
         if (state.screen() == Screen.DASHBOARD) {
@@ -2710,8 +2714,12 @@ public final class AppModel {
         return move(direction * pageRows);
     }
 
-    /** Moves the selection on whichever list is on screen: the picker, the dashboard or a repository tab. */
+    /**
+     * Moves the selection on whichever list is on screen: the picker, the dashboard or a repository tab. A filter being
+     * typed stops taking text, so the next key acts on the item the cursor reached.
+     */
     private Effect move(int delta) {
+        stopTyping();
         return switch (state.screen()) {
             case PICKER -> movePicker(delta);
             case DASHBOARD -> {
