@@ -8,6 +8,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.MouseEventKind;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Maps mouse events to {@link Action}s, as {@link KeyMap} does for keys. The view marks what can be clicked (tabs,
@@ -48,9 +49,14 @@ public final class MouseMap {
      * @param overlay whether the help or a dialog covers the screen: clicks then do nothing, the wheel still moves
      */
     public static Action actionFor(MouseEvent event, Buffer screen, boolean overlay) {
+        return actionFor(event, () -> screen, overlay);
+    }
+
+    /** As above, drawing the frame only for an event that reads it: a release or a wheel over a popup does not. */
+    public static Action actionFor(MouseEvent event, Supplier<Buffer> frame, boolean overlay) {
         if (event.kind() == MouseEventKind.SCROLL_UP || event.kind() == MouseEventKind.SCROLL_DOWN) {
             boolean up = event.kind() == MouseEventKind.SCROLL_UP;
-            if (!overlay && over(event, screen, Wheel.class)) {
+            if (!overlay && over(event, frame.get(), Wheel.class)) {
                 return new Action.ScrollReadme(up ? -WHEEL_ROWS : WHEEL_ROWS);
             }
             return up ? Command.MOVE_UP : Command.MOVE_DOWN;
@@ -58,6 +64,7 @@ public final class MouseMap {
         if (overlay || event.kind() != MouseEventKind.PRESS || event.button() != MouseButton.LEFT) {
             return Command.NONE;
         }
+        Buffer screen = frame.get();
         if (!inside(event, screen)) {
             return Command.NONE;
         }

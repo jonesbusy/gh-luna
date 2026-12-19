@@ -257,7 +257,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (event instanceof MouseEvent mouse) {
             Size size = runner().tuiRunner().terminal().size();
             AppState state = model.state();
-            Action action = MouseMap.actionFor(mouse, onScreen(state, size), overlay(state));
+            Action action = MouseMap.actionFor(mouse, () -> onScreen(state, size), overlay(state));
             if (action != Action.Command.NONE) {
                 run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
                 return EventResult.HANDLED;
