@@ -321,6 +321,19 @@ public record Dashboard(
                 progress);
     }
 
+    /** A pull request the user just opened joins their tile now, not when GitHub's search catches up. */
+    public Dashboard withOpened(WorkItem pull) {
+        return new Dashboard(
+                requestId,
+                replaced(lists, Group.MINE, placed(items(Group.MINE), pull, true)),
+                focus,
+                cursors,
+                chosen,
+                bulk,
+                filters,
+                progress);
+    }
+
     /**
      * After an approval, the pull request leaves the review tile for the reviewed one; after a withdrawn approval, it
      * goes back. Both happen now, not when GitHub's search catches up. Lists still loading are left alone; their answer

@@ -4438,6 +4438,25 @@ public final class AppModel {
                 || pull.running().filter(id -> id == requestId).isEmpty()) {
             return Effect.NONE;
         }
+        state.picker()
+                .login()
+                .ifPresent(login -> setDashboard(state.dashboard()
+                        .withOpened(new WorkItem(
+                                WorkItem.Kind.PULL_REQUEST,
+                                repo,
+                                created.number(),
+                                pull.message().title().text().strip(),
+                                login,
+                                WorkItem.State.OPEN,
+                                false,
+                                Optional.empty(),
+                                List.of(),
+                                now(),
+                                created.url(),
+                                Map.of(),
+                                false,
+                                Family.NONE,
+                                List.of()))));
         if (!repo.equals(open.repo())) {
             setOpen(open.withNote(Optional.of(new Note(
                             true,

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -185,6 +187,35 @@ class LocalGitFlowTest {
         model.onPullCreated(create.requestId(), PullFixtures.GH_LUNA, new PullDraft.Created(9, "https://github.com/x"));
         assertEquals(Section.PULLS, open(model).work().section());
         assertEquals(9, open(model).work().pull().orElseThrow().number());
+    }
+
+    @Test
+    void aNewPullRequestJoinsTheUsersTileAtOnce() {
+        RepoInfo.Details fork = new RepoInfo.Details(PullFixtures.GH_LUNA, true, Optional.of(PARENT), "main");
+        AppModel model = CloneFixtures.insideAClone(pushed(), fork);
+        model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
+        // The dashboard read earlier: GitHub's search would not list the new pull request for a while
+        long id = model.state().dashboard().requestId();
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboard(id, group, new Items.Ready(List.of()));
+            model.onDashboardDone(id, group);
+        }
+        Effect.LoadPullForm load = (Effect.LoadPullForm) model.update(Command.FORK);
+        model.onPullForm(
+                load.requestId(),
+                List.of(new RepoPopup.NewPull.Target(PARENT, "trunk")),
+                Optional.empty(),
+                Optional.of("Add a key"));
+        model.update(Command.SAVE);
+        Effect.CreatePull create = (Effect.CreatePull) model.update(Command.OPEN);
+
+        model.onPullCreated(create.requestId(), PARENT, new PullDraft.Created(5, "https://github.com/x"));
+
+        WorkItem row = model.state().dashboard().rows(Dashboard.Group.MINE).getFirst();
+        assertEquals(PARENT, row.repo());
+        assertEquals(5, row.number());
+        assertEquals("Add a key", row.title());
+        assertEquals("octocat", row.author());
     }
 
     @Test
