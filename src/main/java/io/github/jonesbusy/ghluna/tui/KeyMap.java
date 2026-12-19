@@ -858,7 +858,8 @@ public final class KeyMap {
      */
     /**
      * {@code unapprove} is whether the user's approval stands, so A may withdraw it; {@code reopen} is whether x would
-     * reopen a closed item; {@code pin} is what P would do to an issue, pin or unpin, when GitHub said which applies.
+     * reopen a closed item; {@code pin} is what P would do to an issue, pin or unpin, when GitHub said which applies;
+     * {@code revert} is whether x would open a pull request that reverts a merged one.
      */
     public record Offers(
             boolean approve,
@@ -868,7 +869,8 @@ public final class KeyMap {
             boolean unassign,
             boolean unapprove,
             boolean reopen,
-            Optional<PullOperation> pin) {
+            Optional<PullOperation> pin,
+            boolean revert) {
 
         public static final Offers NONE = new Offers(false, Optional.empty(), false, false, false);
 
@@ -885,6 +887,18 @@ public final class KeyMap {
                 boolean unapprove,
                 boolean reopen) {
             this(approve, merge, close, assign, unassign, unapprove, reopen, Optional.empty());
+        }
+
+        public Offers(
+                boolean approve,
+                Optional<PullOperation> merge,
+                boolean close,
+                boolean assign,
+                boolean unassign,
+                boolean unapprove,
+                boolean reopen,
+                Optional<PullOperation> pin) {
+            this(approve, merge, close, assign, unassign, unapprove, reopen, pin, false);
         }
     }
 
@@ -985,6 +999,9 @@ public final class KeyMap {
         }
         if (offers.reopen()) {
             hints.add(new Hint("x", "reopen"));
+        }
+        if (offers.revert()) {
+            hints.add(new Hint("x", "revert"));
         }
         draft.ifPresent(
                 operation -> hints.add(new Hint("t", operation == PullOperation.MARK_READY ? "ready" : "draft")));

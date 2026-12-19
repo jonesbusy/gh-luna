@@ -1692,6 +1692,10 @@ public final class GhLunaApp extends ToolkitApp {
                                 ? ""
                                 : " of " + deleted.repo().fullName());
             }
+            case REVERT -> {
+                int created = pulls.revert(run.repo(), run.number());
+                yield "Opened #" + created + " to revert #" + run.number();
+            }
             case MARK_READY -> {
                 pulls.markReady(run.repo(), run.number());
                 yield "Marked #" + run.number() + " ready for review";
@@ -1896,6 +1900,7 @@ public final class GhLunaApp extends ToolkitApp {
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
                     DELETE_BRANCH,
+                    REVERT,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     CLOSE,
@@ -2079,6 +2084,7 @@ public final class GhLunaApp extends ToolkitApp {
                         DISABLE_AUTO_MERGE,
                         UPDATE_BRANCH,
                         DELETE_BRANCH,
+                        REVERT,
                         ASSIGN,
                         UNASSIGN,
                         REASSIGN,

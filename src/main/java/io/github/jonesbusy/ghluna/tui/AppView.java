@@ -2278,7 +2278,9 @@ public final class AppView {
                         PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty(),
                         PullPlan.approvedBy(detail, login),
-                        PullPlan.refusal(detail, PullOperation.REOPEN).isEmpty());
+                        PullPlan.refusal(detail, PullOperation.REOPEN).isEmpty(),
+                        Optional.empty(),
+                        PullPlan.refusal(detail, PullOperation.REVERT).isEmpty());
         return linkedHints(
                 pull,
                 KeyMap.pullHints(
@@ -2920,6 +2922,7 @@ public final class AppView {
                     COPILOT_REVIEW,
                     UPDATE_BRANCH,
                     DELETE_BRANCH,
+                    REVERT,
                     APPROVE_RUNS,
                     RERUN_CHECK,
                     RELATE -> proposal.operation().label() + " on " + pulls + "?";

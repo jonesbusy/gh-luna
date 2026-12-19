@@ -249,6 +249,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   it back to a draft.
 - **Reopen:** on a closed pull request, `x` reopens it. A merged pull request cannot be reopened, and GitHub refuses
   one whose branch or fork is gone.
+- **Revert:** on a merged pull request, `x` opens a new pull request that reverts it, as GitHub's *Revert* button
+  does. GitHub makes the branch and the revert commit, and gives the new pull request its usual title and description;
+  the merged one stays as it is. The note names the new pull request, which the pull requests tab lists. GitHub
+  refuses when you cannot push to the repository or the revert does not apply cleanly.
 - **Withdraw an approval:** `A` dismisses your latest review when it approves, then asks for your review again, so the
   pull request is back in *Review requested*. GitHub shows the dismissal on the pull request with its reason. It is
   offered once the reviews show your approval; on the dashboard, `A` acts on the marked pull requests or the one under
@@ -417,7 +421,8 @@ The full list of writes:
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
-  ready or convert to a draft, close without merging, reopen a closed one that was not merged, ask Copilot
+  ready or convert to a draft, close without merging, reopen a closed one that was not merged, open a pull request
+  that reverts a merged one (GraphQL `revertPullRequest`: a new branch and pull request on GitHub), ask Copilot
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),

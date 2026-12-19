@@ -3175,7 +3175,10 @@ public final class AppModel {
                 : PullOperation.CLOSE;
     }
 
-    /** x on a pull request or an issue screen: a closed one is reopened, any other is closed. */
+    /**
+     * x on a pull request or an issue screen: a closed one is reopened, a merged pull request is reverted by a new one,
+     * any other is closed.
+     */
     private PullOperation detailCloseOrReopen() {
         RepoWork work = state.open().work();
         Optional<WorkItem.State> shown = issueOpen()
@@ -3183,7 +3186,11 @@ public final class AppModel {
                 : work.pull()
                         .flatMap(PullScreen::detail)
                         .map(detail -> detail.pull().state());
-        return shown.filter(WorkItem.State.CLOSED::equals).isPresent() ? PullOperation.REOPEN : PullOperation.CLOSE;
+        return switch (shown.orElse(WorkItem.State.OPEN)) {
+            case CLOSED -> PullOperation.REOPEN;
+            case MERGED -> PullOperation.REVERT;
+            case OPEN -> PullOperation.CLOSE;
+        };
     }
 
     /**
@@ -6687,6 +6694,8 @@ public final class AppModel {
             case UPDATE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
             // The head says the branch is gone, so b is no longer offered
             case DELETE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
+            // The merged pull request stays as it is: the new one is listed in the pull requests tab
+            case REVERT -> loadWork();
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The reactions show under the description and under each comment
@@ -6744,6 +6753,7 @@ public final class AppModel {
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
                     DELETE_BRANCH,
+                    REVERT,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     REOPEN,

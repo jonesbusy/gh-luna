@@ -1,7 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,7 +31,7 @@ class CloseTest {
     }
 
     @Test
-    void aDraftCanBeClosedButAMergedPullRequestCannot() {
+    void aDraftCanBeClosedButAMergedPullRequestIsRevertedInstead() {
         AppModel draft = PullFixtures.openPull(
                 PullFixtures.detail(PullFixtures.pull(WorkItem.State.OPEN, true, Optional.of(true), "draft", false)));
         draft.update(Command.CLOSE);
@@ -41,17 +40,20 @@ class CloseTest {
         AppModel merged = PullFixtures.openPull(PullFixtures.detail(
                 PullFixtures.pull(WorkItem.State.MERGED, false, Optional.empty(), "unknown", false)));
         merged.update(Command.CLOSE);
-        assertFalse(merged.state().open().work().pull().orElseThrow().proposed().isPresent());
         assertEquals(
-                "#42 is already merged",
-                merged.state()
-                        .open()
-                        .work()
-                        .pull()
-                        .orElseThrow()
-                        .note()
-                        .orElseThrow()
-                        .text());
+                Optional.of(PullOperation.REVERT),
+                merged.state().open().work().pull().orElseThrow().proposed());
+        assertEquals(
+                Optional.of("#42 is already merged"),
+                PullPlan.refusal(
+                        Optional.of(merged.state()
+                                .open()
+                                .work()
+                                .pull()
+                                .orElseThrow()
+                                .detail()
+                                .orElseThrow()),
+                        PullOperation.CLOSE));
     }
 
     @Test

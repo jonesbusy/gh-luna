@@ -162,6 +162,9 @@ public final class PullPlan {
         if (operation == PullOperation.REOPEN) {
             return reopenRefusal(name, pull.state());
         }
+        if (operation == PullOperation.REVERT) {
+            return revertRefusal(name, pull.state());
+        }
         // GitHub lets a closed or merged pull request be renamed, relabelled, commented on and assigned
         if (operation.edit()) {
             return Optional.empty();
@@ -258,6 +261,18 @@ public final class PullPlan {
             case OPEN -> Optional.of(name + " is already open");
             case MERGED -> Optional.of(name + " is merged: a merged pull request cannot be reopened");
             case CLOSED -> Optional.empty();
+        };
+    }
+
+    /**
+     * Only a merged pull request has changes on its base branch to revert. Whether the user may push there is GitHub's
+     * to say: its reason is shown when it refuses.
+     */
+    static Optional<String> revertRefusal(String name, WorkItem.State state) {
+        return switch (state) {
+            case MERGED -> Optional.empty();
+            case OPEN -> Optional.of(name + " is not merged: there is nothing to revert");
+            case CLOSED -> Optional.of(name + " was closed without merging: there is nothing to revert");
         };
     }
 
@@ -394,6 +409,9 @@ public final class PullPlan {
             case DISABLE_AUTO_MERGE -> "Turn off auto-merge for #" + pull.number() + "?";
             case UPDATE_BRANCH -> "Update #" + pull.number() + " with " + pull.base() + "?";
             case DELETE_BRANCH -> deleteBranchQuestion(pull);
+            case REVERT ->
+                "Open a pull request that reverts #" + pull.number() + " on " + pull.base()
+                        + "? GitHub makes the branch and the revert commit; #" + pull.number() + " stays merged.";
             case MARK_READY -> "Mark #" + pull.number() + " ready for review?";
             case CONVERT_TO_DRAFT ->
                 "Convert #" + pull.number() + " to a draft? It cannot merge until it is marked ready again.";

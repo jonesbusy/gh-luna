@@ -115,7 +115,9 @@
   confirmation popup until Enter confirms it or Esc cancels it. On a proposed close that names an issue, `x` again switches the reason
   between completed and not planned (`PullOperation.CLOSE` and `CLOSE_NOT_PLANNED`). `x` proposes `REOPEN` instead on
   a closed (not merged) item, or on marks that are all closed; on a pull request or an issue screen it does the same
-  from the state read (`PullPlan.reopenRefusal`). `P` (`Command.PUSH`, which pushes only on the overview) proposes
+  from the state read (`PullPlan.reopenRefusal`). On a merged pull request's screen, `x` proposes `REVERT`
+  (`PullPlan.revertRefusal`): GraphQL `revertPullRequest` opens a new pull request, and only the pull requests tab is
+  read again. `P` (`Command.PUSH`, which pushes only on the overview) proposes
   `PIN`, or `UNPIN` on a pinned issue: on an issue screen from `Issue.pinned` (`IssuePlan.pinToggle`), on the issues
   tab from the marks, or the cursor, unpinning only when every one is pinned. A bulk pin runs one issue at a time. On a
   pull request or an issue screen, `z` (`Command.LOCK`) opens `PullPopup.Lock`, whose row proposes `LOCK` with a
