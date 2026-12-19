@@ -84,6 +84,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   on the README, laid out from Markdown. Files over 1 MB, binary files and files that are not UTF-8 are not shown, as
   in a clone. The tree, the files and the README are read at one commit, so a file opened later matches the tree. `o`
   in the viewer opens the file on GitHub; `r` reads the branch again.
+- **Blame:** `b` in the file viewer, of a clone or of a branch on GitHub, shows who last changed each line: the
+  commit's short hash, its author and its age, on the first line of each run of lines from one commit (and on the
+  first line in view). The arrows move a cursor along the lines, and the line above the file names the commit under
+  it. Enter shows that commit's diff, as in the commit history, and `Esc` comes back to the blame; `o` opens the
+  commit on GitHub. In a clone, the blame is git's, of the file as it is on disk: lines changed and not committed say
+  so, and the diff of a commit comes from git, so a commit not pushed yet shows too. Without a clone, GitHub blames
+  the file at the commit of the files shown. `b` or `Esc` goes back to the plain file.
 - **Forks:** `f` jumps from a fork to its upstream, and `F` from a repository to your fork of it. `s` syncs a fork's
   default branch from upstream. `n` forks another owner's repository into your account or one of your organisations,
   chosen in a popup (your account first). It is refused when the destination already has a repository of that name or

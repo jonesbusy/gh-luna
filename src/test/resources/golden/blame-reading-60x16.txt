@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ App.java ────────────────────────────────────────────╮─╮
+│ │⋯ Asking who last changed each line of App.java       │ │
+│ │                            1 package app;            │ │
+│ │                            2                         │ │
+╰─│                            3 class App {             │─╯
+╭ │                            4     String token() {    │─╮
+│ │                            5         return System.  │ │
+│ │                            6     }                   │ │
+│ │                            7 }                       │ │
+╰─│                                                      │─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+│ │ ↑↓ line · enter commit · o commit on github · esc ...│ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  enter  commit  ↑↓  line  o  commit  esc  back  q  quit   ✓

@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.github;
 import static io.github.jonesbusy.ghluna.github.Json.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
@@ -20,8 +21,8 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * The files of a branch on GitHub, for a repository that is not cloned: its tree, one file's text and its README.
- * Read-only: it makes no change.
+ * The files of a branch on GitHub, for a repository that is not cloned: its tree, one file's text, its README and the
+ * blame of a file. Read-only: it makes no change.
  */
 @Singleton
 public class ContentClient {
@@ -126,6 +127,61 @@ public class ContentClient {
         }
         JsonNode node = response.json();
         return Optional.of(new Readme(text(node, "path"), decoded(node)));
+    }
+
+    /**
+     * Blocking. Who last changed each line of {@code path} at {@code commit}. Only GraphQL has a blame: REST has none.
+     */
+    public Blame blame(RepoRef repo, String path, String commit) throws IOException {
+        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("oid", commit);
+        variables.put("path", path);
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        body.put("query", """
+                query($owner: String!, $name: String!, $oid: GitObjectID!, $path: String!) {
+                  repository(owner: $owner, name: $name) {
+                    object(oid: $oid) {
+                      ... on Commit {
+                        blame(path: $path) {
+                          ranges {
+                            startingLine
+                            endingLine
+                            commit { oid messageHeadline authoredDate author { name user { login } } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                """);
+        body.set("variables", variables);
+        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
+        JsonNode errors = reply.path("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            String message = errors.get(0).path("message").asText("");
+            throw new IOException(message.isEmpty() ? "GitHub gave no blame for " + path : message);
+        }
+        JsonNode blame = reply.path("data").path("repository").path("object").path("blame");
+        if (!blame.path("ranges").isArray()) {
+            throw new IOException("GitHub gave no blame for " + path);
+        }
+        List<Blame.Range> ranges = new ArrayList<>();
+        blame.path("ranges").forEach(range -> {
+            JsonNode node = range.path("commit");
+            JsonNode author = node.path("author");
+            String login = text(author.path("user"), "login");
+            ranges.add(new Blame.Range(
+                    range.path("startingLine").asInt(),
+                    range.path("endingLine").asInt(),
+                    new Commit(
+                            text(node, "oid"),
+                            text(node, "messageHeadline"),
+                            login.isEmpty() ? text(author, "name") : login,
+                            Json.instant(node, "authoredDate"))));
+        });
+        return new Blame(ranges);
     }
 
     private GitHubHttp.Response get(String path) throws IOException {

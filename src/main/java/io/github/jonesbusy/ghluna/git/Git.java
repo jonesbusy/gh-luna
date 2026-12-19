@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.git;
 
+import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
@@ -15,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Runs the {@code git} command for the repository screen. Git never prompts: a clone or update that needs a password
@@ -494,6 +496,36 @@ public class Git {
         }
         return files;
     }
+
+    /**
+     * Who last changed each line of {@code path} as it is in the working tree: lines changed and not committed carry a
+     * sha of zeros. Git refuses a file it does not track.
+     */
+    public Blame blame(Path repository, String path) throws IOException {
+        return GitBlame.parse(run(repository, List.of("blame", "--porcelain", "--", path)));
+    }
+
+    /** What commit {@code sha} changed, as {@link #diff} reads the working tree: read-only. */
+    public List<FileDiff> show(Path repository, String sha) throws IOException {
+        if (!SHA.matcher(sha).matches()) {
+            throw new IOException("Not a commit: " + sha);
+        }
+        return LocalDiff.parse(run(
+                repository,
+                List.of(
+                        "-c",
+                        "core.quotePath=false",
+                        "show",
+                        "--format=",
+                        "--no-color",
+                        "--no-ext-diff",
+                        "--no-textconv",
+                        "--find-renames",
+                        sha)));
+    }
+
+    /** A full commit hash: anything else, such as a name starting with "-", never reaches git. */
+    private static final Pattern SHA = Pattern.compile("[0-9a-f]{40}");
 
     private static Optional<String> readable(Path repository, String path) {
         try {

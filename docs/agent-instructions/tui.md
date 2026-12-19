@@ -63,7 +63,10 @@
   sets the branch of `RemoteFiles` (`RepoWork.remote`): `Effect.LoadRemoteFiles` reads that branch's tree into
   `RepoWork.files`, the same `FileTree` a clone fills, then its README. `L` there lists that branch. Enter on a file
   opens `RepoPopup.File` with its `commit` (`Effect.ReadRemoteFile`, at the tree's commit), and with `markdown` for
-  the README, laid out by `CommentText`; `o` opens it on GitHub and `e` does nothing. From `AppView.WIDE`, the
+  the README, laid out by `CommentText`; `o` opens it on GitHub and `e` does nothing. `b` in any `RepoPopup.File`
+  sets `File.blaming` (`RepoPopup.Blaming`, `Effect.LoadBlame`): a cursor on a line, a gutter drawn by
+  `AppView.blameSpans`, and Enter holds that line's commit as a `PullPopup.Diff` (`Effect.LoadCommitDiff` from
+  GitHub, `Effect.LoadLocalCommitDiff` with `git show` in a clone), answered through `onDiff` as the history's is. From `AppView.WIDE`, the
   overview puts `AppView.readmeTile` beside the files. An answer after a clone was made is dropped. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
   `confirmDialog` runs. `RepoPlan.commitRefusal`, `pushRefusal` and `pullRefusal` say why a step must wait. `P`
   proposes `RepoOperation.PUSH` on a repository and shows the list elsewhere. On the issues tab, `n` opens the new issue popup

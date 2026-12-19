@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ↑↓ scroll · ←→ shift · e edit · esc close                                │─╯
+╰─│ ↑↓ scroll · ←→ shift · e edit · b blame · esc close                      │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  e  edit  ↑↓  scroll  pgup/dn  page  ←→  shift  esc  close  q  quit    ✓ 13:00
+  e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit     ✓ 13:00

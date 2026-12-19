@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 0   Actions   Releases
+╭ ╭ Start the project                                                    ────╮─╮
+│ │ App.java · aaaaaaa · 1 file · +7 -0                                      │ │
+│ │ A App.java +7 -0                                                         │ │
+│ │                                                                          │ │
+╰─│ ▌ App.java  +7 -0                                                        │─╯
+╭ │ @@ -0,0 +1,3 @@                                                          │─╮
+│ │ +package app;                                                            │ │
+│ │ +                                                                        │ │
+│ │ +class App {                                                             │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · ←→ file · o browser · esc back                               │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  ←→  file  o  browser  esc  back  q  quit                  ✓ 13:00

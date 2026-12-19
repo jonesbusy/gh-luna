@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
@@ -1082,6 +1083,7 @@ public sealed interface RepoPopup {
      * @param column the first column shown, for lines wider than the popup
      * @param commit the commit the file is read at on GitHub, or empty for a clone's file
      * @param markdown whether the text is laid out as Markdown rather than shown line by line: the README on GitHub
+     * @param blaming the blame shown beside the lines, once b asked for it
      */
     record File(
             long requestId,
@@ -1091,15 +1093,34 @@ public sealed interface RepoPopup {
             int scroll,
             int column,
             Optional<String> commit,
-            boolean markdown)
+            boolean markdown,
+            Optional<Blaming> blaming)
             implements RepoPopup {
 
         static File loading(long requestId, String path) {
-            return new File(requestId, path, Optional.empty(), Optional.empty(), 0, 0, Optional.empty(), false);
+            return new File(
+                    requestId,
+                    path,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    0,
+                    Optional.empty(),
+                    false,
+                    Optional.empty());
         }
 
         static File onGitHub(long requestId, String path, String commit, boolean markdown) {
-            return new File(requestId, path, Optional.empty(), Optional.empty(), 0, 0, Optional.of(commit), markdown);
+            return new File(
+                    requestId,
+                    path,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    0,
+                    Optional.of(commit),
+                    markdown,
+                    Optional.empty());
         }
 
         public int lineCount() {
@@ -1108,7 +1129,7 @@ public sealed interface RepoPopup {
 
         /** The widest line, tabs as the viewer shows them: ← and → stop where the last column is still in view. */
         int widestLine() {
-            return markdown
+            return markdown && blaming.isEmpty()
                     ? 0
                     : text.map(value -> value.lines()
                                     .mapToInt(line -> line.replace("\t", "    ").length())
@@ -1118,11 +1139,12 @@ public sealed interface RepoPopup {
         }
 
         File withText(String value) {
-            return new File(requestId, path, Optional.of(value), Optional.empty(), 0, 0, commit, markdown);
+            return new File(
+                    requestId, path, Optional.of(value), Optional.empty(), 0, 0, commit, markdown, Optional.empty());
         }
 
         File withFailure(String message) {
-            return new File(requestId, path, text, Optional.of(message), scroll, column, commit, markdown);
+            return new File(requestId, path, text, Optional.of(message), scroll, column, commit, markdown, blaming);
         }
 
         File scrolledTo(int row, int last) {
@@ -1134,7 +1156,8 @@ public sealed interface RepoPopup {
                     Math.min(Math.max(row, 0), Math.max(0, last)),
                     column,
                     commit,
-                    markdown);
+                    markdown,
+                    blaming);
         }
 
         File shifted(int delta) {
@@ -1147,7 +1170,59 @@ public sealed interface RepoPopup {
                     scroll,
                     Math.min(Math.max(0, column + delta), last),
                     commit,
-                    markdown);
+                    markdown,
+                    blaming);
+        }
+
+        File withBlaming(Optional<Blaming> value) {
+            return new File(requestId, path, text, failure, scroll, column, commit, markdown, value);
+        }
+
+        /** Laid out from Markdown: the README on GitHub, unless the blame shows its lines. */
+        public boolean laidOut() {
+            return markdown && blaming.isEmpty();
+        }
+    }
+
+    /**
+     * The blame over a file in the viewer: who last changed each line, a cursor on one line, and the diff of that
+     * line's commit once Enter opens it.
+     *
+     * @param requestId id of the blame read: an answer with another id is dropped; the diff carries its own
+     * @param blame the blame, empty while it is read
+     * @param cursor the line under the cursor, from 0
+     * @param diff the commit of the line under the cursor, once Enter opens it
+     */
+    record Blaming(
+            long requestId,
+            Optional<Blame> blame,
+            Optional<String> failure,
+            int cursor,
+            Optional<PullPopup.Diff> diff) {
+
+        static Blaming loading(long requestId) {
+            return new Blaming(requestId, Optional.empty(), Optional.empty(), 0, Optional.empty());
+        }
+
+        Blaming withBlame(Blame value) {
+            return new Blaming(requestId, Optional.of(value), Optional.empty(), cursor, diff);
+        }
+
+        Blaming withFailure(String message) {
+            return new Blaming(requestId, blame, Optional.of(message), cursor, diff);
+        }
+
+        Blaming withCursor(int value) {
+            return new Blaming(requestId, blame, failure, value, diff);
+        }
+
+        Blaming withDiff(Optional<PullPopup.Diff> value) {
+            return new Blaming(requestId, blame, failure, cursor, value);
+        }
+
+        /** The lines under the cursor, with the commit that last changed them. */
+        public Optional<Blame.Range> chosen() {
+            return blame.flatMap(found -> found.at(cursor + 1));
         }
     }
 

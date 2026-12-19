@@ -155,7 +155,9 @@
   .../git/trees/{tree sha}?recursive=1`, blobs only, `truncated` past GitHub's limit), then the README (`GET
   .../readme?ref={sha}`, a 404 when there is none) and one file (`GET .../contents/{path}?ref={sha}`), both at that
   commit. A file is refused past `CloneFiles.MAX_BYTES`, as binary or as not UTF-8 by `CloneFiles.text`, the check a
-  clone's file goes through.
+  clone's file goes through. The blame of a file is GraphQL `blame(path:)` on the commit (`ContentClient.blame`): REST
+  has none. In a clone it is `git blame --porcelain` (`Git.blame`, parsed by `GitBlame`), and a commit's diff `git
+  show` (`Git.show`, a full sha only).
 - The branches on GitHub are one GraphQL query (`PullClient.branches`): the first 100 `refs` under `refs/heads/`, the
   most recently committed first, each with `compare(headRef: default)`. The branch is the comparison's base, so
   `aheadBy` is what it is behind by. REST's `/branches` has no counts and would need one `/compare` per branch. Only

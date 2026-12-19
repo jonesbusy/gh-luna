@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 0   Actions   Releases
+╭ ╭ App.java ────────────────────────────────────────────────────────────────╮─╮
+│ │ App.java · blame · bbbbbbb Read the token from gh                        │ │
+│ │ aaaaaaa alice        11mo  1 package app;                                │ │
+│ │                            2                                             │ │
+╰─│                            3 class App {                                 │─╯
+╭ │ bbbbbbb bob            3h  4     String token() {                        │─╮
+│ │                            5         return System.getenv("GH_TOKEN");   │ │
+│ │                            6     }                                       │ │
+│ │ aaaaaaa alice        11mo  7 }                                           │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ line · enter commit · o commit on github · esc back                   │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  enter  commit  ↑↓  line  o  commit  b  code  esc  back  q  quit       ✓ 13:00

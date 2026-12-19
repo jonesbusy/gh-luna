@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.Blame;
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,6 +74,35 @@ class GitTest {
         run(source, "add", ".");
         run(source, "commit", "--quiet", "-m", "first");
         return source;
+    }
+
+    @Test
+    void blameNamesTheCommitOfEachLineAndLinesNotCommittedYet() throws Exception {
+        Path source = source();
+        Files.writeString(source.resolve("README.md"), "one\ntwo\n");
+        run(source, "commit", "--quiet", "-am", "second");
+        Files.writeString(source.resolve("README.md"), "one\ntwo\nthree\n");
+
+        Blame blame = git.blame(source, "README.md");
+
+        assertEquals(3, blame.ranges().size());
+        assertEquals("first", blame.at(1).orElseThrow().commit().headline());
+        assertEquals("test", blame.at(1).orElseThrow().commit().author());
+        assertEquals("second", blame.at(2).orElseThrow().commit().headline());
+        assertFalse(blame.at(3).orElseThrow().committed());
+    }
+
+    @Test
+    void showGivesTheFilesACommitChangedAndRefusesAnythingButAFullSha() throws Exception {
+        Path source = source();
+        Files.writeString(source.resolve("README.md"), "one\ntwo\n");
+        run(source, "commit", "--quiet", "-am", "second");
+        String sha = git.blame(source, "README.md").at(2).orElseThrow().commit().sha();
+
+        List<FileDiff> files = git.show(source, sha);
+
+        assertEquals(List.of("README.md"), files.stream().map(FileDiff::path).toList());
+        assertThrows(IOException.class, () -> git.show(source, "--output=/tmp/x"));
     }
 
     @Test

@@ -87,7 +87,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `u` | Overview of a clone: update the branch (pull, or switch to the default branch and pull) |
 | `U` | Overview of a clone: update the default branch from its upstream without leaving the branch you are on (fast-forward only; on the default branch, as `u`). Elsewhere, as `u` |
 | `B` | Overview of a clone: pull the branch you are on from its upstream (fast-forward only), to bring in commits pushed there. On a pull request, as `b` |
-| `b` | Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes. Overview of a repository that is not cloned, or the commit history (`L`): list the branches on GitHub with how far each is ahead of and behind the default branch (type to filter). `Enter` shows the files of one on the overview, or lists its commits in the history |
+| `b` | File viewer: blame the file, who last changed each line (`↑` `↓` move along the lines, `Enter` shows the commit of the line, `o` opens it on GitHub, `b` or `Esc` goes back to the plain file). Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes. Overview of a repository that is not cloned, or the commit history (`L`): list the branches on GitHub with how far each is ahead of and behind the default branch (type to filter). `Enter` shows the files of one on the overview, or lists its commits in the history |
 | `space` | Branch picker: mark the branch under the cursor for a deletion, or unmark it. Never the default branch |
 | `Delete` | Issue relationships (`K`): propose removing the one under the cursor. Branch picker: the ways to delete the marked branches, or the one under the cursor (locally, on a remote, or both), each marked `merged` or `unmerged` (work lost). `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch, and a branch another worktree holds only on its remote |
 | `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
@@ -129,6 +129,8 @@ browser either: `o` does.
   opens it in your editor).
 - **Overview of a repository that is not cloned:** the same on the files of the branch on GitHub. The README shows
   laid out from Markdown; `o` opens the file on GitHub.
+- **Blame (`b` in the file viewer):** show the diff of the commit that last changed the line under the cursor (`Esc`
+  goes back to the blame).
 - **Actions tab:** list the jobs of the run; on a job, show its log.
 - **Inbox:** open a pull request or an issue on its screen (`Esc` comes back). Any other thread opens with `o` only.
   The thread stays unread.
