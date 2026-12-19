@@ -791,6 +791,7 @@ public final class AppModel {
                         ? proposeList(ListPlan.Key.VISIBILITY)
                         : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
             case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
+            case RELATIONS -> popupAllowed() && issueOpen() ? openRelations() : Effect.NONE;
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : onOverview() ? openCommit() : Effect.NONE;
             case PUSH -> state.screen() == Screen.REPOSITORY ? repositoryCommand(RepoOperation.PUSH) : showPicker();
             case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
@@ -1185,6 +1186,11 @@ public final class AppModel {
             case PullPopup.Body body ->
                 setPopup(Optional.of(body.with(body.edit().typed(text))));
             case PullPopup.Compose compose -> typing(compose.with(compose.edit().typed(text)));
+            case PullPopup.Relations relations
+            when relations.add().isPresent() -> {
+                PullPopup.Relations.Add add = relations.add().get();
+                yield setAdd(relations, add.withQuery(add.query().typed(text.replaceAll("\\R+", " "))));
+            }
             case null, default -> Effect.NONE;
         };
     }
@@ -1206,6 +1212,7 @@ public final class AppModel {
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
             case PullPopup.Update update -> updateCommand(update, command);
             case PullPopup.Checks checks -> checksCommand(checks, command);
+            case PullPopup.Relations relations -> relationsCommand(relations, command);
         };
     }
 
@@ -1443,6 +1450,113 @@ public final class AppModel {
     }
 
     /** The linked items popup: Enter opens the one under the cursor here, o on GitHub. */
+    /** The key K on an issue: its parent, sub-issues and dependencies, once GitHub has listed them. */
+    private Effect openRelations() {
+        IssueScreen issue = state.open().work().issue().orElseThrow();
+        if (issue.linked().isEmpty()) {
+            String reason = issue.failure(IssueScreen.Part.LINKED)
+                    .map(message -> "Cannot read the linked issues: " + message)
+                    .orElse("Still asking GitHub for the linked issues");
+            updateIssue(current -> current.withNote(Optional.of(new Note(false, reason))));
+            return Effect.NONE;
+        }
+        return openEditor(ignored -> {
+            setReader(Optional.empty());
+            updateIssue(current -> current.withPopup(Optional.of(PullPopup.Relations.of())));
+            return Effect.NONE;
+        });
+    }
+
+    /**
+     * The relationships popup: Delete proposes removing the row under the cursor, a opens the add form, Enter opens the
+     * row's issue as J does. In the add form, Tab picks the relation, typing filters the issues and Enter proposes the
+     * one under the cursor. The popup waits behind the confirmation.
+     */
+    private Effect relationsCommand(PullPopup.Relations relations, Command command) {
+        IssueScreen issue = state.open().work().issue().orElseThrow();
+        List<Linked> rows = PullPopup.Relations.rows(issue.linked());
+        if (relations.add().isPresent()) {
+            return addRelationCommand(relations, relations.add().get(), issue, rows, command);
+        }
+        int size = rows.size();
+        Optional<Linked> chosen =
+                rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(relations.clampedCursor(size)));
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(relations.moved(-1, size)));
+            case MOVE_DOWN -> setPopup(Optional.of(relations.moved(1, size)));
+            case HOME, PAGE_UP -> setPopup(Optional.of(relations.moved(-FAR, size)));
+            case END, PAGE_DOWN -> setPopup(Optional.of(relations.moved(FAR, size)));
+            case APPROVE -> setPopup(Optional.of(relations.withAdd(Optional.of(PullPopup.Relations.Add.of()))));
+            case DELETE, BACKSPACE ->
+                chosen.map(row -> proposeRelation(
+                                relations, new PullChange.Relate(state.open().repo(), false, row, Optional.empty())))
+                        .orElse(Effect.NONE);
+            case OPEN -> chosen.map(this::follow).orElse(Effect.NONE);
+            case OPEN_BROWSER ->
+                chosen.map(Linked::url)
+                        .filter(url -> !url.isBlank())
+                        .<Effect>map(Effect.OpenUrl::new)
+                        .orElse(Effect.NONE);
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect addRelationCommand(
+            PullPopup.Relations relations,
+            PullPopup.Relations.Add add,
+            IssueScreen issue,
+            List<Linked> rows,
+            Command command) {
+        List<Linked> candidates = relationCandidates(add, issue, rows);
+        PullPopup.Title query = add.query();
+        return switch (command) {
+            case CLOSE_OVERLAY -> setPopup(Optional.of(relations.withAdd(Optional.empty())));
+            case NEXT_TAB -> setAdd(relations, add.switched(1));
+            case PREVIOUS_TAB -> setAdd(relations, add.switched(-1));
+            case MOVE_UP -> setAdd(relations, add.moved(-1, candidates.size()));
+            case MOVE_DOWN -> setAdd(relations, add.moved(1, candidates.size()));
+            case PAGE_UP -> setAdd(relations, add.moved(-FAR, candidates.size()));
+            case PAGE_DOWN -> setAdd(relations, add.moved(FAR, candidates.size()));
+            case FOLD -> setAdd(relations, add.withQuery(query.left()));
+            case UNFOLD -> setAdd(relations, add.withQuery(query.right()));
+            case HOME -> setAdd(relations, add.withQuery(query.home()));
+            case END -> setAdd(relations, add.withQuery(query.end()));
+            case BACKSPACE -> setAdd(relations, add.withQuery(query.backspace()));
+            case DELETE -> setAdd(relations, add.withQuery(query.delete()));
+            case OPEN, SAVE -> {
+                if (candidates.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                Linked other = candidates.get(add.clampedCursor(candidates.size()));
+                Optional<Linked> replacing = other.relation() == Linked.Relation.PARENT
+                        ? rows.stream()
+                                .filter(row -> row.relation() == Linked.Relation.PARENT)
+                                .findFirst()
+                        : Optional.empty();
+                yield proposeRelation(
+                        relations, new PullChange.Relate(state.open().repo(), true, other, replacing));
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** What the add form offers now: the typed reference, then the issues the issues tab read. */
+    private List<Linked> relationCandidates(PullPopup.Relations.Add add, IssueScreen issue, List<Linked> rows) {
+        OpenRepo open = state.open();
+        return add.candidates(open.repo(), issue.number(), open.work().issues().allRows(), rows);
+    }
+
+    private Effect setAdd(PullPopup.Relations relations, PullPopup.Relations.Add add) {
+        return setPopup(Optional.of(relations.withAdd(Optional.of(add))));
+    }
+
+    private Effect proposeRelation(PullPopup.Relations relations, PullChange.Relate change) {
+        setPopup(Optional.of(relations.withChange(Optional.of(change))));
+        return proposeDetail(PullOperation.RELATE);
+    }
+
     private Effect linksCommand(PullPopup.Links links, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -5829,6 +5943,8 @@ public final class AppModel {
             case REACT -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS));
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
             case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
+            // Only an issue has relationships
+            case RELATE -> Effect.NONE;
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
@@ -5844,6 +5960,12 @@ public final class AppModel {
             return detail.popup()
                     .filter(PullPopup.Checks.class::isInstance)
                     .map(checks -> ((PullPopup.Checks) checks).withChange(Optional.empty()));
+        }
+        if (operation == PullOperation.RELATE) {
+            // The relationships stay on screen, so the list shows the change once GitHub lists it again
+            return detail.popup()
+                    .filter(PullPopup.Relations.class::isInstance)
+                    .map(relations -> ((PullPopup.Relations) relations).withAdd(Optional.empty()));
         }
         return operation == PullOperation.COMMENT
                 ? detail.popup().filter(PullPopup.Compose.class::isInstance)
@@ -5880,6 +6002,7 @@ public final class AppModel {
                     HIDE_COMMENT,
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
+                    RELATE,
                     REACT,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
@@ -6050,6 +6173,12 @@ public final class AppModel {
         }
         if (result.ok() && result.operation() == PullOperation.REACT) {
             return loadIssue(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS));
+        }
+        if (result.operation() == PullOperation.RELATE) {
+            // The other issue's place in the lists changed too: its parent, its sub-issue count or its blockers
+            return result.ok()
+                    ? new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.LINKED)), loadWork()))
+                    : Effect.NONE;
         }
         if (result.ok() && !isAssignment(result.operation())) {
             return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadWork()));

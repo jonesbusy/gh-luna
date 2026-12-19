@@ -2,10 +2,12 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.List;
 import java.util.Optional;
 
@@ -68,6 +70,14 @@ public sealed interface PullChange {
 
     /** How the update popup brings the base branch into the pull request's branch. */
     record UpdateBranch(UpdateMethod method) implements PullChange {}
+
+    /**
+     * A relationship the relationships popup adds or removes: {@code other} and how it relates to the issue on screen.
+     *
+     * @param repo the repository of the issue on screen, which the references are written from
+     * @param replacing the parent a new parent takes the place of
+     */
+    record Relate(RepoRef repo, boolean add, Linked other, Optional<Linked> replacing) implements PullChange {}
 
     /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
     record Merge(MergeMethod method) implements PullChange {}

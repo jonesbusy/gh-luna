@@ -1422,6 +1422,91 @@ class PullClientTest {
         assertEquals("Validation Failed: Parent cannot have more than 100 sub-issues", failure.getMessage());
     }
 
+    /** Issue #7 on screen, with id 700, and #12 in another repository, with id 1200. */
+    private void replyWithTwoIssues() {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"id\":700,\"number\":7}");
+        reply("GET", "/repos/octocat/other/issues/12", 200, "{\"id\":1200,\"number\":12}");
+    }
+
+    private static final RepoRef OTHER = new RepoRef("octocat", "other");
+
+    @Test
+    void addingASubIssueSendsItsIdToTheIssueOnScreen() throws IOException {
+        replyWithTwoIssues();
+        reply("POST", "/repos/octocat/gh-luna/issues/7/sub_issues", 201, "{}");
+        client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.SUB_ISSUE, OTHER, 12, true);
+        assertEquals("POST /repos/octocat/gh-luna/issues/7/sub_issues", requests.getLast());
+        assertEquals("{\"sub_issue_id\":1200}", lastBody);
+    }
+
+    @Test
+    void settingAParentReplacesTheOneTheIssueHas() throws IOException {
+        replyWithTwoIssues();
+        reply("POST", "/repos/octocat/other/issues/12/sub_issues", 201, "{}");
+        client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.PARENT, OTHER, 12, true);
+        assertEquals("POST /repos/octocat/other/issues/12/sub_issues", requests.getLast());
+        assertEquals("{\"sub_issue_id\":700,\"replace_parent\":true}", lastBody);
+    }
+
+    @Test
+    void removingASubIssueOrAParentDeletesTheLinkOnTheParent() throws IOException {
+        replyWithTwoIssues();
+        reply("DELETE", "/repos/octocat/gh-luna/issues/7/sub_issue", 200, "{}");
+        reply("DELETE", "/repos/octocat/other/issues/12/sub_issue", 200, "{}");
+        client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.SUB_ISSUE, OTHER, 12, false);
+        assertEquals("DELETE /repos/octocat/gh-luna/issues/7/sub_issue", requests.getLast());
+        assertEquals("{\"sub_issue_id\":1200}", lastBody);
+        client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.PARENT, OTHER, 12, false);
+        assertEquals("DELETE /repos/octocat/other/issues/12/sub_issue", requests.getLast());
+        assertEquals("{\"sub_issue_id\":700}", lastBody);
+    }
+
+    @Test
+    void dependenciesAreWrittenOnTheBlockedIssue() throws IOException {
+        replyWithTwoIssues();
+        reply("POST", "/repos/octocat/gh-luna/issues/7/dependencies/blocked_by", 201, "{}");
+        reply("POST", "/repos/octocat/other/issues/12/dependencies/blocked_by", 201, "{}");
+        reply("DELETE", "/repos/octocat/gh-luna/issues/7/dependencies/blocked_by/1200", 200, "{}");
+        reply("DELETE", "/repos/octocat/other/issues/12/dependencies/blocked_by/700", 200, "{}");
+        PullClient client = client(Optional.of(TOKEN));
+
+        client.relate(REPO, 7, Linked.Relation.BLOCKED_BY, OTHER, 12, true);
+        assertEquals("POST /repos/octocat/gh-luna/issues/7/dependencies/blocked_by", requests.getLast());
+        assertEquals("{\"issue_id\":1200}", lastBody);
+        client.relate(REPO, 7, Linked.Relation.BLOCKING, OTHER, 12, true);
+        assertEquals("POST /repos/octocat/other/issues/12/dependencies/blocked_by", requests.getLast());
+        assertEquals("{\"issue_id\":700}", lastBody);
+        client.relate(REPO, 7, Linked.Relation.BLOCKED_BY, OTHER, 12, false);
+        assertEquals("DELETE /repos/octocat/gh-luna/issues/7/dependencies/blocked_by/1200", requests.getLast());
+        client.relate(REPO, 7, Linked.Relation.BLOCKING, OTHER, 12, false);
+        assertEquals("DELETE /repos/octocat/other/issues/12/dependencies/blocked_by/700", requests.getLast());
+    }
+
+    @Test
+    void aPullRequestCannotBeRelatedAndNothingIsWritten() {
+        reply("GET", "/repos/octocat/gh-luna/issues/7", 200, "{\"id\":700,\"number\":7}");
+        reply("GET", "/repos/octocat/other/issues/12", 200, "{\"id\":1200,\"number\":12,\"pull_request\":{}}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.SUB_ISSUE, OTHER, 12, true));
+        assertEquals("octocat/other#12 is a pull request, not an issue", failure.getMessage());
+        assertTrue(requests.stream().noneMatch(request -> request.startsWith("POST")), requests.toString());
+    }
+
+    @Test
+    void aRefusedDependencySaysWhy() {
+        replyWithTwoIssues();
+        reply(
+                "POST",
+                "/repos/octocat/gh-luna/issues/7/dependencies/blocked_by",
+                422,
+                "{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"would create a cycle\"}]}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).relate(REPO, 7, Linked.Relation.BLOCKED_BY, OTHER, 12, true));
+        assertEquals("Validation Failed: would create a cycle", failure.getMessage());
+    }
+
     @Test
     void createPullSendsTheHeadTheBaseAndTheText() throws IOException {
         reply(

@@ -871,11 +871,77 @@ public class PullClient {
 
     /** Blocking. Makes the issue with GitHub's id {@code subIssueId} a sub-issue of issue {@code parent}. */
     public void addSubIssue(RepoRef repo, int parent, long subIssueId) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issues";
+        addSubIssue(repo, parent, subIssueId, false);
+    }
+
+    /** With {@code replaceParent}, the sub-issue leaves the parent it has: GitHub refuses it otherwise. */
+    private void addSubIssue(RepoRef repo, int parent, long subIssueId, boolean replaceParent) throws IOException {
         ObjectNode body = JSON.createObjectNode();
         body.put("sub_issue_id", subIssueId);
+        if (replaceParent) {
+            body.put("replace_parent", true);
+        }
+        write("POST", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issues", Optional.of(body));
+    }
+
+    /**
+     * Blocking. Adds or removes how the issue {@code other} relates to issue {@code number}: a parent, a sub-issue, an
+     * issue it is blocked by or one it blocks. GitHub's calls take issue ids, read first; a pull request is refused.
+     * Setting a parent on an issue that has one replaces it.
+     */
+    public void relate(RepoRef repo, int number, Linked.Relation relation, RepoRef otherRepo, int other, boolean add)
+            throws IOException {
+        long self = issueId(repo, number);
+        long otherId = issueId(otherRepo, other);
+        switch (relation) {
+            case SUB_ISSUE -> subIssue(repo, number, otherId, add, false);
+            case PARENT -> subIssue(otherRepo, other, self, add, true);
+            case BLOCKED_BY -> blockedBy(repo, number, otherId, add);
+            case BLOCKING -> blockedBy(otherRepo, other, self, add);
+            case CLOSES, CLOSED_BY -> throw new IllegalArgumentException("GitHub links a pull request by its keywords");
+        }
+    }
+
+    private void subIssue(RepoRef repo, int parent, long childId, boolean add, boolean replaceParent)
+            throws IOException {
+        if (add) {
+            addSubIssue(repo, parent, childId, replaceParent);
+            return;
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("sub_issue_id", childId);
+        write("DELETE", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issue", Optional.of(body));
+    }
+
+    private void blockedBy(RepoRef repo, int blocked, long blockerId, boolean add) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/issues/" + blocked + "/dependencies/blocked_by";
+        if (add) {
+            ObjectNode body = JSON.createObjectNode();
+            body.put("issue_id", blockerId);
+            write("POST", path, Optional.of(body));
+        } else {
+            write("DELETE", path + "/" + blockerId, Optional.empty());
+        }
+    }
+
+    /** GitHub's id of issue {@code number}, which its relationship calls take; a pull request is refused. */
+    private long issueId(RepoRef repo, int number) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/issues/" + number;
         GitHubHttp.Response response =
-                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, path);
+        }
+        JsonNode node = response.json();
+        if (node.hasNonNull("pull_request")) {
+            throw new IOException(repo.fullName() + "#" + number + " is a pull request, not an issue");
+        }
+        return node.path("id").asLong();
+    }
+
+    /** A write whose answer says nothing but whether it worked; a refusal carries GitHub's first reason. */
+    private void write(String method, String path, Optional<JsonNode> body) throws IOException {
+        GitHubHttp.Response response = http.exchange(http.token(), method, path, body, Map.of(), GitHubHttp.TIMEOUT);
         if (!response.ok()) {
             String detail = validationDetail(response);
             IOException failure = GitHubHttp.failure(response, path);

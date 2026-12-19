@@ -445,6 +445,22 @@ class ScreensGoldenTest {
         assertGolden("issue-family-links-80x24.txt", model, 80, 24);
     }
 
+    @Test
+    void issueRelationships80x24() throws IOException {
+        AppModel model = RelationsTest.issueWith(List.of(
+                RelationsTest.PARENT,
+                RelationsTest.BLOCKER,
+                RelationsTest.relation(15, "Ship 1.0", Linked.Relation.BLOCKING)));
+        model.update(Command.RELATIONS);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("issue-relations-80x24.txt", model, 80, 24);
+        model.update(Command.APPROVE);
+        model.update(Command.NEXT_TAB);
+        model.update(Command.NEXT_TAB);
+        assertGolden("issue-relations-add-80x24.txt", model, 80, 24);
+        assertGolden("issue-relations-add-60x16.txt", model, 60, 16);
+    }
+
     private static List<Linked> familyLinks() {
         return List.of(
                 relation(

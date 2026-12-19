@@ -144,6 +144,7 @@ public record IssueScreen(
             case PullPopup.Copilot ignored -> Optional.<PullChange>empty();
             case PullPopup.Update ignored -> Optional.<PullChange>empty();
             case PullPopup.Checks ignored -> Optional.<PullChange>empty();
+            case PullPopup.Relations relations -> relations.change();
         });
     }
 

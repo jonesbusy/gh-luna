@@ -63,7 +63,9 @@ public enum PullOperation {
      */
     APPROVE_RUNS("Approve workflow runs", "Approving the workflow runs", "workflow runs approved"),
     /** Runs the check under the cursor of the checks popup again on the same commit, as GitHub's "Re-run" does. */
-    RERUN_CHECK("Re-run check", "Re-running the check", "check started again");
+    RERUN_CHECK("Re-run check", "Re-running the check", "check started again"),
+    /** Adds or removes a parent, a sub-issue or a dependency of the issue, as chosen in the relationships popup. */
+    RELATE("Change relationship", "Changing the relationship", "relationship changed");
 
     private final String label;
     private final String progressive;
@@ -110,7 +112,7 @@ public enum PullOperation {
 
     /**
      * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the reaction
-     * popup, the Copilot popup, the update popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
+     * popup, the Copilot popup, the update popup, the relationships popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
@@ -122,6 +124,7 @@ public enum PullOperation {
                 || this == UPDATE_BRANCH
                 || this == APPROVE_RUNS
                 || this == RERUN_CHECK
+                || this == RELATE
                 || moderates();
     }
 

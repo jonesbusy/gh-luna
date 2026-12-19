@@ -28,6 +28,7 @@ import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.JobLog;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.Notification;
@@ -990,6 +991,14 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.reopenIssue(run.repo(), run.number());
                 yield "Reopened #" + run.number();
             }
+            case RELATE -> {
+                if (!(run.change().orElse(null) instanceof PullChange.Relate relate)) {
+                    throw new IllegalStateException("No relationship chosen on #" + run.number());
+                }
+                Linked other = relate.other();
+                pulls.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
+                yield RelationText.done(run.number(), relate);
+            }
             case APPROVE, UNAPPROVE, MERGE, ADMIN_MERGE ->
                 throw new IllegalStateException(run.operation().label() + " is for pull requests");
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
@@ -1687,6 +1696,7 @@ public final class GhLunaApp extends ToolkitApp {
                         throw new IllegalStateException("Approving workflow runs is not an edit");
                     case PullChange.RerunCheck ignored ->
                         throw new IllegalStateException("Re-running a check is not an edit");
+                    case PullChange.Relate ignored -> throw new IllegalStateException("A relationship is not an edit");
                 };
             }
             case APPROVE,
@@ -1704,7 +1714,8 @@ public final class GhLunaApp extends ToolkitApp {
                     REOPEN,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
-                    RERUN_CHECK -> throw new IllegalStateException("Not a shared change");
+                    RERUN_CHECK,
+                    RELATE -> throw new IllegalStateException("Not a shared change");
         };
     }
 
@@ -1858,7 +1869,8 @@ public final class GhLunaApp extends ToolkitApp {
                         REACT,
                         COPILOT_REVIEW,
                         APPROVE_RUNS,
-                        RERUN_CHECK -> throw new IllegalStateException("Not a bulk change");
+                        RERUN_CHECK,
+                        RELATE -> throw new IllegalStateException("Not a bulk change");
             };
             return new BulkResult.Outcome(item.repo(), item.number(), true, message);
         } catch (IOException | RuntimeException failure) {

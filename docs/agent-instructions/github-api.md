@@ -59,7 +59,11 @@
   repository has none. `IssueTemplates` parses them (YAML through `jackson-dataformat-yaml`) and `IssueForm` writes an
   issue form as the Markdown GitHub makes of it. A new sub-issue is that same call, then `POST
   .../issues/{parent}/sub_issues` with the new issue's `id` (`PullClient.addSubIssue`); a refused link leaves the issue
-  created and says why.
+  created and says why. The relationships popup adds or removes one with `PullClient.relate`: it reads both issues'
+  ids (`GET .../issues/{n}`, refusing a pull request), then `POST .../issues/{parent}/sub_issues` (with
+  `replace_parent` for a new parent) or `DELETE .../issues/{parent}/sub_issue`, and `POST
+  .../issues/{blocked}/dependencies/blocked_by` or `DELETE .../dependencies/blocked_by/{blocker id}`, always on the
+  parent or on the blocked issue.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch and reset are local `git` commands, not API
