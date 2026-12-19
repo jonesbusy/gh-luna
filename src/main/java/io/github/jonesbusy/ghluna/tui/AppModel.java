@@ -290,6 +290,12 @@ public final class AppModel {
         record Copy(String text, String what) implements Effect {}
 
         /**
+         * Captures the mouse for clicks and the wheel, or releases it so the terminal selects and copies text as it
+         * does outside gh-luna.
+         */
+        record MouseCapture(boolean captured) implements Effect {}
+
+        /**
          * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
          * {@link #onBulkDone}.
          */
@@ -459,6 +465,11 @@ public final class AppModel {
 
     private AppState state;
 
+    /**
+     * Whether V released the mouse, until V again or any other key. Kept here, since a new screen starts a new state.
+     */
+    private boolean mouseReleased;
+
     /** Ids for repository loads and operations. Shared by all of them, so a result never matches a newer request. */
     private long sequence;
 
@@ -504,7 +515,12 @@ public final class AppModel {
     }
 
     public AppState state() {
-        return state;
+        return state.withMouseReleased(mouseReleased);
+    }
+
+    /** Whether the terminal should leave the mouse to its own text selection. */
+    public boolean mouseReleased() {
+        return mouseReleased;
     }
 
     /**
@@ -532,6 +548,23 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
+        // The terminal never says when its selection was copied: the next key after it hands the mouse back
+        boolean recapture = mouseReleased && action != Command.SELECT_TEXT;
+        // Esc then only ends the selection: going back as well would leave the screen just copied from
+        if (recapture && action == Command.CLOSE_OVERLAY) {
+            mouseReleased = false;
+            return new Effect.MouseCapture(true);
+        }
+        Effect effect = act(action, pageRows);
+        if (!recapture) {
+            return effect;
+        }
+        mouseReleased = false;
+        Effect capture = new Effect.MouseCapture(true);
+        return effect instanceof Effect.Nothing ? capture : new Effect.Batch(List.of(capture, effect));
+    }
+
+    private Effect act(Action action, int pageRows) {
         if (state.quitAsked() && !(action instanceof Command)) {
             return Effect.NONE;
         }
@@ -616,6 +649,11 @@ public final class AppModel {
     private Effect command(Command command, int pageRows) {
         if (command == Command.EXIT) {
             return Effect.QUIT;
+        }
+        // V works over every screen, popup and dialog: the text to copy may be in any of them
+        if (command == Command.SELECT_TEXT) {
+            mouseReleased = !mouseReleased;
+            return new Effect.MouseCapture(!mouseReleased);
         }
         if (state.quitAsked()) {
             return quitCommand(command);
@@ -787,6 +825,8 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             case COPY_LINK -> onReleases() ? copyRelease() : Effect.NONE;
+            // command() answers V before any screen sees it
+            case SELECT_TEXT -> Effect.NONE;
             case UPSTREAM -> upstream();
             case FORKS -> forks();
             case START_FILTER -> startFilter();
@@ -1237,8 +1277,19 @@ public final class AppModel {
         });
     }
 
-    /** Pasted text goes into the open editor; a title stays on one line. Elsewhere it is ignored. */
+    /**
+     * Pasted text goes into the open editor, a title staying on one line, or into the filter or the scope typed, on one
+     * line. The name typed to confirm a deletion must be typed: a paste there is ignored, as it is everywhere else.
+     */
     private Effect paste(String text) {
+        if (!state.typingRepoName() && (state.filtering() || typingScope())) {
+            // A branch name has no space, and a space in the branch picker marks the branch under the cursor
+            String line = state.pickingBranch()
+                    ? text.replaceAll("\\s+", "")
+                    : text.strip().replaceAll("\\s*\\R\\s*", " ");
+            line.codePoints().forEach(this::type);
+            return Effect.NONE;
+        }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
             return typeIntoDraft(issue, text);
         }
@@ -2333,6 +2384,11 @@ public final class AppModel {
             setFocusedFilter(filter.withKeyword(filter.keyword() + text, true));
         }
         return Effect.NONE;
+    }
+
+    /** Whether the scope dialog of the repository list takes an owner's name. */
+    private boolean typingScope() {
+        return state.screen() == Screen.PICKER && state.picker().context().open();
     }
 
     /**

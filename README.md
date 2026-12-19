@@ -48,7 +48,8 @@ confirm it.
   the repository list, a change that is hard to take back waits until you type what it does (`delete 3 forks`).
 - **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort.
 - **Works offline:** lists are cached on disk and shown instantly, and the `local` scope needs no token at all.
-- **Fits your terminal:** native binaries for Linux, macOS and Windows, mouse support, six themes, and `NO_COLOR`.
+- **Fits your terminal:** native binaries for Linux, macOS and Windows, mouse support (`V` hands the mouse back to the
+  terminal to copy text), six themes, and `NO_COLOR`.
 
 See [all features](docs/features.md) for the details.
 

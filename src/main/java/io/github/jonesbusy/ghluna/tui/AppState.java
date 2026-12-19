@@ -26,7 +26,38 @@ public record AppState(
         Optional<Reader> reader,
         Optional<RepoAction> repoAction,
         Optional<SortMenu> sortMenu,
-        boolean quitAsked) {
+        boolean quitAsked,
+        boolean mouseReleased) {
+
+    /** A state whose mouse is captured: {@link AppModel#state()} sets the flag the model keeps across screens. */
+    public AppState(
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            Inbox inbox,
+            boolean helpVisible,
+            Optional<Upstream> upstream,
+            Optional<Reader> reader,
+            Optional<RepoAction> repoAction,
+            Optional<SortMenu> sortMenu,
+            boolean quitAsked) {
+        this(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                false);
+    }
 
     public AppState(
             Screen screen,
@@ -140,7 +171,8 @@ public record AppState(
                 reader,
                 repoAction,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withOpen(OpenRepo value) {
@@ -156,7 +188,8 @@ public record AppState(
                 reader,
                 repoAction,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withPicker(PickerState value) {
@@ -172,7 +205,8 @@ public record AppState(
                 reader,
                 repoAction,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withDashboard(Dashboard value) {
@@ -188,7 +222,8 @@ public record AppState(
                 reader,
                 repoAction,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withInbox(Inbox value) {
@@ -204,12 +239,25 @@ public record AppState(
                 reader,
                 repoAction,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withHelp(boolean value) {
         return new AppState(
-                screen, home, open, picker, dashboard, inbox, value, upstream, reader, repoAction, sortMenu, quitAsked);
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                value,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
@@ -225,7 +273,8 @@ public record AppState(
                 reader,
                 repoAction,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
@@ -241,7 +290,8 @@ public record AppState(
                 reader,
                 value,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     /** Whether a delete or bulk change popup takes typed text: the name or the phrase that confirms it. */
@@ -265,7 +315,8 @@ public record AppState(
                 reader,
                 repoAction,
                 value,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     AppState withReader(Optional<Reader> value) {
@@ -281,7 +332,8 @@ public record AppState(
                 value,
                 repoAction,
                 sortMenu,
-                quitAsked);
+                quitAsked,
+                mouseReleased);
     }
 
     /** The confirmation that q opens: Enter or q again quits, Esc stays. */
@@ -298,6 +350,24 @@ public record AppState(
                 reader,
                 repoAction,
                 sortMenu,
+                value,
+                mouseReleased);
+    }
+
+    AppState withMouseReleased(boolean value) {
+        return new AppState(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                helpVisible,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
                 value);
     }
 

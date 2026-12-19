@@ -162,8 +162,11 @@ public final class GhLunaApp extends ToolkitApp {
         return TuiConfig.builder()
                 .bindings(BINDINGS)
                 .shutdownHook(true)
-                // Clicks and the wheel; TamboUI turns the capture off again when the app stops
-                .mouseCapture(true)
+                // Clicks and the wheel, unless V released the mouse before the editor took the terminal. TamboUI
+                // turns the capture off again when the app stops
+                .mouseCapture(!model.mouseReleased())
+                // A paste arrives as one event, never as keys that a list would run as commands
+                .bracketedPaste(true)
                 .resizeGracePeriod(Duration.ofMillis(50))
                 .build();
     }
@@ -236,10 +239,13 @@ public final class GhLunaApp extends ToolkitApp {
                 return EventResult.HANDLED;
             }
         }
-        if (event instanceof PasteEvent paste && state().editingText()) {
-            Size size = runner().tuiRunner().terminal().size();
-            run(model.update(
-                    new Action.Paste(paste.text()), AppView.pageRows(size.height()), size.width(), size.height()));
+        if (event instanceof PasteEvent paste) {
+            // Outside an editor, a filter or the scope, the text has nowhere to go: it is dropped
+            if (modeOf(model.state()) != KeyMap.Mode.BROWSE) {
+                Size size = runner().tuiRunner().terminal().size();
+                run(model.update(
+                        new Action.Paste(paste.text()), AppView.pageRows(size.height()), size.width(), size.height()));
+            }
             return EventResult.HANDLED;
         }
         if (event instanceof MouseEvent mouse) {
@@ -496,6 +502,7 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
             case AppModel.Effect.LoadReleases load ->
                 Thread.ofVirtual().name("gh-luna-releases").start(() -> loadReleases(load));
+            case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy ->
                 Thread.ofVirtual().name("gh-luna-copy").start(() -> copy(copy));
             case AppModel.Effect.LoadJobLog load ->
@@ -1306,6 +1313,21 @@ public final class GhLunaApp extends ToolkitApp {
             return new InboxResult.Outcome(thread.id(), thread.title(), true, "");
         } catch (IOException | RuntimeException failure) {
             return new InboxResult.Outcome(thread.id(), thread.title(), false, messageOf(failure));
+        }
+    }
+
+    /** Turns the terminal's mouse reporting on or off. While it is off, the terminal selects text as it does anywhere. */
+    private void captureMouse(boolean captured) {
+        try {
+            Backend backend = runner().tuiRunner().terminal().backend();
+            if (captured) {
+                backend.enableMouseCapture();
+            } else {
+                backend.disableMouseCapture();
+            }
+            backend.flush();
+        } catch (IOException unwritable) {
+            // The terminal takes no output: the next frame fails the same way, so there is nothing to report here
         }
     }
 

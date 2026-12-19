@@ -142,6 +142,19 @@ browser either: `o` does.
 | Click a link | Open it in your browser, as `o` would |
 | Wheel | Move the selection, as `↑` `↓` would |
 
-Clicks do nothing while the help or a dialog is open. gh-luna captures the mouse, so the terminal's own text selection
-needs a modifier: usually `Shift` while dragging (`Option` on macOS Terminal and iTerm2). Terminals without mouse
-reporting send no mouse events, and the keys keep working.
+Clicks do nothing while the help or a dialog is open. Terminals without mouse reporting send no mouse events, and the
+keys keep working.
+
+## Copy and paste
+
+gh-luna captures the mouse for clicks and the wheel, so a plain drag selects nothing. Two ways to copy text from the
+screen, such as a title, a link, a branch or a log line:
+
+| Key | Action |
+| --- | --- |
+| `V` | Release the mouse: drag to select and copy as the terminal always does. `Esc` gives the mouse back to gh-luna for clicks and the wheel, and does nothing else. Any other key gives it back too, and still does its usual job. Works on any screen and over any popup; the status bar starts with `esc end text selection` meanwhile |
+| `Shift` + drag | Select without releasing the mouse, in most terminals (`Option` on macOS Terminal and iTerm2) |
+
+A paste goes into the editors and forms (a title, a description, a comment, a commit message), the filter and the
+scope dialog. A one-line field, such as a title or the filter, turns its line breaks into spaces. Anywhere else gh-luna
+ignores it: pasted text never runs as keys. A name you type to confirm a deletion must be typed, not pasted.

@@ -1097,6 +1097,9 @@ public final class KeyMap {
                 new Hint("q", "quit"));
     }
 
+    /** Leads the status bar while V leaves the mouse to the terminal's own text selection, until the next key. */
+    public static final Hint SELECTING_HINT = new Hint("esc", "end text selection");
+
     public static final List<Hint> ALL_HINTS = List.of(
             new Hint("↑ ↓ j k J K", "Move the selection; J linked, K relationships"),
             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
@@ -1104,7 +1107,7 @@ public final class KeyMap {
             new Hint("d N p", "Dashboard, inbox, or the repository list"),
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-            new Hint("o y L", "Open on GitHub, copy a link, commit history"),
+            new Hint("o y L V", "Open on GitHub, copy a link, history, select"),
             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
@@ -1342,8 +1345,11 @@ public final class KeyMap {
         if (event.isChar('L')) {
             return Command.HISTORY;
         }
-        if (event.isChar('v') || event.isChar('V')) {
+        if (event.isChar('v')) {
             return Command.VIEW_DIFF;
+        }
+        if (event.isChar('V')) {
+            return Command.SELECT_TEXT;
         }
         if (event.isChar('b')) {
             return Command.BRANCHES;
