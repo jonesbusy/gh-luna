@@ -162,4 +162,28 @@ class ReleasesClientTest {
         assertThrows(SignInRequired.class, () -> client.releases(REPO));
         assertTrue(requests.isEmpty());
     }
+
+    @Test
+    void oneReleaseIsReadByItsIdWithoutAskingForTheLatest() throws IOException {
+        replies.put("GET /repos/octocat/gh-luna/releases/3", new Reply(200, """
+                {"id":3,"tag_name":"v1.2.0","name":"gh-luna 1.2.0","body":"notes","draft":false,
+                 "prerelease":false,"author":{"login":"alice"},"published_at":"2026-12-10T10:00:00Z",
+                 "html_url":"https://github.com/octocat/gh-luna/releases/tag/v1.2.0","assets":[]}
+                """));
+
+        Release release = client().release(REPO, 3);
+
+        assertEquals(3, release.id());
+        assertEquals("v1.2.0", release.tag());
+        assertEquals("notes", release.notes());
+        assertFalse(release.latest());
+        assertEquals(2, release.sources().size());
+        assertEquals(List.of("GET /repos/octocat/gh-luna/releases/3"), requests);
+    }
+
+    @Test
+    void aReleaseIdThatIsNotOneIsNotSent() {
+        assertThrows(IOException.class, () -> client().release(REPO, 0));
+        assertTrue(requests.isEmpty());
+    }
 }

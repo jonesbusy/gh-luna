@@ -447,10 +447,11 @@ public final class KeyMap {
 
     /**
      * Status bar of the inbox, most useful first: the triage keys stay on an 80-column bar. Enter opens a pull request or
-     * an issue here; o opens any thread in the browser. e, I and M propose a change on the marked threads, or on the one
+     * an issue here, and a release on its repository's releases tab; o opens any thread in the browser. e, I and M propose a change on the marked threads, or on the one
      * under the cursor.
      *
-     * @param openable whether the thread under the cursor is a pull request or an issue, which Enter opens in gh-luna
+     * @param openable whether the thread under the cursor is one Enter opens in gh-luna: a pull request, an issue or a
+     *     release
      * @param unreadOnly whether only unread threads are listed: c then lists the read ones too
      * @param escapable whether Esc has marks or a note to clear
      */

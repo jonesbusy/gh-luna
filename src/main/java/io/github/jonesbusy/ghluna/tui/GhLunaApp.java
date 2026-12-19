@@ -516,6 +516,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
             case AppModel.Effect.LoadReleases load ->
                 Thread.ofVirtual().name("gh-luna-releases").start(() -> loadReleases(load));
+            case AppModel.Effect.LoadRelease load ->
+                Thread.ofVirtual().name("gh-luna-release").start(() -> loadRelease(load));
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy ->
                 Thread.ofVirtual().name("gh-luna-copy").start(() -> copy(copy));
@@ -1365,12 +1367,22 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadReleases(AppModel.Effect.LoadReleases load) {
         try {
             List<Release> found = releases.releases(load.repo());
-            post(() -> model.onReleases(load.requestId(), found));
+            post(() -> run(model.onReleases(load.requestId(), found)));
         } catch (SignInRequired needed) {
             post(() -> model.onReleasesSignIn(load.requestId()));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReleasesFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadRelease(AppModel.Effect.LoadRelease load) {
+        try {
+            Release found = releases.release(load.repo(), load.id());
+            post(() -> model.onRelease(load.requestId(), found));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReleaseFailure(load.requestId(), message));
         }
     }
 

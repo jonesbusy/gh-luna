@@ -7,7 +7,10 @@
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
   `confirmDialog`; Enter runs it. Enter on a thread opens a pull request or an issue with `home` set to the inbox, so
-  Esc comes back there, and never marks it read. Enter does nothing on any other thread: `o` opens it. The header counts `Inbox.unread()`.
+  Esc comes back there, and never marks it read. Enter on a release thread (`Notification.release`, the id in its
+  subject's link) opens the releases tab with `ReleasesTab.target`: `onReleases` puts the cursor on it and opens its
+  `RepoPopup.ReleasePage`. Esc closes it onto the tab, Esc again goes back to the inbox. One the list lacks is read
+  alone (`Effect.LoadRelease`) and joins the list (`ReleasesTab.including`), so the cursor can stay on it. Enter does nothing on any other thread: `o` opens it. The header counts `Inbox.unread()`.
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
   (`v`; Tab there switches to `PullPopup.Commits`, which holds one commit's `PullPopup.Diff` once Enter opens it, as

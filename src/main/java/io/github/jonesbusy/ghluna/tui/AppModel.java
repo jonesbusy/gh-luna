@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -285,6 +286,12 @@ public final class AppModel {
 
         /** The latest releases of a repository, reported through {@link #onReleases}. Read-only. */
         record LoadReleases(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * One release by its id, reported through {@link #onRelease}: the one a notification links, when the releases
+         * listed do not hold it. It carries the id of the list's read, so a later read of the tab drops it.
+         */
+        record LoadRelease(long requestId, RepoRef repo, long id) implements Effect {}
 
         /**
          * Puts {@code text} on the clipboard, reported through {@link #onCopied}. {@code what} names it in the note:
@@ -5661,9 +5668,55 @@ public final class AppModel {
         };
     }
 
-    /** The releases of the releases tab, for the read that asked for them. */
-    public void onReleases(long requestId, List<Release> releases) {
+    /**
+     * The releases of the releases tab, for the read that asked for them. When a notification opened the tab, the
+     * release it links gets the cursor and opens; one older than the releases listed is read by its id.
+     */
+    public Effect onReleases(long requestId, List<Release> releases) {
         updateReleases(requestId, tab -> tab.withReleases(releases));
+        if (state.open() == null || state.open().work().releases().requestId() != requestId) {
+            return Effect.NONE;
+        }
+        ReleasesTab tab = state.open().work().releases();
+        if (tab.target().isEmpty()) {
+            return Effect.NONE;
+        }
+        Optional<ReleasesTab> found = tab.onTarget();
+        if (found.isPresent()) {
+            setReleases(found.get());
+            found.get().selected().ifPresent(this::showTargetRelease);
+            return Effect.NONE;
+        }
+        long id = tab.target().getAsLong();
+        setReleases(tab.targeting(OptionalLong.empty()));
+        return new Effect.LoadRelease(requestId, state.open().repo(), id);
+    }
+
+    /**
+     * The release a notification links, read by its id since the releases listed did not hold it. It joins the list, so
+     * Esc on its page shows the tab with the cursor on it.
+     */
+    public void onRelease(long requestId, Release release) {
+        if (state.open() == null || state.open().work().releases().requestId() != requestId) {
+            return;
+        }
+        setReleases(state.open().work().releases().including(release));
+        showTargetRelease(release);
+    }
+
+    public void onReleaseFailure(long requestId, String message) {
+        updateReleases(requestId, tab -> tab.withNotice(Optional.of(new Note(false, message))));
+    }
+
+    /** Opens the release a notification links, unless the user already moved on to something else in the repository. */
+    private void showTargetRelease(Release release) {
+        RepoWork work = state.open().work();
+        if (state.screen() == Screen.REPOSITORY
+                && work.section() == Section.RELEASES
+                && work.popup().isEmpty()
+                && !work.detailOpen()) {
+            setRepoPopup(Optional.of(RepoPopup.ReleasePage.of(release)));
+        }
     }
 
     public void onReleasesFailure(long requestId, String message) {
@@ -7251,7 +7304,8 @@ public final class AppModel {
 
     /**
      * Enter on the inbox: confirms the change proposed, or opens the pull request or the issue under the cursor on its
-     * screen. Any other thread opens with o only. Opening changes nothing on GitHub: the thread stays unread.
+     * screen, or a release on its repository's releases tab. Any other thread opens with o only. Opening changes nothing
+     * on GitHub: the thread stays unread.
      */
     private Effect openFromInbox() {
         Inbox inbox = state.inbox();
@@ -7269,11 +7323,29 @@ public final class AppModel {
         if (changeRunsInOpenRepo()) {
             return refuseInbox(WAIT);
         }
+        if (thread.subject() == Notification.Subject.RELEASE) {
+            return openReleaseThread(thread.repo(), thread.release().getAsLong());
+        }
         return openDetail(
                 thread.repo(),
                 thread.number().getAsInt(),
                 thread.subject() == Notification.Subject.PULL_REQUEST,
                 Screen.INBOX);
+    }
+
+    /**
+     * Opens the releases tab of {@code repo}, with the inbox as its home, and reads its releases. Once they are listed,
+     * {@link #onReleases} puts the cursor on the release {@code id} names and opens it over the tab: Esc closes it onto
+     * the tab, and Esc again goes back to the inbox. Its repository replaces the open one.
+     */
+    private Effect openReleaseThread(RepoRef repo, long id) {
+        RepoWork work = RepoWork.initial().withSection(Section.RELEASES);
+        work = work.withReleases(work.releases().targeting(OptionalLong.of(id)));
+        PickerState picker = state.picker();
+        OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
+        state = new AppState(Screen.REPOSITORY, Screen.INBOX, open, picker, state.dashboard(), state.inbox(), false);
+        Effect repository = reloadRepo();
+        return new Effect.Batch(List.of(repository, loadReleases()));
     }
 
     /**

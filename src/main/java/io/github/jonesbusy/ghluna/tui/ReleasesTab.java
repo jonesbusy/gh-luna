@@ -3,8 +3,10 @@ package io.github.jonesbusy.ghluna.tui;
 import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
 
 import io.github.jonesbusy.ghluna.github.Release;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * The releases tab: the latest releases of the repository. They are read the first time the tab is shown, not with the
@@ -25,6 +27,7 @@ import java.util.Optional;
  * @param filter the keyword typed after {@code /}; its stale flag and order are not used here
  * @param sort the order of the rows
  * @param notice what the last {@code y} reported: the link copied, or why it was not
+ * @param target the release a notification opened the tab on, until the releases listed say whether they hold it
  */
 public record ReleasesTab(
         long requestId,
@@ -35,7 +38,8 @@ public record ReleasesTab(
         int cursor,
         ListFilter filter,
         ReleaseSort sort,
-        Optional<AppState.OpenRepo.Note> notice) {
+        Optional<AppState.OpenRepo.Note> notice,
+        OptionalLong target) {
 
     /** The qualifiers the keyword knows, suggested while it is typed. */
     public static final List<String> QUALIFIERS =
@@ -45,6 +49,7 @@ public record ReleasesTab(
         releases = releases.map(List::copyOf);
         filter = filter == null ? ListFilter.initial() : filter;
         sort = sort == null ? ReleaseSort.NEWEST : sort;
+        target = target == null ? OptionalLong.empty() : target;
     }
 
     public static ReleasesTab initial() {
@@ -57,7 +62,8 @@ public record ReleasesTab(
                 0,
                 ListFilter.initial(),
                 ReleaseSort.NEWEST,
-                Optional.empty());
+                Optional.empty(),
+                OptionalLong.empty());
     }
 
     /** Whether the releases were asked for at least once: the tab reads them when first shown. */
@@ -90,51 +96,95 @@ public record ReleasesTab(
     /** A move clears the notice: it was about the row the cursor left. */
     ReleasesTab moved(int delta) {
         return new ReleasesTab(
-                requestId, releases, failure, signIn, loading, clampedCursor() + delta, filter, sort, Optional.empty());
+                requestId,
+                releases,
+                failure,
+                signIn,
+                loading,
+                clampedCursor() + delta,
+                filter,
+                sort,
+                Optional.empty(),
+                target);
     }
 
     private ReleasesTab withCursor(int value) {
-        return new ReleasesTab(requestId, releases, failure, signIn, loading, value, filter, sort, notice);
+        return new ReleasesTab(requestId, releases, failure, signIn, loading, value, filter, sort, notice, target);
     }
 
     ReleasesTab requesting(long id) {
-        return new ReleasesTab(id, releases, Optional.empty(), false, true, cursor, filter, sort, Optional.empty());
+        return new ReleasesTab(
+                id, releases, Optional.empty(), false, true, cursor, filter, sort, Optional.empty(), target);
     }
 
     /** New releases keep the cursor on the release it was on, when it is still listed. */
     ReleasesTab withReleases(List<Release> value) {
         Optional<Release> before = selected();
         ReleasesTab next = new ReleasesTab(
-                requestId, Optional.of(value), Optional.empty(), false, false, cursor, filter, sort, notice);
+                requestId, Optional.of(value), Optional.empty(), false, false, cursor, filter, sort, notice, target);
         int index = before.map(release -> indexOf(next.rows(), release.id())).orElse(-1);
         return index < 0 ? next : next.withCursor(index);
     }
 
     ReleasesTab withFailure(String message) {
-        return new ReleasesTab(requestId, releases, Optional.of(message), false, false, cursor, filter, sort, notice);
+        return new ReleasesTab(
+                requestId, releases, Optional.of(message), false, false, cursor, filter, sort, notice, target);
     }
 
     ReleasesTab needingSignIn() {
-        return new ReleasesTab(requestId, releases, Optional.empty(), true, false, cursor, filter, sort, notice);
+        return new ReleasesTab(
+                requestId, releases, Optional.empty(), true, false, cursor, filter, sort, notice, target);
     }
 
     /** A new keyword starts at the top; the same keyword, typed or not, keeps the cursor. */
     ReleasesTab withFilter(ListFilter value) {
         int next = value.keyword().equals(filter.keyword()) ? cursor : 0;
-        return new ReleasesTab(requestId, releases, failure, signIn, loading, next, value, sort, notice);
+        return new ReleasesTab(requestId, releases, failure, signIn, loading, next, value, sort, notice, target);
     }
 
     /** A new order keeps the cursor on the release it was on. */
     ReleasesTab withSort(ReleaseSort value) {
         Optional<Release> before = selected();
         ReleasesTab next =
-                new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, value, notice);
+                new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, value, notice, target);
         int index = before.map(release -> indexOf(next.rows(), release.id())).orElse(-1);
         return index < 0 ? next : next.withCursor(index);
     }
 
     ReleasesTab withNotice(Optional<AppState.OpenRepo.Note> value) {
-        return new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, sort, value);
+        return new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, sort, value, target);
+    }
+
+    /** Opened from a notification: the release it links is looked for once the releases are listed. */
+    ReleasesTab targeting(OptionalLong id) {
+        return new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, sort, notice, id);
+    }
+
+    /**
+     * The release a notification links, read alone since it is older than the ones listed: it joins them, with the
+     * cursor on it. A keyword that hides it leaves the cursor where it was.
+     */
+    ReleasesTab including(Release release) {
+        List<Release> all = new ArrayList<>(allRows());
+        if (indexOf(all, release.id()) < 0) {
+            all.add(release);
+        }
+        ReleasesTab next = new ReleasesTab(
+                requestId, Optional.of(all), failure, signIn, loading, cursor, filter, sort, notice, target);
+        int index = indexOf(next.rows(), release.id());
+        return index < 0 ? next : next.withCursor(index);
+    }
+
+    /**
+     * The release the target names among the releases listed, with the cursor on it. Empty when the list does not hold
+     * it: it is older than the ones GitHub returns, or the keyword hides it.
+     */
+    Optional<ReleasesTab> onTarget() {
+        if (target.isEmpty()) {
+            return Optional.empty();
+        }
+        int index = indexOf(rows(), target.getAsLong());
+        return index < 0 ? Optional.empty() : Optional.of(withCursor(index).targeting(OptionalLong.empty()));
     }
 
     private static int indexOf(List<Release> releases, long id) {

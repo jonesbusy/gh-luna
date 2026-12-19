@@ -36,7 +36,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Rows:** a `●` marks an unread thread. Each row shows what the thread is about (pull request, issue, release, CI run,
   discussion…), its number, title, why you got it (review requested, mention, assigned…), its repository and age. The
   *Selected* tile under the list shows the whole thread and its link.
-- **Opening:** Enter opens a pull request or an issue on its own screen, and `Esc` comes back to the inbox. `o` opens
+- **Opening:** Enter opens a pull request or an issue on its own screen, and `Esc` comes back to the inbox. On a
+  release, Enter opens its repository's [releases tab](#releases) with the release's notes and files over it: `Esc`
+  closes them onto the list of releases, and `Esc` again comes back to the inbox. `o` opens
   any thread in your browser; Enter never does. Opening a thread changes nothing: it stays unread, as it was.
 - **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
   marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
@@ -369,6 +371,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   pre-release (`!`) or a draft (`–`), and its age, with the selected release in full underneath. Drafts show only to
   users who can push. Enter shows its notes, then its files and the source code archives. The tab only reads: it never
   creates, edits or deletes a release.
+- **From the inbox:** Enter on a release thread opens this tab on that release, its notes and files shown. One older
+  than the 30 listed is read by itself and added to the list. `Esc` closes the release onto the list, and `Esc` again
+  goes back to the inbox.
 - **Copy a download link:** `y` copies the link of the chosen file, or on the tab the link of the release under the
   cursor. gh-luna uses the system's clipboard command (`pbcopy`, `clip`, `clip.exe` under WSL, `wl-copy`, `xclip` or
   `xsel`). Without one, or over SSH, it asks the terminal to copy the link (OSC 52): most terminals do, some only once
