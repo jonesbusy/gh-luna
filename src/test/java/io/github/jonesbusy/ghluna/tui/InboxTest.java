@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
 
 /** The inbox: reading it, opening a thread, and the changes it proposes before Enter confirms them. */
@@ -42,7 +43,8 @@ class InboxTest {
                 id,
                 repo,
                 subject,
-                number > 0 ? OptionalInt.of(number) : OptionalInt.empty(),
+                subject == Notification.Subject.RELEASE || number <= 0 ? OptionalInt.empty() : OptionalInt.of(number),
+                subject == Notification.Subject.RELEASE && number > 0 ? OptionalLong.of(number) : OptionalLong.empty(),
                 title,
                 reason,
                 unread,
@@ -301,8 +303,108 @@ class InboxTest {
         assertEquals(7, model.state().open().work().issue().orElseThrow().number());
     }
 
+    /** A release thread whose subject links release {@code id}, the only thread of the inbox. */
+    private static AppModel inboxWithRelease(long id) {
+        return inbox(List.of(
+                thread("104", GH_LUNA, Notification.Subject.RELEASE, (int) id, "v1.1.0", "subscribed", true, 2)));
+    }
+
+    private static long releasesRead(Effect effect) {
+        return assertInstanceOf(Effect.Batch.class, effect).effects().stream()
+                .filter(Effect.LoadReleases.class::isInstance)
+                .map(load -> ((Effect.LoadReleases) load).requestId())
+                .findFirst()
+                .orElseThrow();
+    }
+
     @Test
-    void enterOnAReleaseDoesNotOpenTheBrowserButODoes() {
+    void enterOnAReleaseOpensItOnTheReleasesTabAndEscComesBackToTheInbox() {
+        AppModel model = inboxWithRelease(2);
+        long id = releasesRead(model.update(Command.OPEN));
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertEquals(Section.RELEASES, model.state().open().work().section());
+        assertTrue(model.state().open().work().popup().isEmpty(), "nothing opens before the releases are read");
+
+        assertEquals(Effect.NONE, model.onReleases(id, ReleasesTest.releases()));
+        RepoPopup.ReleasePage page = assertInstanceOf(
+                RepoPopup.ReleasePage.class, model.state().open().work().popup().orElseThrow());
+        assertEquals("v1.1.0", page.release().tag());
+        assertEquals(
+                "v1.1.0",
+                model.state().open().work().releases().selected().orElseThrow().tag());
+        assertTrue(model.state().inbox().allRows().getFirst().unread(), "opening a thread changes nothing");
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "close")));
+
+        // Esc closes the release onto the tab, the cursor still on it; Esc again goes back to the inbox
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertTrue(model.state().open().work().popup().isEmpty());
+        assertEquals(
+                "v1.1.0",
+                model.state().open().work().releases().selected().orElseThrow().tag());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to inbox")));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.INBOX, model.state().screen());
+    }
+
+    @Test
+    void aReleaseOlderThanTheOnesListedIsReadByItsId() {
+        AppModel model = inboxWithRelease(99);
+        long id = releasesRead(model.update(Command.OPEN));
+
+        Effect.LoadRelease load =
+                assertInstanceOf(Effect.LoadRelease.class, model.onReleases(id, ReleasesTest.releases()));
+        assertEquals(99, load.id());
+        assertEquals(GH_LUNA, load.repo());
+        assertTrue(model.state().open().work().popup().isEmpty());
+
+        model.onRelease(load.requestId(), ReleasesTest.release(99, "v0.1.0", "First", false, false, false, 400));
+        RepoPopup.ReleasePage page = assertInstanceOf(
+                RepoPopup.ReleasePage.class, model.state().open().work().popup().orElseThrow());
+        assertEquals("v0.1.0", page.release().tag());
+
+        // it joins the list, so closing it leaves the cursor on it
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(
+                "v0.1.0",
+                model.state().open().work().releases().selected().orElseThrow().tag());
+        assertEquals(5, model.state().open().work().releases().allRows().size());
+
+        // a later read of the tab does not look for the release a second time
+        assertTrue(model.state().open().work().releases().target().isEmpty());
+    }
+
+    @Test
+    void aReleaseGitHubCannotFindSaysSoOnTheTab() {
+        AppModel model = inboxWithRelease(99);
+        long id = releasesRead(model.update(Command.OPEN));
+        Effect.LoadRelease load =
+                assertInstanceOf(Effect.LoadRelease.class, model.onReleases(id, ReleasesTest.releases()));
+
+        model.onReleaseFailure(load.requestId(), "Not Found");
+        AppState.OpenRepo.Note note =
+                model.state().open().work().releases().notice().orElseThrow();
+        assertFalse(note.ok());
+        assertEquals(Section.RELEASES, model.state().open().work().section());
+    }
+
+    @Test
+    void aReleaseLeftForAnotherTabDoesNotOpenOverIt() {
+        AppModel model = inboxWithRelease(2);
+        long id = releasesRead(model.update(Command.OPEN));
+        model.update(Command.TAB_PULLS);
+
+        model.onReleases(id, ReleasesTest.releases());
+        assertTrue(model.state().open().work().popup().isEmpty());
+        assertEquals(
+                "v1.1.0",
+                model.state().open().work().releases().selected().orElseThrow().tag());
+    }
+
+    @Test
+    void enterOnAReleaseWithoutAnIdDoesNotOpenTheBrowserButODoes() {
         AppModel model = inbox();
         model.update(Command.END);
         assertEquals(Effect.NONE, model.update(Command.OPEN));

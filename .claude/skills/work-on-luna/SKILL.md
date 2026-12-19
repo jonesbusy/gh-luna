@@ -43,6 +43,23 @@ key's handler, and `grep -n "record <Effect>("` to find its effect.
   (`AppView.windowStart`).
 - **Never expose a token**, never add a client secret, never hand-edit Renovate's pins.
 
+### Navigation
+
+Check how Esc gets back before adding a screen, a popup or a jump from one screen to another.
+
+- **Esc goes back one step at a time:** a proposal, then a popup, then the filter, then the tab, then home
+  (`AppModel.closeOverlay`). A jump never skips a step, except when nothing worth seeing is underneath: a pull request
+  or an issue opened from the dashboard or the inbox goes straight back (`DetailScreen.fromDashboard`), while a release
+  opened from the inbox closes onto the releases tab first.
+- **The hint says where Esc goes:** `close` for a popup, `back` or `back to <screen>` for a screen
+  (`KeyMap.backToInbox`, `KeyMap.withLinked`, the home label of `repositoryTabHints`). A change to where Esc goes
+  changes its label in the same commit.
+- **Use the existing ways back, not a new flag:** `state.home()` for the start screen, a `back` field
+  (`DetailScreen.back`, `RepoPopup.GitHubBranches.back`) for a screen inside the repository.
+- **Leave the list on the item:** when Esc reveals a list, its cursor is on the item that was open, even one read
+  apart from the list (`ReleasesTab.including`).
+- **Test the whole way back:** in the model, press Esc down to home and check `AppView.hintsFor(state)` at each step.
+
 ## 3. Test through the model
 
 Tests are offline and drive `AppModel` directly: `model.update(Command.X)` returns the effect, then call the `on*`

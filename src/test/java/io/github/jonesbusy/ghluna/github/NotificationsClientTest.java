@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,7 +118,8 @@ class NotificationsClientTest {
         Notification release = threads.get(2);
         assertEquals(Notification.Subject.RELEASE, release.subject());
         assertTrue(release.number().isEmpty());
-        assertFalse(release.openable());
+        assertEquals(OptionalLong.of(486062830), release.release());
+        assertTrue(release.openable());
         assertEquals("https://github.com/octocat/gh-luna/releases", release.url());
 
         assertEquals(Notification.Subject.CHECK_SUITE, threads.get(3).subject());

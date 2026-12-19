@@ -4,12 +4,14 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 /**
  * One thread of the signed-in user's GitHub inbox: what it is about, why it is there, and whether it was read.
  *
  * @param id GitHub's thread id, which the changes name
  * @param number the pull request or issue number; empty for a release, a discussion, a CI run or an alert
+ * @param release GitHub's id of the release a release thread links; empty for any other thread
  * @param reason GitHub's reason, as it sends it: {@code mention}, {@code review_requested}, {@code subscribed}…
  * @param url the page on GitHub, or the closest page GitHub's answer lets us name
  */
@@ -18,6 +20,7 @@ public record Notification(
         RepoRef repo,
         Subject subject,
         OptionalInt number,
+        OptionalLong release,
         String title,
         String reason,
         boolean unread,
@@ -72,14 +75,23 @@ public record Notification(
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(repo, "repo");
         Objects.requireNonNull(subject, "subject");
+        number = number == null ? OptionalInt.empty() : number;
+        release = release == null ? OptionalLong.empty() : release;
         title = title == null ? "" : title;
         reason = reason == null ? "" : reason;
         url = url == null ? "" : url;
     }
 
-    /** Whether gh-luna has a screen for it: a pull request or an issue, by its number. */
+    /**
+     * Whether gh-luna has a screen for it: a pull request or an issue, by its number, or a release on the releases tab,
+     * by its id.
+     */
     public boolean openable() {
-        return number.isPresent() && (subject == Subject.PULL_REQUEST || subject == Subject.ISSUE);
+        return switch (subject) {
+            case PULL_REQUEST, ISSUE -> number.isPresent();
+            case RELEASE -> release.isPresent();
+            default -> false;
+        };
     }
 
     /** The reason in a word a row has room for. */
@@ -124,6 +136,6 @@ public record Notification(
 
     /** The thread once read: it stays in the inbox. */
     public Notification read() {
-        return new Notification(id, repo, subject, number, title, reason, false, updatedAt, url);
+        return new Notification(id, repo, subject, number, release, title, reason, false, updatedAt, url);
     }
 }

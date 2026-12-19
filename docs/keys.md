@@ -134,8 +134,9 @@ browser either: `o` does.
 - **Blame (`b` in the file viewer):** show the diff of the commit that last changed the line under the cursor (`Esc`
   goes back to the blame).
 - **Actions tab:** list the jobs of the run; on a job, show its log.
-- **Inbox:** open a pull request or an issue on its screen (`Esc` comes back). Any other thread opens with `o` only.
-  The thread stays unread.
+- **Inbox:** open a pull request or an issue on its screen (`Esc` comes back), or a release over its repository's
+  releases tab (`Esc` shows the list of releases, `Esc` again comes back). Any other thread opens with `o` only. The
+  thread stays unread.
 - **Releases tab:** show the release's notes and files (`Tab` moves between them, `y` copies the chosen file's link,
   `o` opens the release on GitHub).
 

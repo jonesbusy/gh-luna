@@ -54,6 +54,18 @@ public class ReleasesClient {
     }
 
     /**
+     * Blocking. One release by its id, as a notification links it, for a release older than the ones {@link #releases}
+     * lists. It is not marked as the latest: the latest is among the ones listed.
+     */
+    public Release release(RepoRef repo, long id) throws IOException {
+        if (id <= 0) {
+            throw new IOException("Not a GitHub release id: " + id);
+        }
+        JsonNode answer = http.send("GET", "/repos/" + repo.fullName() + "/releases/" + id, Optional.empty());
+        return release(repo, answer, OptionalLong.empty());
+    }
+
+    /**
      * The id of the release GitHub marks as the latest. It is a choice of the maintainers, not always the newest, so it
      * is asked for rather than guessed. Without one, or when GitHub will not say, no release is marked.
      */

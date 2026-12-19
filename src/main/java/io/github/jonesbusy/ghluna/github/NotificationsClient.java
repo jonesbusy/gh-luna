@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,7 +35,8 @@ public class NotificationsClient {
     private static final String WEB = "https://github.com/";
 
     /** The number at the end of a pull request, issue or commit link of the API. */
-    private static final Pattern SUBJECT = Pattern.compile("/repos/[^/]+/[^/]+/(pulls|issues|commits)/([^/?#]+)$");
+    private static final Pattern SUBJECT =
+            Pattern.compile("/repos/[^/]+/[^/]+/(pulls|issues|commits|releases)/([^/?#]+)$");
 
     private final GitHubHttp http;
 
@@ -119,12 +121,18 @@ public class NotificationsClient {
         String api = text(subject, "url");
         Matcher match = SUBJECT.matcher(api);
         OptionalInt number = OptionalInt.empty();
+        OptionalLong release = OptionalLong.empty();
         String target = "";
         if (match.find()) {
             String part = match.group(1);
             String value = match.group(2);
             if (part.equals("commits")) {
                 target = "commit/" + value;
+            } else if (part.equals("releases")) {
+                // The id names no page on github.com: the tag does, and only the release itself tells it
+                if (value.matches("[0-9]{1,18}")) {
+                    release = OptionalLong.of(Long.parseLong(value));
+                }
             } else if (value.matches("[0-9]{1,9}")) {
                 number = OptionalInt.of(Integer.parseInt(value));
                 target = (part.equals("pulls") ? "pull/" : "issues/") + value;
@@ -135,6 +143,7 @@ public class NotificationsClient {
                 repo.get(),
                 kind,
                 number,
+                release,
                 text(subject, "title"),
                 text(node, "reason"),
                 node.path("unread").asBoolean(false),
