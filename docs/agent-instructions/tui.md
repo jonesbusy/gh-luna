@@ -22,7 +22,8 @@
   row per `CopilotEffort`. Enter on a row proposes it, and the popup waits behind the confirmation as an editor does.
   `b` opens the update popup (`PullPopup.Update`): one row per `UpdateMethod`, Enter proposes `UPDATE_BRANCH` and the
   popup waits behind the confirmation, as the Copilot popup does. `PullPlan.updateOffer` puts `b` in the status bar
-  only where GitHub says the branch is behind.
+  only where GitHub says the branch is behind. On a merged pull request, `b` proposes `DELETE_BRANCH` instead;
+  `PullRequest.headBranch` (`HeadBranch`, read for a merged pull request only) decides `PullPlan.deleteBranchOffer`.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
   `J` follows a link (`DetailScreen.linked`, the `LINKED` part of either screen): the issues a pull request closes, or
   the pull requests that close an issue. One in the same repository opens at once; otherwise `PullPopup.Links` lists

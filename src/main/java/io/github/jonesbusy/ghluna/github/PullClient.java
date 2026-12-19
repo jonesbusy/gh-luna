@@ -1235,6 +1235,98 @@ public class PullClient {
                 }""", Map.of("id", id));
     }
 
+    /**
+     * Blocking. The head branch of the pull request as GitHub has it now, from one GraphQL query: whether the user may
+     * delete it ({@code viewerCanDeleteHeadRef}), whether it is the default branch, whether a protection rule or a
+     * ruleset forbids deleting it, and the open pull requests from or into it.
+     */
+    public HeadBranch headBranch(RepoRef repo, int number, String branch) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("number", number);
+        variables.put("branch", branch);
+        JsonNode pull = graphql("""
+                        query($owner: String!, $name: String!, $number: Int!, $branch: String!) {
+                          repository(owner: $owner, name: $name) {
+                            pullRequest(number: $number) {
+                              viewerCanDeleteHeadRef
+                              headRef {
+                                id
+                                name
+                                target { oid }
+                                branchProtectionRule { id }
+                                rules(first: 100) { nodes { type } }
+                                associatedPullRequests(states: OPEN) { totalCount }
+                                repository {
+                                  nameWithOwner
+                                  defaultBranchRef { name }
+                                  pullRequests(baseRefName: $branch, states: OPEN) { totalCount }
+                                }
+                              }
+                            }
+                          }
+                        }""", variables).path("data").path("repository").path("pullRequest");
+        if (pull.isMissingNode() || pull.isNull()) {
+            throw new IOException("GitHub has no pull request #" + number + " in " + repo.fullName());
+        }
+        JsonNode ref = pull.path("headRef");
+        if (ref.isMissingNode() || ref.isNull()) {
+            return HeadBranch.GONE;
+        }
+        JsonNode owner = ref.path("repository");
+        RepoRef headRepo = RepoRef.parse(text(owner, "nameWithOwner"))
+                .orElseThrow(() -> new IOException("GitHub gave no repository for the branch of #" + number));
+        String name = text(ref, "name");
+        boolean noDeletion = false;
+        for (JsonNode rule : ref.path("rules").path("nodes")) {
+            noDeletion |= "DELETION".equals(text(rule, "type"));
+        }
+        return new HeadBranch.Present(
+                text(ref, "id"),
+                name,
+                headRepo,
+                ref.path("target").path("oid").asText(""),
+                pull.path("viewerCanDeleteHeadRef").asBoolean(false),
+                name.equals(owner.path("defaultBranchRef").path("name").asText("")),
+                noDeletion || ref.path("branchProtectionRule").isObject(),
+                ref.path("associatedPullRequests").path("totalCount").asInt(0)
+                        + owner.path("pullRequests").path("totalCount").asInt(0));
+    }
+
+    /**
+     * Blocking. Deletes the head branch of a merged pull request, as GitHub's "Delete branch" does, with GraphQL's
+     * {@code deleteRef}. The branch is read again first: it must still point at {@code headSha}, the head the user saw,
+     * so a commit pushed since is never lost, and every check the screen made must still hold.
+     *
+     * @return the branch deleted, with its repository
+     */
+    public HeadBranch.Present deleteHeadBranch(RepoRef repo, int number, String headSha) throws IOException {
+        requireHead(number, headSha);
+        PullRequest pull = pullRequest(repo, send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null));
+        if (pull.state() != WorkItem.State.MERGED) {
+            throw new IOException("#" + number + " is not merged");
+        }
+        String branch = pull.head();
+        HeadBranch now = headBranch(repo, number, branch);
+        if (!(now instanceof HeadBranch.Present present)) {
+            throw new IOException("The branch " + branch + " of #" + number + " is already deleted");
+        }
+        if (present.defaultBranch() || present.protectedBranch() || present.openPulls() > 0 || !present.deletable()) {
+            throw new IOException("GitHub no longer lets you delete " + present.name() + ": press r");
+        }
+        if (!headSha.equals(present.sha())) {
+            throw new IOException(present.name() + " has new commits since #" + number + " was read: press r");
+        }
+        graphql("""
+                mutation($id: ID!) {
+                  deleteRef(input: {refId: $id}) {
+                    clientMutationId
+                  }
+                }""", Map.of("id", present.id()));
+        return present;
+    }
+
     private static void requireHead(int number, String headSha) {
         // Without the sha, GitHub would merge whatever the head is now
         if (headSha == null || headSha.isBlank()) {

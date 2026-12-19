@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.HeadBranch;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -143,6 +144,9 @@ public final class PullPlan {
         if (operation == PullOperation.UPDATE_BRANCH) {
             return updateRefusal(pull, name);
         }
+        if (operation == PullOperation.DELETE_BRANCH) {
+            return deleteBranchRefusal(pull, name);
+        }
         // GitHub lets a closed or merged pull request be renamed, relabelled, commented on and assigned
         if (operation.edit()) {
             return Optional.empty();
@@ -228,6 +232,52 @@ public final class PullPlan {
         return Optional.empty();
     }
 
+    /**
+     * The head branch of a merged pull request may go once nothing still needs it: never the default branch, a
+     * protected one, one another open pull request uses, or one with commits pushed after the pull request was read.
+     */
+    private static Optional<String> deleteBranchRefusal(PullRequest pull, String name) {
+        if (pull.state() != WorkItem.State.MERGED) {
+            return Optional.of(
+                    pull.state() == WorkItem.State.OPEN
+                            ? name + " is not merged yet: b updates its branch"
+                            : name + " was closed without merging: its branch stays");
+        }
+        return switch (pull.headBranch()) {
+            case HeadBranch.Unknown ignored -> Optional.of("Could not read the branch " + pull.head() + ": press r");
+            case HeadBranch.Gone ignored -> Optional.of("The branch " + pull.head() + " is already deleted");
+            case HeadBranch.Present branch -> presentRefusal(pull, branch);
+        };
+    }
+
+    private static Optional<String> presentRefusal(PullRequest pull, HeadBranch.Present branch) {
+        if (branch.defaultBranch()) {
+            return Optional.of(
+                    branch.name() + " is the default branch of " + branch.repo().fullName());
+        }
+        if (branch.protectedBranch()) {
+            return Optional.of(branch.name() + " is protected: it cannot be deleted");
+        }
+        if (branch.openPulls() > 0) {
+            return Optional.of(branch.name() + " is still used by " + branch.openPulls() + " open pull request"
+                    + (branch.openPulls() == 1 ? "" : "s"));
+        }
+        if (!branch.deletable()) {
+            return Optional.of("You cannot push to " + branch.repo().fullName());
+        }
+        if (!branch.sha().equals(pull.headSha())) {
+            return Optional.of(branch.name() + " has commits pushed after #" + pull.number() + ": press r");
+        }
+        return Optional.empty();
+    }
+
+    /** Whether the status bar offers b to delete the branch of a merged pull request. */
+    public static boolean deleteBranchOffer(Optional<PullDetail> detail) {
+        return detail.filter(value -> value.pull().state() == WorkItem.State.MERGED)
+                        .isPresent()
+                && refusal(detail, PullOperation.DELETE_BRANCH).isEmpty();
+    }
+
     /** Whether the status bar offers b: GitHub says the pull request must take its base branch before it merges. */
     public static boolean updateOffer(Optional<PullDetail> detail) {
         return detail.filter(value -> "behind".equals(value.pull().mergeState()))
@@ -270,6 +320,18 @@ public final class PullPlan {
         };
     }
 
+    /** Names the branch and its repository, which is a fork for a pull request from one. */
+    private static String deleteBranchQuestion(PullRequest pull) {
+        String branch = pull.headBranch() instanceof HeadBranch.Present present
+                ? present.name()
+                        + (present.repo().equals(pull.repo())
+                                ? ""
+                                : " of " + present.repo().fullName())
+                : pull.head();
+        return "Delete the branch " + branch + " of #" + pull.number()
+                + "? GitHub can restore it from the pull request.";
+    }
+
     /** The question the confirmation asks, naming the exact change. */
     public static String question(PullDetail detail, PullOperation operation) {
         PullRequest pull = detail.pull();
@@ -284,6 +346,7 @@ public final class PullPlan {
             case AUTO_MERGE -> "Merge #" + pull.number() + " once the required reviews and checks pass?";
             case DISABLE_AUTO_MERGE -> "Turn off auto-merge for #" + pull.number() + "?";
             case UPDATE_BRANCH -> "Update #" + pull.number() + " with " + pull.base() + "?";
+            case DELETE_BRANCH -> deleteBranchQuestion(pull);
             case MARK_READY -> "Mark #" + pull.number() + " ready for review?";
             case CONVERT_TO_DRAFT ->
                 "Convert #" + pull.number() + " to a draft? It cannot merge until it is marked ready again.";

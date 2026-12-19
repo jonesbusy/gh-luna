@@ -22,6 +22,7 @@ import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.HeadBranch;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
@@ -1421,8 +1422,23 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread::startVirtualThread);
         CompletableFuture<Optional<ReactionTally>> reactions =
                 CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
-        PullRequest pull = pulls.pull(repo, number).withSettings(settings.join());
+        PullRequest pull = withHeadBranch(pulls.pull(repo, number)).withSettings(settings.join());
         return reactions.join().map(pull::withReactions).orElse(pull);
+    }
+
+    /**
+     * A merged pull request with its head branch as GitHub has it now, for b to offer deleting it. Only a hint: when
+     * it cannot be read, b says so and nothing is deleted.
+     */
+    private PullRequest withHeadBranch(PullRequest pull) {
+        if (pull.state() != WorkItem.State.MERGED || pull.head().isEmpty()) {
+            return pull;
+        }
+        try {
+            return pull.withHeadBranch(pulls.headBranch(pull.repo(), pull.number(), pull.head()));
+        } catch (IOException | RuntimeException unreadable) {
+            return pull;
+        }
     }
 
     /** The issue with the reactions on its description that are the user's, which REST does not say. */
@@ -1476,6 +1492,13 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.updateBranch(run.repo(), run.number(), run.headSha(), update.method());
                 yield "Updated #" + run.number() + " with its base branch "
                         + update.method().words();
+            }
+            case DELETE_BRANCH -> {
+                HeadBranch.Present deleted = pulls.deleteHeadBranch(run.repo(), run.number(), run.headSha());
+                yield "Deleted the branch " + deleted.name()
+                        + (deleted.repo().equals(run.repo())
+                                ? ""
+                                : " of " + deleted.repo().fullName());
             }
             case MARK_READY -> {
                 pulls.markReady(run.repo(), run.number());
@@ -1656,6 +1679,7 @@ public final class GhLunaApp extends ToolkitApp {
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
+                    DELETE_BRANCH,
                     MARK_READY,
                     CONVERT_TO_DRAFT,
                     CLOSE,
@@ -1790,6 +1814,7 @@ public final class GhLunaApp extends ToolkitApp {
                         AUTO_MERGE,
                         DISABLE_AUTO_MERGE,
                         UPDATE_BRANCH,
+                        DELETE_BRANCH,
                         ASSIGN,
                         UNASSIGN,
                         RENAME,

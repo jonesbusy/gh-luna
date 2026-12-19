@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.github;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -567,6 +568,89 @@ class PullClientTest {
                 IllegalArgumentException.class,
                 () -> client(Optional.of(TOKEN)).updateBranch(REPO, 42, "", UpdateMethod.MERGE));
         assertTrue(requests.isEmpty());
+    }
+
+    /** GraphQL's answer for the head branch of #42: {@code feature} of alice's fork, at {@code sha}. */
+    private static String headRef(String sha) {
+        return """
+                {"data":{"repository":{"pullRequest":{"viewerCanDeleteHeadRef":true,"headRef":{"id":"REF_1",\
+                "name":"feature","target":{"oid":"%s"},"branchProtectionRule":null,"rules":{"nodes":[]},\
+                "associatedPullRequests":{"totalCount":0},"repository":{"nameWithOwner":"alice/gh-luna",\
+                "defaultBranchRef":{"name":"main"},"pullRequests":{"totalCount":0}}}}}}}""".formatted(sha);
+    }
+
+    @Test
+    void headBranchReadsWhatDecidesItsDeletion() throws IOException {
+        reply("POST", "/graphql", 200, headRef("abc123"));
+        HeadBranch branch = client(Optional.of(TOKEN)).headBranch(REPO, 42, "feature");
+        assertEquals(
+                new HeadBranch.Present(
+                        "REF_1", "feature", new RepoRef("alice", "gh-luna"), "abc123", true, false, false, 0),
+                branch);
+        assertTrue(lastBody.contains("\"branch\":\"feature\""), lastBody);
+        assertTrue(lastBody.contains("\"number\":42"), lastBody);
+    }
+
+    @Test
+    void aDeletionRuleOrAnOpenPullRequestKeepsTheBranch() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"pullRequest":{"viewerCanDeleteHeadRef":true,"headRef":{"id":"REF_1",\
+                "name":"main","target":{"oid":"abc123"},"branchProtectionRule":null,\
+                "rules":{"nodes":[{"type":"PULL_REQUEST"},{"type":"DELETION"}]},\
+                "associatedPullRequests":{"totalCount":1},"repository":{"nameWithOwner":"octocat/gh-luna",\
+                "defaultBranchRef":{"name":"main"},"pullRequests":{"totalCount":2}}}}}}}""");
+        HeadBranch.Present branch = assertInstanceOf(
+                HeadBranch.Present.class, client(Optional.of(TOKEN)).headBranch(REPO, 42, "main"));
+        assertTrue(branch.protectedBranch());
+        assertTrue(branch.defaultBranch());
+        assertEquals(3, branch.openPulls());
+    }
+
+    @Test
+    void aDeletedHeadBranchIsGone() throws IOException {
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"repository\":{\"pullRequest\":{\"viewerCanDeleteHeadRef\":false,\"headRef\":null}}}}");
+        assertEquals(HeadBranch.GONE, client(Optional.of(TOKEN)).headBranch(REPO, 42, "feature"));
+    }
+
+    @Test
+    void deleteHeadBranchDeletesTheRefItReadAgain() throws IOException {
+        reply(
+                "GET",
+                PULL,
+                200,
+                "{\"number\":42,\"merged_at\":\"2026-12-01T10:00:00Z\",\"state\":\"closed\","
+                        + "\"head\":{\"ref\":\"feature\",\"sha\":\"abc123\"}}");
+        reply("POST", "/graphql", 200, headRef("abc123"));
+        HeadBranch.Present deleted = client(Optional.of(TOKEN)).deleteHeadBranch(REPO, 42, "abc123");
+        assertEquals("feature", deleted.name());
+        assertTrue(lastBody.contains("deleteRef"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"REF_1\""), lastBody);
+    }
+
+    @Test
+    void aBranchWithNewCommitsIsNotDeleted() {
+        reply(
+                "GET",
+                PULL,
+                200,
+                "{\"number\":42,\"merged_at\":\"2026-12-01T10:00:00Z\",\"state\":\"closed\","
+                        + "\"head\":{\"ref\":\"feature\",\"sha\":\"abc123\"}}");
+        reply("POST", "/graphql", 200, headRef("def456"));
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).deleteHeadBranch(REPO, 42, "abc123"));
+        assertTrue(failure.getMessage().contains("new commits"), failure.getMessage());
+        assertFalse(lastBody.contains("deleteRef"), lastBody);
+    }
+
+    @Test
+    void theBranchOfAnOpenPullRequestIsNotDeleted() {
+        reply("GET", PULL, 200, "{\"number\":42,\"state\":\"open\",\"head\":{\"ref\":\"feature\",\"sha\":\"abc123\"}}");
+        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).deleteHeadBranch(REPO, 42, "abc123"));
+        assertFalse(requests.stream().anyMatch(request -> request.contains("graphql")), requests.toString());
     }
 
     @Test

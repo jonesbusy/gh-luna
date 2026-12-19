@@ -24,7 +24,10 @@
   chosen in the merge popup), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
   `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), branch update (GraphQL
   `updatePullRequestBranch` with `expectedHeadOid` and the `UpdateMethod`, in `PullClient.updateBranch`: REST's
-  `update-branch` cannot rebase), ready for review and back to draft
+  `update-branch` cannot rebase), deleting the head branch of a merged pull request (GraphQL `deleteRef` in
+  `PullClient.deleteHeadBranch`, after it reads the branch again with `PullClient.headBranch` and finds it still at the
+  head the user saw, deletable, not the default branch, not protected and used by no open pull request), ready for
+  review and back to draft
   (GraphQL `markPullRequestReadyForReview` and `convertPullRequestToDraft`, in `PullClient.markReady` and
   `convertToDraft`), close (`PATCH
   .../pulls/{n}`, state `closed`), rename (`PATCH .../pulls/{n}`, `title` only) and label changes (`POST
