@@ -225,11 +225,15 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   `Ctrl+S` finishes), and `l` ticks and unticks labels among the first 100 of the repository. A label change adds and
   removes only the labels you changed, so a label someone else added meanwhile stays.
 - **Assign yourself:** `i` adds you to the assignees and `u` removes you. Other assignees are never changed.
+- **Assign others:** `I` ticks and unticks assignees among the users the repository lets be assigned (the first 1,000),
+  as `l` does labels. It adds and removes only the logins you changed, so an assignee someone else added meanwhile
+  stays. GitHub ignores a login it cannot assign without saying so: gh-luna checks its answer and reports any it left
+  out.
 
 ## Issues
 
 - **Issue screen:** its title, its state (open, or closed as completed or not planned), author, labels, assignees and
-  link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i` and `u` work as on a pull request.
+  link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i`, `u` and `I` work as on a pull request.
 - **Parent, sub-issues, dependencies and linked pull requests:** under its labels, the issue shows its parent, its
   sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
   with its state, and the pull requests that close it, open, merged or closed. `J` opens the one linked item; with
@@ -338,6 +342,8 @@ marks.
 - **Labels:** `l` opens the label picker for the marked items, all of one repository. The labels every item has start
   ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent
   as adds and removes per item, so a label added on GitHub since the list was read stays.
+- **Assignees:** `I` opens the assignee picker for the marked items, all of one repository, and works as the label
+  picker does: each item ends with exactly the ticked assignees.
 - **The dashboard follows:** a change made from the dashboard, a repository tab, or a pull request or issue screen shows
   on the dashboard at once. A merged or closed item leaves it, an assigned one moves to the assigned tile, an approved
   pull request moves to the reviewed tile, and new labels, titles and draft states show on its row. GitHub's search
@@ -368,7 +374,8 @@ The full list of writes:
   for a review (it uses your Copilot credits), re-run a check of the head commit.
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
-- **Both:** rename, edit the description, change labels, add or remove yourself (only yourself) as an assignee, post
+- **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
+  among the repository's assignable users (`I`), post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
   reactions on the description or a comment.
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes

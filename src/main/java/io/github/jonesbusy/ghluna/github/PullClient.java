@@ -492,6 +492,43 @@ public class PullClient {
         }
     }
 
+    /** Pages of assignable users read at most: a picker longer than a thousand logins would not be read anyway. */
+    public static final int ASSIGNEE_PAGES = 10;
+
+    /**
+     * Blocking. The logins GitHub lets be assigned to the repository's issues and pull requests, the first {@link
+     * #ASSIGNEE_PAGES} pages of {@link #PAGE_LIMIT}.
+     */
+    public List<String> assignable(RepoRef repo) throws IOException {
+        return logins(http.every("/repos/" + repo.fullName() + "/assignees", PAGE_LIMIT, ASSIGNEE_PAGES));
+    }
+
+    /**
+     * Blocking. Adds {@code added} to the assignees of a pull request or an issue and removes {@code removed}. Logins
+     * not named stay, so an assignee someone else added meanwhile is kept. GitHub ignores a login it cannot assign
+     * without an error, so the answer is checked for each one.
+     */
+    public void reassign(RepoRef repo, int number, List<String> added, List<String> removed) throws IOException {
+        if (!added.isEmpty()) {
+            JsonNode reply = send("POST", assigneesPath(repo, number), assigneesBody(added));
+            List<String> refused = added.stream()
+                    .filter(login -> !contains(reply.path("assignees"), login))
+                    .toList();
+            if (!refused.isEmpty()) {
+                throw new IOException("GitHub did not assign #" + number + " to " + String.join(", ", refused));
+            }
+        }
+        if (!removed.isEmpty()) {
+            JsonNode reply = send("DELETE", assigneesPath(repo, number), assigneesBody(removed));
+            List<String> kept = removed.stream()
+                    .filter(login -> contains(reply.path("assignees"), login))
+                    .toList();
+            if (!kept.isEmpty()) {
+                throw new IOException("GitHub did not remove " + String.join(", ", kept) + " from #" + number);
+            }
+        }
+    }
+
     /** The token's user, asked once per token. */
     private String login() throws IOException {
         Token token = http.token();
@@ -512,8 +549,12 @@ public class PullClient {
     }
 
     private static ObjectNode assigneesBody(String login) {
+        return assigneesBody(List.of(login));
+    }
+
+    private static ObjectNode assigneesBody(List<String> logins) {
         ObjectNode body = JSON.createObjectNode();
-        body.putArray("assignees").add(login);
+        logins.forEach(body.putArray("assignees")::add);
         return body;
     }
 
@@ -1561,7 +1602,7 @@ public class PullClient {
         return colors;
     }
     /** The login of each user in a list of users, such as the assignees of an issue. */
-    private static List<String> logins(JsonNode users) {
+    static List<String> logins(JsonNode users) {
         List<String> logins = new ArrayList<>();
         users.forEach(user -> {
             String login = text(user, "login");

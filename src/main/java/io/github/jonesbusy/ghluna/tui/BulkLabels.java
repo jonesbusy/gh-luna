@@ -13,16 +13,18 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The label picker for the marked items of one repository. The ticked labels are what every item ends with: each gets
- * the ticked labels it lacks and loses the unticked ones it has. A label on only some of the items starts unticked, and
- * the picker counts the items that have it.
+ * The label picker, or the assignee picker, for the marked items of one repository. The ticked names are what every
+ * item ends with: each gets the ticked ones it lacks and loses the unticked ones it has. A name on only some of the
+ * items starts unticked, and the picker counts the items that have it.
  *
- * @param requestId id of the label read: an answer with another id is dropped
+ * @param picking what is ticked: labels or assignees
+ * @param requestId id of the read: an answer with another id is dropped
  * @param items the items the change is for, as the list shows them
  * @param available every label to choose from, empty while GitHub is asked
  * @param chosen the labels ticked now
  */
 public record BulkLabels(
+        Picking picking,
         long requestId,
         RepoRef repo,
         List<WorkItem> items,
@@ -41,31 +43,47 @@ public record BulkLabels(
 
     /** Opens on the labels every item already has, while the repository's are read. */
     static BulkLabels loading(long requestId, RepoRef repo, List<WorkItem> items) {
-        Set<String> shared = new LinkedHashSet<>(items.getFirst().labels());
-        items.forEach(item -> shared.retainAll(item.labels()));
-        Map<String, Integer> colors = new HashMap<>();
-        items.forEach(item -> colors.putAll(item.labelColors()));
-        return new BulkLabels(requestId, repo, items, Optional.empty(), shared, 0, Optional.empty(), colors);
+        return loading(Picking.LABELS, requestId, repo, items);
     }
 
-    /** The repository's labels with GitHub's colour of each, and the items' own when the first page left them out. */
+    /** Opens on the names every item already has, while the repository's are read. */
+    static BulkLabels loading(Picking picking, long requestId, RepoRef repo, List<WorkItem> items) {
+        Set<String> shared = new LinkedHashSet<>(picking.of(items.getFirst()));
+        items.forEach(item -> shared.retainAll(picking.of(item)));
+        Map<String, Integer> colors = new HashMap<>();
+        if (picking == Picking.LABELS) {
+            items.forEach(item -> colors.putAll(item.labelColors()));
+        }
+        return new BulkLabels(picking, requestId, repo, items, Optional.empty(), shared, 0, Optional.empty(), colors);
+    }
+
+    /** The repository's names with GitHub's colour of each label, and the items' own when the read left them out. */
     BulkLabels withAvailable(List<String> repository, Map<String, Integer> value) {
         Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
         names.addAll(repository);
-        items.forEach(item -> names.addAll(item.labels()));
+        items.forEach(item -> names.addAll(picking.of(item)));
         Map<String, Integer> merged = new HashMap<>(colors);
         merged.putAll(value);
         return new BulkLabels(
-                requestId, repo, items, Optional.of(new ArrayList<>(names)), chosen, 0, Optional.empty(), merged);
+                picking,
+                requestId,
+                repo,
+                items,
+                Optional.of(new ArrayList<>(names)),
+                chosen,
+                0,
+                Optional.empty(),
+                merged);
     }
 
     BulkLabels withFailure(String message) {
-        return new BulkLabels(requestId, repo, items, available, chosen, cursor, Optional.of(message), colors);
+        return new BulkLabels(picking, requestId, repo, items, available, chosen, cursor, Optional.of(message), colors);
     }
 
     BulkLabels moved(int delta) {
         int last = Math.max(0, available.map(List::size).orElse(0) - 1);
         return new BulkLabels(
+                picking,
                 requestId,
                 repo,
                 items,
@@ -85,37 +103,48 @@ public record BulkLabels(
         if (!next.remove(label)) {
             next.add(label);
         }
-        return new BulkLabels(requestId, repo, items, available, next, cursor, failure, colors);
+        return new BulkLabels(picking, requestId, repo, items, available, next, cursor, failure, colors);
     }
 
-    /** How many of the items have the label now. */
-    int count(String label) {
+    /** How many of the items have the name now. */
+    int count(String name) {
         return (int)
-                items.stream().filter(item -> item.labels().contains(label)).count();
+                items.stream().filter(item -> picking.of(item).contains(name)).count();
     }
 
-    /** The ticked labels in the picker's order: what each item ends with. */
+    /** The ticked names in the picker's order: what each item ends with. */
     List<String> target() {
         return available.orElse(List.of()).stream().filter(chosen::contains).toList();
     }
 
-    /** The items whose labels the choice changes. Empty when every item already has exactly the ticked labels. */
+    /** The items whose names the choice changes. Empty when every item already has exactly the ticked ones. */
     List<WorkItem> changed() {
         List<String> target = target();
         return items.stream()
-                .filter(item ->
-                        !added(item, target).isEmpty() || !removed(item, target).isEmpty())
+                .filter(item -> !added(picking, item, target).isEmpty()
+                        || !removed(picking, item, target).isEmpty())
                 .toList();
     }
 
     /** The labels {@code item} lacks of {@code target}. */
     static List<String> added(WorkItem item, List<String> target) {
-        return target.stream().filter(name -> !item.labels().contains(name)).toList();
+        return added(Picking.LABELS, item, target);
     }
 
     /** The labels {@code item} has that {@code target} leaves out. */
     static List<String> removed(WorkItem item, List<String> target) {
-        return item.labels().stream().filter(name -> !target.contains(name)).toList();
+        return removed(Picking.LABELS, item, target);
+    }
+
+    /** The names {@code item} lacks of {@code target}. */
+    static List<String> added(Picking picking, WorkItem item, List<String> target) {
+        List<String> has = picking.of(item);
+        return target.stream().filter(name -> !has.contains(name)).toList();
+    }
+
+    /** The names {@code item} has that {@code target} leaves out. */
+    static List<String> removed(Picking picking, WorkItem item, List<String> target) {
+        return picking.of(item).stream().filter(name -> !target.contains(name)).toList();
     }
 
     /**
@@ -123,19 +152,26 @@ public record BulkLabels(
      * 3, remove wontfix from 2".
      */
     static String summary(List<WorkItem> items, List<String> target) {
+        return summary(Picking.LABELS, items, target);
+    }
+
+    /** What the confirmation names: each name added or removed, with how many of {@code items} it changes. */
+    static String summary(Picking picking, List<WorkItem> items, List<String> target) {
         List<String> parts = new ArrayList<>();
         for (String name : target) {
-            long lacking =
-                    items.stream().filter(item -> !item.labels().contains(name)).count();
+            long lacking = items.stream()
+                    .filter(item -> !picking.of(item).contains(name))
+                    .count();
             if (lacking > 0) {
                 parts.add("add " + name + " to " + lacking);
             }
         }
         Set<String> gone = new LinkedHashSet<>();
-        items.forEach(item -> gone.addAll(removed(item, target)));
+        items.forEach(item -> gone.addAll(removed(picking, item, target)));
         for (String name : gone) {
-            long having =
-                    items.stream().filter(item -> item.labels().contains(name)).count();
+            long having = items.stream()
+                    .filter(item -> picking.of(item).contains(name))
+                    .count();
             parts.add("remove " + name + " from " + having);
         }
         return String.join(", ", parts);

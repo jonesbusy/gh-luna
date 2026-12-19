@@ -473,6 +473,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
+            case AppModel.Effect.LoadAssignees load ->
+                Thread.ofVirtual().name("gh-luna-assignees").start(() -> loadAssignees(load));
             case AppModel.Effect.LoadReactions load ->
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.LoadDiff load ->
@@ -1149,6 +1151,16 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void loadAssignees(AppModel.Effect.LoadAssignees load) {
+        try {
+            List<String> logins = pulls.assignable(load.repo());
+            post(() -> model.onAssignees(load.requestId(), logins));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onAssigneesFailure(load.requestId(), message));
+        }
+    }
+
     private void loadReactions(AppModel.Effect.LoadReactions load) {
         try {
             Reactions reactions = pulls.reactions(load.repo(), load.number(), load.commentNodeId());
@@ -1681,7 +1693,7 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.react(reactions.subjectId(), reactions.added(), reactions.removed());
                 yield "Changed your reactions on " + reactions.target() + " on #" + number;
             }
-            case RENAME, RELABEL, EDIT_BODY -> {
+            case RENAME, RELABEL, REASSIGN, EDIT_BODY -> {
                 PullChange edit =
                         change.orElseThrow(() -> new IllegalStateException("Nothing to change on #" + number));
                 yield switch (edit) {
@@ -1704,6 +1716,10 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Labels labels -> {
                         pulls.relabel(repo, number, labels.added(), labels.removed());
                         yield "Changed the labels of #" + number;
+                    }
+                    case PullChange.Assignees assignees -> {
+                        pulls.reassign(repo, number, assignees.added(), assignees.removed());
+                        yield "Changed the assignees of #" + number;
                     }
                     case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
                     case PullChange.Moderation ignored ->
@@ -1775,12 +1791,11 @@ public final class GhLunaApp extends ToolkitApp {
                 ? run.items().stream()
                         .map(item -> bulkOutcome(run.operation(), item))
                         .toList()
-                : throttledAll(
-                        run.items(),
-                        BULK_PARALLELISM,
-                        item -> run.operation() == PullOperation.RELABEL
-                                ? relabelOutcome(item, run.labels())
-                                : bulkOutcome(run.operation(), item));
+                : throttledAll(run.items(), BULK_PARALLELISM, item -> switch (run.operation()) {
+                    case RELABEL -> relabelOutcome(item, run.labels());
+                    case REASSIGN -> reassignOutcome(item, run.labels());
+                    default -> bulkOutcome(run.operation(), item);
+                });
         BulkResult done =
                 new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
         post(() -> run(model.onBulkDone(done, run.labels())));
@@ -1800,6 +1815,28 @@ public final class GhLunaApp extends ToolkitApp {
                     item.number(),
                     false,
                     PullOperation.RELABEL.label() + " failed: " + messageOf(failure));
+        }
+    }
+
+    /**
+     * Gives the item the chosen assignees: adds the logins it lacks and removes the others it has, as the list showed
+     * them. An assignee added on GitHub since the list was read stays.
+     */
+    private BulkResult.Outcome reassignOutcome(WorkItem item, List<String> logins) {
+        try {
+            pulls.reassign(
+                    item.repo(),
+                    item.number(),
+                    BulkLabels.added(Picking.ASSIGNEES, item, logins),
+                    BulkLabels.removed(Picking.ASSIGNEES, item, logins));
+            return new BulkResult.Outcome(
+                    item.repo(), item.number(), true, "Changed the assignees of #" + item.number());
+        } catch (IOException | RuntimeException failure) {
+            return new BulkResult.Outcome(
+                    item.repo(),
+                    item.number(),
+                    false,
+                    PullOperation.REASSIGN.label() + " failed: " + messageOf(failure));
         }
     }
 
@@ -1893,6 +1930,7 @@ public final class GhLunaApp extends ToolkitApp {
                         DELETE_BRANCH,
                         ASSIGN,
                         UNASSIGN,
+                        REASSIGN,
                         RENAME,
                         RELABEL,
                         EDIT_BODY,

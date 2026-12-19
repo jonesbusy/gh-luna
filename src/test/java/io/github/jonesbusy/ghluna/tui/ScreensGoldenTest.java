@@ -325,6 +325,16 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void assigneePicker80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        AppModel.Effect.LoadAssignees load = (AppModel.Effect.LoadAssignees) model.update(Command.ASSIGNEES);
+        model.onAssignees(load.requestId(), List.of("alice", "bob", "carol"));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertGolden("pull-assignees-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void diff80x24() throws IOException {
         AppModel model = PullFixtures.openPull(readyPull());
         AppModel.Effect.LoadDiff load = (AppModel.Effect.LoadDiff) model.update(Command.VIEW_DIFF);

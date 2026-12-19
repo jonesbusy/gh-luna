@@ -69,7 +69,7 @@ public record Dashboard(
 
         /**
          * A change waiting for Enter, and the items it names: the marked ones, or the one under the cursor. For a label
-         * change, {@code labels} is what each item ends with.
+         * change, {@code labels} is what each item ends with; for an assignee change, the logins each one ends with.
          */
         public record Proposal(PullOperation operation, List<WorkItem> items, List<String> labels) {
 
@@ -144,9 +144,14 @@ public record Dashboard(
 
         /** A label change chosen in the picker, which waits behind the confirmation so Esc goes back to it. */
         public Bulk proposingLabels(List<WorkItem> items, List<String> target) {
+            return proposingLabels(Picking.LABELS, items, target);
+        }
+
+        /** A label or assignee change chosen in its picker, which waits behind the confirmation as above. */
+        public Bulk proposingLabels(Picking picking, List<WorkItem> items, List<String> target) {
             return new Bulk(
                     marked,
-                    Optional.of(new Proposal(PullOperation.RELABEL, items, target)),
+                    Optional.of(new Proposal(picking.operation(), items, target)),
                     running,
                     Optional.empty(),
                     labels);

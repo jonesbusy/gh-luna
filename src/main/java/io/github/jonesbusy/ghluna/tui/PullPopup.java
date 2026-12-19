@@ -201,14 +201,18 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The label picker. The repository's labels arrive after it opens; the pull request's own come first in the choice.
+     * The label picker, or the assignee picker. The repository's labels, or the users it lets be assigned, arrive after
+     * it opens; the item's own come first in the choice.
      *
-     * @param requestId id of the label read: an answer with another id is dropped
-     * @param current the labels GitHub has on the pull request
-     * @param available every label to choose from, empty while GitHub is asked
-     * @param chosen the labels ticked now
+     * @param picking what is ticked: labels or assignees
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param current what GitHub has on the item
+     * @param available every name to choose from, empty while GitHub is asked
+     * @param chosen the names ticked now
+     * @param colors GitHub's colour of each label; empty for assignees
      */
     record Labels(
+            Picking picking,
             long requestId,
             List<String> current,
             Optional<List<String>> available,
@@ -226,25 +230,38 @@ public sealed interface PullPopup {
         }
 
         static Labels loading(long requestId, List<String> current) {
-            return new Labels(requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty(), Map.of());
+            return loading(Picking.LABELS, requestId, current);
         }
 
-        /** The repository's labels with GitHub's colour of each. */
+        static Labels loading(Picking picking, long requestId, List<String> current) {
+            return new Labels(
+                    picking, requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty(), Map.of());
+        }
+
+        /** The repository's names with GitHub's colour of each label. */
         Labels withAvailable(List<String> repository, Map<String, Integer> value) {
             Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
             names.addAll(repository);
             names.addAll(current);
             return new Labels(
-                    requestId, current, Optional.of(new ArrayList<>(names)), chosen, 0, Optional.empty(), value);
+                    picking,
+                    requestId,
+                    current,
+                    Optional.of(new ArrayList<>(names)),
+                    chosen,
+                    0,
+                    Optional.empty(),
+                    value);
         }
 
         Labels withFailure(String message) {
-            return new Labels(requestId, current, available, chosen, cursor, Optional.of(message), colors);
+            return new Labels(picking, requestId, current, available, chosen, cursor, Optional.of(message), colors);
         }
 
         Labels moved(int delta) {
             int last = Math.max(0, available.map(List::size).orElse(0) - 1);
             return new Labels(
+                    picking,
                     requestId,
                     current,
                     available,
@@ -258,12 +275,12 @@ public sealed interface PullPopup {
             if (available.isEmpty() || available.get().isEmpty()) {
                 return this;
             }
-            String label = available.get().get(Math.min(cursor, available.get().size() - 1));
+            String name = available.get().get(Math.min(cursor, available.get().size() - 1));
             Set<String> next = new LinkedHashSet<>(chosen);
-            if (!next.remove(label)) {
-                next.add(label);
+            if (!next.remove(name)) {
+                next.add(name);
             }
-            return new Labels(requestId, current, available, next, cursor, failure, colors);
+            return new Labels(picking, requestId, current, available, next, cursor, failure, colors);
         }
 
         /** What to add and remove, in the picker's order, or empty when the choice is what GitHub has. */
@@ -277,7 +294,7 @@ public sealed interface PullPopup {
                     current.stream().filter(name -> !chosen.contains(name)).toList();
             return added.isEmpty() && removed.isEmpty()
                     ? Optional.empty()
-                    : Optional.of(new PullChange.Labels(added, removed));
+                    : Optional.of(picking.change(added, removed));
         }
     }
 

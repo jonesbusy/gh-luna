@@ -90,4 +90,13 @@ public sealed interface PullChange {
             removed = List.copyOf(removed);
         }
     }
+
+    /** Only the assignees the user changed: the others stay as GitHub has them. */
+    record Assignees(List<String> added, List<String> removed) implements PullChange {
+
+        public Assignees {
+            added = List.copyOf(added);
+            removed = List.copyOf(removed);
+        }
+    }
 }

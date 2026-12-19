@@ -32,6 +32,8 @@ public sealed interface Action {
         CLOSE,
         RESET,
         ASSIGN,
+        /** I: the assignee picker on a pull request, an issue or the marked items; in the inbox, mark read as i. */
+        ASSIGNEES,
         OPEN_BROWSER,
         UPSTREAM,
         FORKS,

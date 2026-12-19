@@ -36,8 +36,16 @@ public final class IssuePlan {
         }
         String name = "#" + issue.get().number();
         return switch (operation) {
-            case RENAME, RELABEL, EDIT_BODY, COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT, REACT, RELATE ->
-                Optional.empty();
+            case RENAME,
+                    RELABEL,
+                    REASSIGN,
+                    EDIT_BODY,
+                    COMMENT,
+                    HIDE_COMMENT,
+                    UNHIDE_COMMENT,
+                    DELETE_COMMENT,
+                    REACT,
+                    RELATE -> Optional.empty();
             case CLOSE, CLOSE_NOT_PLANNED ->
                 issue.get().state() == WorkItem.State.OPEN
                         ? Optional.empty()

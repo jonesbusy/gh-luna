@@ -2685,6 +2685,7 @@ public final class AppView {
                 case ASSIGN -> "Assigning you to " + counted;
                 case UNASSIGN -> "Unassigning you from " + counted;
                 case RELABEL -> "Changing the labels of " + counted;
+                case REASSIGN -> "Changing the assignees of " + counted;
                 case CLOSE_NOT_PLANNED -> "Closing " + counted + " as not planned";
                 default -> running.operation().progressive() + " " + counted;
             };
@@ -2725,6 +2726,9 @@ public final class AppView {
             case RENAME -> "Rename " + pulls + "?";
             case RELABEL ->
                 "Change the labels of " + pulls + ": " + BulkLabels.summary(proposal.items(), proposal.labels()) + "?";
+            case REASSIGN ->
+                "Change the assignees of " + pulls + ": "
+                        + BulkLabels.summary(Picking.ASSIGNEES, proposal.items(), proposal.labels()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
             case HIDE_COMMENT,
@@ -5254,19 +5258,43 @@ public final class AppView {
                 .length(height - 2);
     }
 
-    /** The label picker: every label, the ticked ones marked, the cursor's row kept in view. */
+    /** The heading of a picker: "Labels" or "Assignees". */
+    private static String pickerHeading(Picking picking) {
+        return picking == Picking.LABELS ? "Labels" : "Assignees";
+    }
+
+    /** What a picker says while GitHub is asked. */
+    private static String pickerAsking(Picking picking) {
+        return picking == Picking.LABELS ? "Asking GitHub for the labels" : "Asking GitHub who can be assigned";
+    }
+
+    /** What a picker says when there is nothing to choose from. */
+    private static String pickerEmpty(Picking picking) {
+        return picking == Picking.LABELS
+                ? " This repository has no labels."
+                : " Nobody can be assigned in this repository.";
+    }
+
+    /** A label keeps GitHub's colour; a login is plain. */
+    private Style pickedStyle(Picking picking, Map<String, Integer> colors, String name) {
+        return picking == Picking.LABELS ? theme.labelColor(Optional.ofNullable(colors.get(name))) : Style.EMPTY;
+    }
+
+    /** The label or assignee picker: every name, the ticked ones marked, the cursor's row kept in view. */
     private Element labelDialog(PullPopup.Labels labels, DetailScreen pull, int width, int height) {
         List<Element> rows = new ArrayList<>();
         int inner = Math.min(readerTextWidth(width), 60);
-        rows.add(lineElement(
-                line(" Labels of #" + pull.number() + " · " + labels.chosen().size() + " ticked", theme.label())));
+        rows.add(lineElement(line(
+                " " + pickerHeading(labels.picking()) + " of #" + pull.number() + " · "
+                        + labels.chosen().size() + " ticked",
+                theme.label())));
         int visible = readerRows(height);
         if (labels.failure().isPresent()) {
             rows.add(lineElement(failure(labels.failure().get())));
         } else if (labels.available().isEmpty()) {
-            rows.add(lineElement(pending("Asking GitHub for the labels")));
+            rows.add(lineElement(pending(pickerAsking(labels.picking()))));
         } else if (labels.available().get().isEmpty()) {
-            rows.add(lineElement(line(" This repository has no labels.", theme.label())));
+            rows.add(lineElement(line(pickerEmpty(labels.picking()), theme.label())));
         } else {
             List<Line> lines = new ArrayList<>();
             List<String> names = labels.available().get();
@@ -5281,8 +5309,7 @@ public final class AppView {
                                 Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
                                 Span.styled(
                                         fit(name, Math.max(4, inner - 12)),
-                                        theme.labelColor(Optional.ofNullable(
-                                                labels.colors().get(name)))),
+                                        pickedStyle(labels.picking(), labels.colors(), name)),
                                 Span.styled(changed ? (ticked ? " +" : " -") : "", Style.EMPTY.fg(theme.warning()))),
                         index == cursor,
                         inner));
@@ -5290,7 +5317,7 @@ public final class AppView {
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
         rows.add(lineElement(line(" space tick · enter done · esc cancel", theme.label())));
-        return dialog(" Edit labels ", rows.toArray(Element[]::new))
+        return dialog(" Edit " + labels.picking().plural() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(Math.min(readerWidth(width), inner + 4))
@@ -5298,8 +5325,8 @@ public final class AppView {
     }
 
     /**
-     * The label picker for the marked items: every label, the ticked ones marked, and beside a label some of the items
-     * have, how many have it. Each item ends with the ticked labels.
+     * The label or assignee picker for the marked items: every name, the ticked ones marked, and beside a name some of
+     * the items have, how many have it. Each item ends with the ticked names.
      */
     private Element bulkLabelDialog(BulkLabels labels, int width, int height) {
         List<Element> rows = new ArrayList<>();
@@ -5308,15 +5335,17 @@ public final class AppView {
         String named = total == 1
                 ? "#" + labels.items().getFirst().number()
                 : plural(String.valueOf(total), Dashboard.Bulk.noun(labels.items()));
-        rows.add(
-                lineElement(line(" Labels of " + named + " · " + labels.chosen().size() + " ticked", theme.label())));
+        rows.add(lineElement(line(
+                " " + pickerHeading(labels.picking()) + " of " + named + " · "
+                        + labels.chosen().size() + " ticked",
+                theme.label())));
         int visible = readerRows(height);
         if (labels.failure().isPresent()) {
             rows.add(lineElement(failure(labels.failure().get())));
         } else if (labels.available().isEmpty()) {
-            rows.add(lineElement(pending("Asking GitHub for the labels")));
+            rows.add(lineElement(pending(pickerAsking(labels.picking()))));
         } else if (labels.available().get().isEmpty()) {
-            rows.add(lineElement(line(" This repository has no labels.", theme.label())));
+            rows.add(lineElement(line(pickerEmpty(labels.picking()), theme.label())));
         } else {
             List<Line> lines = new ArrayList<>();
             List<String> names = labels.available().get();
@@ -5334,8 +5363,7 @@ public final class AppView {
                                 Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
                                 Span.styled(
                                         fit(name, Math.max(4, inner - 16)),
-                                        theme.labelColor(Optional.ofNullable(
-                                                labels.colors().get(name)))),
+                                        pickedStyle(labels.picking(), labels.colors(), name)),
                                 Span.styled(some, theme.label()),
                                 Span.styled(change, Style.EMPTY.fg(theme.warning()))),
                         index == cursor,
@@ -5344,7 +5372,7 @@ public final class AppView {
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
         rows.add(lineElement(line(" space tick · enter done · esc cancel", theme.label())));
-        return dialog(" Edit labels ", rows.toArray(Element[]::new))
+        return dialog(" Edit " + labels.picking().plural() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(Math.min(readerWidth(width), inner + 4))

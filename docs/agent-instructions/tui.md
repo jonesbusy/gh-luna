@@ -105,7 +105,9 @@
   `CONVERT_TO_DRAFT` from the items' `draft` flag, refused when the marks mix drafts and ready pull requests. `l` opens the bulk label picker
   (`BulkLabels`, held in `Dashboard.Bulk.labels` and shown by `AppState.bulkLabels()`): the ticked labels are what each
   item ends with, Enter proposes `RELABEL` with them in `Proposal.labels`, and the picker waits behind the confirmation
-  so Esc goes back to it. Keep the same confirm-first rule for any new change.
+  so Esc goes back to it. `I` (`Command.ASSIGNEES`) opens the same picker for the assignees: `BulkLabels` and
+  `PullPopup.Labels` carry a `Picking` (labels or assignees), whose `operation()` is `RELABEL` or `REASSIGN`; the
+  assignees' logins travel in `Proposal.labels` too, and `WorkItem.assignees` says what each item has. Keep the same confirm-first rule for any new change.
 - On the repository list, `space` marks up to `PickerState.MAX_MARKS` repositories. `s`, `x`, `a` and `v` go through
   `ListPlan`, which proposes a `RepoAction.Change` for the marks (or the cursor) or refuses it with the reason; the
   status bar offers a key only where `ListPlan.offer` would not refuse. `RepoAction.Bulk` is the popup: a fork

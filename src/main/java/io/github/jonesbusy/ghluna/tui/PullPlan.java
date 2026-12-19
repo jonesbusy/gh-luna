@@ -374,6 +374,7 @@ public final class PullPlan {
             case UNASSIGN -> "Remove you from the assignees of #" + pull.number() + "?";
             case RENAME -> "Rename #" + pull.number() + "?";
             case RELABEL -> "Change the labels of #" + pull.number() + "?";
+            case REASSIGN -> "Change the assignees of #" + pull.number() + "?";
             case EDIT_BODY -> "Change the description of #" + pull.number() + "?";
             case COMMENT -> "Post a comment on #" + pull.number() + "?";
             case HIDE_COMMENT -> "Hide a comment on #" + pull.number() + "?";
@@ -422,6 +423,16 @@ public final class PullPlan {
                 }
                 if (!labels.removed().isEmpty()) {
                     parts.add("remove " + String.join(", ", labels.removed()));
+                }
+                yield "On #" + number + ", " + String.join(" and ", parts) + "?";
+            }
+            case PullChange.Assignees assignees -> {
+                List<String> parts = new ArrayList<>();
+                if (!assignees.added().isEmpty()) {
+                    parts.add("assign " + String.join(", ", assignees.added()));
+                }
+                if (!assignees.removed().isEmpty()) {
+                    parts.add("unassign " + String.join(", ", assignees.removed()));
                 }
                 yield "On #" + number + ", " + String.join(" and ", parts) + "?";
             }
