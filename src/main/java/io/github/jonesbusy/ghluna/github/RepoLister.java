@@ -55,6 +55,9 @@ public class RepoLister {
      */
     static final int PARALLEL = 8;
 
+    /** Repositories a search gives in one answer, the most GitHub gives. */
+    public static final int FOUND = 100;
+
     private static final String USER = "/user";
 
     private static final DateTimeFormatter SAVED_AT =
@@ -232,30 +235,76 @@ public class RepoLister {
         Map<RepoRef, Instant> pushed = new HashMap<>();
         for (JsonNode body : bodies) {
             for (JsonNode node : body) {
-                String owner = node.path("owner").path("login").asText("");
-                String name = node.path("name").asText("");
-                if (owner.isEmpty() || name.isEmpty()) {
-                    continue;
-                }
-                RepoRef ref = new RepoRef(owner, name);
-                if (!seen.add(ref)) {
-                    continue;
-                }
-                repos.add(ref);
-                RepoFlags found = new RepoFlags(
-                        node.path("fork").asBoolean(false),
-                        node.path("archived").asBoolean(false),
-                        node.path("private").asBoolean(false));
-                if (found.any()) {
-                    flags.put(ref, found);
-                }
-                Instant at = Json.instant(node, "pushed_at");
-                if (!Instant.EPOCH.equals(at)) {
-                    pushed.put(ref, at);
-                }
+                described(node, flags, pushed).filter(seen::add).ifPresent(repos::add);
             }
         }
         return new RepoListing.Partial(login, token.source(), repos, flags, pushed);
+    }
+
+    /**
+     * Blocking. The first page of what GitHub's repository search finds for {@code terms}, {@link #FOUND} repositories
+     * in its best-match order, with how many it found in all. The terms are sent as they are. Not saved: each search is
+     * asked of GitHub, against the search rate limit.
+     *
+     * @throws SearchLimited when the search rate limit is spent
+     * @throws SignInRequired when there is no token
+     */
+    public FoundRepos search(String terms) throws IOException {
+        String path =
+                "/search/repositories?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8) + "&per_page=" + FOUND;
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            if ((response.status() == 403 || response.status() == 429)
+                    && response.limitResetAt().isPresent()) {
+                throw new SearchLimited(response.limitResetAt().get());
+            }
+            throw GitHubHttp.listFailure(response, path);
+        }
+        JsonNode body = response.json();
+        List<RepoRef> repos = new ArrayList<>();
+        Map<RepoRef, RepoFlags> flags = new HashMap<>();
+        Map<RepoRef, Instant> pushed = new HashMap<>();
+        Map<RepoRef, Integer> stars = new HashMap<>();
+        for (JsonNode node : body.path("items")) {
+            Optional<RepoRef> ref = described(node, flags, pushed);
+            if (ref.isPresent() && !stars.containsKey(ref.get())) {
+                repos.add(ref.get());
+                stars.put(ref.get(), node.path("stargazers_count").asInt(0));
+            }
+        }
+        return new FoundRepos(
+                repos,
+                flags,
+                pushed,
+                stars,
+                Math.max(repos.size(), body.path("total_count").asInt(0)));
+    }
+
+    /**
+     * The repository a node of GitHub's answer names, its flags and last push put in the maps; empty when it names
+     * none.
+     */
+    private static Optional<RepoRef> described(
+            JsonNode node, Map<RepoRef, RepoFlags> flags, Map<RepoRef, Instant> pushed) {
+        String owner = node.path("owner").path("login").asText("");
+        String name = node.path("name").asText("");
+        if (owner.isEmpty() || name.isEmpty()) {
+            return Optional.empty();
+        }
+        RepoRef ref = new RepoRef(owner, name);
+        RepoFlags found = new RepoFlags(
+                node.path("fork").asBoolean(false),
+                node.path("archived").asBoolean(false),
+                node.path("private").asBoolean(false));
+        if (found.any()) {
+            flags.put(ref, found);
+        }
+        Instant at = Json.instant(node, "pushed_at");
+        if (!Instant.EPOCH.equals(at)) {
+            pushed.put(ref, at);
+        }
+        return Optional.of(ref);
     }
 
     /** The organisations the signed-in user belongs to, for the scope dialog. */

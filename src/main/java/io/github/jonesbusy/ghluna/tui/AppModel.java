@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
@@ -112,6 +113,12 @@ public final class AppModel {
          * same request id.
          */
         record Load(long requestId, Path root, RepoScope scope) implements Effect {}
+
+        /**
+         * GitHub's repository search for the filter of the repository list, {@code terms} as {@link PickerSearch#terms}
+         * makes them, reported through {@link #onRepoSearch} or {@link #onRepoSearchFailed}. Read-only.
+         */
+        record SearchRepos(long requestId, String terms) implements Effect {}
 
         /** {@code root} is the scanned folder: a clone of {@code repo} found there is used when {@code path} is empty. */
         record LoadRepo(long requestId, RepoRef repo, Optional<Path> path, Path root) implements Effect {}
@@ -3050,6 +3057,9 @@ public final class AppModel {
      * GitHub's: typing ends, and GitHub's search is asked for the keyword instead of opening the item under the cursor.
      */
     private Optional<Effect> searchOnEnter() {
+        if (state.screen() == Screen.PICKER) {
+            return searchReposOnEnter();
+        }
         if (state.screen() != Screen.REPOSITORY) {
             return Optional.empty();
         }
@@ -3068,6 +3078,52 @@ public final class AppModel {
                 ? Math.max(1, pane.found().pages())
                 : 1;
         return Optional.of(searchList(pullRequests, pages));
+    }
+
+    /**
+     * Enter while the filter of the repository list is typed: typing ends, and GitHub's repository search is asked for
+     * the filter instead of opening the repository under the cursor, so a repository outside the scope can be found.
+     */
+    private Optional<Effect> searchReposOnEnter() {
+        PickerState picker = state.picker();
+        if (!picker.wantsSearch()) {
+            return Optional.empty();
+        }
+        stopTyping();
+        long id = nextId();
+        setPicker(state.picker().withSearch(picker.search().searching(picker.filter(), id)));
+        return Optional.of(new Effect.SearchRepos(id, PickerSearch.terms(picker.filter())));
+    }
+
+    /**
+     * What GitHub's repository search found for the filter, unless a newer search replaced it. The cursor stays on the
+     * repository it was on, or goes to the first one when it was on none.
+     */
+    public void onRepoSearch(long requestId, FoundRepos found) {
+        answerSearch(state.picker().search().answered(requestId, found));
+    }
+
+    /** GitHub's repository search failed: the list keeps its own matches and says why. */
+    public void onRepoSearchFailed(long requestId, String message) {
+        answerSearch(state.picker().search().failed(requestId, message));
+    }
+
+    private void answerSearch(PickerSearch search) {
+        PickerState before = state.picker();
+        if (search == before.search()) {
+            return;
+        }
+        PickerState next = before.withSearch(search).anchoredTo(before);
+        if (next.selected().isEmpty()) {
+            List<PickerState.Row> rows = next.rows();
+            for (int index = 0; index < rows.size(); index++) {
+                if (rows.get(index) instanceof PickerState.Row.Item) {
+                    next = next.withCursor(index);
+                    break;
+                }
+            }
+        }
+        setPicker(next);
     }
 
     /** Asks GitHub's search for the first {@code pages} pages of what it finds for the keyword of a tab. */
@@ -8249,7 +8305,9 @@ public final class AppModel {
             }
             return Effect.NONE;
         }
-        if (picker.filtering() || !picker.filter().isEmpty()) {
+        // Only on the list itself: a repository opened from a filtered list goes back to it as it was
+        if (state.screen() == Screen.PICKER
+                && (picker.filtering() || !picker.filter().isEmpty())) {
             setPicker(picker.withFilter("", false, 0));
             return Effect.NONE;
         }

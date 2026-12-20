@@ -63,6 +63,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   organisation of thousands of repositories is in within seconds, and it is saved: the next time, the saved list shows
   at once while GitHub confirms it, which an unchanged list does without counting against your rate limit. When GitHub
   cannot answer, the saved list stays and says how old it is.
+- **Find any repository:** `Enter` while typing the repository list's filter asks GitHub's repository search for the
+  keyword, so a repository of any owner can be found by name, its forks included, and opened on its repository screens
+  without cloning it (see [Repositories of any owner](configuration.md#repositories-of-any-owner)).
 - **Filter and sort every list:** `/` filters with GitHub-style qualifiers (`label:bug -is:draft`), and `S` sorts by
   date, number, title, author, labels, repository or last push. See
   [Filtering and sorting](configuration.md#filtering-and-sorting).

@@ -161,6 +161,10 @@
   so Esc goes back to it. `I` (`Command.ASSIGNEES`) opens the same picker for the assignees: `BulkLabels` and
   `PullPopup.Labels` carry a `Picking` (labels or assignees), whose `operation()` is `RELABEL` or `REASSIGN`; the
   assignees' logins travel in `Proposal.labels` too, and `WorkItem.assignees` says what each item has. Keep the same confirm-first rule for any new change.
+- On the repository list, Enter while the filter is typed (`PickerState.wantsSearch`) asks GitHub's repository search
+  (`Effect.SearchRepos`, `RepoLister.search`) instead of opening; `PickerState.search` (`PickerSearch`) holds the answer
+  for that keyword only, and `PickerState.visible` adds what it found under `PickerSearch.GROUP`. A found repository
+  opens as any repository that is not cloned does. The picker's filter is cleared by Esc only on the list itself.
 - On the repository list, `space` marks up to `PickerState.MAX_MARKS` repositories. `s`, `x`, `a` and `v` go through
   `ListPlan`, which proposes a `RepoAction.Change` for the marks (or the cursor) or refuses it with the reason; the
   status bar offers a key only where `ListPlan.offer` would not refuse. `RepoAction.Bulk` is the popup: a fork

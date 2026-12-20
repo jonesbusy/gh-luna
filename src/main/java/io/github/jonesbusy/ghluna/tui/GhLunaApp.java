@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -455,6 +456,8 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.Quit ignored -> quit();
             case AppModel.Effect.Load load ->
                 Thread.ofVirtual().name("gh-luna-load").start(() -> load(load));
+            case AppModel.Effect.SearchRepos search ->
+                Thread.ofVirtual().name("gh-luna-search-repos").start(() -> searchRepos(search));
             case AppModel.Effect.LoadRepo load ->
                 Thread.ofVirtual().name("gh-luna-repo").start(() -> loadRepo(load));
             case AppModel.Effect.Run operation -> {
@@ -706,6 +709,22 @@ public final class GhLunaApp extends ToolkitApp {
         }
         Items answer = items;
         post(() -> model.onMoreWork(load.requestId(), load.listsId(), load.pullRequests(), answer));
+    }
+
+    /** GitHub's repository search for the filter of the repository list; a spent search limit says when it searches again. */
+    private void searchRepos(AppModel.Effect.SearchRepos search) {
+        try {
+            FoundRepos found = lister.search(search.terms());
+            post(() -> model.onRepoSearch(search.requestId(), found));
+        } catch (SearchLimited limited) {
+            String message = "GitHub's search limit is spent until " + LIMIT_RESET.format(limited.resetAt());
+            post(() -> model.onRepoSearchFailed(search.requestId(), message));
+        } catch (SignInRequired needed) {
+            post(() -> model.onRepoSearchFailed(search.requestId(), "sign in to GitHub"));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onRepoSearchFailed(search.requestId(), message));
+        }
     }
 
     /** GitHub's search for the keyword of a tab; a spent search limit says when GitHub searches again. */
