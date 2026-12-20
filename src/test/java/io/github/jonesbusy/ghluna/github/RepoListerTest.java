@@ -49,6 +49,11 @@ class RepoListerTest {
             requests.add(exchange.getRequestMethod() + " " + path);
             int status;
             String body;
+            if (path.equals("/search/repositories")) {
+                requests.add(exchange.getRequestURI().getRawQuery());
+                search(exchange);
+                return;
+            }
             if (path.startsWith("/orgs/big")) {
                 big(exchange, path, query);
                 return;
@@ -135,6 +140,70 @@ class RepoListerTest {
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
         }
+    }
+
+    private int searchStatus = 200;
+
+    /** GitHub's repository search: an original, one of its forks, then the same original again on a moved page. */
+    private void search(HttpExchange exchange) throws IOException {
+        String body = searchStatus != 200 ? "{\"message\":\"API rate limit exceeded\"}" : """
+                {"total_count": 2417, "items": [
+                  {"name": "opencode", "owner": {"login": "anomalyco"}, "fork": false, "archived": false,
+                   "private": false, "stargazers_count": 41234, "pushed_at": "2026-12-19T10:00:00Z"},
+                  {"name": "opencode", "owner": {"login": "someone"}, "fork": true, "archived": true,
+                   "private": false, "stargazers_count": 3, "pushed_at": null},
+                  {"name": "opencode", "owner": {"login": "anomalyco"}, "fork": false, "stargazers_count": 41234}
+                ]}""";
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        if (searchStatus != 200) {
+            exchange.getResponseHeaders().add("X-RateLimit-Remaining", "0");
+            exchange.getResponseHeaders().add("X-RateLimit-Reset", "1797000000");
+        }
+        exchange.sendResponseHeaders(searchStatus, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    @Test
+    void searchFindsRepositoriesOfAnyOwnerInGitHubsOrder() throws IOException {
+        FoundRepos found = smallPages().search("opencode fork:true");
+
+        RepoRef original = new RepoRef("anomalyco", "opencode");
+        RepoRef fork = new RepoRef("someone", "opencode");
+        assertEquals(List.of(original, fork), found.repos());
+        assertEquals(2417, found.total());
+        assertEquals(41234, found.stars().get(original));
+        assertEquals(new RepoFlags(true, true, false), found.flags().get(fork));
+        assertFalse(found.flags().containsKey(original));
+        assertEquals(
+                java.time.Instant.parse("2026-12-19T10:00:00Z"), found.pushed().get(original));
+        assertFalse(found.pushed().containsKey(fork));
+        assertEquals(List.of("GET /search/repositories", "q=opencode+fork%3Atrue&per_page=100"), requests);
+    }
+
+    @Test
+    void aSpentSearchLimitSaysWhenGitHubSearchesAgain() {
+        searchStatus = 403;
+
+        SearchLimited limited = org.junit.jupiter.api.Assertions.assertThrows(
+                SearchLimited.class, () -> smallPages().search("x"));
+
+        assertEquals(java.time.Instant.ofEpochSecond(1797000000), limited.resetAt());
+    }
+
+    @Test
+    void searchWithoutATokenAsksToSignIn() {
+        RepoLister signedOut = new RepoLister(
+                Optional::empty,
+                () -> {},
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                new ListCache(cacheDir),
+                SMALL);
+
+        org.junit.jupiter.api.Assertions.assertThrows(SignInRequired.class, () -> signedOut.search("x"));
+        assertEquals(List.of(), requests);
     }
 
     private RepoLister smallPages() {

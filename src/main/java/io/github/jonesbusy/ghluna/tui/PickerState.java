@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +41,8 @@ import java.util.Set;
  * @param sort the order of the repositories inside each group
  * @param remembered clones made or found since the latest load started, which its scan may have missed
  * @param marked repositories marked with space for a change on several at once, at most {@link #MAX_MARKS}
+ * @param search what GitHub's repository search found for the filter, shown beside the list while the filter is the
+ *     keyword searched
  */
 public record PickerState(
         Path root,
@@ -58,7 +61,8 @@ public record PickerState(
         Set<RepoRef> gone,
         RepoSort sort,
         List<LocalClone> remembered,
-        List<RepoRef> marked) {
+        List<RepoRef> marked,
+        PickerSearch search) {
 
     /** The most repositories one change may act on: a bulk change runs one call or one deletion per repository. */
     public static final int MAX_MARKS = 20;
@@ -102,6 +106,7 @@ public record PickerState(
         sort = sort == null ? RepoSort.NAME : sort;
         remembered = remembered == null ? List.of() : List.copyOf(remembered);
         marked = marked == null ? List.of() : List.copyOf(marked);
+        search = search == null ? PickerSearch.NONE : search;
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
@@ -122,7 +127,8 @@ public record PickerState(
                 Set.of(),
                 RepoSort.NAME,
                 List.of(),
-                List.of());
+                List.of(),
+                PickerSearch.NONE);
     }
 
     public PickerState withLoad(long newRequestId) {
@@ -143,7 +149,8 @@ public record PickerState(
                 Set.of(),
                 sort,
                 List.of(),
-                marked);
+                marked,
+                search);
     }
 
     /**
@@ -168,7 +175,8 @@ public record PickerState(
                 gone,
                 sort,
                 List.of(),
-                marked);
+                marked,
+                search);
     }
 
     /** Without the clones in {@code folders}, deleted from the disk: their rows go before the scan says so. */
@@ -192,7 +200,8 @@ public record PickerState(
                 remembered.stream()
                         .filter(clone -> !folders.contains(clone.path()))
                         .toList(),
-                marked);
+                marked,
+                search);
     }
 
     /** The cursor on the repository it was on in {@code before}, when this list still has it. */
@@ -229,7 +238,8 @@ public record PickerState(
                 value,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     /** The scan's answer, with the clones remembered since the load started that it did not find yet. */
@@ -256,7 +266,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     /** A clone made or found here: listed now, and kept when the running scan answers without it. */
@@ -269,7 +280,7 @@ public record PickerState(
         kept.add(clone);
         return new PickerState(
                 root, requestId, scanned, list, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, gone, sort, kept, marked);
+                cursor, gone, sort, kept, marked, search);
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -294,7 +305,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     public PickerState withOwners(RepoListing.Owners found) {
@@ -315,7 +327,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     public PickerState withContext(Context value) {
@@ -336,7 +349,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     public PickerState withScope(RepoScope value) {
@@ -357,7 +371,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                List.of());
+                List.of(),
+                search);
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
@@ -378,7 +393,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     public PickerState withFolded(Set<String> value) {
@@ -399,7 +415,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     public PickerState withCursor(int newCursor) {
@@ -420,7 +437,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                marked);
+                marked,
+                search);
     }
 
     /** A new order keeps the cursor on the repository it was on. */
@@ -443,7 +461,8 @@ public record PickerState(
                 gone,
                 value,
                 remembered,
-                marked);
+                marked,
+                search);
         if (before.isEmpty()) {
             return next;
         }
@@ -488,7 +507,8 @@ public record PickerState(
                 gone,
                 sort,
                 remembered,
-                value);
+                value,
+                search);
     }
 
     public boolean isMarked(RepoRef repo) {
@@ -553,16 +573,84 @@ public record PickerState(
     public static final List<String> QUALIFIERS =
             List.of("owner:", "is:fork", "is:archived", "is:private", "is:public", "is:cloned", "is:gone");
 
+    /** With what GitHub's repository search found, or is finding, for the filter. */
+    public PickerState withSearch(PickerSearch value) {
+        return new PickerState(
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                sort,
+                remembered,
+                marked,
+                value);
+    }
+
+    /**
+     * Whether Enter should ask GitHub's repository search for the filter: it is typed, has terms GitHub answers, the
+     * scope asks GitHub, and the same search is not already on its way. A filter searched before is searched again.
+     */
+    public boolean wantsSearch() {
+        return filtering
+                && !context.open()
+                && !(scope instanceof RepoScope.Local)
+                && !(remote.orElse(null) instanceof RepoListing.NoToken)
+                && PickerSearch.searchable(filter)
+                && !(search.answers(filter) && search.isSearching());
+    }
+
     /**
      * The repositories the picker shows: {@link #entries()} narrowed by the filter, a {@link FilterQuery}. Plain words
      * match the full name, case-insensitively; {@code owner:} matches the owner, and {@code is:} takes {@code fork},
      * {@code archived}, {@code private}, {@code public}, {@code cloned} or {@code gone}.
+     *
+     * <p>Once GitHub's search answered the filter, what it found shows too: GitHub already matched it against the
+     * keyword, its description and topics included, so only gh-luna's own terms ({@link PickerSearch#onGitHub}) are
+     * checked again. A repository the list holds stays in its group; the others come last, under {@link
+     * PickerSearch#GROUP}, in GitHub's order.
      */
     public List<Entry> visible() {
         FilterQuery query = FilterQuery.parse(filter);
-        return entries().stream()
-                .filter(entry -> query.matches(entry, PickerState::matchesText, PickerState::matchesQualifier))
-                .toList();
+        List<Entry> listed = entries();
+        List<RepoRef> found = search.reposFor(filter);
+        if (found.isEmpty()) {
+            return listed.stream()
+                    .filter(entry -> query.matches(entry, PickerState::matchesText, PickerState::matchesQualifier))
+                    .toList();
+        }
+        Set<RepoRef> searched = Set.copyOf(found);
+        FilterQuery ownTerms = query.only(term -> !PickerSearch.onGitHub(term));
+        List<Entry> kept = new ArrayList<>(listed.stream()
+                .filter(entry -> query.matches(entry, PickerState::matchesText, PickerState::matchesQualifier)
+                        || (searched.contains(entry.repo())
+                                && ownTerms.matches(entry, PickerState::matchesText, PickerState::matchesQualifier)))
+                .toList());
+        Set<RepoRef> held = new HashSet<>();
+        listed.forEach(entry -> held.add(entry.repo()));
+        Map<RepoRef, RepoFlags> flags = search.found().orElseThrow().flags();
+        for (RepoRef repo : found) {
+            Entry entry = new Entry(
+                    repo,
+                    RepoCatalog.Source.API,
+                    Optional.empty(),
+                    false,
+                    PickerSearch.GROUP,
+                    flags.getOrDefault(repo, RepoFlags.NONE));
+            if (held.add(repo) && ownTerms.matches(entry, PickerState::matchesText, PickerState::matchesQualifier)) {
+                kept.add(entry);
+            }
+        }
+        return kept;
     }
 
     private static boolean matchesText(Entry entry, FilterQuery.Term term) {
@@ -590,7 +678,8 @@ public record PickerState(
 
     /** When GitHub says the repository was last pushed to, if it was listed. */
     private Optional<Instant> pushed(Entry entry) {
-        return found().map(listing -> listing.pushed().get(entry.repo()));
+        return found().map(listing -> listing.pushed().get(entry.repo()))
+                .or(() -> search.found().map(answer -> answer.pushed().get(entry.repo())));
     }
 
     /**

@@ -114,6 +114,32 @@ the list back as it was. `Enter` while typing always searches, a keyword already
 list. Search results are not saved. GitHub allows 30
 searches a minute: when they are spent, the tab says until when.
 
+### Repositories of any owner
+
+The repository list holds your clones and the repositories of its scope. To reach one of another owner without
+knowing its owner, type a keyword after `/` and press `Enter`: gh-luna asks GitHub's repository search for it. What
+GitHub finds shows beside the list's own matches, a repository the list holds in its group and the others under
+`Found on GitHub`, in GitHub's best-match order with their stars (`★ 41.2k`), so the original project comes before its
+forks. `Enter` on one opens it on its repository screens without cloning it, and `Esc` there comes back to the
+search. The tile title counts what GitHub found (`2417 found on GitHub`). The `local` scope asks GitHub for nothing,
+so it does not search.
+
+The keyword is GitHub's language, with the list's qualifiers turned into GitHub's:
+
+- A word matches the name, the description and the topics on GitHub, so a result can show without the word in its
+  name.
+- Forks are found too, unless the keyword says otherwise: `is:fork` finds forks only, `-is:fork` leaves them out.
+- `owner:` is sent as `user:`, `is:archived` as `archived:true` and `-is:archived` as `archived:false`; `is:private`
+  and `is:public` go as they are. Qualifiers the list does not know, such as `language:`, `topic:` or `stars:>100`,
+  are sent as typed.
+- `is:cloned` and `is:gone` are gh-luna's own: they are left out of the search and checked on what GitHub found. A
+  keyword made of these only is not searched.
+
+GitHub gives its 100 best matches; when it found more, a line under the keyword says so: narrow the keyword to reach
+the others. Another keyword shows the list's own matches until `Enter` searches it, `Enter` again once typing ends
+opens the repository under the cursor, and `Esc` on the list clears the keyword and the search with it. Search
+results are not saved, and count against the same 30 searches a minute.
+
 ## Stale items
 
 A pull request or issue is stale when nobody updated it in the month before its list was read. Each dashboard tile,

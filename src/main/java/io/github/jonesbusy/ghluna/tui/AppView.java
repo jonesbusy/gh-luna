@@ -34,6 +34,7 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
@@ -520,6 +521,7 @@ public final class AppView {
         if (picker.filtering() || !picker.filter().isEmpty()) {
             list.add(filterLine(picker));
         }
+        repoSearchLine(picker).ifPresent(list::add);
         List<PickerState.Row> rows = picker.rows();
         if (rows.isEmpty()) {
             list.addAll(emptyList(picker));
@@ -533,9 +535,48 @@ public final class AppView {
                         + (picker.sort() == RepoSort.NAME
                                 ? ""
                                 : " · by " + picker.sort().label())
+                        + foundNote(picker)
                         + markedNote(picker);
         return column(contextTile, tile("Repositories", note, true, lines(list)).fill())
                 .fill();
+    }
+
+    /**
+     * The line under the filter of the repository list: GitHub's repository search under way, why it failed, that it
+     * found more than it gives, or that Enter asks it.
+     */
+    private Optional<Line> repoSearchLine(PickerState picker) {
+        PickerSearch search = picker.search();
+        String keyword = picker.filter();
+        if (search.answers(keyword)) {
+            if (search.isSearching()) {
+                return Optional.of(pending("Searching GitHub for repositories matching \"" + keyword + "\""));
+            }
+            if (search.failure().isPresent()) {
+                return Optional.of(
+                        warning("Cannot search GitHub: " + search.failure().get()));
+            }
+            FoundRepos found = search.found().orElseThrow();
+            if (found.total() > found.repos().size()) {
+                return Optional.of(line(
+                        "GitHub gives its best " + found.repos().size() + " of " + found.total()
+                                + ": narrow the keyword",
+                        theme.label()));
+            }
+            return Optional.empty();
+        }
+        if (picker.wantsSearch()) {
+            return Optional.of(line("Enter searches all of GitHub's repositories", theme.label()));
+        }
+        return Optional.empty();
+    }
+
+    /** How many repositories GitHub's search found for the filter, after the count of the list. */
+    private static String foundNote(PickerState picker) {
+        if (!picker.search().shownFor(picker.filter())) {
+            return "";
+        }
+        return " · " + picker.search().found().orElseThrow().total() + " found on GitHub";
     }
 
     /** How many repositories are marked, and when no more can be. */
@@ -562,7 +603,12 @@ public final class AppView {
                 case PickerState.Row.Header header -> groupHeader(header, selected, inner);
                 case PickerState.Row.Item item ->
                     entryRow(
-                            item.entry(), selected, picker.isMarked(item.entry().repo()), inner);
+                            item.entry(),
+                            selected,
+                            picker.isMarked(item.entry().repo()),
+                            picker.search()
+                                    .starsFor(picker.filter(), item.entry().repo()),
+                            inner);
             };
             lines.add(MouseMap.picking(row, Optional.empty(), index));
         }
@@ -732,7 +778,8 @@ public final class AppView {
             return List.of(pending("Looking for clones and repositories"));
         }
         if (!picker.filter().isEmpty()) {
-            return List.of(line("No repository matches \"" + picker.filter() + "\".", theme.label()));
+            String either = picker.search().shownFor(picker.filter()) ? " on GitHub either" : "";
+            return List.of(line("No repository matches \"" + picker.filter() + "\"" + either + ".", theme.label()));
         }
         if (picker.loadingRemote()) {
             return List.of(pending("No local clones in this folder. Waiting for GitHub."));
@@ -760,9 +807,13 @@ public final class AppView {
      * colour. Where
      * it was found goes without saying: the group it sits under says it.
      */
-    private Line entryRow(Entry entry, boolean selected, boolean marked, int inner) {
+    private Line entryRow(Entry entry, boolean selected, boolean marked, Optional<Integer> stars, int inner) {
         List<Span> flags = new ArrayList<>();
+        stars.ifPresent(count -> flags.add(quiet("★ " + starCount(count))));
         if (entry.flags().privateRepo()) {
+            if (!flags.isEmpty()) {
+                flags.add(quiet(" · "));
+            }
             flags.add(Span.styled("private", Style.EMPTY.fg(theme.restricted())));
         }
         if (entry.flags().fork()) {
@@ -796,6 +847,17 @@ public final class AppView {
                 Span.styled(fit(entry.repo().fullName(), nameWidth) + " ", Style.EMPTY)));
         spans.addAll(flags);
         return selectable(spans, selected, inner);
+    }
+
+    /** A star count as GitHub shows it: {@code 950}, {@code 12.3k}, {@code 120k}. */
+    static String starCount(int count) {
+        if (count < 1000) {
+            return Integer.toString(count);
+        }
+        if (count < 100_000) {
+            return String.format(Locale.ROOT, "%.1fk", count / 1000.0).replace(".0k", "k");
+        }
+        return count / 1000 + "k";
     }
 
     // Repository
@@ -4282,7 +4344,7 @@ public final class AppView {
             return KeyMap.CONTEXT_HINTS;
         }
         if (picker.filtering()) {
-            return KeyMap.FILTER_HINTS;
+            return picker.wantsSearch() ? KeyMap.SEARCH_HINTS : KeyMap.FILTER_HINTS;
         }
         Optional<Entry> selected = picker.selected();
         boolean fork = selected.map(entry -> entry.flags().fork()).orElse(false);
