@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.github;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
@@ -9,6 +10,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -379,6 +381,57 @@ public class RepoInfoClient {
         ObjectNode body = GitHubHttp.JSON.createObjectNode();
         body.put("visibility", privateRepo ? "private" : "public");
         patchRepository(repo, body, privateRepo ? "make private" : "make public");
+    }
+
+    /** GitHub's limit on the topics of one repository. */
+    public static final int TOPIC_LIMIT = 20;
+
+    /** Blocking. The topics of {@code repo}, in GitHub's order. */
+    public List<String> topics(RepoRef repo) throws IOException {
+        return names(http.send("GET", "/repos/" + repo.fullName() + "/topics", Optional.empty()));
+    }
+
+    /**
+     * Blocking. Adds {@code topic} to {@code repo}, or removes it with {@code add} false, and returns the topics GitHub
+     * then has. GitHub only replaces the whole list, so the topics are read again first: a topic someone else changed
+     * meanwhile is kept, and a change already made is reported rather than sent.
+     */
+    public List<String> changeTopic(RepoRef repo, String topic, boolean add) throws IOException {
+        List<String> current = topics(repo);
+        List<String> next = new ArrayList<>(current);
+        if (add) {
+            if (current.contains(topic)) {
+                throw new IOException(repo.fullName() + " already has the topic " + topic);
+            }
+            if (current.size() >= TOPIC_LIMIT) {
+                throw new IOException(
+                        repo.fullName() + " already has " + TOPIC_LIMIT + " topics, the most GitHub allows");
+            }
+            next.add(topic);
+        } else if (!next.remove(topic)) {
+            throw new IOException(repo.fullName() + " no longer has the topic " + topic);
+        }
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        ArrayNode names = body.putArray("names");
+        next.forEach(names::add);
+        String path = "/repos/" + repo.fullName() + "/topics";
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "PUT", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.ok()) {
+            JsonNode reply = response.json();
+            return reply.has("names") ? names(reply) : List.copyOf(next);
+        }
+        if (response.status() == 403 || response.status() == 404) {
+            throw new IOException("GitHub refused to change the topics of " + repo.fullName()
+                    + ": it needs admin rights on the repository");
+        }
+        throw GitHubHttp.failure(response, path);
+    }
+
+    private static List<String> names(JsonNode reply) {
+        List<String> found = new ArrayList<>();
+        reply.path("names").forEach(name -> found.add(name.asText("")));
+        return found.stream().filter(name -> !name.isEmpty()).toList();
     }
 
     private void patchRepository(RepoRef repo, ObjectNode body, String what) throws IOException {

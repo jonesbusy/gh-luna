@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Open  │ ? Delete feature/login locally and on origin?                │       │
-╰───────│ ✗ Unmerged: work that is on no other branch or tag is lost.  │───────╯
-╭ Files │ ! An open pull request from this branch closes on GitHub.    │───────╮
-│ ▶ src/│                                                              │       │
-│ README│  enter  confirm    esc  cancel                               │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│ ✗ Unmerged: work that is on no other branch or tag is lost.  │       │
+╰───────│ ! An open pull request from this branch closes on GitHub.    │───────╯
+╭ Files │                                                              │───────╮
+│ ▶ src/│  enter  confirm    esc  cancel                               │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

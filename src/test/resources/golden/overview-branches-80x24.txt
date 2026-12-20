@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Switch, create or delete a branch ───────────────────────────╮       │
 │ Open  │ branch  feat▏                                                │       │
-╰───────│  feature/login   local                                       │───────╯
-╭ Files │› feature/logout  local                                       │───────╮
-│ ▶ src/│  + new branch feat                                           │       │
-│ README│ enter switch · space mark · del delete · esc close           │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│  feature/login   local                                       │       │
+╰───────│› feature/logout  local                                       │───────╯
+╭ Files │  + new branch feat                                           │───────╮
+│ ▶ src/│ enter switch · space mark · del delete · esc close           │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

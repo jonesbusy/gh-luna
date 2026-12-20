@@ -8,11 +8,11 @@
 │ Fork  │ ? Delete 3 branches locally and on origin?                   │       │
 │ Defaul│   feature/login   locally and on origin                      │       │
 │ Open  │   local-only      locally                                    │       │
-╰───────│   renovate/maven  on origin                                  │───────╯
-╭ Files │ ✗ Unmerged: work that is on no other branch or tag is lost.  │───────╮
-│ ▶ src/│ ! An open pull request from any of these branches closes on  │       │
-│ README│ GitHub.                                                      │       │
-│       │                                                              │       │
+│ Topics│   renovate/maven  on origin                                  │       │
+╰───────│ ✗ Unmerged: work that is on no other branch or tag is lost.  │───────╯
+╭ Files │ ! An open pull request from any of these branches closes on  │───────╮
+│ ▶ src/│ GitHub.                                                      │       │
+│ README│                                                              │       │
 │       │  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

@@ -10,6 +10,7 @@ public sealed interface RepoInfo {
     /**
      * @param parent the repository this one was forked from
      * @param source the root of the fork network, when it differs from the parent's
+     * @param topics the repository's topics, once read: empty when they could not be, which is not "no topic"
      */
     record Details(
             RepoRef repo,
@@ -17,16 +18,32 @@ public sealed interface RepoInfo {
             Optional<RepoRef> parent,
             String defaultBranch,
             Optional<RepoRef> source,
-            boolean archived)
+            boolean archived,
+            Optional<List<String>> topics)
             implements RepoInfo {
 
         public Details {
             parent = parent == null ? Optional.empty() : parent;
             source = source == null ? Optional.empty() : source;
+            topics = topics == null ? Optional.empty() : topics.map(List::copyOf);
+        }
+
+        public Details(
+                RepoRef repo,
+                boolean fork,
+                Optional<RepoRef> parent,
+                String defaultBranch,
+                Optional<RepoRef> source,
+                boolean archived) {
+            this(repo, fork, parent, defaultBranch, source, archived, Optional.empty());
         }
 
         public Details(RepoRef repo, boolean fork, Optional<RepoRef> parent, String defaultBranch) {
             this(repo, fork, parent, defaultBranch, Optional.empty(), false);
+        }
+
+        public Details withTopics(List<String> value) {
+            return new Details(repo, fork, parent, defaultBranch, source, archived, Optional.of(value));
         }
 
         /** Where a fork comes from: the parent, then the source when it is another repository. Empty when not a fork. */

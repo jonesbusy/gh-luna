@@ -8,6 +8,7 @@
 │ Fork      fork of upstream/gh-luna                                           │
 │ Default   main                                                               │
 │ Open      2 pull requests · 1 issue                                          │
+│ Topics    asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 9 ─────────────────────────────────────────────────────────────────────╮
 │ ▼ src/ •                                                                     │
@@ -18,7 +19,6 @@
 │ │   └─Draft.java U                                                           │
 │ └─▶ test/                                                                    │
 │ README.md M                                                                  │
-│ pom.xml D                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  3 changed files, 1 untracked file: commit them (C) or stash them to update
   esc  back  C  commit all  space  mark  b  branch  ?  help  q  quit    ✓ 13:00

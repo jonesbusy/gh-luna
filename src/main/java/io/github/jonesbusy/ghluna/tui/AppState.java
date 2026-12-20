@@ -465,7 +465,8 @@ public record AppState(
                 || repoPopup()
                         .filter(RepoPopup.GitHubBranches.class::isInstance)
                         .isPresent()
-                || repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
+                || repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()
+                || repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
             return true;
         }
         return switch (screen) {

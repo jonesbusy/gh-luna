@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Open  ╭ Confirm ─────────────────────────────────────────────────────╮       │
-╰───────│ ? Push the tag v1.2.0 to origin? Only this tag is pushed,    │───────╯
-╭ Files │ and a workflow triggered by tags may start.                  │───────╮
-│ ▶ src/│                                                              │       │
-│ README│  enter  confirm    esc  cancel                               │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│ ? Push the tag v1.2.0 to origin? Only this tag is pushed,    │       │
+╰───────│ and a workflow triggered by tags may start.                  │───────╯
+╭ Files │                                                              │───────╮
+│ ▶ src/│  enter  confirm    esc  cancel                               │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

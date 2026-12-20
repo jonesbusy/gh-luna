@@ -407,6 +407,28 @@ class KeyMapTest {
     }
 
     @Test
+    void lEditsTheTopicsOnTheOverviewOnly() {
+        assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('l'), KeyMap.Mode.BROWSE));
+        assertTrue(KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.empty(), false, false, "repos")
+                .contains(new KeyMap.Hint("l", "topics")));
+        assertFalse(KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "repos")
+                .contains(new KeyMap.Hint("l", "topics")));
+        assertEquals(
+                List.of(
+                        new KeyMap.Hint("enter", "add"),
+                        new KeyMap.Hint("↑↓", "choose"),
+                        new KeyMap.Hint("esc", "close")),
+                KeyMap.topicHints(true, false));
+        assertEquals(
+                List.of(
+                        new KeyMap.Hint("type", "a topic"),
+                        new KeyMap.Hint("del", "remove"),
+                        new KeyMap.Hint("↑↓", "choose"),
+                        new KeyMap.Hint("esc", "close")),
+                KeyMap.topicHints(false, true));
+    }
+
+    @Test
     void hintsMatchBindings() {
         for (KeyMap.Hint hint : KeyMap.PICKER_HINTS) {
             if (hint.key().length() == 1) {

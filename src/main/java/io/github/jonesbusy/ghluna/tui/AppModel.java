@@ -300,6 +300,15 @@ public final class AppModel {
          */
         record Watch(long requestId, RepoRef repo, Subscription state) implements Effect {}
 
+        /** The topics of a repository, for the topics popup: reported through {@link #onTopics}. Read-only. */
+        record LoadTopics(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * Adds a topic to a repository or removes one, once the user confirmed it in the topics popup. Reported through
+         * {@link #onTopicChanged} or {@link #onTopicRefused}.
+         */
+        record ChangeTopic(long requestId, RepoRef repo, String topic, boolean add) implements Effect {}
+
         /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
 
@@ -1433,6 +1442,9 @@ public final class AppModel {
                             || state.repoPopup()
                                     .filter(RepoPopup.Tags.class::isInstance)
                                     .isPresent()
+                            || state.repoPopup()
+                                    .filter(RepoPopup.Topics.class::isInstance)
+                                    .isPresent()
                     ? text.replaceAll("\\s+", "")
                     : text.strip().replaceAll("\\s*\\R\\s*", " ");
             line.codePoints().forEach(this::type);
@@ -2530,6 +2542,9 @@ public final class AppModel {
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
             return setRepoPopup(Optional.of(tags.withFilter(tags.filter() + text)));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
+            return setRepoPopup(Optional.of(topics.withFilter(topics.filter() + text)));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
@@ -4756,6 +4771,7 @@ public final class AppModel {
                     case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
                     case RepoPopup.Tags tags -> tags.requestId() == requestId;
                     case RepoPopup.NewTag ignored -> false;
+                    case RepoPopup.Topics topics -> topics.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -4785,10 +4801,14 @@ public final class AppModel {
             case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
             case RepoPopup.Tags tags -> tagsCommand(tags, command);
             case RepoPopup.NewTag tag -> newTagCommand(tag, command);
+            case RepoPopup.Topics topics -> topicsCommand(topics, command);
         };
     }
 
     private Effect editLabels() {
+        if (onOverview() && !state.helpVisible()) {
+            return openTopics();
+        }
         return popupAllowed()
                 ? openLabels()
                 : !state.helpVisible() && onItemList() ? openBulkLabels(Picking.LABELS) : Effect.NONE;
@@ -5161,6 +5181,108 @@ public final class AppModel {
                 .filter(RepoPopup.Tags.class::isInstance)
                 .map(RepoPopup.Tags.class::cast)
                 .filter(tags -> tags.running().filter(id -> id == requestId).isPresent());
+    }
+
+    // Topics
+
+    /** l on the overview: the repository's topics, read again from GitHub. */
+    private Effect openTopics() {
+        OpenRepo open = state.open();
+        long id = nextId();
+        setOpen(open.withProposed(Optional.empty()).withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.Topics.loading(id)));
+        return new Effect.LoadTopics(id, open.repo());
+    }
+
+    /**
+     * The topics: typing filters, Enter on a typed name the repository lacks proposes adding it, Delete proposes removing
+     * the topic under the cursor, and Enter in the confirmation sends the change. Esc clears the filter, then closes.
+     */
+    private Effect topicsCommand(RepoPopup.Topics topics, Command command) {
+        if (topics.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (topics.proposed().isPresent()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> startTopicChange(topics, topics.proposed().get());
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(topics.proposing(Optional.empty())));
+                default -> Effect.NONE;
+            };
+        }
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        String filter = topics.filter();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(topics.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(topics.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(topics.moved(-page)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(topics.moved(page)));
+            case HOME -> setRepoPopup(Optional.of(topics.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(topics.moved(FAR)));
+            case BACKSPACE ->
+                filter.isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(topics.withFilter(
+                                filter.substring(0, filter.offsetByCodePoints(filter.length(), -1)))));
+            case CLOSE_OVERLAY ->
+                filter.isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(Optional.of(topics.withFilter("")));
+            case OPEN ->
+                topics.onNew()
+                        ? setRepoPopup(Optional.of(topics.proposing(Optional.of(
+                                new RepoPopup.Topics.Change(topics.newName().orElseThrow(), true)))))
+                        : Effect.NONE;
+            case DELETE ->
+                topics.selected()
+                        .map(topic -> setRepoPopup(
+                                Optional.of(topics.proposing(Optional.of(new RepoPopup.Topics.Change(topic, false))))))
+                        .orElse(Effect.NONE);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the confirmation of a topic change: the only place a repository's topics change. */
+    private Effect startTopicChange(RepoPopup.Topics topics, RepoPopup.Topics.Change change) {
+        long id = nextId();
+        setRepoPopup(Optional.of(topics.started(id)));
+        return new Effect.ChangeTopic(id, state.open().repo(), change.topic(), change.add());
+    }
+
+    public void onTopics(long requestId, List<String> topics) {
+        updateRepoPopup(requestId, RepoPopup.Topics.class, popup -> popup.withTopics(topics));
+    }
+
+    public void onTopicsFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId, RepoPopup.Topics.class, popup -> popup.withFailure("Cannot read the topics: " + message));
+    }
+
+    /** GitHub has the change: the popup and the overview both show the topics it now has. */
+    public void onTopicChanged(long requestId, List<String> topics, String message) {
+        runningTopicChange(requestId).ifPresent(popup -> {
+            setRepoPopup(Optional.of(popup.changed(topics, popup.proposed().orElseThrow(), message)));
+            if (state.open().info().orElse(null) instanceof RepoInfo.Details details) {
+                setOpen(state.open().withInfo(details.withTopics(topics)));
+            }
+        });
+    }
+
+    /** GitHub refused the change: the topics stay as they were, with its reason. */
+    public void onTopicRefused(long requestId, String message) {
+        runningTopicChange(requestId)
+                .ifPresent(popup -> setRepoPopup(Optional.of(popup.refused("Not changed: " + message))));
+    }
+
+    private Optional<RepoPopup.Topics> runningTopicChange(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Topics.class::isInstance)
+                .map(RepoPopup.Topics.class::cast)
+                .filter(topics -> topics.running().filter(id -> id == requestId).isPresent());
     }
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */
@@ -6726,7 +6848,22 @@ public final class AppModel {
     /** The facts from GitHub, for the repository on screen. */
     public void onRepoInfo(long requestId, RepoInfo info) {
         if (isCurrent(requestId)) {
+            // A refresh keeps the topics shown until they are read again
+            Optional<List<String>> shown = state.open()
+                    .info()
+                    .filter(RepoInfo.Details.class::isInstance)
+                    .flatMap(old -> ((RepoInfo.Details) old).topics());
+            if (info instanceof RepoInfo.Details details && details.topics().isEmpty() && shown.isPresent()) {
+                info = details.withTopics(shown.get());
+            }
             setOpen(state.open().withInfo(info));
+        }
+    }
+
+    /** The repository's topics, read after its facts, for the overview. */
+    public void onRepoTopics(long requestId, List<String> topics) {
+        if (isCurrent(requestId) && state.open().info().orElse(null) instanceof RepoInfo.Details details) {
+            setOpen(state.open().withInfo(details.withTopics(topics)));
         }
     }
 

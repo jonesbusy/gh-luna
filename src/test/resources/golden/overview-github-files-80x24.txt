@@ -8,13 +8,13 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Open      0 pull requests · 0 issues                                         │
+│ Topics    asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 4 · main ──────────────────────────────────────────────────────────────╮
 │ ▶ .github/                                                                   │
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
 │ pom.xml                                                                      │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

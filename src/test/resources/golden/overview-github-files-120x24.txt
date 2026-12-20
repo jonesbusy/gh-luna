@@ -3,6 +3,7 @@
 │ Path      not cloned yet                                 ││ Fork      not a fork                                     │
 │ Branch    no clone                                       ││ Default   main                                           │
 │ Changes                                                  ││ Open      0 pull requests · 0 issues                     │
+│                                                          ││ Topics    asking GitHub                                  │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
 ╭ Files 6 · main ──────────────────────────────╮╭ README.md ───────────────────────────────────────────────────────────╮
 │ ▶ .github/                                   ││ gh-luna                                                              │
@@ -19,6 +20,5 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 │                                              ││                                                                      │
-│                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-  esc  back  c  clone  b  branch  tab  pull requests  L  history  T  tags  R  readme  ?  help  q  quit          ✓ 13:00
+  esc  back  c  clone  b  branch  tab  pull requests  L  history  T  tags  l  topics  ?  help  q  quit          ✓ 13:00

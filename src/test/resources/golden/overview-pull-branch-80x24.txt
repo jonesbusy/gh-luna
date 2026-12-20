@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Open  ╭ Confirm ─────────────────────────────────────────────────────╮       │
-╰───────│ ? Update feature with 1 new commit from origin/feature?      │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Topics│ ? Update feature with 1 new commit from origin/feature?      │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  confirm    esc  cancel                               │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -302,6 +302,24 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /**
+     * The topics: Enter adds the typed name ({@code add}), Delete removes the topic under the cursor ({@code remove}).
+     */
+    public static List<Hint> topicHints(boolean add, boolean remove) {
+        List<Hint> hints = new ArrayList<>();
+        if (add) {
+            hints.add(new Hint("enter", "add"));
+        } else {
+            hints.add(new Hint("type", "a topic"));
+        }
+        if (remove) {
+            hints.add(new Hint("del", "remove"));
+        }
+        hints.add(new Hint("↑↓", "choose"));
+        hints.add(new Hint("esc", "close"));
+        return List.copyOf(hints);
+    }
+
     /** The new pull request form: Tab goes through its fields, ← → switch the target on its row. */
     public static final List<Hint> NEW_PULL_HINTS =
             List.of(new Hint("ctrl+s", "done"), new Hint("tab", "next field"), new Hint("esc", "back"));
@@ -833,6 +851,7 @@ public final class KeyMap {
                 hints.add(new Hint("L", "history"));
             }
             hints.add(new Hint("T", "tags"));
+            hints.add(new Hint("l", "topics"));
         }
         // The actions and releases tabs' own keys go before refresh: the bar is cut from its end
         if (section == Section.ACTIONS) {
@@ -1246,7 +1265,7 @@ public final class KeyMap {
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
             new Hint("e I M W", "Inbox: done, read, unsubscribe; W: watch"),
-            new Hint("v e l g C b", "Diff, title, labels, Copilot, checks, branch"),
+            new Hint("v e l g C b", "Diff, title, labels or topics, Copilot, checks"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"));
 
@@ -1471,6 +1490,7 @@ public final class KeyMap {
         if (event.isChar('e') || event.isChar('E')) {
             return Command.EDIT_TITLE;
         }
+        // l edits the topics on the overview, and the labels elsewhere: the model tells them apart
         if (event.isChar('l')) {
             return Command.EDIT_LABELS;
         }

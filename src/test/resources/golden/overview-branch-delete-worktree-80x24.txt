@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Delete a branch ─────────────────────────────────────────────╮       │
 │ Open  │ branch  side                                                 │       │
-╰───────│ ! side is in a worktree: remove it to delete it here         │───────╯
-╭ Files │   git worktree remove /work/gh-luna-side                     │───────╮
-│ ▶ src/│› Delete on origin  ✓ merged                                  │       │
-│ README│ enter delete, after a confirmation · esc back                │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│ ! side is in a worktree: remove it to delete it here         │       │
+╰───────│   git worktree remove /work/gh-luna-side                     │───────╯
+╭ Files │› Delete on origin  ✓ merged                                  │───────╮
+│ ▶ src/│ enter delete, after a confirmation · esc back                │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

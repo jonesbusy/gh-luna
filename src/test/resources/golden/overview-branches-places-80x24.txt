@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Switch, create or delete a branch ───────────────────────────╮       │
 │ Open  │ branch  ▏                                                    │       │
-╰───────│› feature/login   local · origin ! gone                       │───────╯
-╭ Files │  local-only      local                                       │───────╮
-│ ▶ src/│  main            current · origin · upstream                 │       │
-│ README│  renovate/maven  origin                                      │       │
-│       │ enter switch · space mark · del delete · esc close           │       │
+│ Topics│› feature/login   local · origin ! gone                       │       │
+╰───────│  local-only      local                                       │───────╯
+╭ Files │  main            current · origin · upstream                 │───────╮
+│ ▶ src/│  renovate/maven  origin                                      │       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

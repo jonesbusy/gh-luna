@@ -55,7 +55,7 @@ on the marked items, or the one under the cursor.
 | `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive) |
 | `i` / `u` | Add / remove yourself as an assignee. Other assignees stay |
 | `I` | Edit assignees among the users the repository lets be assigned: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked assignees. In the inbox, `I` marks read |
-| `l` | Edit labels: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked labels |
+| `l` | Edit labels: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked labels. On the overview, the repository's topics instead: type a name to add it, `Delete` removes the topic under the cursor, each after a confirmation |
 | `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it). Overview of a clone, or the file viewer: open the file in your editor (see [Editor](configuration.md#editor)) |
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. On the overview, cloned or not: move the keys to the README tile and back (see below). Elsewhere, `R` refreshes as `r` does |
@@ -90,7 +90,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `B` | Overview of a clone: pull the branch you are on from its upstream (fast-forward only), to bring in commits pushed there. On a pull request, as `b` |
 | `b` | File viewer: blame the file, who last changed each line (`↑` `↓` move along the lines, `Enter` shows the commit of the line, `o` opens it on GitHub, `b` or `Esc` goes back to the plain file). Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes. Overview of a repository that is not cloned, or the commit history (`L`): list the branches on GitHub with how far each is ahead of and behind the default branch (type to filter). `Enter` shows the files of one on the overview, or lists its commits in the history |
 | `space` | Branch picker: mark the branch under the cursor for a deletion, or unmark it. Never the default branch |
-| `Delete` | Issue relationships (`K`): propose removing the one under the cursor. Branch picker: the ways to delete the marked branches, or the one under the cursor (locally, on a remote, or both), each marked `merged` or `unmerged` (work lost). `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch, and a branch another worktree holds only on its remote |
+| `Delete` | Issue relationships (`K`): propose removing the one under the cursor. Topics (`l` on the overview): propose removing the topic under the cursor. Branch picker: the ways to delete the marked branches, or the one under the cursor (locally, on a remote, or both), each marked `merged` or `unmerged` (work lost). `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch, and a branch another worktree holds only on its remote |
 | `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
 | `C` | Overview of a clone: commit the marked files, or every change when none is marked. Write the message (`Tab` moves to the details), `Ctrl+S` proposes the commit, `Enter` confirms. Git's hooks run |
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
@@ -131,6 +131,8 @@ browser either: `o` does.
   clears the filter, then goes back).
 - **Tags (`T`) of a clone:** on a typed name no tag has, open the new tag form; on a tag the remote lacks, propose its
   push. Either waits for `Enter` in the confirmation (`Esc` clears the filter, then goes back).
+- **Topics (`l` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change
+  waits for `Enter` in the confirmation (`Esc` clears the filter, then closes).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
   opens it in your editor). The README shows laid out from Markdown, as on GitHub; `e` still edits it and `b` blames
   its source lines.
