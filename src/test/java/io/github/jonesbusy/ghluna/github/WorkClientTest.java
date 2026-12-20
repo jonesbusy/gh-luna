@@ -44,6 +44,7 @@ class WorkClientTest {
     private final List<String> queries = new ArrayList<>();
     private final List<String> ifNoneMatch = new ArrayList<>();
     private final List<String> asked = new ArrayList<>();
+    private final java.util.Set<String> failing = new java.util.HashSet<>();
 
     @BeforeEach
     void startServer() throws IOException {
@@ -63,6 +64,10 @@ class WorkClientTest {
             if (sent != null) {
                 ifNoneMatch.add(sent);
             }
+            if (failing.contains(path)) {
+                respond(exchange, 502, "{\"message\":\"Server Error\"}");
+                return;
+            }
             if (!bodies.containsKey(path)) {
                 respond(exchange, 404, "{\"message\":\"Not Found\"}");
                 return;
@@ -71,6 +76,8 @@ class WorkClientTest {
             if (etag != null) {
                 exchange.getResponseHeaders().add("ETag", etag);
             }
+            link(exchange.getRequestURI().getPath(), query)
+                    .ifPresent(link -> exchange.getResponseHeaders().add("Link", link));
             if (etag != null && etag.equals(sent)) {
                 exchange.sendResponseHeaders(304, -1);
                 exchange.close();
@@ -81,6 +88,32 @@ class WorkClientTest {
         server.start();
         bodies.put("/repos/octocat/gh-luna", repoJson());
     }
+
+    /**
+     * The {@code Link} header GitHub sends with a page of a list of several: the next page and the last one, or for a
+     * list too large to count ({@link #uncounted}), the next page only.
+     */
+    private Optional<String> link(String base, String query) {
+        if (query == null || !query.contains("per_page=")) {
+            return Optional.empty();
+        }
+        java.util.regex.Matcher asked =
+                java.util.regex.Pattern.compile("(?:^|&)page=(\\d+)").matcher(query);
+        int page = asked.find() ? Integer.parseInt(asked.group(1)) : 1;
+        int last = 1;
+        while (bodies.containsKey(base + "&page=" + (last + 1))) {
+            last++;
+        }
+        if (page >= last) {
+            return Optional.empty();
+        }
+        String address = "<http://127.0.0.1" + base + "?" + query.replaceAll("&page=\\d+", "") + "&page=";
+        return Optional.of(address + (page + 1) + ">; rel=\"next\""
+                + (uncounted ? "" : ", " + address + last + ">; rel=\"last\""));
+    }
+
+    /** Whether lists leave out their last page, as GitHub does for a very large one. */
+    private boolean uncounted;
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -197,7 +230,10 @@ class WorkClientTest {
 
         assertEquals(173, last(reports).items().size());
         assertFalse(last(reports).more(), "the second page was not full: GitHub has no more");
-        assertEquals(1, reports.size(), "the list is reported once, with every page");
+        assertFalse(last(reports).reading());
+        assertEquals(2, reports.size(), "the first page shows at once, then the list with every page");
+        assertEquals(100, reports.get(0).items().size());
+        assertTrue(reports.get(0).reading(), "more of the list is on its way");
         List<String> asks =
                 asked.stream().filter(path -> path.startsWith(issues)).toList();
         assertEquals(2, asks.size(), asks.toString());
@@ -223,7 +259,7 @@ class WorkClientTest {
 
     @Test
     void theListSaysWhenGitHubHasMoreThanItReads() throws IOException {
-        for (int page = 1; page <= WorkClient.MAX_PAGES + 1; page++) {
+        for (int page = 1; page <= WorkClient.FIRST_PAGES + 1; page++) {
             bodies.put(
                     PULLS + (page == 1 ? "" : "&page=" + page),
                     issuePage(10_000 - (page - 1) * WorkClient.PER_PAGE, WorkClient.PER_PAGE));
@@ -231,10 +267,11 @@ class WorkClientTest {
 
         WorkClient.Listed listed = last(pulls(client(Optional.of(TOKEN))));
 
-        assertEquals(WorkClient.MAX_PAGES * WorkClient.PER_PAGE, listed.items().size());
+        assertEquals(
+                WorkClient.FIRST_PAGES * WorkClient.PER_PAGE, listed.items().size());
         assertTrue(listed.more());
         assertFalse(
-                asked.stream().anyMatch(path -> path.endsWith("page=" + (WorkClient.MAX_PAGES + 1))),
+                asked.stream().anyMatch(path -> path.endsWith("page=" + (WorkClient.FIRST_PAGES + 1))),
                 "no page past the last one allowed is asked");
     }
 
@@ -297,6 +334,163 @@ class WorkClientTest {
         assertEquals(2, pulls.size(), asked.toString());
         assertTrue(pulls.get(0).contains("state=open"), pulls.get(0));
         assertTrue(pulls.get(1).contains("state=all"), pulls.get(1));
+    }
+
+    /** A client whose pages hold {@link #SMALL} items, so a test reads many of them. */
+    private WorkClient smallPages() {
+        return new WorkClient(
+                () -> Optional.of(TOKEN),
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                cache,
+                SMALL);
+    }
+
+    private static final int SMALL = 10;
+
+    /** {@code pages} full pages of issues, the newest first, numbered down from {@code pages * SMALL}. */
+    private void issuePages(int pages) {
+        String issues = "/repos/octocat/gh-luna/issues";
+        for (int page = 1; page <= pages; page++) {
+            bodies.put(page == 1 ? issues : issues + "&page=" + page, issuePage((pages - page + 1) * SMALL, SMALL));
+        }
+    }
+
+    @Test
+    void aLargeListGrowsAsItsPagesArriveAndStopsAtItsFirstPages() throws IOException {
+        issuePages(40);
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        smallPages().issues(GH_LUNA, false, true, reports::add);
+
+        List<Integer> sizes =
+                reports.stream().map(listed -> listed.items().size()).toList();
+        assertEquals(SMALL, sizes.getFirst(), "the first page shows alone, at once");
+        for (int index = 1; index < sizes.size(); index++) {
+            assertTrue(sizes.get(index) >= sizes.get(index - 1), "the list never shrinks: " + sizes);
+        }
+        assertTrue(sizes.size() > 2, "the pages after the first arrive in batches: " + sizes);
+        WorkClient.Listed listed = last(reports);
+        assertEquals(WorkClient.FIRST_PAGES * SMALL, listed.items().size());
+        assertEquals(WorkClient.FIRST_PAGES, listed.pages());
+        assertTrue(listed.more(), "GitHub has older issues");
+        assertFalse(listed.reading());
+        assertFalse(
+                asked.stream().anyMatch(path -> path.contains("&page=" + (WorkClient.FIRST_PAGES + 1) + "?")),
+                "no page past the first ones is asked: " + asked);
+    }
+
+    @Test
+    void theNextPagesHoldOnlyTheOlderItems() throws IOException {
+        issuePages(40);
+
+        WorkClient.Listed more = smallPages().morePages(GH_LUNA, false, false, WorkClient.FIRST_PAGES);
+
+        assertEquals(WorkClient.MORE_PAGES * SMALL, more.items().size());
+        assertEquals(
+                (40 - WorkClient.FIRST_PAGES) * SMALL, more.items().getFirst().number());
+        assertEquals(WorkClient.FIRST_PAGES + WorkClient.MORE_PAGES, more.pages());
+        assertTrue(more.more());
+    }
+
+    @Test
+    void theNextPagesStopAtTheEndOfTheList() throws IOException {
+        issuePages(12);
+        bodies.put("/repos/octocat/gh-luna/issues&page=13", issuePage(1003, 3));
+
+        WorkClient.Listed more = smallPages().morePages(GH_LUNA, false, false, WorkClient.FIRST_PAGES);
+
+        assertEquals(2 * SMALL + 3, more.items().size());
+        assertEquals(13, more.pages());
+        assertFalse(more.more(), "the last page was not full");
+    }
+
+    @Test
+    void aListTooLargeToCountIsStillReadToItsFirstPages() throws IOException {
+        // GitHub names only the next page of a very large list, never the last
+        uncounted = true;
+        issuePages(15);
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        smallPages().issues(GH_LUNA, true, true, reports::add);
+
+        assertEquals(WorkClient.FIRST_PAGES * SMALL, last(reports).items().size());
+        assertTrue(last(reports).more());
+    }
+
+    @Test
+    void aSavedListDoesNotShrinkWhileGitHubIsAskedAgain() throws IOException {
+        issuePages(WorkClient.FIRST_PAGES);
+        WorkClient client = smallPages();
+        client.issues(GH_LUNA, false, true, listed -> {});
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        client.issues(GH_LUNA, false, true, reports::add);
+
+        assertTrue(reports.getFirst().savedAt().isPresent(), "the saved copy comes first");
+        for (WorkClient.Listed listed : reports) {
+            assertEquals(WorkClient.FIRST_PAGES * SMALL, listed.items().size(), "the saved pages fill the end");
+        }
+    }
+
+    @Test
+    void aRefreshReadsAsManyPagesAsTheListHolds() throws IOException {
+        issuePages(30);
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        smallPages().issues(GH_LUNA, false, 17, true, reports::add);
+
+        assertEquals(17 * SMALL, last(reports).items().size());
+        assertEquals(17, last(reports).pages());
+    }
+
+    @Test
+    void aFailurePartwayKeepsThePagesRead() throws IOException {
+        issuePages(5);
+        // The fourth page cannot be read: the three before it stay, and the list says it has more to read
+        failing.add("/repos/octocat/gh-luna/issues&page=4");
+
+        List<WorkClient.Listed> reports = new ArrayList<>();
+        smallPages().issues(GH_LUNA, false, true, reports::add);
+
+        WorkClient.Listed listed = last(reports);
+        assertEquals(3 * SMALL, listed.items().size());
+        assertTrue(listed.failure().isPresent());
+        assertTrue(listed.savedAt().isEmpty());
+        assertTrue(listed.more());
+        assertEquals(3, listed.pages());
+    }
+
+    @Test
+    void theIssueCountComesFromGitHubWithoutThePullRequests() throws IOException {
+        bodies.put(
+                "/repos/octocat/gh-luna/issues",
+                "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(8, "A pull request", true) + "]");
+        bodies.put("/graphql", """
+                {"data":{"repository":{"open":{"totalCount":3047},"every":{"totalCount":37742},
+                  "pinnedIssues":{"nodes":[]}}}}""");
+
+        List<WorkClient.Listed> open = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, open::add);
+        List<WorkClient.Listed> every = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, true, true, every::add);
+
+        assertEquals(java.util.OptionalInt.of(3047), last(open).total());
+        assertEquals(java.util.OptionalInt.of(37742), last(every).total());
+        // The next open shows the saved count at once, before GitHub answers
+        List<WorkClient.Listed> again = new ArrayList<>();
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, again::add);
+        assertEquals(java.util.OptionalInt.of(3047), again.getFirst().total());
+    }
+
+    @Test
+    void thePullRequestCountComesFromGitHub() throws IOException {
+        bodies.put(PULLS, "[" + issueJson(7, "Fix", false) + "]");
+        bodies.put("/graphql", """
+                {"data":{"repository":{"open":{"totalCount":1482},"every":{"totalCount":20000}}}}""");
+
+        assertEquals(
+                java.util.OptionalInt.of(1482),
+                last(pulls(client(Optional.of(TOKEN)))).total());
     }
 
     @Test

@@ -402,14 +402,49 @@ public final class AppView {
         return runs.size() + (runs.size() == ActionsClient.RUNS_LIMIT ? "+" : "");
     }
 
-    /** The size of a list as a tab or tile shows it: a plus when GitHub has more than it holds, … while loading. */
+    /**
+     * The size of a list as a tab or tile shows it: GitHub's count of the whole list when it gave one, else what the list
+     * holds, with a plus when GitHub has more and … while loading.
+     */
     private static String count(Items items) {
         return switch (items) {
+            case Items.Ready ready
+            when ready.total().isPresent() -> String.valueOf(ready.total().getAsInt());
             case Items.Ready ready -> ready.items().size() + (ready.more() ? "+" : "");
             case Items.Loading ignored -> "…";
             case Items.NeedsSignIn ignored -> "!";
             case Items.Failed ignored -> "!";
         };
+    }
+
+    /**
+     * The count after a list's title: how many it holds out of GitHub's count when it holds fewer, so a large list says
+     * how far back it reaches.
+     */
+    private static String listedCount(Items items) {
+        if (items instanceof Items.Ready ready
+                && ready.total().isPresent()
+                && ready.items().size() < ready.total().getAsInt()) {
+            return ready.items().size() + " of " + ready.total().getAsInt();
+        }
+        return count(items);
+    }
+
+    /**
+     * The row under the last item of a list GitHub has more of: the older items are on their way, or reaching the end
+     * reads them, or GitHub lists none further back. Nothing for a list that holds every item.
+     */
+    private Optional<Line> olderLine(Pane pane, Items.Ready ready, String noun) {
+        if (pane.growing().isPresent() || ready.reading()) {
+            return Optional.of(pending("Reading older " + noun));
+        }
+        if (!ready.more()) {
+            return Optional.empty();
+        }
+        if (ready.canGrow()) {
+            return Optional.of(line("↓ reads older " + noun, theme.label()));
+        }
+        return Optional.of(line("GitHub lists no older " + noun + " here: / narrows the newest", theme.label()));
     }
 
     // Tiles
@@ -588,7 +623,9 @@ public final class AppView {
             return groupNote(items);
         }
         if (!filter.keyword().isEmpty()) {
-            return line("Nothing matches \"" + filter.keyword() + "\".", theme.label());
+            // A list GitHub has more of was only searched as far back as it reaches
+            String reach = ready.more() ? " in the " + ready.items().size() + " newest" : "";
+            return line("Nothing matches \"" + filter.keyword() + "\"" + reach + ".", theme.label());
         }
         if (staleHidden > 0) {
             return line("Nothing active in the last month. h shows " + staleHidden + " stale.", theme.label());
@@ -1074,8 +1111,10 @@ public final class AppView {
                     lines.add(filterLine(filter));
                 }
                 List<WorkItem> visible = pane.rows();
+                Optional<Line> older = olderLine(pane, ready, noun);
                 if (visible.isEmpty()) {
                     lines.add(noRows(filter, pane.staleHidden(), ready));
+                    older.ifPresent(lines::add);
                 } else {
                     // As clampedCursor, without filtering and sorting the items again
                     int cursor = Math.min(Math.max(pane.cursor(), 0), visible.size() - 1);
@@ -1088,6 +1127,11 @@ public final class AppView {
                                     - (status.isPresent() ? 1 : 0)
                                     - (filter.active() ? 1 : 0));
                     int start = windowStart(visible.size(), cursor, room);
+                    // The row about older items takes the last row only once the window reaches the end
+                    if (older.isPresent() && start + room >= visible.size() && room > 1) {
+                        room--;
+                        start = windowStart(visible.size(), cursor, room);
+                    }
                     for (int index = start; index < Math.min(visible.size(), start + room); index++) {
                         lines.add(MouseMap.picking(
                                 listRow(
@@ -1101,6 +1145,9 @@ public final class AppView {
                                 index));
                     }
                     selected = Optional.of(visible.get(cursor));
+                    if (start + room >= visible.size() && room > 1) {
+                        older.ifPresent(lines::add);
+                    }
                 }
             }
             case Items.Loading ignored -> lines.add(pending("Asking GitHub for " + noun));
@@ -1113,7 +1160,7 @@ public final class AppView {
             case Items.Failed failed -> lines.add(failure(failed.message()));
         }
         notice.ifPresent(text -> lines.add(0, warning(text)));
-        String note = count(pane.items())
+        String note = listedCount(pane.items())
                 + (closed ? " · with closed" : "")
                 + hiddenNote(pane.staleHidden())
                 + sortNote(pane.filter());

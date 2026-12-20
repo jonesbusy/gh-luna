@@ -175,9 +175,16 @@
   In a clone they are git's (`Git.tags`: `for-each-ref --sort=-creatordate`, then `ls-remote --tags` on the push
   remote for `Tag.Remote`; an unreadable remote leaves them `UNKNOWN`). `Git.createTag` and `Git.pushTag` are the
   writes, each after its confirmation; a push names the one ref and never forces.
-- The pull requests and issues tabs read every page of their list, 100 items a page, up to `WorkClient.MAX_PAGES`
-  (`WorkClient.pages`); each page is saved and asked with its own ETag. A list cut there carries `more`, and its count
-  shows a `+`. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows
+- The pull requests and issues tabs read their list 100 items a page (`WorkClient.pages`): the first page alone and
+  reported at once, then `WorkClient.PARALLEL` pages side by side, each batch reported as it arrives, up to
+  `WorkClient.FIRST_PAGES`. The `Link` header of a changed first page bounds the batches; a 304 has none, and a very
+  large list names only its next page, so those are read until a page is not full. With a saved copy, the saved pages
+  after the ones read fill the end of the list, so it never shrinks while it is read. Each page is saved and asked
+  with its own ETag. A list cut there carries `more`; moving the cursor within `Pane.LOOKAHEAD` rows of its end asks
+  `WorkClient.morePages` for the next `WorkClient.MORE_PAGES` (`AppModel.growList`, `Effect.LoadMoreWork`), up to
+  `WorkClient.LAST_PAGE`: GitHub answers 422 past page 99 and wants cursors, read one after the other. A refresh reads
+  as many pages as the list holds (`LoadWork.issuePages`). The tab count is GraphQL's `totalCount`, asked beside the
+  list (with the pinned issues for the issues tab) and saved, so it shows at once. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows
   the latest 30 runs and the releases tab the latest 30 releases. Do not add paging to another list without asking
   for it. The actions and releases tabs read their lists the first time they are
   shown, not with the repository.

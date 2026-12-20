@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 3047   Actions   Releases
+╭ Issues 20 of 3047 ───────────────────────────────────────────────────────────╮
+│   ● #114   Issue 114                                           open       7h │
+│   ● #113   Issue 113                                           open       8h │
+│   ● #112   Issue 112                                           open       9h │
+│   ● #111   Issue 111                                           open      10h │
+│   ● #110   Issue 110                                           open      11h │
+│   ● #109   Issue 109                                           open      12h │
+│   ● #108   Issue 108                                           open      13h │
+│   ● #107   Issue 107                                           open      14h │
+│   ● #106   Issue 106                                           open      15h │
+│   ● #105   Issue 105                                           open      16h │
+│   ● #104   Issue 104                                           open      17h │
+│   ● #103   Issue 103                                           open      18h │
+│   ● #102   Issue 102                                           open      19h │
+│ › ● #101   Issue 101                                           open      20h │
+│ ⋯ Reading older issues                                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #101  Issue 101                                                              │
+│ open · issue · octocat/gh-luna · by alice · 20h ago                          │
+│ https://github.com/octocat/gh-luna/issues/101                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  actions  esc  back  r  refresh  /  filter  ?  help  q  quit      ✓ 13:00

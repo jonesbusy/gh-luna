@@ -892,6 +892,33 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void aLargeIssueListReadingOlderIssues80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_ISSUES);
+        List<WorkItem> issues = new java.util.ArrayList<>();
+        for (int number = 120; number > 100; number--) {
+            issues.add(new WorkItem(
+                    WorkItem.Kind.ISSUE,
+                    PullFixtures.GH_LUNA,
+                    number,
+                    "Issue " + number,
+                    "alice",
+                    WorkItem.State.OPEN,
+                    false,
+                    Optional.empty(),
+                    List.of(),
+                    TestClock.NOW.minusSeconds(3600L * (121 - number)),
+                    "https://github.com/octocat/gh-luna/issues/" + number));
+        }
+        model.onIssues(
+                model.state().open().listsId(),
+                new Items.Ready(issues, Optional.empty(), true, 10, false, java.util.OptionalInt.of(3047)));
+        // The end of the list asks for the older issues: the last row says they are on their way
+        model.update(Command.END);
+        assertGolden("issues-reading-older-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void issuesWithParentsAndSubIssues80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_ISSUES);

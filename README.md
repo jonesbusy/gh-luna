@@ -45,6 +45,7 @@ confirm it.
 - **Issues:** read, comment, label, assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
   sub-issue of the one on screen. `J` jumps between an issue, its parent and sub-issues, the issues it is blocked by or
   blocks, the issue it duplicates, and the pull requests that close it; `K` adds or removes any of those relationships.
+  On a large repository the newest issues show at once, the tab counts every one, and the list grows as you scroll.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start

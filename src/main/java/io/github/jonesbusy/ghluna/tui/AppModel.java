@@ -34,6 +34,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -116,9 +117,25 @@ public final class AppModel {
         /**
          * The pull requests and issues of a repository, reported through {@link #onPulls} and {@link #onIssues}. With
          * {@code closedPulls}, the pull requests include closed and merged ones, and with {@code closedIssues}, the issues
-         * include closed ones. With {@code fresh}, after a change, the copy saved before it is not shown again.
+         * include closed ones. With {@code fresh}, after a change, the copy saved before it is not shown again. {@code
+         * pullPages} and {@code issuePages} are how many pages of each list to read: as many as the list already holds,
+         * so a refresh does not drop the items read by scrolling.
          */
-        record LoadWork(long requestId, RepoRef repo, boolean closedPulls, boolean closedIssues, boolean fresh)
+        record LoadWork(
+                long requestId,
+                RepoRef repo,
+                boolean closedPulls,
+                boolean closedIssues,
+                boolean fresh,
+                int pullPages,
+                int issuePages)
+                implements Effect {}
+
+        /**
+         * The pages of a list after the {@code after} first, for a list scrolled near its end, reported through {@link
+         * #onMoreWork}. {@code listsId} is the read of the lists they continue. Read-only.
+         */
+        record LoadMoreWork(long requestId, long listsId, RepoRef repo, boolean pullRequests, boolean closed, int after)
                 implements Effect {}
 
         /**
@@ -2712,6 +2729,34 @@ public final class AppModel {
         }
     }
 
+    /**
+     * The pages after the ones a list held: added at its end, the cursor where it was. Pages read for an earlier read of
+     * the lists are dropped, since a refresh or a change of scope has replaced what they continue; a failure says why
+     * on the status line, and the next move near the end asks again.
+     */
+    public void onMoreWork(long requestId, long listsId, boolean pullRequests, Items items) {
+        OpenRepo open = state.open();
+        if (open == null) {
+            return;
+        }
+        RepoWork work = open.work();
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        if (pane.growing().isEmpty() || pane.growing().getAsLong() != requestId) {
+            return;
+        }
+        Optional<Items.Ready> next =
+                items instanceof Items.Ready ready && isCurrentLists(listsId) ? Optional.of(ready) : Optional.empty();
+        Pane grown = pane.grown(requestId, next);
+        OpenRepo changed = open.withWork(
+                pullRequests ? work.withPanes(grown, work.issues()) : work.withPanes(work.pulls(), grown));
+        if (items instanceof Items.Failed failed) {
+            changed = changed.withNote(Optional.of(new Note(
+                    false,
+                    "Cannot read more " + (pullRequests ? "pull requests" : "issues") + ": " + failed.message())));
+        }
+        setOpen(changed);
+    }
+
     private Effect load() {
         PickerState picker = state.picker().withLoad(state.picker().requestId() + 1);
         setPicker(picker);
@@ -2835,6 +2880,7 @@ public final class AppModel {
                     updateDetail(detail -> detail.moved(delta));
                 } else if (work.section() != Section.OVERVIEW) {
                     setOpen(state.open().withWork(work.moved(delta)));
+                    yield growList();
                 } else {
                     setOpen(state.open().withWork(work.withFiles(work.files().moved(delta))));
                 }
@@ -3205,11 +3251,13 @@ public final class AppModel {
             return Effect.NONE;
         }
         RepoWork work = open.work();
+        boolean issues = work.section() == Section.ISSUES;
         setOpen(open.withWork(
-                work.section() == Section.ISSUES
-                        ? work.withClosedIssues(!work.closedIssues())
-                        : work.withClosedPulls(!work.closedPulls())));
-        return loadWork();
+                issues ? work.withClosedIssues(!work.closedIssues()) : work.withClosedPulls(!work.closedPulls())));
+        // The other list keeps the pages it holds; the one toggled is another list, read from its first pages
+        return loadWork(
+                issues ? pagesRead(work.pulls()) : WorkClient.FIRST_PAGES,
+                issues ? WorkClient.FIRST_PAGES : pagesRead(work.issues()));
     }
 
     private boolean repoIssueList() {
@@ -3921,7 +3969,13 @@ public final class AppModel {
         List<Effect> effects = new ArrayList<>(List.of(
                 new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
                 new Effect.LoadWork(
-                        id, open.repo(), open.work().closedPulls(), open.work().closedIssues(), false)));
+                        id,
+                        open.repo(),
+                        open.work().closedPulls(),
+                        open.work().closedIssues(),
+                        false,
+                        pagesRead(open.work().pulls()),
+                        pagesRead(open.work().issues()))));
         if (open.work().pull().isPresent()) {
             effects.add(loadPull(PullScreen.Part.all(), id));
         }
@@ -3987,6 +4041,11 @@ public final class AppModel {
 
     /** The pull requests and issues of the repository, read again after a merge or a close changed them. */
     private Effect loadWork() {
+        RepoWork work = state.open().work();
+        return loadWork(pagesRead(work.pulls()), pagesRead(work.issues()));
+    }
+
+    private Effect loadWork(int pullPages, int issuePages) {
         long id = nextId();
         setOpen(state.open().withListsRequest(id));
         return new Effect.LoadWork(
@@ -3994,7 +4053,45 @@ public final class AppModel {
                 state.open().repo(),
                 state.open().work().closedPulls(),
                 state.open().work().closedIssues(),
-                true);
+                true,
+                pullPages,
+                issuePages);
+    }
+
+    /** How many pages of a list to read again: the ones it holds, or the first ones when it holds fewer. */
+    private static int pagesRead(Pane pane) {
+        return pane.items() instanceof Items.Ready ready
+                ? Math.max(WorkClient.FIRST_PAGES, ready.pages())
+                : WorkClient.FIRST_PAGES;
+    }
+
+    /**
+     * The next pages of the list on screen, when its cursor nears the end of what it holds and GitHub has more. Not while
+     * that list is still arriving ({@link Items.Ready#reading}): the pages it holds are not settled yet. The other list
+     * may still be read; a refresh that replaces this one drops the pages, as {@link #onMoreWork} says.
+     */
+    private Effect growList() {
+        OpenRepo open = state.open();
+        RepoWork work = open.work();
+        if (work.detailOpen() || !work.onItemList()) {
+            return Effect.NONE;
+        }
+        boolean pullRequests = work.section() == Section.PULLS;
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        if (!pane.wantsMore() || !(pane.items() instanceof Items.Ready ready)) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        Pane growing = pane.growing(id);
+        setOpen(open.withWork(
+                pullRequests ? work.withPanes(growing, work.issues()) : work.withPanes(work.pulls(), growing)));
+        return new Effect.LoadMoreWork(
+                id,
+                open.listsId(),
+                open.repo(),
+                pullRequests,
+                pullRequests ? work.closedPulls() : work.closedIssues(),
+                ready.pages());
     }
 
     /**

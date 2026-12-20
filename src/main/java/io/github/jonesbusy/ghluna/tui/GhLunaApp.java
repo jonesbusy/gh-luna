@@ -456,6 +456,8 @@ public final class GhLunaApp extends ToolkitApp {
             }
             case AppModel.Effect.LoadWork load ->
                 Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
+            case AppModel.Effect.LoadMoreWork load ->
+                Thread.ofVirtual().name("gh-luna-more-work").start(() -> loadMoreWork(load));
             case AppModel.Effect.LoadDashboard load -> {
                 // The searches are independent: side by side, the slowest one sets the wait, not their sum
                 for (WorkClient.Query query : WorkClient.Query.values()) {
@@ -661,14 +663,29 @@ public final class GhLunaApp extends ToolkitApp {
         long id = load.requestId();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             pool.execute(() -> showing(
-                    report -> work.pullRequests(load.repo(), load.closedPulls(), !load.fresh(), report),
+                    report ->
+                            work.pullRequests(load.repo(), load.closedPulls(), load.pullPages(), !load.fresh(), report),
                     items -> post(() -> model.onPulls(id, items))));
             pool.execute(() -> showing(
-                    report -> work.issues(load.repo(), load.closedIssues(), !load.fresh(), report),
+                    report -> work.issues(load.repo(), load.closedIssues(), load.issuePages(), !load.fresh(), report),
                     items -> post(() -> model.onIssues(id, items))));
         } finally {
             post(() -> model.onWorkDone(id));
         }
+    }
+
+    /** The next pages of one list, added to its end; a failure leaves the list as it is and says why. */
+    private void loadMoreWork(AppModel.Effect.LoadMoreWork load) {
+        Items items;
+        try {
+            items = shown(work.morePages(load.repo(), load.pullRequests(), load.closed(), load.after()));
+        } catch (SignInRequired needed) {
+            items = new Items.NeedsSignIn();
+        } catch (IOException | RuntimeException failure) {
+            items = new Items.Failed(messageOf(failure));
+        }
+        Items answer = items;
+        post(() -> model.onMoreWork(load.requestId(), load.listsId(), load.pullRequests(), answer));
     }
 
     private void loadDashboard(AppModel.Effect.LoadDashboard load, WorkClient.Query query) {
@@ -702,12 +719,16 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** A saved copy that GitHub could not replace says so, with the time it was saved and why. */
+    /**
+     * A saved copy that GitHub could not replace says so, with the time it was saved and why; so does a list GitHub
+     * stopped giving partway.
+     */
     private static Items shown(WorkClient.Listed listed) {
-        Optional<String> notice = listed.savedAt()
-                .flatMap(savedAt ->
-                        listed.failure().map(reason -> "Saved copy from " + SAVED_AT.format(savedAt) + ": " + reason));
-        return new Items.Ready(listed.items(), notice, listed.more());
+        Optional<String> notice = listed.failure()
+                .map(reason -> listed.savedAt()
+                        .map(savedAt -> "Saved copy from " + SAVED_AT.format(savedAt) + ": " + reason)
+                        .orElse("GitHub stopped after " + listed.items().size() + ": " + reason));
+        return new Items.Ready(listed.items(), notice, listed.more(), listed.pages(), listed.reading(), listed.total());
     }
 
     @FunctionalInterface
