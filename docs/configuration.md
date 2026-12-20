@@ -110,7 +110,7 @@ GitHub's search gives its results 100 at a time, the most recently updated first
 next 100 are read, as the list reads its own older pages, and the tile says how many are read of what GitHub found
 (`200 of 1271 found on GitHub`). GitHub's search lists no more than 1000: narrow the keyword to reach the others.
 Another keyword shows the list's own matches until `Enter` searches it, and `Esc` gives
-the list back as it was. `r` searches again as far as you scrolled, and `c` from the start, with the
+the list back as it was. `Enter` while typing always searches, a keyword already searched included, as far as you scrolled. `r` searches again as far as you scrolled, and `c` from the start, with the
 list. Search results are not saved. GitHub allows 30
 searches a minute: when they are spent, the tab says until when.
 

@@ -117,15 +117,38 @@ class SearchOnGitHubTest {
     }
 
     @Test
-    void enterOnceSearchedOpensTheIssueUnderTheCursor() {
+    void enterOnceTypingEndsOpensTheIssueUnderTheCursor() {
         AppModel model = onIssues(true);
         type(model, "crash");
         Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
         model.onSearchWork(search.requestId(), false, 1, found(OLDER));
 
-        // Typing the same keyword again does not spend another search
+        assertFalse(model.update(Command.OPEN) instanceof Effect.SearchWork);
+    }
+
+    @Test
+    void theSameKeywordTypedAgainIsSearchedAgainAsFarAsItWasRead() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, 1, foundPage(5_000, 100, 1, 250, 400));
+        Effect.SearchWork more = (Effect.SearchWork) model.update(Command.END);
+        model.onSearchWork(more.requestId(), false, 2, foundPage(4_900, 100, 2, 250, 600));
+
+        // Typed away and back to the same keyword: Enter searches, it does not open the first issue
         model.update(Command.START_FILTER);
-        assertEquals(KeyMap.FILTER_HINTS, AppView.hintsFor(model.state()));
+        model.update(new Action.Type('x'));
+        model.update(Command.BACKSPACE);
+        assertEquals(KeyMap.SEARCH_HINTS, AppView.hintsFor(model.state()));
+        Effect.SearchWork again = assertInstanceOf(Effect.SearchWork.class, model.update(Command.OPEN));
+
+        assertEquals(search.terms(), again.terms());
+        assertEquals(1, again.from());
+        assertEquals(2, again.count());
+        assertEquals(201, shown(model).size(), "what was found stays until the answer replaces it");
+
+        // While that search runs, Enter does not ask it twice
+        model.update(Command.START_FILTER);
         assertFalse(model.update(Command.OPEN) instanceof Effect.SearchWork);
     }
 

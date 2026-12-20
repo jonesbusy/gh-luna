@@ -3063,7 +3063,11 @@ public final class AppModel {
             return Optional.empty();
         }
         stopTyping();
-        return Optional.of(searchList(pullRequests, 1));
+        // The same keyword again reads as far as was scrolled, so its rows stay where they were
+        int pages = pane.found().answers(pane.filter().keyword())
+                ? Math.max(1, pane.found().pages())
+                : 1;
+        return Optional.of(searchList(pullRequests, pages));
     }
 
     /** Asks GitHub's search for the first {@code pages} pages of what it finds for the keyword of a tab. */

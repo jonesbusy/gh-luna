@@ -65,14 +65,14 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
 
     /**
      * Whether Enter should ask GitHub's search for the keyword: the list holds only part of what GitHub has, the
-     * keyword has terms GitHub answers, and it was not searched already. A search that failed is asked again.
+     * keyword has terms GitHub answers, and the same search is not already on its way. A keyword searched before is
+     * searched again, so Enter while typing always searches.
      */
     public boolean wantsSearch() {
         return items instanceof Items.Ready ready
                 && ready.more()
                 && RepoSearch.searchable(filter.keyword())
-                && !(found.answers(filter.keyword())
-                        && (found.isSearching() || found.failure().isEmpty()));
+                && !(found.answers(filter.keyword()) && found.isSearching());
     }
 
     /** The keyword is being searched on GitHub under {@code requestId}. */
