@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
@@ -29,7 +30,7 @@ import java.util.regex.Pattern;
  * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone, the commits of a branch or
  * the branches on GitHub over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
- * the actions tab, or a release over the releases tab. One at a time.
+ * the actions tab, a release over the releases tab, or the tags and a new tag over the overview. One at a time.
  */
 public sealed interface RepoPopup {
 
@@ -366,6 +367,326 @@ public sealed interface RepoPopup {
                     failure,
                     back,
                     overview);
+        }
+    }
+
+    /**
+     * The tags of the repository, the newest first, filtered by what the user types: a clone's own tags, with whether the
+     * remote has each, or GitHub's for a repository that is not cloned. In a clone, Enter on a typed name no tag has
+     * opens {@link NewTag}, and Enter on a tag the remote lacks proposes its push, which waits for Enter in the
+     * confirmation.
+     *
+     * @param requestId id of the tag read: an answer with another id is dropped
+     * @param local whether the tags are the clone's, which may be created and pushed
+     * @param target the commit a new tag goes on, chosen in the history; empty for the checked-out commit
+     * @param tags the tags read; empty while they are asked
+     * @param more whether GitHub has tags after the ones read
+     * @param remote the remote a push goes to, once the clone's tags are read
+     * @param unreachable why the remote could not be read, when it could not
+     * @param note what the last change reported, or why it was refused
+     * @param pushing the tag whose push waits for Enter in the confirmation
+     * @param running the request of the push once Enter confirmed it
+     * @param back the commit history the tags were opened from, shown again by Esc
+     * @param focus the tag the cursor goes to once the tags are read again
+     */
+    record Tags(
+            long requestId,
+            boolean local,
+            Optional<io.github.jonesbusy.ghluna.github.Commit> target,
+            Optional<List<Tag>> tags,
+            boolean more,
+            String remote,
+            Optional<String> unreachable,
+            String filter,
+            int cursor,
+            Optional<String> failure,
+            Optional<AppState.OpenRepo.Note> note,
+            Optional<Tag> pushing,
+            Optional<Long> running,
+            Optional<History> back,
+            Optional<String> focus)
+            implements RepoPopup {
+
+        public Tags {
+            tags = tags.map(List::copyOf);
+        }
+
+        static Tags loading(
+                long requestId,
+                boolean local,
+                Optional<io.github.jonesbusy.ghluna.github.Commit> target,
+                Optional<History> back) {
+            return new Tags(
+                    requestId,
+                    local,
+                    target,
+                    Optional.empty(),
+                    false,
+                    "",
+                    Optional.empty(),
+                    "",
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    back,
+                    Optional.empty());
+        }
+
+        /** Whether the keys type the filter: not while a push waits for Enter or runs. */
+        public boolean typing() {
+            return pushing.isEmpty() && running.isEmpty();
+        }
+
+        /** The tags whose name contains the filter, ignoring case. */
+        public List<Tag> shown() {
+            String needle = filter.toLowerCase(Locale.ROOT);
+            return tags.orElse(List.of()).stream()
+                    .filter(tag -> tag.name().toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+        }
+
+        /** In a clone, the typed name once the tags are read, when no tag has it and it holds no space. */
+        public Optional<String> newName() {
+            String name = filter.strip();
+            if (!local || tags.isEmpty() || name.isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
+                return Optional.empty();
+            }
+            return tags.get().stream().anyMatch(tag -> tag.name().equals(name)) ? Optional.empty() : Optional.of(name);
+        }
+
+        /** The tags shown, then the new tag when one is offered. */
+        public int rows() {
+            return shown().size() + (newName().isPresent() ? 1 : 0);
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+        }
+
+        /** Whether the cursor is on the new tag row. */
+        public boolean onNew() {
+            return newName().isPresent() && clampedCursor() == shown().size();
+        }
+
+        /** The tag under the cursor. */
+        public Optional<Tag> selected() {
+            List<Tag> shown = shown();
+            return shown.isEmpty() || onNew() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
+        }
+
+        private Tags with(
+                Optional<List<Tag>> tags,
+                boolean more,
+                String remote,
+                Optional<String> unreachable,
+                String filter,
+                int cursor,
+                Optional<String> failure,
+                Optional<AppState.OpenRepo.Note> note,
+                Optional<Tag> pushing,
+                Optional<Long> running,
+                Optional<String> focus) {
+            return new Tags(
+                    requestId,
+                    local,
+                    target,
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    filter,
+                    cursor,
+                    failure,
+                    note,
+                    pushing,
+                    running,
+                    back,
+                    focus);
+        }
+
+        /** The clone's tags: the cursor on the tag asked for, or on the first. */
+        Tags withLocal(Tag.Local local) {
+            return read(local.tags(), false, local.remote(), local.unreachable());
+        }
+
+        /** GitHub's tags: the cursor on the tag asked for, or on the first. */
+        Tags withPage(Tag.Page page) {
+            return read(page.tags(), page.more(), remote, Optional.empty());
+        }
+
+        private Tags read(List<Tag> value, boolean more, String remote, Optional<String> unreachable) {
+            String needle = filter.toLowerCase(Locale.ROOT);
+            List<String> names = value.stream()
+                    .map(Tag::name)
+                    .filter(name -> name.toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+            int at = focus.map(names::indexOf).orElse(-1);
+            return with(
+                    Optional.of(value),
+                    more,
+                    remote,
+                    unreachable,
+                    filter,
+                    Math.max(0, at),
+                    Optional.empty(),
+                    note,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        /**
+         * Asked again after a change, as {@code requestId}: the tags read stay on screen until the new answer replaces
+         * them, the filter is cleared so the new tag shows, and the cursor then goes to {@code name}.
+         */
+        Tags reading(long id, String name, AppState.OpenRepo.Note said) {
+            return new Tags(
+                    id,
+                    local,
+                    target,
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    "",
+                    cursor,
+                    Optional.empty(),
+                    Optional.of(said),
+                    Optional.empty(),
+                    Optional.empty(),
+                    back,
+                    Optional.of(name));
+        }
+
+        Tags withFailure(String message) {
+            return with(
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    filter,
+                    cursor,
+                    Optional.of(message),
+                    note,
+                    Optional.empty(),
+                    Optional.empty(),
+                    focus);
+        }
+
+        Tags withNote(AppState.OpenRepo.Note value) {
+            return with(
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    filter,
+                    cursor,
+                    failure,
+                    Optional.of(value),
+                    Optional.empty(),
+                    Optional.empty(),
+                    focus);
+        }
+
+        Tags withFilter(String value) {
+            return with(tags, more, remote, unreachable, value, 0, failure, Optional.empty(), pushing, running, focus);
+        }
+
+        Tags moved(int delta) {
+            int last = Math.max(0, rows() - 1);
+            return with(
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    filter,
+                    Math.min(Math.max(clampedCursor() + delta, 0), last),
+                    failure,
+                    note,
+                    pushing,
+                    running,
+                    focus);
+        }
+
+        Tags proposing(Optional<Tag> tag) {
+            return with(
+                    tags, more, remote, unreachable, filter, cursor, failure, Optional.empty(), tag, running, focus);
+        }
+
+        Tags started(long id) {
+            return with(
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    filter,
+                    cursor,
+                    failure,
+                    Optional.empty(),
+                    pushing,
+                    Optional.of(id),
+                    focus);
+        }
+    }
+
+    /**
+     * A new tag of the clone, named in {@link Tags}: a message makes it annotated, none leaves it lightweight. Ctrl+S
+     * proposes it, Enter in the confirmation creates it, and Esc goes back to the tags.
+     *
+     * @param back the tags it was named in, shown again by Esc or once the tag is made
+     * @param focus {@link Field#TITLE} or {@link Field#BODY}
+     * @param note why the last Ctrl+S or git refused it
+     */
+    record NewTag(
+            Tags back,
+            String name,
+            Message message,
+            Field focus,
+            boolean proposed,
+            Optional<Long> running,
+            Optional<String> note)
+            implements RepoPopup {
+
+        static NewTag of(Tags back, String name) {
+            return new NewTag(back, name, Message.of("", ""), Field.TITLE, false, Optional.empty(), Optional.empty());
+        }
+
+        /** The commit the tag goes on, chosen in the history; empty for the checked-out commit. */
+        public Optional<io.github.jonesbusy.ghluna.github.Commit> target() {
+            return back.target();
+        }
+
+        /** The tag's message, when it has one: then the tag is annotated. */
+        public Optional<String> annotation() {
+            String full = message.full().strip();
+            return full.isEmpty() ? Optional.empty() : Optional.of(full);
+        }
+
+        /** Whether the editor takes the keys as text: not while the confirmation or git waits. */
+        public boolean writing() {
+            return !proposed && running.isEmpty();
+        }
+
+        NewTag withMessage(Message value) {
+            return new NewTag(back, name, value, focus, false, running, Optional.empty());
+        }
+
+        NewTag focused(Field value) {
+            return new NewTag(back, name, message, value, false, running, Optional.empty());
+        }
+
+        NewTag withProposed(boolean value) {
+            return new NewTag(back, name, message, focus, value, running, Optional.empty());
+        }
+
+        NewTag started(long id) {
+            return new NewTag(back, name, message, focus, false, Optional.of(id), Optional.empty());
+        }
+
+        NewTag withNote(String value) {
+            return new NewTag(back, name, message, focus, false, Optional.empty(), Optional.of(value));
         }
     }
 

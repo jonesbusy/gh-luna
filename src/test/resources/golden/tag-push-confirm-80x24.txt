@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ Open  ╭ Confirm ─────────────────────────────────────────────────────╮       │
+╰───────│ ? Push the tag v1.2.0 to origin? Only this tag is pushed,    │───────╯
+╭ Files │ and a workflow triggered by tags may start.                  │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

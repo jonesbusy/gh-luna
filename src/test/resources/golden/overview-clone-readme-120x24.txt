@@ -21,4 +21,4 @@
 │                                              ││ … 108 more lines                                                     │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  esc  back  b  branch  tab  pull requests  L  history  R  readme  r  refresh  ↑↓  files  ?  help  q  quit      ✓ 13:00
+  esc  back  b  branch  tab  pull requests  L  history  T  tags  R  readme  r  refresh  ?  help  q  quit        ✓ 13:00

@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.git;
 
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import jakarta.inject.Inject;
@@ -11,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -456,6 +458,126 @@ public class Git {
         }
         run(repository, List.of("push", "--quiet", "--set-upstream", remote, "HEAD"), NETWORK_TIMEOUT);
         return "Pushed to " + remote + ", which the branch now tracks.";
+    }
+
+    /**
+     * The tags of the clone, the newest first, each with whether {@code remote} has it. A remote git cannot read leaves
+     * every tag {@link Tag.Remote#UNKNOWN}, with git's reason.
+     */
+    public Tag.Local tags(Path repository, String remote) throws IOException {
+        List<Tag> tags = parseTags(run(
+                repository,
+                List.of(
+                        "for-each-ref",
+                        "--sort=-creatordate",
+                        "--format=%(refname:strip=2)%09%(objecttype)%09%(objectname)%09%(*objectname)%09"
+                                + "%(creatordate:unix)",
+                        "refs/tags")));
+        if (remote.isBlank() || remote.startsWith("-")) {
+            return new Tag.Local(unknown(tags), remote, Optional.of("Not a remote: " + remote));
+        }
+        List<String> remoteTags;
+        try {
+            remoteTags = run(repository, List.of("ls-remote", "--quiet", "--tags", remote), NETWORK_TIMEOUT);
+        } catch (IOException unreachable) {
+            return new Tag.Local(unknown(tags), remote, Optional.of(unreachable.getMessage()));
+        }
+        return new Tag.Local(onRemote(tags, remoteTags), remote, Optional.empty());
+    }
+
+    private static List<Tag> unknown(List<Tag> tags) {
+        return tags.stream().map(tag -> tag.withRemote(Tag.Remote.UNKNOWN)).toList();
+    }
+
+    /**
+     * Reads lines of a tag's name, its object's type, its object, the commit an annotation points to, and its date in
+     * seconds, each after a tab. A tag whose name git could read as an option is left out.
+     */
+    static List<Tag> parseTags(List<String> lines) {
+        List<Tag> tags = new ArrayList<>();
+        for (String line : lines) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length < 5 || !offered(fields[0].strip())) {
+                continue;
+            }
+            boolean annotated = fields[1].strip().equals("tag");
+            String commit = annotated ? fields[3].strip() : fields[2].strip();
+            Optional<Instant> date;
+            try {
+                date = Optional.of(Instant.ofEpochSecond(Long.parseLong(fields[4].strip())));
+            } catch (NumberFormatException unreadable) {
+                date = Optional.empty();
+            }
+            tags.add(new Tag(fields[0].strip(), commit, date, annotated, Optional.empty()));
+        }
+        return tags;
+    }
+
+    /**
+     * Where each tag stands against the lines of {@code git ls-remote --tags}: a commit, a tab, then the tag's ref, and
+     * for an annotated tag a second line whose ref ends in {@code ^{}} with the commit it points to.
+     */
+    static List<Tag> onRemote(List<Tag> tags, List<String> remoteLines) {
+        Map<String, String> objects = new HashMap<>();
+        Map<String, String> commits = new HashMap<>();
+        for (String line : remoteLines) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length < 2 || !fields[1].startsWith("refs/tags/")) {
+                continue;
+            }
+            String ref = fields[1].strip().substring("refs/tags/".length());
+            if (ref.endsWith("^{}")) {
+                commits.put(ref.substring(0, ref.length() - 3), fields[0].strip());
+            } else {
+                objects.put(ref, fields[0].strip());
+            }
+        }
+        return tags.stream()
+                .map(tag -> {
+                    if (!objects.containsKey(tag.name())) {
+                        return tag.withRemote(Tag.Remote.MISSING);
+                    }
+                    String commit = commits.getOrDefault(tag.name(), objects.get(tag.name()));
+                    return tag.withRemote(commit.equals(tag.commit()) ? Tag.Remote.PUSHED : Tag.Remote.MOVED);
+                })
+                .toList();
+    }
+
+    /**
+     * Tags {@code commit}, or the checked-out commit when empty: annotated with {@code message} when there is one,
+     * lightweight otherwise. Git refuses a name it would not take, or one a tag already has.
+     */
+    public String createTag(Path repository, String name, Optional<String> commit, Optional<String> message)
+            throws IOException {
+        if (!offered(name) || name.chars().anyMatch(Character::isWhitespace)) {
+            throw new IOException("Not a tag name: " + name);
+        }
+        if (commit.filter(sha -> !SHA.matcher(sha).matches()).isPresent()) {
+            throw new IOException("Not a commit: " + commit.get());
+        }
+        run(repository, List.of("check-ref-format", "refs/tags/" + name));
+        List<String> arguments = new ArrayList<>(List.of("tag"));
+        message.filter(text -> !text.isBlank())
+                .ifPresent(text -> arguments.addAll(List.of("--annotate", "--cleanup=whitespace", "--message", text)));
+        arguments.add("--");
+        arguments.add(name);
+        arguments.add(commit.orElse("HEAD"));
+        run(repository, arguments);
+        String at = lastLine(run(repository, List.of("rev-parse", "--short", "refs/tags/" + name + "^{commit}")), "");
+        return "Created the tag " + name + " on " + at + ".";
+    }
+
+    /** Pushes the tag {@code name} to {@code remote}, and nothing else: no branch, no other tag. */
+    public String pushTag(Path repository, String remote, String name) throws IOException {
+        if (remote.isBlank() || remote.startsWith("-")) {
+            throw new IOException("Not a remote: " + remote);
+        }
+        if (!offered(name)) {
+            throw new IOException("Not a tag name: " + name);
+        }
+        String ref = "refs/tags/" + name;
+        run(repository, List.of("push", "--quiet", remote, ref + ":" + ref), NETWORK_TIMEOUT);
+        return "Pushed the tag " + name + " to " + remote + ".";
     }
 
     /** The message of the checked-out commit, empty in a repository without a commit. */

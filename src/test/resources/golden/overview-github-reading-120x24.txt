@@ -21,4 +21,4 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-  esc  back to dashboard  c  clone  b  branch  tab  pull requests  L  history  r  refresh  ?  help  q  quit     ✓ 13:00
+  esc  back  c  clone  b  branch  tab  pull requests  L  history  T  tags  r  refresh  ?  help  q  quit         ✓ 13:00

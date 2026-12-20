@@ -90,8 +90,13 @@ class KeyMapTest {
     @Test
     void tTogglesTheDraftAndIsTypedInAnEditor() {
         assertEquals(Command.DRAFT, KeyMap.actionFor(KeyEvent.ofChar('t'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.DRAFT, KeyMap.actionFor(KeyEvent.ofChar('T'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('t'), KeyMap.actionFor(KeyEvent.ofChar('t'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void shiftTListsTheTagsAndIsTypedInAFilter() {
+        assertEquals(Command.TAGS, KeyMap.actionFor(KeyEvent.ofChar('T'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('T'), KeyMap.actionFor(KeyEvent.ofChar('T'), KeyMap.Mode.FILTER));
     }
 
     @Test

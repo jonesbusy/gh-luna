@@ -76,7 +76,7 @@
   parent or on the blocked issue.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
-  once per marked item, after its confirmation popup. Clone, branch update, branch switch and reset are local `git` commands, not API
+  once per marked item, after its confirmation popup. Clone, branch update, branch switch, reset, and creating and pushing a tag are local `git` commands, not API
   writes. A new write needs a user confirmation on a repository screen and an update to the scope in `docs/features.md#what-gh-luna-writes`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it past branch protection from an
   admin or a ruleset bypass actor. The screen offers it only when the merge is blocked and the token's user can
@@ -168,6 +168,11 @@
   most recently committed first, each with `compare(headRef: default)`. The branch is the comparison's base, so
   `aheadBy` is what it is behind by. REST's `/branches` has no counts and would need one `/compare` per branch. Only
   that page is read: a typed name stands in for the others.
+- The tags on GitHub are one GraphQL query too (`PullClient.tags`): the first 100 `refs` under `refs/tags/`, ordered by
+  `TAG_COMMIT_DATE`, each with the commit it points to through its annotation. REST's `/tags` has no order by date.
+  In a clone they are git's (`Git.tags`: `for-each-ref --sort=-creatordate`, then `ls-remote --tags` on the push
+  remote for `Tag.Remote`; an unreadable remote leaves them `UNKNOWN`). `Git.createTag` and `Git.pushTag` are the
+  writes, each after its confirmation; a push names the one ref and never forces.
 - The pull requests and issues tabs read every page of their list, 100 items a page, up to `WorkClient.MAX_PAGES`
   (`WorkClient.pages`); each page is saved and asked with its own ETag. A list cut there carries `more`, and its count
   shows a `+`. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows

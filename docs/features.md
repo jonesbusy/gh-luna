@@ -85,6 +85,16 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   on the overview, it shows that branch's files and README, and `L` then lists its commits. GitHub sends the 100
   latest branches: a full name typed that none of them has, another branch or a tag, is used as it is. A clone keeps
   its own `b`, the picker of its local branches.
+- **Tags:** `T` on the overview lists the repository's tags, newest first, each with the commit it points to and its
+  age. Type to filter. In a clone they are the clone's own tags, each marked `✓ pushed`, `! not pushed`, or
+  `✗ moved on` the remote when the remote has that name on another commit (the remote is the one that names the
+  repository, else `origin`; when git cannot read it, each tag says `? unknown`). Without a clone they are GitHub's,
+  read-only: the 100 newest. In a clone, a name no tag has is offered as a new tag: Enter opens a form for its message,
+  where a subject makes it an annotated tag and none leaves it lightweight. `Ctrl+S`, then `Enter` in the
+  confirmation, creates it on the checked-out commit. `T` in the commit history puts the new tag on the commit under
+  the cursor instead. Enter on a tag the remote does not have proposes to push it, that tag alone
+  (`git push <remote> refs/tags/<tag>`), so a release or a workflow triggered by tags can follow; a push never forces
+  a tag the remote has on another commit. `Esc` clears the filter, then closes, or goes back to the history.
 - **Files on GitHub:** the overview of a repository that is not cloned shows the files of the default branch, or of
   the branch picked with `b`, as a tree read from GitHub: the arrows move and open folders as in a clone. The tile
   names the branch and says when GitHub cut a very large tree short. From 100 columns the README sits beside the
@@ -424,7 +434,8 @@ marks.
 The full list of writes:
 
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, commit the
-  marked files or every change (git's hooks run), push the branch, reset a clone to its upstream, fast-forward the
+  marked files or every change (git's hooks run), push the branch, create a tag (annotated or lightweight) and push
+  one tag to the remote (never forced), reset a clone to its upstream, fast-forward the
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote
   (`git push --delete`), or both,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link

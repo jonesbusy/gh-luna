@@ -1,0 +1,419 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The tags over the overview: a clone's, which can be created and pushed after a confirmation, or GitHub's for a
+ * repository that is not cloned, read-only.
+ */
+class TagsTest {
+
+    private static final String SHA_1 = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private static final String SHA_2 = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private static final String SHA_3 = "3333333ccccccccccccccccccccccccccccccccc";
+
+    private static Tag tag(String name, String sha, int days, boolean annotated, Tag.Remote remote) {
+        return new Tag(
+                name, sha, Optional.of(TestClock.NOW.minus(Duration.ofDays(days))), annotated, Optional.of(remote));
+    }
+
+    private static final Tag.Local LOCAL = new Tag.Local(
+            List.of(
+                    tag("v1.2.0", SHA_1, 1, true, Tag.Remote.MISSING),
+                    tag("v1.1.0", SHA_2, 30, true, Tag.Remote.PUSHED),
+                    tag("v1.0.0", SHA_3, 90, false, Tag.Remote.MOVED)),
+            "origin",
+            Optional.empty());
+
+    private static RepoPopup popup(AppModel model) {
+        return model.state().open().work().popup().orElseThrow();
+    }
+
+    private static RepoPopup.Tags tags(AppModel model) {
+        return assertInstanceOf(RepoPopup.Tags.class, popup(model));
+    }
+
+    private static void type(AppModel model, String text) {
+        text.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+    }
+
+    private static List<String> hints(AppModel model) {
+        return AppView.hintsFor(model.state()).stream()
+                .map(hint -> hint.key() + " " + hint.label())
+                .toList();
+    }
+
+    /** A clone on its overview with T pressed and its tags read. */
+    private static AppModel withTags() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadTags load = assertInstanceOf(Effect.LoadTags.class, model.update(Command.TAGS));
+        model.onLocalTags(load.requestId(), LOCAL);
+        return model;
+    }
+
+    private static AppModel notCloned() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(CloneFixtures.ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
+        model.start();
+        model.onRepoInfo(
+                model.state().open().requestId(),
+                new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "main"));
+        return model;
+    }
+
+    @Test
+    void tOnTheOverviewOfACloneReadsItsTags() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+
+        Effect.LoadTags load = assertInstanceOf(Effect.LoadTags.class, model.update(Command.TAGS));
+
+        assertEquals(PullFixtures.GH_LUNA, load.repo());
+        assertEquals(model.state().open().path(), load.checkout());
+        assertTrue(tags(model).local());
+        assertTrue(tags(model).tags().isEmpty(), "loading");
+        assertTrue(model.state().filtering(), "letters go to the filter");
+        assertTrue(hints(model).contains("esc close"), hints(model).toString());
+    }
+
+    @Test
+    void theOverviewOffersT() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+
+        assertTrue(hints(model).contains("T tags"), hints(model).toString());
+    }
+
+    @Test
+    void aTypedNameNoTagHasOpensTheFormAndAMessageMakesItAnnotated() {
+        AppModel model = withTags();
+        type(model, "v2.0.0");
+        assertTrue(tags(model).onNew(), "the only row is the new tag");
+        assertTrue(hints(model).contains("enter create"), hints(model).toString());
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        RepoPopup.NewTag form = assertInstanceOf(RepoPopup.NewTag.class, popup(model));
+        assertEquals("v2.0.0", form.name());
+        assertTrue(model.state().editingText(), "the message takes the letters");
+        type(model, "Release 2.0.0");
+        model.update(Command.NEXT_TAB);
+        type(model, "Breaking");
+
+        assertEquals(Effect.NONE, model.update(Command.SAVE));
+        assertTrue(((RepoPopup.NewTag) popup(model)).proposed());
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        Effect.CreateTag create = assertInstanceOf(Effect.CreateTag.class, model.update(Command.OPEN));
+
+        assertEquals(model.state().open().path().orElseThrow(), create.checkout());
+        assertEquals("v2.0.0", create.name());
+        assertEquals(Optional.empty(), create.commit(), "the checked-out commit");
+        assertEquals(Optional.of("Release 2.0.0\n\nBreaking"), create.message());
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "one creation at a time");
+
+        Effect.LoadTags reload = assertInstanceOf(
+                Effect.LoadTags.class, model.onTagCreated(create.requestId(), "Created the tag v2.0.0 on 4444444."));
+        RepoPopup.Tags back = tags(model);
+        assertEquals(LOCAL.tags(), back.tags().orElseThrow(), "the tags read stay until the new answer");
+        assertEquals("", back.filter());
+        assertTrue(back.note().orElseThrow().ok());
+
+        List<Tag> after = new java.util.ArrayList<>(List.of(tag("v2.0.0", SHA_1, 0, true, Tag.Remote.MISSING)));
+        after.addAll(LOCAL.tags());
+        model.onLocalTags(reload.requestId(), new Tag.Local(after, "origin", Optional.empty()));
+        assertEquals("v2.0.0", tags(model).selected().orElseThrow().name());
+    }
+
+    @Test
+    void noMessageMakesALightweightTag() {
+        AppModel model = withTags();
+        type(model, "light");
+        model.update(Command.OPEN);
+        model.update(Command.SAVE);
+
+        Effect.CreateTag create = assertInstanceOf(Effect.CreateTag.class, model.update(Command.OPEN));
+
+        assertEquals(Optional.empty(), create.message());
+    }
+
+    @Test
+    void aRefusedTagKeepsTheFormWithGitsReason() {
+        AppModel model = withTags();
+        type(model, "v2");
+        model.update(Command.OPEN);
+        type(model, "Notes");
+        model.update(Command.SAVE);
+        Effect.CreateTag create = (Effect.CreateTag) model.update(Command.OPEN);
+
+        model.onTagRefused(create.requestId(), "fatal: 'v2' is not a valid tag name.");
+
+        RepoPopup.NewTag form = assertInstanceOf(RepoPopup.NewTag.class, popup(model));
+        assertEquals(Optional.of("fatal: 'v2' is not a valid tag name."), form.note());
+        assertEquals("Notes", form.message().title().text());
+        assertTrue(form.writing());
+    }
+
+    @Test
+    void escGoesBackOneStepAtATime() {
+        AppModel model = withTags();
+        type(model, "v2");
+        model.update(Command.OPEN);
+        model.update(Command.SAVE);
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(((RepoPopup.NewTag) popup(model)).proposed(), "the confirmation goes first");
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("v2", tags(model).filter(), "then the form, back to the tags as they were");
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("", tags(model).filter(), "then the filter");
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().popup().isEmpty(), "then the tags");
+    }
+
+    @Test
+    void escInAFormWithAMessageAsksFirst() {
+        AppModel model = withTags();
+        type(model, "v2");
+        model.update(Command.OPEN);
+        type(model, "Notes");
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(((RepoPopup.NewTag) popup(model)).message().discarding());
+        model.update(Command.CLOSE_OVERLAY);
+        assertInstanceOf(RepoPopup.Tags.class, popup(model));
+    }
+
+    @Test
+    void enterOnATagTheRemoteLacksProposesItsPushAndEnterAgainPushesIt() {
+        AppModel model = withTags();
+        assertEquals("v1.2.0", tags(model).selected().orElseThrow().name());
+        assertTrue(hints(model).contains("enter push"), hints(model).toString());
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals("v1.2.0", tags(model).pushing().orElseThrow().name());
+        assertFalse(model.state().filtering(), "the confirmation takes the keys");
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(tags(model).pushing().isEmpty(), "Esc cancels");
+        model.update(Command.OPEN);
+        Effect.PushTag push = assertInstanceOf(Effect.PushTag.class, model.update(Command.OPEN));
+
+        assertEquals("origin", push.remote());
+        assertEquals("v1.2.0", push.name());
+        assertEquals(model.state().open().path().orElseThrow(), push.checkout());
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "one push at a time");
+
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadTags reload = assertInstanceOf(
+                Effect.LoadTags.class, model.onTagPushed(push.requestId(), "v1.2.0", "Pushed the tag v1.2.0."));
+        assertTrue(tags(model).note().orElseThrow().ok());
+        model.onLocalTags(
+                reload.requestId(),
+                new Tag.Local(
+                        List.of(
+                                tag("v1.1.0", SHA_2, 30, true, Tag.Remote.PUSHED),
+                                tag("v1.2.0", SHA_1, 1, true, Tag.Remote.PUSHED)),
+                        "origin",
+                        Optional.empty()));
+        assertEquals("v1.2.0", tags(model).selected().orElseThrow().name(), "the cursor follows the tag");
+        assertEquals(
+                Optional.of(Tag.Remote.PUSHED),
+                tags(model).selected().orElseThrow().remote());
+    }
+
+    @Test
+    void aRefusedPushKeepsTheTagsWithGitsReason() {
+        AppModel model = withTags();
+        model.update(Command.OPEN);
+        Effect.PushTag push = (Effect.PushTag) model.update(Command.OPEN);
+
+        model.onTagPushRefused(push.requestId(), "Permission denied");
+
+        RepoPopup.Tags tags = tags(model);
+        assertFalse(tags.note().orElseThrow().ok());
+        assertTrue(tags.note().orElseThrow().text().contains("Permission denied"));
+        assertTrue(tags.typing());
+    }
+
+    @Test
+    void aPushedTagOrOneMovedOnTheRemoteIsNotProposed() {
+        AppModel model = withTags();
+        model.update(Command.MOVE_DOWN);
+        assertFalse(hints(model).contains("enter push"), hints(model).toString());
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(tags(model).pushing().isEmpty());
+        assertTrue(tags(model).note().orElseThrow().text().contains("already on origin"));
+
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertTrue(tags(model).pushing().isEmpty());
+        assertTrue(tags(model).note().orElseThrow().text().contains("never forces"));
+    }
+
+    @Test
+    void anAnswerForAnotherReadIsDropped() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadTags first = (Effect.LoadTags) model.update(Command.TAGS);
+        model.update(Command.CLOSE_OVERLAY);
+        Effect.LoadTags second = (Effect.LoadTags) model.update(Command.TAGS);
+
+        model.onLocalTags(first.requestId(), LOCAL);
+        assertTrue(tags(model).tags().isEmpty());
+
+        model.onLocalTags(second.requestId(), LOCAL);
+        assertEquals(3, tags(model).tags().orElseThrow().size());
+    }
+
+    @Test
+    void anAnswerForAnotherPushIsDropped() {
+        AppModel model = withTags();
+        model.update(Command.OPEN);
+        Effect.PushTag push = (Effect.PushTag) model.update(Command.OPEN);
+
+        assertEquals(Effect.NONE, model.onTagPushed(push.requestId() + 1, "v1.2.0", "Pushed."));
+        model.onTagPushRefused(push.requestId() + 1, "no");
+
+        assertTrue(tags(model).running().isPresent(), "still waiting for its own answer");
+        assertTrue(tags(model).note().isEmpty());
+    }
+
+    @Test
+    void tInTheHistoryOfACloneTagsTheCommitUnderTheCursorAndEscGoesBackToIt() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
+        Commit second = new Commit(SHA_2, "Second change", "alice", TestClock.NOW);
+        model.onHistory(
+                history.requestId(),
+                new PullClient.CommitPage(
+                        List.of(new Commit(SHA_1, "First change", "bob", TestClock.NOW), second), false));
+        model.update(Command.MOVE_DOWN);
+
+        Effect.LoadTags load = assertInstanceOf(Effect.LoadTags.class, model.update(Command.TAGS));
+        model.onLocalTags(load.requestId(), LOCAL);
+        assertEquals(Optional.of(second), tags(model).target());
+        assertTrue(hints(model).contains("esc back"), hints(model).toString());
+
+        type(model, "v0.9");
+        model.update(Command.OPEN);
+        model.update(Command.SAVE);
+        Effect.CreateTag create = assertInstanceOf(Effect.CreateTag.class, model.update(Command.OPEN));
+        assertEquals(Optional.of(SHA_2), create.commit());
+
+        model.onTagRefused(create.requestId(), "no");
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        RepoPopup.History back = assertInstanceOf(RepoPopup.History.class, popup(model));
+        assertEquals(1, back.commits().cursor(), "the history as it was");
+    }
+
+    @Test
+    void aRepositoryNotClonedListsGitHubsTagsReadOnly() {
+        AppModel model = notCloned();
+
+        Effect.LoadTags load = assertInstanceOf(Effect.LoadTags.class, model.update(Command.TAGS));
+        assertEquals(Optional.empty(), load.checkout());
+        model.onGitHubTags(
+                load.requestId(),
+                new Tag.Page(List.of(Tag.onGitHub("v1.0.0", SHA_1, Optional.of(TestClock.NOW), true)), true));
+
+        RepoPopup.Tags tags = tags(model);
+        assertFalse(tags.local());
+        assertTrue(tags.more());
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "nothing to push");
+        assertTrue(tags(model).pushing().isEmpty());
+        type(model, "v2");
+        assertTrue(tags(model).newName().isEmpty(), "no clone to create it in");
+        assertEquals(List.of("↑↓ choose", "esc close"), hints(model));
+    }
+
+    @Test
+    void aFailedReadSaysWhy() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadTags load = (Effect.LoadTags) model.update(Command.TAGS);
+
+        model.onTagsFailure(load.requestId(), "not a git repository");
+
+        assertEquals(
+                Optional.of("Cannot list the tags: not a git repository"),
+                tags(model).failure());
+    }
+
+    @Test
+    void shiftTStillTogglesTheDraftOfAPullRequest() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+
+        model.update(Command.TAGS);
+
+        assertTrue(model.state().open().work().pull().orElseThrow().proposed().isPresent());
+    }
+
+    @Test
+    void tags80x24() throws IOException {
+        AppModel model = withTags();
+        ScreensGoldenTest.assertGolden("tags-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void tagsNewName60x16() throws IOException {
+        AppModel model = withTags();
+        type(model, "v1.3");
+        ScreensGoldenTest.assertGolden("tags-new-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void tagsOnGitHub80x24() throws IOException {
+        AppModel model = notCloned();
+        Effect.LoadTags load = (Effect.LoadTags) model.update(Command.TAGS);
+        model.onGitHubTags(
+                load.requestId(),
+                new Tag.Page(
+                        List.of(
+                                Tag.onGitHub(
+                                        "v1.0.0", SHA_1, Optional.of(TestClock.NOW.minus(Duration.ofDays(2))), true),
+                                Tag.onGitHub("v0.9.0", SHA_2, Optional.empty(), false)),
+                        false));
+        ScreensGoldenTest.assertGolden("tags-github-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void newTag80x24() throws IOException {
+        AppModel model = withTags();
+        type(model, "v1.3.0");
+        model.update(Command.OPEN);
+        type(model, "Release 1.3.0");
+        ScreensGoldenTest.assertGolden("new-tag-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void newTagConfirm80x24() throws IOException {
+        AppModel model = withTags();
+        type(model, "v1.3.0");
+        model.update(Command.OPEN);
+        type(model, "Release 1.3.0");
+        model.update(Command.SAVE);
+        ScreensGoldenTest.assertGolden("new-tag-confirm-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void tagPushConfirm80x24() throws IOException {
+        AppModel model = withTags();
+        model.update(Command.OPEN);
+        ScreensGoldenTest.assertGolden("tag-push-confirm-80x24.txt", model, 80, 24);
+    }
+}

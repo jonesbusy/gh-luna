@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -239,6 +240,19 @@ public record RepoPlan(
                     + " first, or type a new branch name");
         }
         return Optional.empty();
+    }
+
+    /**
+     * Why the tag cannot be pushed to {@code remote}: empty when it can. A remote that could not be read does not
+     * refuse it, since git never replaces a tag the remote has without force.
+     */
+    public static Optional<String> tagPushRefusal(Tag tag, String remote) {
+        return switch (tag.remote().orElse(Tag.Remote.UNKNOWN)) {
+            case PUSHED -> Optional.of(tag.name() + " is already on " + remote);
+            case MOVED ->
+                Optional.of(remote + " has " + tag.name() + " on another commit: gh-luna never forces a push");
+            case MISSING, UNKNOWN -> Optional.empty();
+        };
     }
 
     /** Why the branch picker cannot create a branch now: empty when it can. Changes come along to the new branch. */

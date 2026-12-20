@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Tag;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,6 +65,15 @@ class GitTest {
         Process process = builder.start();
         process.getInputStream().readAllBytes();
         assertEquals(0, process.waitFor(), "git " + List.of(arguments));
+    }
+
+    private String head(Path where) throws Exception {
+        ProcessBuilder builder = new ProcessBuilder("git", "rev-parse", "HEAD").directory(where.toFile());
+        builder.environment().putAll(environment);
+        Process process = builder.start();
+        String sha = new String(process.getInputStream().readAllBytes()).strip();
+        assertEquals(0, process.waitFor());
+        return sha;
     }
 
     private Path source() throws Exception {
@@ -624,6 +634,118 @@ class GitTest {
         assertThrows(IOException.class, () -> git.createBranch(clone, "bad name"));
         assertThrows(IOException.class, () -> git.createBranch(clone, "feat/x"));
         assertThrows(IOException.class, () -> git.createBranch(clone, "-x"));
+    }
+
+    @Test
+    void aTagIsCreatedListedNewestFirstAndPushedAlone() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        String first = head(clone);
+
+        assertTrue(git.createTag(clone, "v1.0.0", Optional.empty(), Optional.empty())
+                .startsWith("Created the tag v1.0.0 on "));
+        Files.writeString(clone.resolve("README.md"), "two\n");
+        git.commit(clone, "second", List.of());
+        // A second apart, so the newest is the annotated one whatever the clock's resolution
+        Thread.sleep(1100);
+        git.createTag(clone, "v1.1.0", Optional.empty(), Optional.of("Release 1.1.0\n\nWith notes"));
+
+        Tag.Local local = git.tags(clone, "origin");
+        assertEquals(
+                List.of("v1.1.0", "v1.0.0"),
+                local.tags().stream().map(Tag::name).toList());
+        Tag annotated = local.tags().getFirst();
+        assertTrue(annotated.annotated());
+        assertEquals(head(clone), annotated.commit());
+        assertFalse(local.tags().get(1).annotated());
+        assertEquals(first, local.tags().get(1).commit());
+        assertEquals(Optional.empty(), local.unreachable());
+        assertEquals(
+                List.of(Optional.of(Tag.Remote.MISSING), Optional.of(Tag.Remote.MISSING)),
+                local.tags().stream().map(Tag::remote).toList());
+
+        assertEquals("Pushed the tag v1.1.0 to origin.", git.pushTag(clone, "origin", "v1.1.0"));
+        List<Tag> after = git.tags(clone, "origin").tags();
+        assertEquals(Optional.of(Tag.Remote.PUSHED), after.get(0).remote());
+        assertEquals(Optional.of(Tag.Remote.MISSING), after.get(1).remote());
+    }
+
+    @Test
+    void aTagGoesOnTheCommitChosenAndABadOneIsRefused() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        String first = head(clone);
+        Files.writeString(clone.resolve("README.md"), "two\n");
+        git.commit(clone, "second", List.of());
+
+        git.createTag(clone, "old", Optional.of(first), Optional.empty());
+        assertEquals(first, git.tags(clone, "origin").tags().getFirst().commit());
+
+        assertThrows(IOException.class, () -> git.createTag(clone, "old", Optional.empty(), Optional.empty()));
+        assertThrows(IOException.class, () -> git.createTag(clone, "bad name", Optional.empty(), Optional.empty()));
+        assertThrows(IOException.class, () -> git.createTag(clone, "-x", Optional.empty(), Optional.empty()));
+        assertThrows(IOException.class, () -> git.createTag(clone, "bad..name", Optional.empty(), Optional.empty()));
+        assertThrows(IOException.class, () -> git.createTag(clone, "x", Optional.of("HEAD~1"), Optional.empty()));
+        assertThrows(IOException.class, () -> git.pushTag(clone, "--mirror", "old"));
+        assertThrows(IOException.class, () -> git.pushTag(clone, "origin", "-x"));
+    }
+
+    @Test
+    void aTagTheRemoteHasOnAnotherCommitReadsAsMovedAndIsNotReplaced() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(source.resolve("README.md"), "upstream\n");
+        run(source, "commit", "--quiet", "-am", "upstream");
+        run(source, "tag", "v1");
+        git.createTag(clone, "v1", Optional.empty(), Optional.empty());
+
+        assertEquals(
+                Optional.of(Tag.Remote.MOVED),
+                git.tags(clone, "origin").tags().getFirst().remote());
+        assertThrows(IOException.class, () -> git.pushTag(clone, "origin", "v1"));
+    }
+
+    @Test
+    void anUnreadableRemoteLeavesTheTagsUnknown() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        git.createTag(clone, "v1", Optional.empty(), Optional.empty());
+
+        Tag.Local local = git.tags(clone, "nowhere");
+        assertTrue(local.unreachable().isPresent());
+        assertEquals(Optional.of(Tag.Remote.UNKNOWN), local.tags().getFirst().remote());
+    }
+
+    @Test
+    void remoteTagsAreMatchedThroughTheirPeeledCommit() {
+        Tag light = new Tag("light", "aaa", Optional.empty(), false, Optional.empty());
+        Tag annotated = new Tag("annotated", "bbb", Optional.empty(), true, Optional.empty());
+        Tag moved = new Tag("moved", "ccc", Optional.empty(), false, Optional.empty());
+        Tag missing = new Tag("missing", "ddd", Optional.empty(), false, Optional.empty());
+        List<Tag> tags = Git.onRemote(
+                List.of(light, annotated, moved, missing),
+                List.of(
+                        "aaa\trefs/tags/light",
+                        "fff\trefs/tags/annotated",
+                        "bbb\trefs/tags/annotated^{}",
+                        "eee\trefs/tags/moved",
+                        "aaa\trefs/heads/missing"));
+        assertEquals(
+                List.of(Tag.Remote.PUSHED, Tag.Remote.PUSHED, Tag.Remote.MOVED, Tag.Remote.MISSING),
+                tags.stream().map(tag -> tag.remote().orElseThrow()).toList());
+    }
+
+    @Test
+    void aTagNamedLikeAnOptionIsNotListed() {
+        assertEquals(
+                List.of("v1"),
+                Git.parseTags(List.of("v1\tcommit\taaa\t\t1700000000", "-x\tcommit\tbbb\t\t1700000000", "short"))
+                        .stream()
+                        .map(Tag::name)
+                        .toList());
     }
 
     @Test
