@@ -759,6 +759,12 @@ public final class GhLunaApp extends ToolkitApp {
             } catch (IOException | RuntimeException ignored) {
                 // The overview keeps saying the topics are unread
             }
+            try {
+                RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
+                post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
+            } catch (IOException | RuntimeException ignored) {
+                post(() -> model.onRepoWatchUnknown(load.requestId()));
+            }
         }
         load.path().ifPresent(path -> {
             // Fetch first so ahead and behind count against GitHub now

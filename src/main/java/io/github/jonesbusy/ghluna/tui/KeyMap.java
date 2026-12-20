@@ -1190,6 +1190,14 @@ public final class KeyMap {
         return List.copyOf(result);
     }
 
+    /** The overview of a repository that names a website: o opens it, next to the other GitHub keys. */
+    public static List<Hint> withWebsite(List<Hint> hints) {
+        List<Hint> result = new ArrayList<>(hints);
+        int at = result.indexOf(new Hint("r", "refresh"));
+        result.add(at >= 0 ? at : result.size(), new Hint("o", "website"));
+        return List.copyOf(result);
+    }
+
     /** The README tile with the keys: they scroll it, Enter reads it whole, Esc or R gives the keys back. */
     public static final List<Hint> README_HINTS = List.of(
             new Hint("↑↓", "scroll"),

@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                       v1.2.3
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ────────────── watch Participating and @mentions ─╮
+│ Path      /work/gh-luna                                  ││ About     A read-only terminal UI for GitHub pull        │
+│ Branch    main, up to date with origin/main              ││           requests and issues, built with Quarkus,       │
+│ Changes   none                                           ││           picocli and TamboUI                            │
+│                                                          ││ Fork      not a fork                                     │
+│                                                          ││ Default   main                                           │
+│                                                          ││ Topics    java · tui                                     │
+│                                                          ││ Licence   MIT License                                    │
+│                                                          ││ Website   gh-luna.example.org                            │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+╭ Files 2 ─────────────────────────────────────╮╭ README ──────────────────────────────────────────────────────────────╮
+│ ▶ src/                                       ││ ⋯ Reading the README                                                 │
+│ README.md                                    ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  esc  back  b  branch  tab  pull requests  L  history  T  tags  l  topics  o  website  ?  help  q  quit        ✓ 13:00

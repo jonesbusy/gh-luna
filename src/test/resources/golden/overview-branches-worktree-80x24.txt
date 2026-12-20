@@ -4,15 +4,15 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
-│ Open  ╭ Switch, create or delete a branch ───────────────────────────╮       │
-│ Topics│ branch  ▏                                                    │       │
-╰───────│› side  worktree · origin                                     │───────╯
-╭ Files │  main  current · origin                                      │───────╮
-│ ▶ src/│ enter switch · space mark · del delete · esc close           │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
+│ Topics╭ Switch, create or delete a branch ───────────────────────────╮       │
+╰───────│ branch  ▏                                                    │───────╯
+╭ Files │› side  worktree · origin                                     │───────╮
+│ ▶ src/│  main  current · origin                                      │       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

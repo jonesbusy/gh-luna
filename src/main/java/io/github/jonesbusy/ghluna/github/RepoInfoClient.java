@@ -70,7 +70,8 @@ public class RepoInfoClient {
                 source = RepoRef.parse(found.getSource().getFullName());
             }
             return new RepoInfo.Details(
-                    repo, found.isFork(), parent, found.getDefaultBranch(), source, found.isArchived());
+                            repo, found.isFork(), parent, found.getDefaultBranch(), source, found.isArchived())
+                    .withAbout(Optional.ofNullable(found.getDescription()), Optional.ofNullable(found.getHomepage()));
         } catch (GHFileNotFoundException e) {
             return new RepoInfo.Gone(repo);
         } catch (HttpException e) {
@@ -311,6 +312,35 @@ public class RepoInfoClient {
         JsonNode repository = watchState(repo);
         return Subscription.of(repository.path("viewerSubscription").asText(""))
                 .orElseThrow(() -> new IOException("GitHub did not say whether you watch " + repo.fullName()));
+    }
+
+    /**
+     * The facts the overview reads after the repository's: the licence GitHub recognises, by its name, and how the user
+     * watches it.
+     */
+    public record LicenceAndWatch(Optional<String> licence, Subscription watching) {}
+
+    /**
+     * Blocking. The licence and the watch state of {@code repo} in one GraphQL call. The REST repository carries the
+     * licence too, but the client reads it with one more request.
+     */
+    public LicenceAndWatch licenceAndWatch(RepoRef repo) throws IOException {
+        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        JsonNode repository =
+                graphql("""
+                        query($owner: String!, $name: String!) {
+                          repository(owner: $owner, name: $name) { viewerSubscription licenseInfo { name } }
+                        }""", variables, "GitHub did not answer").path("data").path("repository");
+        if (repository.isMissingNode() || repository.isNull()) {
+            throw new IOException("GitHub cannot find " + repo.fullName());
+        }
+        Subscription watching = Subscription.of(
+                        repository.path("viewerSubscription").asText(""))
+                .orElseThrow(() -> new IOException("GitHub did not say whether you watch " + repo.fullName()));
+        String licence = repository.path("licenseInfo").path("name").asText("");
+        return new LicenceAndWatch(licence.isBlank() ? Optional.empty() : Optional.of(licence), watching);
     }
 
     /**

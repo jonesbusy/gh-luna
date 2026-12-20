@@ -1,9 +1,8 @@
  ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                       v1.2.3
-╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────── watch asking GitHub ─╮
 │ Path      /work/gh-luna                                  ││ Fork      not a fork                                     │
 │ Branch    main, up to date with origin/main              ││ Default   main                                           │
-│ Changes   none                                           ││ Open      1 pull request · 1 issue                       │
-│                                                          ││ Topics    asking GitHub                                  │
+│ Changes   none                                           ││ Topics    asking GitHub                                  │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────╮╭ README.md ───────────────────────────────────────────────────────────╮
 │ ▶ src/                                       ││ Long                                                                 │
@@ -18,7 +17,8 @@
 │                                              ││                                                                      │
 │                                              ││ Line 5.                                                              │
 │                                              ││                                                                      │
-│                                              ││ … 109 more lines                                                     │
+│                                              ││ Line 6.                                                              │
+│                                              ││ … 108 more lines                                                     │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
   esc  back  b  branch  tab  pull requests  L  history  T  tags  l  topics  R  readme  ?  help  q  quit         ✓ 13:00
