@@ -75,8 +75,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   latest GitHub Actions runs and the latest releases. The overview's GitHub tile starts with the repository's
   description (`About`), wrapped to the tile and cut after three rows, and adds the licence GitHub recognises
   (`MIT License`) and the website, which `o` opens in the browser. Each is left out when the repository has none. The open counts are on the
-  tabs. The pull requests and issues are read 100 at a time, up to
-  1000; past that, the tab count ends with `+` (`1000+`), and `/` and `S` work on the ones loaded. A pull request row shows its labels, author and
+  tabs, as GitHub counts them: an issues tab counts issues only, without the pull requests GitHub's issue listing mixes
+  in. The pull requests and issues are read 100 at a time, the newest first: the first page shows at once, and the
+  next ones are added as they arrive, up to 1000. On a list GitHub has more of, the tile says how far it reaches
+  (`550 of 3047`), and moving the cursor near its end reads the next 500, without a key to press: the list grows as
+  you scroll, and the cursor stays on its item. A refresh reads again as many as you scrolled to. GitHub lists no
+  further back than 9,900, and the last row says so. `/` and `S` work on the ones loaded; a filter that matches
+  nothing says how far back it looked, and `↓` reads older ones. A pull request row shows its labels, author and
   branch in their own columns, an issue row its labels; the *Selected* tile under the list names every label. `c` on
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too (each tab on its
   own); `c` again goes back to open ones only.

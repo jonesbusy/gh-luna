@@ -123,6 +123,25 @@ public record RepoWork(
                 readme);
     }
 
+    /** Both lists' panes, as they are or changed: what a read of more items replaces. */
+    public RepoWork withPanes(Pane pullsValue, Pane issuesValue) {
+        return new RepoWork(
+                section,
+                pullsValue,
+                issuesValue,
+                pull,
+                issue,
+                files,
+                bulk,
+                closedPulls,
+                closedIssues,
+                popup,
+                actions,
+                releases,
+                remote,
+                readme);
+    }
+
     /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
     public RepoWork withFilter(ListFilter value) {
         return switch (section) {
