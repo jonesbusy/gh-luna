@@ -61,7 +61,14 @@
   commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. `b`
   there opens `RepoPopup.GitHubBranches` (also `b` on an overview that is not cloned): GitHub's branches with
   `Branch.Gap`, read-only, filtered as typed (`AppState.filtering`); it keeps the history in `back` for Esc, and Enter
-  opens a new `History` of the branch chosen, or of the full name typed when no branch read has it. Opened on the
+  opens a new `History` of the branch chosen, or of the full name typed when no branch read has it. `c` there opens
+  the same picker with `GitHubBranches.comparing` (`RepoPopup.Comparing`: the side picked, the ref on the other side,
+  the comparison to go back to), which reads GitHub's tags too (`Effect.LoadTags` under the branch read's id, answered
+  by `onGitHubTags`) and lists them under the branches. Enter opens `RepoPopup.Compare` (`Effect.LoadCompare`,
+  `onComparison`): a `PullPopup.Commits` newest first, keeping the history in `back`; `v` sets its diff to the files
+  that came with the comparison, Enter to one commit's (`onDiff`), and the cursor on the last commit read asks the older
+  ones (`Effect.LoadCompareCommits`, `Compare.reading`, `Compare.withOlder`). `c` and `b` there open the picker for the
+  base or the head, `s` swaps them. Opened on the
   overview of a repository that is not cloned, it carries `GitHubBranches.overview` instead of `back`, and Enter
   sets the branch of `RemoteFiles` (`RepoWork.remote`): `Effect.LoadRemoteFiles` reads that branch's tree into
   `RepoWork.files`, the same `FileTree` a clone fills, then its README. `L` there lists that branch. Enter on a file

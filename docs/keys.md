@@ -99,7 +99,8 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
 | `W` | Any repository tab: choose how you watch the repository, as GitHub's watch menu does: participating and @mentions, all activity, or ignore. `Enter` proposes the state under the cursor, `o` opens GitHub for a custom watch (releases only, say), which its API cannot set |
 | `R` | Overview, cloned or not, from 100 columns: move the keys from the files to the README tile. `↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it, `Enter` reads it whole in the file viewer, `Esc` or `R` gives the keys back to the files. Below 100 columns: read the whole README in the file viewer (`e` edits it in a clone, `b` blames it, `o` opens it on GitHub without a clone) |
-| `L` | Overview: list the commits of the default branch (without a clone, of the branch whose files the overview shows), newest first, 100 more each time the cursor reaches the last one. `Enter` shows a commit's diff (`Esc` goes back), `o` opens it on GitHub, `b` picks another branch. On a pull request or an issue, as `l` |
+| `L` | Overview: list the commits of the default branch (without a clone, of the branch whose files the overview shows), newest first, 100 more each time the cursor reaches the last one. `Enter` shows a commit's diff (`Esc` goes back), `o` opens it on GitHub, `b` picks another branch, `c` compares it with a base. On a pull request or an issue, as `l` |
+| `c` | Commit history (`L`): compare its branch with a base, a branch or a tag picked from GitHub's (type to filter). In the comparison, `c` picks the base again, `b` the head, `s` swaps them, `v` shows the diff of the whole comparison, `Enter` the diff of one commit, `o` opens it on GitHub |
 | `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub. Repository list: sync the marked forks, or the one under the cursor |
 | `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |
 | `F` | Open your fork of the repository (under your login, then among the first 300 forks; several go to a popup, yours first) |
@@ -129,6 +130,9 @@ browser either: `o` does.
 - **Commit history (`L`):** show the diff of the commit under the cursor (`Esc` goes back to the commits).
 - **Branches on GitHub (`b`):** list the commits of the branch under the cursor, or of the full name typed (`Esc`
   clears the filter, then goes back).
+- **Compare (`c` in the commit history):** in the picker, compare with the branch or tag under the cursor, or the full
+  name typed; in the comparison, show the diff of the commit under the cursor (`Esc` goes back to the commits, then to
+  the history).
 - **Tags (`T`) of a clone:** on a typed name no tag has, open the new tag form; on a tag the remote lacks, propose its
   push. Either waits for `Enter` in the confirmation (`Esc` clears the filter, then goes back).
 - **Topics (`l` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change

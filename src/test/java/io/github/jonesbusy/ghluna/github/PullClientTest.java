@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.github;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -879,6 +880,60 @@ class PullClientTest {
                 changes.files().stream().map(FileDiff::path).toList());
         assertTrue(changes.complete());
         assertEquals("per_page=1", lastQuery);
+    }
+
+    @Test
+    void compareReadsTheStandingTheCommitsNewestFirstAndTheFiles() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/compare/v1.0...feat%2Fx", 200, """
+                {"status":"diverged","ahead_by":2,"behind_by":5,"total_commits":2,
+                 "base_commit":{"sha":"base1"},
+                 "commits":[
+                   {"sha":"old1","commit":{"message":"Older","author":{"name":"A","date":"2026-12-01T10:00:00Z"}}},
+                   {"sha":"new2","commit":{"message":"Newer","author":{"name":"B","date":"2026-12-02T10:00:00Z"}}}],
+                 "files":[{"filename":"src/App.java","status":"modified","additions":1,"deletions":1}]}
+                """);
+
+        Comparison comparison = client(Optional.of(TOKEN)).compare(REPO, "v1.0", "feat/x");
+
+        assertEquals(Comparison.Status.DIVERGED, comparison.status());
+        assertEquals(2, comparison.ahead());
+        assertEquals(5, comparison.behind());
+        assertEquals(2, comparison.total());
+        assertEquals("base1", comparison.baseSha());
+        // GitHub lists a comparison oldest first: the popup lists it newest first, as the history does
+        assertEquals(
+                List.of("new2", "old1"),
+                comparison.commits().stream().map(Commit::sha).toList());
+        assertEquals(Optional.of("new2"), comparison.headSha());
+        assertEquals(
+                List.of("src/App.java"),
+                comparison.files().stream().map(FileDiff::path).toList());
+        assertFalse(comparison.filesCut());
+        assertNull(lastQuery, "asked without a page, GitHub lists the newest commits");
+    }
+
+    @Test
+    void compareCommitsReadsOnePageOfTheComparisonOldestFirst() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/compare/base1...new2", 200, """
+                {"commits":[
+                   {"sha":"a","commit":{"message":"A","author":{"name":"A","date":"2026-12-01T10:00:00Z"}}},
+                   {"sha":"b","commit":{"message":"B","author":{"name":"B","date":"2026-12-02T10:00:00Z"}}}]}
+                """);
+
+        List<Commit> page = client(Optional.of(TOKEN)).compareCommits(REPO, "base1", "new2", 3);
+
+        assertEquals("per_page=100&page=3", lastQuery);
+        assertEquals(List.of("a", "b"), page.stream().map(Commit::sha).toList());
+    }
+
+    @Test
+    void compareReportsGitHubsReason() {
+        reply("GET", "/repos/octocat/gh-luna/compare/main...nope", 404, "{\"message\":\"Not Found\"}");
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).compare(REPO, "main", "nope"));
+
+        assertTrue(failure.getMessage().contains("Not Found"), failure.getMessage());
     }
 
     @Test

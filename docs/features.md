@@ -94,6 +94,16 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   hash, signature (as in a pull request's commits), headline, author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
   `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
+- **Compare two refs:** `c` in the commit history picks a base, a branch or a tag, to compare the history's branch
+  with, as a pull request from it into that base would show it (`base...head`). The picker lists GitHub's branches,
+  then its tags, the 100 latest of each; type to filter, and a full name none of them has (another branch, a tag, a
+  commit's hash) is compared as it is. The cursor starts on the default branch. The comparison lists the commits the
+  head has that the base lacks, newest first, under how the head stands (ahead, behind, diverged or identical) and
+  how many commits the base has that it lacks. GitHub sends the 250 newest with the comparison: once the cursor
+  reaches the oldest one read, the older ones are asked 100 at a time. Enter shows a commit's diff, `v` the diff of
+  the whole comparison (GitHub lists up to 300 files, and says so when it stops there), and `o` opens the commit, or
+  the comparison, on GitHub. `c` picks the base again, `b` the head, `s` swaps them. `Esc` closes a diff, then goes
+  back to the history. The comparison is GitHub's, so in a clone a branch not pushed yet cannot be compared.
 - **Branches on GitHub:** `b` in the commit history, or on the overview of a repository that is not cloned, lists the
   repository's branches on GitHub, the most recently committed first, each with how many commits it is ahead of and
   behind the default branch. Type to filter. In the history, Enter lists the commits of the branch under the cursor;

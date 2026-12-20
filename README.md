@@ -28,7 +28,8 @@ confirm it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`L`, then `b` to pick the branch, with how far each is ahead of and
-  behind the default branch), cloned or not. The overview shows the README beside the files, from the clone's disk or,
+  behind the default branch), cloned or not, and compare two branches or tags there (`c`): the commits one has that the
+  other lacks, and the diff of the whole range. The overview shows the README beside the files, from the clone's disk or,
   without a clone, straight from GitHub, where you can also browse a branch's files; `R` moves the keys to it to scroll
   it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest) included, its fenced code and
   `diff` blocks in colour, its badges as chips (a GitHub Actions one with its status) and its links a click away. Blame any file (`b` in

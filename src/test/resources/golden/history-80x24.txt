@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ ✓ Verified                                                               │ │
-╰─│ enter diff · b branch · o browser · esc close                            │─╯
+╰─│ enter diff · b branch · c compare · esc close                            │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  diff  b  branch  T  tags  esc  close  q  quit        ✓ 13:00
+  ↑↓  move  enter  diff  b  branch  c  compare  esc  close  q  quit     ✓ 13:00

@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
@@ -19,11 +20,14 @@ import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -180,6 +184,7 @@ public sealed interface RepoPopup {
         return this instanceof File
                 || this instanceof Changes
                 || this instanceof History
+                || this instanceof Compare
                 || this instanceof GitHubBranches
                 || this instanceof Workflows
                 || this instanceof Run
@@ -241,16 +246,140 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * The branches of the repository on GitHub, cloned or not, filtered by what the user types: Enter lists the commits
-     * of the one under the cursor, or of the typed name when no branch read has it. Read-only.
+     * Two refs compared on GitHub, {@code base...head}: the commits of the head that the base lacks, newest first, read
+     * as the history reads a branch's. Enter opens one commit's diff; {@code v} the diff of the whole comparison, the files
+     * GitHub sent with it.
      *
-     * @param requestId id of the branch read: an answer with another id is dropped
+     * @param commits the commits read, the cursor and the diff shown; its request id is the comparison's
+     * @param comparison GitHub's answer, empty while it is asked
+     * @param reading the read of older commits, while it runs
+     * @param back the history the comparison was opened from, shown again by Esc
+     */
+    record Compare(
+            String base,
+            String head,
+            PullPopup.Commits commits,
+            Optional<Comparison> comparison,
+            Optional<Long> reading,
+            History back)
+            implements RepoPopup {
+
+        static Compare loading(long requestId, String base, String head, History back) {
+            return new Compare(
+                    base, head, PullPopup.Commits.loading(requestId), Optional.empty(), Optional.empty(), back);
+        }
+
+        long requestId() {
+            return commits.requestId();
+        }
+
+        Compare withComparison(Comparison value) {
+            return new Compare(
+                    base, head, commits.withCommits(value.commits()), Optional.of(value), Optional.empty(), back);
+        }
+
+        Compare withFailure(String message) {
+            return new Compare(base, head, commits.withFailure(message), comparison, Optional.empty(), back);
+        }
+
+        Compare reading(long requestId) {
+            return new Compare(base, head, commits, comparison, Optional.of(requestId), back);
+        }
+
+        Compare with(PullPopup.Commits value) {
+            return new Compare(base, head, value, comparison, reading, back);
+        }
+
+        /** The commits read, newest first. */
+        List<io.github.jonesbusy.ghluna.github.Commit> read() {
+            return commits.commits().orElse(List.of());
+        }
+
+        /** The commits of the comparison not read yet: the oldest ones. */
+        int unread() {
+            return comparison
+                    .map(value -> Math.max(0, value.total() - read().size()))
+                    .orElse(0);
+        }
+
+        /**
+         * The page of {@link PullClient#PAGE_LIMIT} that holds the newest unread commit: GitHub pages a comparison from
+         * its oldest commit.
+         */
+        int olderPage() {
+            return (unread() - 1) / PullClient.PAGE_LIMIT + 1;
+        }
+
+        /**
+         * The commits of an older page, oldest first, added under the ones read: only those older than them, in case the
+         * page reaches into the ones read, and none read already.
+         */
+        Compare withOlder(List<io.github.jonesbusy.ghluna.github.Commit> page) {
+            int keep = Math.max(0, unread() - (olderPage() - 1) * PullClient.PAGE_LIMIT);
+            Set<String> known = new HashSet<>();
+            read().forEach(commit -> known.add(commit.sha()));
+            List<io.github.jonesbusy.ghluna.github.Commit> older =
+                    new ArrayList<>(page.subList(0, Math.min(keep, page.size())).stream()
+                            .filter(commit -> !known.contains(commit.sha()))
+                            .toList());
+            Collections.reverse(older);
+            List<io.github.jonesbusy.ghluna.github.Commit> all = new ArrayList<>(read());
+            all.addAll(older);
+            // A page with nothing new ends the reads: the comparison counts no more than it lists
+            Optional<Comparison> counted = older.isEmpty()
+                    ? comparison.map(value -> new Comparison(
+                            value.status(),
+                            value.ahead(),
+                            value.behind(),
+                            all.size(),
+                            value.baseSha(),
+                            value.commits(),
+                            value.files()))
+                    : comparison;
+            return new Compare(base, head, commits.withCommits(all), counted, Optional.empty(), back);
+        }
+
+        /** Whether older commits should be asked now: the cursor is on the last commit read and GitHub has more. */
+        boolean wantsMore() {
+            int read = read().size();
+            return unread() > 0
+                    && reading.isEmpty()
+                    && read > 0
+                    && commits.cursor() == read - 1
+                    && comparison.flatMap(Comparison::headSha).isPresent();
+        }
+    }
+
+    /**
+     * A pick in {@link GitHubBranches} that fills one side of a comparison.
+     *
+     * @param base whether it picks the base; otherwise the head
+     * @param other the ref on the other side
+     * @param compare the comparison the picker was opened from, shown again by Esc; empty when opened from the history
+     */
+    record Comparing(boolean base, String other, Optional<Compare> compare) {
+
+        /** The ref the comparison has on the side picked. */
+        Optional<String> current() {
+            return compare.map(value -> base ? value.base() : value.head());
+        }
+    }
+
+    /**
+     * The branches of the repository on GitHub, cloned or not, filtered by what the user types: Enter lists the commits
+     * of the one under the cursor, or of the typed name when no branch read has it. Picking a side of a comparison, it
+     * lists the tags too, under the branches, and Enter compares. Read-only.
+     *
+     * @param requestId id of the branch read, and of the tag read: an answer with another id is dropped
      * @param defaultBranch the branch the others are counted against
      * @param branches the branches read, the most recently committed first; empty while GitHub is asked
-     * @param more whether GitHub has branches after the ones read
+     * @param more whether GitHub has branches, or tags, after the ones read
      * @param back the commit history the picker was opened from, shown again by Esc
      * @param overview the branch whose files the overview shows, when the picker was opened from there: Enter then
      *     shows the files of the branch chosen instead of its commits
+     * @param comparing the side of a comparison the pick fills, when it fills one
+     * @param tags the names of the tags read, the newest first, when picking a side of a comparison; empty while GitHub
+     *     is asked, and when the picker lists branches only
      */
     record GitHubBranches(
             long requestId,
@@ -261,16 +390,29 @@ public sealed interface RepoPopup {
             int cursor,
             Optional<String> failure,
             Optional<History> back,
-            Optional<String> overview)
+            Optional<String> overview,
+            Optional<Comparing> comparing,
+            Optional<List<String>> tags)
             implements RepoPopup {
 
         public GitHubBranches {
             branches = branches.map(List::copyOf);
+            tags = tags.map(List::copyOf);
         }
 
         static GitHubBranches loading(long requestId, String defaultBranch, Optional<History> back) {
             return new GitHubBranches(
-                    requestId, defaultBranch, Optional.empty(), false, "", 0, Optional.empty(), back, Optional.empty());
+                    requestId,
+                    defaultBranch,
+                    Optional.empty(),
+                    false,
+                    "",
+                    0,
+                    Optional.empty(),
+                    back,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
         }
 
         /** Opened from the overview of a repository that is not cloned, which shows the files of {@code shown}. */
@@ -284,12 +426,41 @@ public sealed interface RepoPopup {
                     0,
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.of(shown));
+                    Optional.of(shown),
+                    Optional.empty(),
+                    Optional.empty());
         }
 
-        /** The branch whose commits the history shows, or whose files the overview shows, marked in the list. */
+        /** Picking one side of a comparison, over {@code history}: branches and tags. */
+        static GitHubBranches comparing(long requestId, String defaultBranch, History history, Comparing comparing) {
+            return new GitHubBranches(
+                    requestId,
+                    defaultBranch,
+                    Optional.empty(),
+                    false,
+                    "",
+                    0,
+                    Optional.empty(),
+                    Optional.of(history),
+                    Optional.empty(),
+                    Optional.of(comparing),
+                    Optional.empty());
+        }
+
+        /**
+         * The branch whose commits the history shows, whose files the overview shows, or that the comparison has on the
+         * side picked, marked in the list.
+         */
         public Optional<String> current() {
+            if (comparing.isPresent()) {
+                return comparing.get().current();
+            }
             return back.map(History::branch).or(() -> overview);
+        }
+
+        /** Where the cursor starts: on the current ref, or on the default branch for a new comparison's base. */
+        Optional<String> start() {
+            return current().or(() -> comparing.filter(Comparing::base).map(ignored -> defaultBranch));
         }
 
         /** The branches whose name contains the filter, ignoring case. */
@@ -300,64 +471,152 @@ public sealed interface RepoPopup {
                     .toList();
         }
 
-        public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, shown().size() - 1));
+        /** The tags whose name contains the filter, ignoring case: listed under the branches. */
+        public List<String> shownTags() {
+            String needle = filter.toLowerCase(Locale.ROOT);
+            return tags.orElse(List.of()).stream()
+                    .filter(tag -> tag.toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
         }
 
+        /** The rows the list has: the branches shown, then the tags. */
+        public int rows() {
+            return shown().size() + shownTags().size();
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+        }
+
+        /** The branch under the cursor, empty when the cursor is on a tag. */
         public Optional<Branch> selected() {
             List<Branch> shown = shown();
-            return shown.isEmpty() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
+            int at = clampedCursor();
+            return at < shown.size() ? Optional.of(shown.get(at)) : Optional.empty();
+        }
+
+        /** The tag under the cursor, empty when the cursor is on a branch. */
+        public Optional<String> selectedTag() {
+            List<String> shown = shownTags();
+            int at = clampedCursor() - shown().size();
+            return at >= 0 && at < shown.size() ? Optional.of(shown.get(at)) : Optional.empty();
         }
 
         /**
-         * The typed name, once the branches are read, when none of them matches it and it holds no space: GitHub may
-         * still have it past the ones read, or as a tag.
+         * The typed name, once the branches are read, when no branch or tag read matches it and it holds no space: GitHub
+         * may still have it past the ones read, or as a tag.
          */
         public Optional<String> typedName() {
             String name = filter.strip();
-            if (branches.isEmpty()
-                    || name.isEmpty()
-                    || name.chars().anyMatch(Character::isWhitespace)
-                    || !shown().isEmpty()) {
+            if (branches.isEmpty() || name.isEmpty() || name.chars().anyMatch(Character::isWhitespace) || rows() > 0) {
                 return Optional.empty();
             }
             return Optional.of(name);
         }
 
-        /** What Enter lists the commits of: the branch under the cursor, or the typed name. */
+        /** What Enter lists the commits of, or compares: the branch or the tag under the cursor, or the typed name. */
         public Optional<String> chosen() {
-            return selected().map(Branch::name).or(this::typedName);
+            return selected().map(Branch::name).or(this::selectedTag).or(this::typedName);
         }
 
-        /** The branches read, the cursor on the history's branch when the list has it. */
+        /**
+         * The row of the ref the cursor starts on, among {@code names} then {@code tagNames}, or {@code fallback} when
+         * neither has it.
+         */
+        private int startRow(List<String> names, List<String> tagNames, int fallback) {
+            Optional<String> name = start();
+            if (name.isEmpty()) {
+                return fallback;
+            }
+            if (names.contains(name.get())) {
+                return names.indexOf(name.get());
+            }
+            return tagNames.contains(name.get()) ? names.size() + tagNames.indexOf(name.get()) : fallback;
+        }
+
+        /** The branches read, the cursor on the history's branch, or on the comparison's ref, when the list has it. */
         GitHubBranches withPage(PullClient.BranchPage page) {
-            int at = current()
-                    .map(name ->
-                            page.branches().stream().map(Branch::name).toList().indexOf(name))
-                    .orElse(-1);
+            List<String> names = page.branches().stream().map(Branch::name).toList();
             return new GitHubBranches(
                     requestId,
                     defaultBranch,
                     Optional.of(page.branches()),
-                    page.more(),
+                    more || page.more(),
                     filter,
-                    Math.max(0, at),
-                    Optional.empty(),
+                    startRow(names, tags.orElse(List.of()), cursor),
+                    failure,
                     back,
-                    overview);
+                    overview,
+                    comparing,
+                    tags);
+        }
+
+        /**
+         * The tags read, under the branches. The cursor moves only when the ref it starts on is one of them: the tags
+         * come under the branches, so a branch row stays where it was.
+         */
+        GitHubBranches withTags(Tag.Page page) {
+            List<String> names = page.tags().stream().map(Tag::name).toList();
+            int at = branches.map(read -> {
+                        List<String> branchNames =
+                                read.stream().map(Branch::name).toList();
+                        return start().filter(branchNames::contains).isPresent()
+                                ? cursor
+                                : startRow(branchNames, names, cursor);
+                    })
+                    .orElse(cursor);
+            return new GitHubBranches(
+                    requestId,
+                    defaultBranch,
+                    branches,
+                    more || page.more(),
+                    filter,
+                    at,
+                    failure,
+                    back,
+                    overview,
+                    comparing,
+                    Optional.of(names));
         }
 
         GitHubBranches withFailure(String message) {
             return new GitHubBranches(
-                    requestId, defaultBranch, branches, more, filter, cursor, Optional.of(message), back, overview);
+                    requestId,
+                    defaultBranch,
+                    branches,
+                    more,
+                    filter,
+                    cursor,
+                    Optional.of(message),
+                    back,
+                    overview,
+                    comparing,
+                    tags);
+        }
+
+        /** The tags could not be read: the branches stay, with the reason. */
+        GitHubBranches withTagsFailure(String message) {
+            return new GitHubBranches(
+                    requestId,
+                    defaultBranch,
+                    branches,
+                    more,
+                    filter,
+                    cursor,
+                    Optional.of(message),
+                    back,
+                    overview,
+                    comparing,
+                    Optional.of(List.of()));
         }
 
         GitHubBranches withFilter(String value) {
-            return new GitHubBranches(requestId, defaultBranch, branches, more, value, 0, failure, back, overview);
+            return new GitHubBranches(
+                    requestId, defaultBranch, branches, more, value, 0, failure, back, overview, comparing, tags);
         }
 
         GitHubBranches moved(int delta) {
-            int last = Math.max(0, shown().size() - 1);
+            int last = Math.max(0, rows() - 1);
             return new GitHubBranches(
                     requestId,
                     defaultBranch,
@@ -367,7 +626,9 @@ public sealed interface RepoPopup {
                     Math.min(Math.max(clampedCursor() + delta, 0), last),
                     failure,
                     back,
-                    overview);
+                    overview,
+                    comparing,
+                    tags);
         }
     }
 

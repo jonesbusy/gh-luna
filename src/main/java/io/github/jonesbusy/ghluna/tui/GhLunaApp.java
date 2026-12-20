@@ -23,6 +23,7 @@ import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
@@ -517,6 +518,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
             case AppModel.Effect.LoadGitHubBranches load ->
                 Thread.ofVirtual().name("gh-luna-github-branches").start(() -> loadGitHubBranches(load));
+            case AppModel.Effect.LoadCompare load ->
+                Thread.ofVirtual().name("gh-luna-compare").start(() -> loadCompare(load));
+            case AppModel.Effect.LoadCompareCommits load ->
+                Thread.ofVirtual().name("gh-luna-compare-commits").start(() -> loadCompareCommits(load));
             case AppModel.Effect.LoadTags load ->
                 Thread.ofVirtual().name("gh-luna-tags").start(() -> loadTags(load));
             case AppModel.Effect.CreateTag create ->
@@ -1423,6 +1428,26 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onHistoryFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadCompare(AppModel.Effect.LoadCompare load) {
+        try {
+            Comparison comparison = pulls.compare(load.repo(), load.base(), load.head());
+            post(() -> model.onComparison(load.requestId(), comparison));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onComparisonFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadCompareCommits(AppModel.Effect.LoadCompareCommits load) {
+        try {
+            List<Commit> page = pulls.compareCommits(load.repo(), load.baseSha(), load.headSha(), load.page());
+            post(() -> model.onCompareCommits(load.requestId(), page));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCompareCommitsFailure(load.requestId(), message));
         }
     }
 

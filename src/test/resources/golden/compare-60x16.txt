@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ Compare ─────────────────────────────────────────────╮─╮
+│ │ main...feat/picker · diverged, 4 behind · 3 commits  │ │
+│ │› 0000000 Change number 0           alice       now   │ │
+│ │  0000001 Change number 1           bob          1h   │ │
+╰─│  0000002 Change number 2           alice        2h   │─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+│ │                                                      │ │
+│ │                                                      │ │
+╰─│                                                      │─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+╰─│ enter diff · v files · c base · b head · esc back    │─╯
+ m╰──────────────────────────────────────────────────────╯
+  ↑↓  move  enter  diff  v  files  esc  back  q  quit      ✓
