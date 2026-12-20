@@ -342,8 +342,20 @@ public final class AppModel {
         /** The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only. */
         record LoadJobLog(long requestId, RepoRef repo, long jobId) implements Effect {}
 
-        /** The latest releases of a repository, reported through {@link #onReleases}. Read-only. */
-        record LoadReleases(long requestId, RepoRef repo) implements Effect {}
+        /**
+         * The latest releases of a repository, reported through {@link #onReleases} as their pages arrive. {@code pages}
+         * is how many pages to read: as many as the tab already holds, so a refresh does not drop the releases read by
+         * scrolling. Read-only.
+         */
+        record LoadReleases(long requestId, RepoRef repo, int pages) implements Effect {}
+
+        /**
+         * The pages of releases after the {@code after} first, for a tab scrolled near its end, reported through {@link
+         * #onMoreReleases}. {@code listsId} is the read of the releases they continue, and {@code latest} the release
+         * already known as the latest. Read-only.
+         */
+        record LoadMoreReleases(long requestId, long listsId, RepoRef repo, int after, OptionalLong latest)
+                implements Effect {}
 
         /**
          * One release by its id, reported through {@link #onRelease}: the one a notification links, when the releases
@@ -2880,7 +2892,7 @@ public final class AppModel {
                     updateDetail(detail -> detail.moved(delta));
                 } else if (work.section() != Section.OVERVIEW) {
                     setOpen(state.open().withWork(work.moved(delta)));
-                    yield growList();
+                    yield work.section() == Section.RELEASES ? growReleases() : growList();
                 } else {
                     setOpen(state.open().withWork(work.withFiles(work.files().moved(delta))));
                 }
@@ -3254,10 +3266,12 @@ public final class AppModel {
         boolean issues = work.section() == Section.ISSUES;
         setOpen(open.withWork(
                 issues ? work.withClosedIssues(!work.closedIssues()) : work.withClosedPulls(!work.closedPulls())));
-        // The other list keeps the pages it holds; the one toggled is another list, read from its first pages
+        // The other list keeps the pages it holds; the one toggled is another list, read from its first pages. Nothing
+        // changed on GitHub, so each list shows its saved copy and its pages as they arrive, not all at the end
         return loadWork(
                 issues ? pagesRead(work.pulls()) : WorkClient.FIRST_PAGES,
-                issues ? WorkClient.FIRST_PAGES : pagesRead(work.issues()));
+                issues ? WorkClient.FIRST_PAGES : pagesRead(work.issues()),
+                false);
     }
 
     private boolean repoIssueList() {
@@ -3965,7 +3979,8 @@ public final class AppModel {
         if (open.info().orElse(null) instanceof RepoInfo.Details details) {
             open = open.withInfo(details.withWatching(RepoInfo.Watching.ASKING));
         }
-        setOpen(open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class))));
+        setOpen(rereadingLists(
+                open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class)))));
         List<Effect> effects = new ArrayList<>(List.of(
                 new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
                 new Effect.LoadWork(
@@ -4046,16 +4061,31 @@ public final class AppModel {
     }
 
     private Effect loadWork(int pullPages, int issuePages) {
+        return loadWork(pullPages, issuePages, true);
+    }
+
+    /** {@code fresh} after a change: the copy saved before it is not shown. */
+    private Effect loadWork(int pullPages, int issuePages, boolean fresh) {
         long id = nextId();
-        setOpen(state.open().withListsRequest(id));
+        setOpen(rereadingLists(state.open().withListsRequest(id)));
         return new Effect.LoadWork(
                 id,
                 state.open().repo(),
                 state.open().work().closedPulls(),
                 state.open().work().closedIssues(),
-                true,
+                fresh,
                 pullPages,
                 issuePages);
+    }
+
+    /**
+     * Both lists marked as read again until their first answer: more pages are not added to a list a new read is about
+     * to replace, nor to the list shown before c changed which one is asked for.
+     */
+    private static OpenRepo rereadingLists(OpenRepo open) {
+        RepoWork work = open.work();
+        return open.withWork(
+                work.withPanes(work.pulls().rereading(), work.issues().rereading()));
     }
 
     /** How many pages of a list to read again: the ones it holds, or the first ones when it holds fewer. */
@@ -6202,11 +6232,60 @@ public final class AppModel {
         return onReleases() ? ReleasesTab.QUALIFIERS : ListFilter.QUALIFIERS;
     }
 
-    /** Reads the releases again. The releases on screen stay meanwhile. */
+    /** Reads the releases again, as many pages as the tab holds. The releases on screen stay meanwhile. */
     private Effect loadReleases() {
         long id = nextId();
-        setReleases(state.open().work().releases().requesting(id));
-        return new Effect.LoadReleases(id, state.open().repo());
+        ReleasesTab tab = state.open().work().releases();
+        setReleases(tab.requesting(id));
+        int pages = tab.releases().isPresent()
+                ? Math.max(WorkClient.FIRST_PAGES, tab.paging().pages())
+                : WorkClient.FIRST_PAGES;
+        return new Effect.LoadReleases(id, state.open().repo(), pages);
+    }
+
+    /**
+     * The next pages of releases, when the cursor nears the end of what the tab holds and GitHub has more. Not while
+     * the releases are still arriving: the pages the tab holds are not settled yet.
+     */
+    private Effect growReleases() {
+        ReleasesTab tab = state.open().work().releases();
+        if (!tab.wantsMore()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setReleases(tab.growing(id));
+        OptionalLong latest = tab.allRows().stream()
+                .filter(Release::latest)
+                .mapToLong(Release::id)
+                .findFirst();
+        return new Effect.LoadMoreReleases(
+                id, tab.requestId(), state.open().repo(), tab.paging().pages(), latest);
+    }
+
+    /**
+     * The releases after the ones the tab held: added at its end, the cursor where it was. Releases read for an earlier
+     * read of the tab are dropped, since a refresh has replaced what they continue; a failure says why on the tab, and
+     * the next move near the end asks again.
+     */
+    public void onMoreReleases(
+            long requestId,
+            long listsId,
+            Optional<List<Release>> releases,
+            ReleasesTab.Paging after,
+            Optional<String> failure) {
+        if (state.open() == null) {
+            return;
+        }
+        ReleasesTab tab = state.open().work().releases();
+        Optional<List<Release>> next = tab.requestId() == listsId ? releases : Optional.empty();
+        ReleasesTab grown = tab.grown(requestId, next, after);
+        if (grown == tab) {
+            return;
+        }
+        setReleases(
+                failure.isPresent()
+                        ? grown.withNotice(Optional.of(new Note(false, "Cannot read older releases: " + failure.get())))
+                        : grown);
     }
 
     /** Enter on a release: its notes and files, from the list already read. */
@@ -6261,7 +6340,17 @@ public final class AppModel {
      * release it links gets the cursor and opens; one older than the releases listed is read by its id.
      */
     public Effect onReleases(long requestId, List<Release> releases) {
-        updateReleases(requestId, tab -> tab.withReleases(releases));
+        return onReleases(requestId, releases, Optional.empty(), ReleasesTab.Paging.NONE);
+    }
+
+    /**
+     * One report of the releases as their pages arrive: {@code saved} says they are a saved copy GitHub could not
+     * replace, and {@code paging} how far back they reach and whether more of the read follows. A release a
+     * notification links is read by its id only once the last report did not hold it.
+     */
+    public Effect onReleases(
+            long requestId, List<Release> releases, Optional<String> saved, ReleasesTab.Paging paging) {
+        updateReleases(requestId, tab -> tab.withReleases(releases, saved, paging));
         if (state.open() == null || state.open().work().releases().requestId() != requestId) {
             return Effect.NONE;
         }
@@ -6273,6 +6362,9 @@ public final class AppModel {
         if (found.isPresent()) {
             setReleases(found.get());
             found.get().selected().ifPresent(this::showTargetRelease);
+            return Effect.NONE;
+        }
+        if (paging.reading()) {
             return Effect.NONE;
         }
         long id = tab.target().getAsLong();

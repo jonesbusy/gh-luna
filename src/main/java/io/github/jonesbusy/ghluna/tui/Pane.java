@@ -61,6 +61,22 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
      * an item that moved up does not leave space or Enter acting on another one.
      */
     public Pane withItems(Items value, Instant readAt) {
+        if (items instanceof Items.Ready ready && !(value instanceof Items.Ready)) {
+            // A refresh never blanks the list: what it shows stays, with the reason it could not be read again
+            String reason = switch (value) {
+                case Items.Failed failed -> "Cannot refresh: " + failed.message();
+                case Items.NeedsSignIn ignored -> "Cannot refresh: sign in to GitHub";
+                default -> null;
+            };
+            if (reason != null) {
+                return new Pane(
+                        new Items.Ready(
+                                ready.items(), Optional.of(reason), ready.more(), ready.pages(), false, ready.total()),
+                        cursor,
+                        filter,
+                        growing);
+            }
+        }
         return anchored(new Pane(value, cursor, filter.readAt(readAt), growing));
     }
 
@@ -74,6 +90,18 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
                 && items instanceof Items.Ready ready
                 && ready.canGrow()
                 && clampedCursor() >= rows().size() - LOOKAHEAD;
+    }
+
+    /** The list is being read again: it does not grow until that read answers. */
+    public Pane rereading() {
+        if (!(items instanceof Items.Ready ready) || ready.reading()) {
+            return this;
+        }
+        return new Pane(
+                new Items.Ready(ready.items(), ready.notice(), ready.more(), ready.pages(), true, ready.total()),
+                cursor,
+                filter,
+                growing);
     }
 
     /** The pages after the ones listed are being read under {@code requestId}. */

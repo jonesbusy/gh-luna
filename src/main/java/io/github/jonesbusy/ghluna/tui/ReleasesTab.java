@@ -3,10 +3,14 @@ package io.github.jonesbusy.ghluna.tui;
 import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
 
 import io.github.jonesbusy.ghluna.github.Release;
+import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.Set;
 
 /**
  * The releases tab: the latest releases of the repository. They are read the first time the tab is shown, not with the
@@ -28,6 +32,7 @@ import java.util.OptionalLong;
  * @param sort the order of the rows
  * @param notice what the last {@code y} reported: the link copied, or why it was not
  * @param target the release a notification opened the tab on, until the releases listed say whether they hold it
+ * @param paging how far back the releases reach, and the read of older ones while it runs
  */
 public record ReleasesTab(
         long requestId,
@@ -39,7 +44,35 @@ public record ReleasesTab(
         ListFilter filter,
         ReleaseSort sort,
         Optional<AppState.OpenRepo.Note> notice,
-        OptionalLong target) {
+        OptionalLong target,
+        Paging paging) {
+
+    /**
+     * How far back a list of releases reaches.
+     *
+     * @param pages the pages of GitHub's list the releases come from: reading more starts after them
+     * @param more whether GitHub has older releases than the ones listed
+     * @param reading whether more of the same read is on its way: the list is still growing
+     * @param total how many releases GitHub counts, when it said
+     * @param growing the read of the pages after the ones listed, while it runs
+     */
+    public record Paging(int pages, boolean more, boolean reading, OptionalInt total, OptionalLong growing) {
+
+        public static final Paging NONE = new Paging(1, false, false, OptionalInt.empty(), OptionalLong.empty());
+
+        /** Whether GitHub has older releases and can still list them. */
+        public boolean canGrow() {
+            return more && !reading && pages < ReleasesClient.LAST_PAGE;
+        }
+
+        Paging growing(long requestId) {
+            return new Paging(pages, more, reading, total, OptionalLong.of(requestId));
+        }
+
+        Paging grown() {
+            return new Paging(pages, more, reading, total, OptionalLong.empty());
+        }
+    }
 
     /** The qualifiers the keyword knows, suggested while it is typed. */
     public static final List<String> QUALIFIERS =
@@ -50,6 +83,7 @@ public record ReleasesTab(
         filter = filter == null ? ListFilter.initial() : filter;
         sort = sort == null ? ReleaseSort.NEWEST : sort;
         target = target == null ? OptionalLong.empty() : target;
+        paging = paging == null ? Paging.NONE : paging;
     }
 
     public static ReleasesTab initial() {
@@ -63,7 +97,8 @@ public record ReleasesTab(
                 ListFilter.initial(),
                 ReleaseSort.NEWEST,
                 Optional.empty(),
-                OptionalLong.empty());
+                OptionalLong.empty(),
+                Paging.NONE);
     }
 
     /** Whether the releases were asked for at least once: the tab reads them when first shown. */
@@ -76,12 +111,36 @@ public record ReleasesTab(
         return releases.orElse(List.of());
     }
 
-    /** The releases the keyword keeps, in the chosen order. */
+    /**
+     * The releases the keyword keeps, in the chosen order. Asked by every frame and every key, so thousands of releases
+     * are filtered and sorted once until they, the keyword or the order change.
+     */
     public List<Release> rows() {
-        FilterQuery query = FilterQuery.parse(filter.keyword());
-        return sort.sorted(allRows().stream()
-                .filter(release -> query.matches(release, ReleasesTab::matchesText, ReleasesTab::matchesQualifier))
-                .toList());
+        return Rows.of(allRows(), filter.keyword(), sort);
+    }
+
+    /** The last rows worked out, by the identity of the releases, the keyword and the order. */
+    private static final class Rows {
+
+        private record Entry(List<Release> releases, String keyword, ReleaseSort sort, List<Release> rows) {}
+
+        private static Entry last;
+
+        static synchronized List<Release> of(List<Release> releases, String keyword, ReleaseSort sort) {
+            Entry entry = last;
+            if (entry != null
+                    && entry.releases() == releases
+                    && entry.keyword().equals(keyword)
+                    && entry.sort() == sort) {
+                return entry.rows();
+            }
+            FilterQuery query = FilterQuery.parse(keyword);
+            List<Release> rows = sort.sorted(releases.stream()
+                    .filter(release -> query.matches(release, ReleasesTab::matchesText, ReleasesTab::matchesQualifier))
+                    .toList());
+            last = new Entry(releases, keyword, sort, rows);
+            return rows;
+        }
     }
 
     public int clampedCursor() {
@@ -105,59 +164,143 @@ public record ReleasesTab(
                 filter,
                 sort,
                 Optional.empty(),
-                target);
+                target,
+                paging);
     }
 
     private ReleasesTab withCursor(int value) {
-        return new ReleasesTab(requestId, releases, failure, signIn, loading, value, filter, sort, notice, target);
+        return new ReleasesTab(
+                requestId, releases, failure, signIn, loading, value, filter, sort, notice, target, paging);
     }
 
     ReleasesTab requesting(long id) {
         return new ReleasesTab(
-                id, releases, Optional.empty(), false, true, cursor, filter, sort, Optional.empty(), target);
+                id, releases, Optional.empty(), false, true, cursor, filter, sort, Optional.empty(), target, paging);
     }
 
     /** New releases keep the cursor on the release it was on, when it is still listed. */
     ReleasesTab withReleases(List<Release> value) {
+        return withReleases(value, Optional.empty(), Paging.NONE);
+    }
+
+    /**
+     * One report of a read: the releases, a notice when they are a saved copy GitHub could not replace, and how far back
+     * they reach. The tab is loading until the last report of the read. The cursor stays on its release.
+     */
+    ReleasesTab withReleases(List<Release> value, Optional<String> saved, Paging next) {
         Optional<Release> before = selected();
-        ReleasesTab next = new ReleasesTab(
-                requestId, Optional.of(value), Optional.empty(), false, false, cursor, filter, sort, notice, target);
-        int index = before.map(release -> indexOf(next.rows(), release.id())).orElse(-1);
-        return index < 0 ? next : next.withCursor(index);
+        Paging kept = new Paging(next.pages(), next.more(), next.reading(), next.total(), paging.growing());
+        ReleasesTab tab = new ReleasesTab(
+                requestId,
+                Optional.of(value),
+                Optional.empty(),
+                false,
+                next.reading(),
+                cursor,
+                filter,
+                sort,
+                saved.map(text -> new AppState.OpenRepo.Note(false, text)).or(() -> notice),
+                target,
+                kept);
+        int index = before.map(release -> indexOf(tab.rows(), release.id())).orElse(-1);
+        return index < 0 ? tab : tab.withCursor(index);
+    }
+
+    /**
+     * Whether the releases after the ones listed should be read now: GitHub has more, nothing is read already, and the
+     * cursor is within {@link Pane#LOOKAHEAD} rows of the end of what the keyword shows.
+     */
+    boolean wantsMore() {
+        return paging.growing().isEmpty()
+                && releases.isPresent()
+                && paging.canGrow()
+                && clampedCursor() >= rows().size() - Pane.LOOKAHEAD;
+    }
+
+    /** The releases after the ones listed are being read under {@code id}. */
+    ReleasesTab growing(long id) {
+        return new ReleasesTab(
+                requestId,
+                releases,
+                failure,
+                signIn,
+                loading,
+                cursor,
+                filter,
+                sort,
+                notice,
+                target,
+                paging.growing(id));
+    }
+
+    /**
+     * The answer to the read {@code id}: its releases added at the end, each once, the cursor on the release it was
+     * on. An answer to an earlier read, or one that failed ({@code next} empty), only ends the wait.
+     */
+    ReleasesTab grown(long id, Optional<List<Release>> next, Paging after) {
+        if (paging.growing().isEmpty() || paging.growing().getAsLong() != id) {
+            return this;
+        }
+        if (next.isEmpty() || releases.isEmpty()) {
+            return new ReleasesTab(
+                    requestId,
+                    releases,
+                    failure,
+                    signIn,
+                    loading,
+                    cursor,
+                    filter,
+                    sort,
+                    notice,
+                    target,
+                    paging.grown());
+        }
+        Optional<Release> before = selected();
+        Set<Long> listed = new HashSet<>();
+        allRows().forEach(release -> listed.add(release.id()));
+        List<Release> all = new ArrayList<>(allRows());
+        next.get().stream().filter(release -> listed.add(release.id())).forEach(all::add);
+        Paging grown = new Paging(after.pages(), after.more(), paging.reading(), paging.total(), OptionalLong.empty());
+        ReleasesTab tab = new ReleasesTab(
+                requestId, Optional.of(all), failure, signIn, loading, cursor, filter, sort, notice, target, grown);
+        int index = before.map(release -> indexOf(tab.rows(), release.id())).orElse(-1);
+        return index < 0 ? tab : tab.withCursor(index);
     }
 
     ReleasesTab withFailure(String message) {
         return new ReleasesTab(
-                requestId, releases, Optional.of(message), false, false, cursor, filter, sort, notice, target);
+                requestId, releases, Optional.of(message), false, false, cursor, filter, sort, notice, target, paging);
     }
 
     ReleasesTab needingSignIn() {
         return new ReleasesTab(
-                requestId, releases, Optional.empty(), true, false, cursor, filter, sort, notice, target);
+                requestId, releases, Optional.empty(), true, false, cursor, filter, sort, notice, target, paging);
     }
 
     /** A new keyword starts at the top; the same keyword, typed or not, keeps the cursor. */
     ReleasesTab withFilter(ListFilter value) {
         int next = value.keyword().equals(filter.keyword()) ? cursor : 0;
-        return new ReleasesTab(requestId, releases, failure, signIn, loading, next, value, sort, notice, target);
+        return new ReleasesTab(
+                requestId, releases, failure, signIn, loading, next, value, sort, notice, target, paging);
     }
 
     /** A new order keeps the cursor on the release it was on. */
     ReleasesTab withSort(ReleaseSort value) {
         Optional<Release> before = selected();
-        ReleasesTab next =
-                new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, value, notice, target);
+        ReleasesTab next = new ReleasesTab(
+                requestId, releases, failure, signIn, loading, cursor, filter, value, notice, target, paging);
         int index = before.map(release -> indexOf(next.rows(), release.id())).orElse(-1);
         return index < 0 ? next : next.withCursor(index);
     }
 
     ReleasesTab withNotice(Optional<AppState.OpenRepo.Note> value) {
-        return new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, sort, value, target);
+        return new ReleasesTab(
+                requestId, releases, failure, signIn, loading, cursor, filter, sort, value, target, paging);
     }
 
     /** Opened from a notification: the release it links is looked for once the releases are listed. */
     ReleasesTab targeting(OptionalLong id) {
-        return new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, sort, notice, id);
+        return new ReleasesTab(requestId, releases, failure, signIn, loading, cursor, filter, sort, notice, id, paging);
     }
 
     /**
@@ -170,7 +313,7 @@ public record ReleasesTab(
             all.add(release);
         }
         ReleasesTab next = new ReleasesTab(
-                requestId, Optional.of(all), failure, signIn, loading, cursor, filter, sort, notice, target);
+                requestId, Optional.of(all), failure, signIn, loading, cursor, filter, sort, notice, target, paging);
         int index = indexOf(next.rows(), release.id());
         return index < 0 ? next : next.withCursor(index);
     }

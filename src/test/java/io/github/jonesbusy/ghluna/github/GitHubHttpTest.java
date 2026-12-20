@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.github;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpServer;
@@ -13,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,8 @@ class GitHubHttpTest {
 
     private HttpServer server;
     private int pages;
+    private final AtomicInteger inFlight = new AtomicInteger();
+    private final AtomicInteger mostInFlight = new AtomicInteger();
 
     @BeforeEach
     void startServer() throws IOException {
@@ -39,6 +44,14 @@ class GitHubHttpTest {
                                 "<http://x/list?per_page=2&page=" + (page + 1) + ">; rel=\"next\", "
                                         + "<http://x/list?per_page=2&page=" + pages + ">; rel=\"last\"");
             }
+            // Held a moment, so requests sent together overlap and are counted
+            mostInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            inFlight.decrementAndGet();
             byte[] bytes =
                     ("[{\"n\":" + (page * 2 - 1) + "},{\"n\":" + (page * 2) + "}]").getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, bytes.length);
@@ -46,6 +59,8 @@ class GitHubHttpTest {
                 out.write(bytes);
             }
         });
+        // Many requests at once, as GitHub takes them
+        server.setExecutor(Executors.newCachedThreadPool());
         server.start();
     }
 
@@ -75,6 +90,20 @@ class GitHubHttpTest {
     void everyPageIsReadInOrder() throws IOException {
         pages = 5;
         assertEquals(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), numbers(http().every("/list", 2, 100)));
+    }
+
+    @Test
+    void aLongListIsReadSideBySideButNeverWithTooManyRequestsAtOnce() throws IOException {
+        pages = 80;
+
+        List<Integer> numbers = numbers(http().every("/list", 2, 100));
+
+        assertEquals(160, numbers.size());
+        assertEquals(numbers.stream().sorted().toList(), numbers, "the pages keep GitHub's order");
+        assertTrue(mostInFlight.get() > 1, "pages are read side by side");
+        assertTrue(
+                mostInFlight.get() <= GitHubHttp.MAX_CONCURRENT,
+                "at most " + GitHubHttp.MAX_CONCURRENT + " at once: " + mostInFlight.get());
     }
 
     @Test

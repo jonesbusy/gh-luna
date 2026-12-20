@@ -5,8 +5,10 @@ description: Make a gh-luna list fast and complete on a very large repository (k
 
 # Large lists in gh-luna
 
-The issues and pull requests tabs are the reference (`WorkClient.pages`, `WorkClient.morePages`, `Pane.wantsMore`,
-`AppModel.growList`). Copy them rather than invent a new scheme. In a terminal, **never page by keys**: the list shows
+The issues and pull requests tabs are the reference (`WorkClient.morePages`, `Pane.wantsMore`, `AppModel.growList`),
+and the releases tab follows them (`ReleasesTab.wantsMore`, `AppModel.growReleases`). Every paged REST list goes
+through `PagedList` (`read`, `more`): use it rather than read pages by hand. The repository list uses it to read the
+whole list, since the picker filters all of it. In a terminal, **never page by keys**: the list shows
 the newest items at once and grows on its own.
 
 ## What GitHub does (measured, December 2026)
@@ -21,6 +23,9 @@ the newest items at once and grows on its own.
 | A page past the end answers `[]` (200) | Pages asked side by side past the end only cost requests: bound them by `Link` when you have it |
 | A 304 with `If-None-Match` does not count against the rate limit | Save every page (`ListCache`) and send its ETag, also for the pages read later |
 | GraphQL `totalCount` is one cheap request | Ask it beside the list, save it, and show the saved count at once |
+| Releases go past page 99 but stop at page 100: page 101 answers **422** ("Only the first 10000 results") | `ReleasesClient.LAST_PAGE` is 100; renovatebot/renovate has 12,703 |
+| `/orgs/{org}/repos` gives `rel="last"` and answers 304 to an ETag, but a 304 still takes ~1 s a page | The repository list reads `RepoLister.PARALLEL` (8) pages at once: jenkinsci (2,810) cold in ~9 s, was 48 s |
+| `/repos/{r}/issues/{n}/comments` pages all at once are fastest (25 pages: 0.9 s, against 2.1 s 8 at a time) | Comments stay whole and side by side, capped at `GitHubHttp.MAX_CONCURRENT` (20) |
 
 To measure again: `gh api -i "/repos/OWNER/NAME/issues?state=open&per_page=100&page=N"` (status, `Link`) and
 `gh api graphql -f query='query{repository(owner:"o",name:"n"){issues(states:OPEN){totalCount}}}'`.
@@ -32,8 +37,11 @@ To measure again: `gh api -i "/repos/OWNER/NAME/issues?state=open&per_page=100&p
 2. **The list never shrinks.** With a saved copy, report the fresh pages followed by the saved pages after them
    (`WorkClient.growing`). After a change (`showSaved` false), report once at the end: the saved tail may hold what
    the change removed.
-3. **The model carries the depth.** `Items.Ready` has `pages`, `reading` and `total`. A refresh reads as many pages as
-   the list holds (`LoadWork.issuePages`); a change of scope starts from `FIRST_PAGES`.
+3. **The model carries the depth.** `Items.Ready` has `pages`, `reading` and `total` (`ReleasesTab.Paging` for the
+   releases). A refresh reads as many pages as the list holds (`LoadWork.issuePages`, `LoadReleases.pages`); a change
+   of scope starts from `FIRST_PAGES`. When a new read starts, the lists shown are marked `reading`
+   (`Pane.rereading`): pages read for the old list must not be added to it while the new one is on its way, and after
+   `c` the list on screen is not even the one asked for.
 4. **Grow on movement.** After the cursor moves, `Pane.wantsMore()` asks for the next pages when the list is not still
    arriving, nothing is read already (`Pane.growing`), and the cursor is within `LOOKAHEAD` rows of the end of the
    *filtered* rows (a narrow filter then reads further back). The answer is matched by its own request id and by the
@@ -46,15 +54,19 @@ To measure again: `gh api -i "/repos/OWNER/NAME/issues?state=open&per_page=100&p
 
 ## Testing
 
-- Client: the test constructor `WorkClient(tokens, endpoint, cache, perPage)` with pages of 10 items lets a test read
+- Client (issues): the test constructor `WorkClient(tokens, endpoint, cache, perPage)` with pages of 10 items lets a test read
   dozens of pages quickly. The fake in `WorkClientTest` sends GitHub-like `Link` headers (`uncounted` drops
   `rel="last"`) and can fail one page (`failing`).
-- Model: `LargeListTest`. Number test items away from the fixtures' (`#7`, `#42`): the cursor follows the selected
+- Model: `LargeListTest`, `LargeReleasesTest`. Number test items away from the fixtures' (`#7`, `#42`): the cursor follows the selected
   item into a new list, and a matching number moves it.
 - By hand: build with `./mvnw -o package -DskipTests`, then run
   `XDG_CACHE_HOME=<scratch> java -jar target/gh-luna-*.jar --repo=anomalyco/opencode` inside `tmux new-session -d -x
   130 -y 40`. Drive it with `tmux send-keys` (`3`, `End`) and read it with `tmux capture-pane -p`. An empty
-  `XDG_CACHE_HOME` measures a cold open; a second run measures the saved copy.
+  `XDG_CACHE_HOME` measures a cold open; a second run measures the saved copy. Releases: `--repo=renovatebot/renovate`
+  and `5`. Repositories: `--pick` from an empty folder, then `c`, type `jenkinsci`, `Enter`, and watch the GitHub tile
+  (`capture-pane -p | sed -n 3p`) until it says `✓`.
+- Client tests with small pages: `RepoListerTest` (`smallPages`, the `big` organisation) and `ReleasesClientTest`
+  (`client(2)`) send `Link` and ETags and count the 304s.
 
 ## Not done yet
 

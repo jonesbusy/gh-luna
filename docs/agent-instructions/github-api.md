@@ -8,7 +8,8 @@
   and a redirect back to the API (a renamed repository) followed once. Reviews, which GitHub
   lists oldest first, are read from their last pages (`GitHubHttp.newest`). Comments, of an issue and of a pull
   request's conversation and diff, are read whole (`GitHubHttp.every`: 100 a page, the pages after the first side by
-  side, up to `PullClient.COMMENTS_PAGES`), so the conversation tile counts them all.
+  side, at most `GitHubHttp.MAX_CONCURRENT` at once, up to `PullClient.COMMENTS_PAGES`), so the conversation tile
+  counts them all. Their GraphQL moderation batches are bound the same way.
   Do not build another HTTP client.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork
@@ -129,8 +130,9 @@
   .../threads/{id}/subscription`). A thread id must be digits before it goes in a path. A 403 or 404 on the list is
   `InboxRefused`, which says that fine-grained tokens cannot read notifications. There is no "mark unread" and no undo
   of "done" in the API: do not fake one.
-- Releases are read only, in `ReleasesClient`: the latest 30 (`GET /repos/{repo}/releases`), and which one GitHub
-  marks as the latest (`GET .../releases/latest`, a 404 when there is none: no release is marked). The source archive
+- Releases are read only, in `ReleasesClient`: pages of 100 (`GET /repos/{repo}/releases`, read as the issues are,
+  below), and beside them one GraphQL query for `latestRelease { databaseId }`, the one GitHub marks as the latest
+  (none: no release is marked), and `releases { totalCount }`. The source archive
   links are built from the tag (`https://github.com/{repo}/archive/refs/tags/{tag}.zip`), as GitHub's release page
   links them, and left out for a draft. There is no write: creating, editing or deleting a release needs an update to
   the scope in `docs/features.md#what-gh-luna-writes` first.
@@ -154,7 +156,11 @@
 ## Scope and loading
 
 - Load the signed-in user's own repositories by default. Other owners load only when the user asks.
-- Repositories arrive 100 per request. Show local clones at once, then add the GitHub list as pages arrive.
+- Repositories arrive 100 per request (`RepoLister.list`, REST through `PagedList`, `RepoLister.PARALLEL` pages side
+  by side, as the whole list is needed for the picker's filter). Show local clones and the saved list at once, then add
+  the GitHub list as pages arrive. An owner scope tries `GET /orgs/{login}` then `/users/{login}` once; a saved list
+  says which it is. `GET /user` names the user beside the pages, and is saved so the saved list shows before it
+  answers. The organisations for the scope dialog are read beside the list, not before it.
 - The commit history of the overview reads a branch's commits a page of 100 at a time (`GET
   .../commits?sha={branch}`, `PullClient.branchCommits`), the next page only when the cursor reaches the last commit
   read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commitFiles`.
@@ -175,23 +181,26 @@
   In a clone they are git's (`Git.tags`: `for-each-ref --sort=-creatordate`, then `ls-remote --tags` on the push
   remote for `Tag.Remote`; an unreadable remote leaves them `UNKNOWN`). `Git.createTag` and `Git.pushTag` are the
   writes, each after its confirmation; a push names the one ref and never forces.
-- The pull requests and issues tabs read their list 100 items a page (`WorkClient.pages`): the first page alone and
-  reported at once, then `WorkClient.PARALLEL` pages side by side, each batch reported as it arrives, up to
+- The pull requests, issues and releases tabs read their list 100 items a page (`PagedList.read`, shared with the
+  repository list): the first page alone and reported at once, then `PagedList.PARALLEL` pages side by side, each
+  batch reported as it arrives, up to
   `WorkClient.FIRST_PAGES`. The `Link` header of a changed first page bounds the batches; a 304 has none, and a very
   large list names only its next page, so those are read until a page is not full. With a saved copy, the saved pages
   after the ones read fill the end of the list, so it never shrinks while it is read. Each page is saved and asked
-  with its own ETag. A list cut there carries `more`; moving the cursor within `Pane.LOOKAHEAD` rows of its end asks
-  `WorkClient.morePages` for the next `WorkClient.MORE_PAGES` (`AppModel.growList`, `Effect.LoadMoreWork`), up to
-  `WorkClient.LAST_PAGE`: GitHub answers 422 past page 99 and wants cursors, read one after the other. A refresh reads
-  as many pages as the list holds (`LoadWork.issuePages`). The tab count is GraphQL's `totalCount`, asked beside the
+  with its own ETag, the pages read later too (`PagedList.more`). A list cut there carries `more`; moving the cursor
+  within `Pane.LOOKAHEAD` rows of its end asks `WorkClient.morePages` for the next `WorkClient.MORE_PAGES`
+  (`AppModel.growList`, `Effect.LoadMoreWork`; `growReleases`, `Effect.LoadMoreReleases`), up to
+  `WorkClient.LAST_PAGE`: GitHub answers 422 past page 99 and wants cursors, read one after the other. Releases go to
+  page 100 (`ReleasesClient.LAST_PAGE`: the first 10,000), and so do repositories. A refresh reads as many pages as
+  the list holds (`LoadWork.issuePages`, `LoadReleases.pages`), and marks the lists as read again
+  (`Pane.rereading`) so they do not grow before its first answer; `c` on a tab reads with the saved copy shown. The tab count is GraphQL's `totalCount`, asked beside the
   list (with the pinned issues for the issues tab) and saved, so it shows at once. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows
-  the latest 30 runs and the releases tab the latest 30 releases. Do not add paging to another list without asking
-  for it. The actions and releases tabs read their lists the first time they are
+  the latest 30 runs. Do not add paging to another list without asking for it. The actions and releases tabs read their lists the first time they are
   shown, not with the repository.
 - Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
-- Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `WorkClient`
-  reports the saved copy first, then GitHub's answer. Pull request and issue lists send `If-None-Match`, because a 304
-  reuses the body. Search has no ETag: a search read within `WorkClient.SEARCH_WINDOW` is reused, and `r` always
+- Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `PagedList`
+  reports the saved copy first, then GitHub's answer. Repository, pull request, issue and release lists send
+  `If-None-Match`, because a 304 reuses the body. Search has no ETag: a search read within `WorkClient.SEARCH_WINDOW` is reused, and `r` always
   asks. The account folder is a hash of the token: never write the token, or a URL with a token in it, to the cache.
 
 ## Tests
