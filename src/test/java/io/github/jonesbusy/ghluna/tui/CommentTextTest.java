@@ -238,4 +238,168 @@ class CommentTextTest {
 
         assertEquals(List.of(new Row("  > [!NOTE]", Kind.CODE)), rows);
     }
+
+    private static final CommentText.Links LINKS = CommentText.Links.of("octocat/hello", "HEAD", "docs/guide.md");
+
+    private static List<Run> marks(Row row) {
+        return row.runs().stream().filter(run -> run.tone() != Tone.PLAIN).toList();
+    }
+
+    @Test
+    void aLinkToGitHubReadsAsItsTextAndOpensOnAClick() {
+        Row row = CommentText.layout("See [the issue](https://github.com/o/r/issues/1) now.", 40)
+                .getFirst();
+
+        assertEquals("See the issue now.", row.text());
+        assertEquals(List.of(new Run(9, Tone.LINK, "https://github.com/o/r/issues/1")), marks(row));
+        assertEquals(
+                row.text().length(), row.runs().stream().mapToInt(Run::length).sum());
+    }
+
+    @Test
+    void aLinkElsewhereKeepsItsAddressAndOpensNothing() {
+        Row row = CommentText.layout("See [docs](https://x.y) and https://x.y/z.", 60)
+                .getFirst();
+
+        assertEquals("See docs (https://x.y) and https://x.y/z.", row.text());
+        assertEquals(List.of(), row.runs());
+    }
+
+    @Test
+    void aBareOrAngledGitHubAddressOpensOnAClick() {
+        Row row = CommentText.layout("Read https://github.com/o/r. Or <https://github.com/o/s>", 60)
+                .getFirst();
+
+        assertEquals("Read https://github.com/o/r. Or https://github.com/o/s", row.text());
+        assertEquals(
+                List.of(
+                        new Run(22, Tone.LINK, "https://github.com/o/r"),
+                        new Run(22, Tone.LINK, "https://github.com/o/s")),
+                marks(row));
+    }
+
+    @Test
+    void relativeLinksAndAnchorsOpenOnGitHubFromTheFilesFolder() {
+        List<Run> runs = marks(CommentText.layout(
+                        "[a](#install) [b](setup.md) [c](../LICENSE) [d](/src/App.java) [e](./img/x.png)", 80, LINKS)
+                .getFirst());
+
+        assertEquals(
+                List.of(
+                        "https://github.com/octocat/hello/blob/HEAD/docs/guide.md#install",
+                        "https://github.com/octocat/hello/blob/HEAD/docs/setup.md",
+                        "https://github.com/octocat/hello/blob/HEAD/LICENSE",
+                        "https://github.com/octocat/hello/blob/HEAD/src/App.java",
+                        "https://github.com/octocat/hello/blob/HEAD/docs/img/x.png"),
+                runs.stream().map(Run::target).toList());
+    }
+
+    @Test
+    void withNothingToResolveAgainstARelativeLinkKeepsItsAddress() {
+        assertEquals(List.of("Setup (setup.md)"), texts(CommentText.layout("[Setup](setup.md)", 40)));
+    }
+
+    @Test
+    void aLinkKeepsItsMarkOnEveryRowItWrapsOnto() {
+        List<Row> rows = CommentText.layout("[one two three four](https://github.com/o/r)", 10);
+
+        assertEquals(List.of("one two", "three four"), texts(rows));
+        assertTrue(
+                rows.stream()
+                        .allMatch(row ->
+                                row.runs().size() == 1 && row.runs().getFirst().tone() == Tone.LINK),
+                rows.toString());
+    }
+
+    @Test
+    void badgesOnTheirOwnLinesReadAsOneRowOfChips() {
+        List<Row> rows = CommentText.layout(
+                "[![Build](https://github.com/o/r/actions/workflows/ci.yml/badge.svg)](https://github.com/o/r/actions)\n"
+                        + "![License](https://img.shields.io/badge/license-MIT-blue)\n"
+                        + "[![Chat](https://img.shields.io/badge/zulip-join__chat-brightgreen.svg)](https://z.example)\n"
+                        + "[![Discord](https://img.shields.io/badge/Discord-%235865F2.svg)](https://d.example)\n\nText.",
+                80);
+
+        assertEquals(
+                List.of(" Build   license  MIT   zulip  join_chat   Discord ", "", "Text."),
+                texts(rows).stream().map(text -> text.replace('\u00A0', ' ')).toList());
+        List<Run> chips = marks(rows.getFirst());
+        assertEquals(
+                List.of(Tone.BADGE, Tone.BADGE, Tone.BADGE_VALUE, Tone.BADGE, Tone.BADGE_VALUE, Tone.BADGE),
+                chips.stream().map(Run::tone).toList());
+        assertEquals("https://github.com/o/r/actions", chips.getFirst().target());
+        assertEquals("", chips.get(3).target(), "a badge linking elsewhere opens nothing");
+    }
+
+    @Test
+    void anActionsBadgeSaysWhatItsWorkflowDid() {
+        String image = "https://github.com/o/r/actions/workflows/ci.yml/badge.svg";
+        Row row = CommentText.layout("![CI](" + image + ")", 40, LINKS.withBadges(java.util.Map.of(image, "failing")))
+                .getFirst();
+
+        assertEquals(" CI  ✗ failing ", row.text().replace('\u00A0', ' '));
+        assertEquals(Tone.BADGE_FAILING, marks(row).getLast().tone());
+    }
+
+    @Test
+    void aChipIsNeverSplitByAWrap() {
+        List<Row> rows = CommentText.layout(
+                "![a](https://img.shields.io/badge/first-one-blue) ![b](https://img.shields.io/badge/second-two-red)",
+                20);
+
+        assertEquals(
+                List.of(" first  one ", " second  two "),
+                texts(rows).stream().map(text -> text.replace('\u00A0', ' ')).toList());
+    }
+
+    @Test
+    void anHtmlBadgeReadsAsAMarkdownOne() {
+        Row row = CommentText.layout(
+                        "<a href=\"https://github.com/o/r\"><img src=\"https://img.shields.io/pypi/v/uv.svg\" alt=\"PyPI\" /></a>",
+                        40)
+                .getFirst();
+
+        assertEquals(" PyPI ", row.text().replace('\u00A0', ' '));
+        assertEquals(List.of(new Run(6, Tone.BADGE, "https://github.com/o/r")), marks(row));
+    }
+
+    @Test
+    void anImageReadsAsItsAltTextOpeningItOrTheLinkAroundIt() {
+        assertEquals(
+                List.of("Logo (https://x.y/logo.png) Site (https://x.y)"),
+                texts(CommentText.layout("![Logo](https://x.y/logo.png) [![Site](logo.png)](https://x.y)", 80)));
+        Row row = CommentText.layout("![Shot](img/shot.png)", 40, LINKS).getFirst();
+        assertEquals("Shot", row.text());
+        assertEquals(
+                "https://github.com/octocat/hello/blob/HEAD/docs/img/shot.png",
+                row.runs().getFirst().target());
+    }
+
+    @Test
+    void aShieldsBadgeSpellsItsLabelAndMessage() {
+        assertEquals(
+                List.of("license", "AGPL-3.0-only"),
+                List.of(CommentText.spelled("https://img.shields.io/badge/license-%20%09AGPL--3.0--only-blue.svg")
+                        .orElseThrow()));
+        assertEquals(
+                List.of("", "Discord"),
+                List.of(CommentText.spelled("https://img.shields.io/badge/Discord-%235865F2.svg?logo=discord")
+                        .orElseThrow()));
+        assertEquals(Optional.empty(), CommentText.spelled("https://img.shields.io/github/license/o/r"));
+    }
+
+    @Test
+    void theActionsBadgesOfATextAreFoundOutsideItsCode() {
+        String body = "![a](https://github.com/o/r/actions/workflows/a.yml/badge.svg)\n"
+                + "```\n![b](https://github.com/o/r/actions/workflows/b.yml/badge.svg)\n```\n"
+                + "<img src=\"https://github.com/o/r/workflows/Tests/badge.svg\">\n"
+                + "![a again](https://github.com/o/r/actions/workflows/a.yml/badge.svg)\n"
+                + "![shields](https://img.shields.io/badge/a-b-c)";
+
+        assertEquals(
+                List.of(
+                        "https://github.com/o/r/actions/workflows/a.yml/badge.svg",
+                        "https://github.com/o/r/workflows/Tests/badge.svg"),
+                CommentText.workflowBadges(body));
+    }
 }

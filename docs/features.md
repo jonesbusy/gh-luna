@@ -174,7 +174,15 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the tree shows it laid out too: `e` still opens it in your editor, and `b` blames its source lines.
 - **Markdown:** Enter on any Markdown file in the tree, in any folder (`.md`, `.MD`, `.markdown` and the other
   Markdown extensions, in any case), shows it laid out as the README is, cloned or not. Headings, lists, task lists,
-  quotes, rules and fenced code keep their shape; links and images read as their text and address. Nested bullets
+  quotes, rules and fenced code keep their shape. A link to a GitHub page reads as its text, underlined in the accent,
+  and a click opens it in the browser; a relative link (`docs/guide.md`, `../LICENSE`) or an in-page one (`#install`)
+  opens the file on GitHub, on the branch shown, or on the default branch for a clone. Any other link reads as its
+  text then its address, since gh-luna opens only GitHub pages. An image reads as its alt text, as a link to itself or
+  to the link around it. Badges (shields.io, codecov, GitHub Actions and the like, in Markdown or as HTML
+  `<a><img></a>`) read as chips on one row, even when written one per line: the label, then what the badge says when
+  gh-luna can tell without fetching the image. A static shields.io badge says what its address spells (`license MIT`);
+  a GitHub Actions badge says `✓ passing` or `✗ failing`, read from GitHub after the README, as the badge would show for
+  its branch (at most 8 per README). Any other badge shows its label only. Nested bullets
   change from `•` to `◦` to `▪` with depth, a task shows `☐` or `☑` after its bullet or number, and a line indented
   under an item stays in it. Fenced code takes the file viewer's syntax colours when its language is one the viewer
   knows (`java`, `sh`, `yaml`, `python` and the rest); a `diff` block shows its added lines green, its removed lines red
@@ -182,8 +190,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   The same holds in comments, descriptions and release notes. GitHub's alerts
   (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) read as a block behind a heavy bar `┃`
   under their label, so they stand apart from a plain quote without colour; with colour, the bar and the label take
-  the alert's colour, as on GitHub. Alerts read the same way in comments, descriptions and release notes. HTML,
-  tables and in-page links are not laid out yet: they show as their text.
+  the alert's colour, as on GitHub. Alerts read the same way in comments, descriptions and release notes. HTML other
+  than images, and tables, are not laid out yet: they show as their text.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the

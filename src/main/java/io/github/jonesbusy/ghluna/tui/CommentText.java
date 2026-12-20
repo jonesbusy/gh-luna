@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -74,11 +73,77 @@ public final class CommentText {
         /** A diff's {@code @@} line. */
         HUNK,
         /** A diff's file lines: {@code diff --git}, {@code index}, {@code ---} and {@code +++}. */
-        META
+        META,
+        /** The text of a link to a GitHub page, which a click opens. */
+        LINK,
+        /** A badge's label. */
+        BADGE,
+        /** A badge's value, when it is no status. */
+        BADGE_VALUE,
+        /** A GitHub Actions badge whose workflow passed. */
+        BADGE_PASSING,
+        /** A GitHub Actions badge whose workflow failed. */
+        BADGE_FAILING
     }
 
-    /** The next {@code length} characters of a row, in one tone. */
-    public record Run(int length, Tone tone) {}
+    /**
+     * The next {@code length} characters of a row, in one tone.
+     *
+     * @param target the GitHub page a click on them opens, or empty
+     */
+    public record Run(int length, Tone tone, String target) {
+
+        public Run(int length, Tone tone) {
+            this(length, tone, "");
+        }
+    }
+
+    /**
+     * Where the links of a text lead, and what its GitHub Actions badges say.
+     *
+     * @param root the GitHub page of the text's commit or branch, such as {@code https://github.com/o/r/blob/HEAD/},
+     *     against which relative links resolve; empty when they cannot
+     * @param path the text's file under the root, so a relative link starts from its folder and {@code #anchor} opens it
+     * @param badges what each GitHub Actions badge says ({@code passing}, {@code failing}), by its image's address
+     */
+    public record Links(Optional<String> root, String path, Map<String, String> badges) {
+
+        public static final Links NONE = new Links(Optional.empty(), "", Map.of());
+
+        /** Links of the file at {@code path} in {@code repo}, on {@code ref} (a branch, or {@code HEAD}). */
+        public static Links of(String repo, String ref, String path) {
+            return new Links(Optional.of(Browser.GITHUB + repo + "/blob/" + ref + "/"), path, Map.of());
+        }
+
+        public Links withBadges(Map<String, String> value) {
+            return new Links(root, path, Map.copyOf(value));
+        }
+
+        /** The address a link leads to: as written when absolute, otherwise from the root and the file's folder. */
+        String resolve(String target) {
+            if (target.startsWith("//")) {
+                return "https:" + target;
+            }
+            if (SCHEME.matcher(target).lookingAt() || root.isEmpty()) {
+                return target;
+            }
+            if (target.startsWith("#")) {
+                return root.get() + path + target;
+            }
+            String start = target.startsWith("/") ? "" : path.substring(0, path.lastIndexOf('/') + 1);
+            List<String> parts = new ArrayList<>();
+            for (String part : (start + target).split("/", -1)) {
+                if (part.equals("..")) {
+                    if (!parts.isEmpty()) {
+                        parts.removeLast();
+                    }
+                } else if (!part.equals(".") && !(part.isEmpty() && parts.isEmpty())) {
+                    parts.add(part);
+                }
+            }
+            return root.get() + String.join("/", parts);
+        }
+    }
 
     /**
      * @param alert which alert the row belongs to, for an {@link Kind#ALERT_TITLE} or {@link Kind#ALERT} row
@@ -103,16 +168,39 @@ public final class CommentText {
     private static final Pattern TASK = Pattern.compile("^\\[([ xX])]\\s+(.*)$");
     private static final String[] BULLETS = {"• ", "◦ ", "▪ "};
     private static final Pattern RULE = Pattern.compile("^\\s*([-*_])(\\s*\\1){2,}\\s*$");
-    private static final Pattern IMAGE = Pattern.compile("!\\[([^]]*)]\\(([^)\\s]+)[^)]*\\)");
-    private static final Pattern LINK = Pattern.compile("\\[([^]]+)]\\(([^)\\s]+)[^)]*\\)");
+    /** A linked image, an image, a link, an autolink or a bare address, in the order they are tried. */
+    private static final Pattern INLINE = Pattern.compile("\\[!\\[(?<linkedAlt>[^]]*)]" + address("linkedImage") + "]"
+            + address("linkedTarget")
+            + "|!\\[(?<alt>[^]]*)]" + address("image")
+            + "|\\[(?<text>[^]]+)]" + address("target")
+            + "|<(?<auto>https?://[^>\\s]+)>"
+            + "|(?<bare>https?://[^\\s<>()\\[\\]]*[^\\s<>()\\[\\].,;:!?'\"])");
+
+    private static final Pattern HTML_LINKED_IMAGE = Pattern.compile(
+            "<a\\s[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>\\s*(<img\\s[^>]*>)\\s*</a>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HTML_IMAGE = Pattern.compile("<img\\s[^>]*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HTML_SRC =
+            Pattern.compile("\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HTML_ALT =
+            Pattern.compile("\\salt\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
+    private static final Pattern WORD = Pattern.compile("\\S+");
+    /** Keeps the words of a badge together when its line wraps. */
+    private static final char KEEP = '\u00A0';
+
     private static final Pattern ALERT =
             Pattern.compile("^>\\s*\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)]\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern EMPHASIS = Pattern.compile("(\\*\\*|__|~~)(\\S(?:.*?\\S)?)\\1");
 
     private CommentText() {}
 
+    /** A link's address in parentheses, perhaps in angle brackets or followed by a title, as the group {@code name}. */
+    private static String address(String name) {
+        return "\\(<?(?<" + name + ">[^)\\s>]+)>?[^)]*\\)";
+    }
+
     /** The texts laid out lately, by text and width: each key press draws the screen again, a text has not changed. */
-    private record Laid(String body, int width) {}
+    private record Laid(String body, int width, Links links) {}
 
     private static final int LAID_TEXTS = 256;
 
@@ -123,14 +211,19 @@ public final class CommentText {
     private static int laidChars;
 
     public static List<Row> layout(String body, int width) {
-        Laid key = new Laid(body == null ? "" : body, width);
+        return layout(body, width, Links.NONE);
+    }
+
+    /** The text laid out with its links resolved, and its GitHub Actions badges saying what {@code links} knows. */
+    public static List<Row> layout(String body, int width, Links links) {
+        Laid key = new Laid(body == null ? "" : body, width, links);
         synchronized (LAID) {
             List<Row> cached = LAID.get(key);
             if (cached != null) {
                 return cached;
             }
         }
-        List<Row> rows = List.copyOf(laidOut(key.body(), width));
+        List<Row> rows = List.copyOf(laidOut(key.body(), width, links));
         synchronized (LAID) {
             if (LAID.put(key, rows) == null) {
                 laidChars += key.body().length();
@@ -144,7 +237,7 @@ public final class CommentText {
         return rows;
     }
 
-    private static List<Row> laidOut(String body, int width) {
+    private static List<Row> laidOut(String body, int width, Links links) {
         int room = Math.max(4, width);
         List<Row> rows = new ArrayList<>();
         String text = HTML_COMMENT.matcher(body == null ? "" : body).replaceAll("");
@@ -157,8 +250,9 @@ public final class CommentText {
         // The hang of the list item above, so a line indented under it, or right after it, stays inside it
         Optional<String> hang = Optional.empty();
         boolean blank = false;
-        for (String raw : text.replace("\r", "").split("\n", -1)) {
-            String line = raw.replace("\t", "    ");
+        String[] lines = text.replace("\r", "").split("\n", -1);
+        for (int index = 0; index < lines.length; index++) {
+            String line = lines[index].replace("\t", "    ");
             if (fence.isPresent()) {
                 if (closes(line, fence.get())) {
                     code(code, info, room, rows);
@@ -194,7 +288,7 @@ public final class CommentText {
                     } else if (inside.isBlank()) {
                         rows.add(new Row(ALERT_BAR.strip(), Kind.ALERT, current));
                     } else {
-                        block(inside, ALERT_BAR, room).forEach(part -> rows.add(new Row(part, Kind.ALERT, current)));
+                        rows.addAll(block(inside, ALERT_BAR, room, current, links));
                     }
                     continue;
                 }
@@ -223,24 +317,35 @@ public final class CommentText {
             Optional<Item> item;
             if ((matcher = HEADING.matcher(line.strip())).matches()) {
                 hang = Optional.empty();
-                wrap(inline(matcher.group(1)), "", "", room).forEach(part -> rows.add(new Row(part, Kind.HEADING)));
+                rows.addAll(flow(matcher.group(1), "", "", room, Kind.HEADING, Optional.empty(), links));
             } else if (RULE.matcher(line).matches()) {
                 hang = Optional.empty();
                 rows.add(new Row("─".repeat(Math.min(room, 40)), Kind.TEXT));
             } else if (line.stripLeading().startsWith(">")) {
                 hang = Optional.empty();
                 String quoted = line.stripLeading().replaceFirst("^(>\\s?)+", "");
-                wrap(inline(quoted), "│ ", "│ ", room).forEach(part -> rows.add(new Row(part, Kind.QUOTE)));
+                rows.addAll(flow(quoted, "│ ", "│ ", room, Kind.QUOTE, Optional.empty(), links));
             } else if ((item = item(line)).isPresent()) {
                 hang = Optional.of(item.get().rest());
-                wrap(inline(item.get().text()), item.get().first(), item.get().rest(), room)
-                        .forEach(part -> rows.add(new Row(part, Kind.TEXT)));
+                rows.addAll(flow(
+                        item.get().text(),
+                        item.get().first(),
+                        item.get().rest(),
+                        room,
+                        Kind.TEXT,
+                        Optional.empty(),
+                        links));
             } else if (under) {
-                wrap(inline(line.strip()), hang.get(), hang.get(), room)
-                        .forEach(part -> rows.add(new Row(part, Kind.TEXT)));
+                rows.addAll(flow(line.strip(), hang.get(), hang.get(), room, Kind.TEXT, Optional.empty(), links));
             } else {
                 hang = Optional.empty();
-                wrap(inline(line.strip()), "", "", room).forEach(part -> rows.add(new Row(part, Kind.TEXT)));
+                // A row of badges spread over several lines reads as one, as on GitHub
+                StringBuilder paragraph = new StringBuilder(line.strip());
+                while (badges(line) && index + 1 < lines.length && badges(lines[index + 1])) {
+                    line = lines[++index];
+                    paragraph.append(' ').append(line.strip());
+                }
+                rows.addAll(flow(paragraph.toString(), "", "", room, Kind.TEXT, Optional.empty(), links));
             }
         }
         if (fence.isPresent()) {
@@ -260,27 +365,71 @@ public final class CommentText {
      * One line of text inside an alert, behind {@code bar}: a heading, a rule, a list item or a paragraph line, wrapped
      * so the bar starts every row.
      */
-    private static List<String> block(String line, String bar, int room) {
+    private static List<Row> block(String line, String bar, int room, Optional<Alert> alert, Links links) {
         Matcher matcher;
         if ((matcher = HEADING.matcher(line.strip())).matches()) {
-            return wrap(inline(matcher.group(1)), bar, bar, room);
+            return flow(matcher.group(1), bar, bar, room, Kind.ALERT, alert, links);
         }
         if (RULE.matcher(line).matches()) {
-            return List.of(bar + "─".repeat(Math.max(1, Math.min(room, 40) - CharWidth.of(bar))));
+            return List.of(new Row(
+                    bar + "─".repeat(Math.max(1, Math.min(room, 40) - CharWidth.of(bar))), Kind.ALERT, alert));
         }
         Optional<Item> item = item(line);
         if (item.isPresent()) {
-            return wrap(
-                    inline(item.get().text()),
+            return flow(
+                    item.get().text(),
                     bar + item.get().first(),
                     bar + item.get().rest(),
-                    room);
+                    room,
+                    Kind.ALERT,
+                    alert,
+                    links);
         }
         if (line.stripLeading().startsWith(">")) {
             String quoted = line.stripLeading().replaceFirst("^(>\\s?)+", "");
-            return wrap(inline(quoted), bar + "│ ", bar + "│ ", room);
+            return flow(quoted, bar + "│ ", bar + "│ ", room, Kind.ALERT, alert, links);
         }
-        return wrap(inline(line.strip()), bar, bar, room);
+        return flow(line.strip(), bar, bar, room, Kind.ALERT, alert, links);
+    }
+
+    /**
+     * A line of Markdown text as wrapped rows of one kind: links, images and badges laid out by {@link #marked}, each
+     * row carrying the runs of the links and badges it shows.
+     */
+    private static List<Row> flow(
+            String line, String first, String rest, int room, Kind kind, Optional<Alert> alert, Links links) {
+        Marked marked = marked(line, links);
+        List<Row> rows = new ArrayList<>();
+        for (Wrapped wrapped : wrapped(marked.text(), first, rest, room)) {
+            rows.add(new Row(wrapped.text(), kind, alert, runs(wrapped.source(), marked.marks())));
+        }
+        return rows;
+    }
+
+    /** The runs of a wrapped row, from the marks of the text it shows; none when it shows no link nor badge. */
+    private static List<Run> runs(int[] source, List<Mark> marks) {
+        List<Run> runs = new ArrayList<>();
+        boolean marked = false;
+        for (int at : source) {
+            Mark mark = null;
+            for (Mark candidate : marks) {
+                if (at >= candidate.start() && at < candidate.end()) {
+                    mark = candidate;
+                    break;
+                }
+            }
+            Tone tone = mark == null ? Tone.PLAIN : mark.tone();
+            String target = mark == null ? "" : mark.target();
+            marked |= mark != null;
+            if (!runs.isEmpty()
+                    && runs.getLast().tone() == tone
+                    && runs.getLast().target().equals(target)) {
+                runs.set(runs.size() - 1, new Run(runs.getLast().length() + 1, tone, target));
+            } else {
+                runs.add(new Run(1, tone, target));
+            }
+        }
+        return marked ? List.copyOf(runs) : List.of();
     }
 
     /**
@@ -422,18 +571,233 @@ public final class CommentText {
         return List.copyOf(sliced);
     }
 
-    /** Links and images read as their text then their address; emphasis and code marks go. */
+    /** A text's links and images as plain text, as {@link #marked} lays them out with nothing to resolve against. */
     static String inline(String text) {
-        String result = IMAGE.matcher(text).replaceAll(match -> Matcher.quoteReplacement(label(match, "image")));
-        result = LINK.matcher(result).replaceAll(match -> Matcher.quoteReplacement(label(match, "")));
-        result = EMPHASIS.matcher(result).replaceAll("$2");
-        return result.replace("`", "");
+        return marked(text, Links.NONE).text();
     }
 
-    private static String label(MatchResult match, String fallback) {
-        String name = match.group(1).isBlank() ? fallback : match.group(1);
-        String url = match.group(2);
-        return name.isEmpty() || name.equals(url) ? url : name + " (" + url + ")";
+    /** Characters {@code start} to {@code end} of a laid out text, in one tone, opening {@code target} on a click. */
+    private record Mark(int start, int end, Tone tone, String target) {}
+
+    private record Marked(String text, List<Mark> marks) {}
+
+    /**
+     * A line's inline Markdown laid out: emphasis and code marks go; a link to a GitHub page reads as its text, which a
+     * click opens, and any other link as its text then its address; an image reads as its alt text, as a link to
+     * itself or to the link around it; a badge reads as a chip, its label then what it says, when that is known.
+     */
+    private static Marked marked(String line, Links links) {
+        String text = EMPHASIS.matcher(htmlImages(line)).replaceAll("$2").replace("`", "");
+        StringBuilder out = new StringBuilder();
+        List<Mark> marks = new ArrayList<>();
+        Matcher matcher = INLINE.matcher(text);
+        int from = 0;
+        while (matcher.find()) {
+            out.append(text, from, matcher.start());
+            from = matcher.end();
+            if (matcher.group("linkedImage") != null) {
+                String image = matcher.group("linkedImage");
+                String target = links.resolve(matcher.group("linkedTarget"));
+                if (badge(image)) {
+                    chip(out, marks, matcher.group("linkedAlt"), image, target, links);
+                } else {
+                    link(out, marks, alt(matcher.group("linkedAlt")), target);
+                }
+            } else if (matcher.group("image") != null) {
+                String image = matcher.group("image");
+                if (badge(image)) {
+                    chip(out, marks, matcher.group("alt"), image, "", links);
+                } else {
+                    link(out, marks, alt(matcher.group("alt")), links.resolve(image));
+                }
+            } else if (matcher.group("text") != null) {
+                link(out, marks, matcher.group("text"), links.resolve(matcher.group("target")));
+            } else {
+                String address = matcher.group("auto") != null ? matcher.group("auto") : matcher.group("bare");
+                link(out, marks, address, address);
+            }
+        }
+        out.append(text, from, text.length());
+        return new Marked(out.toString(), List.copyOf(marks));
+    }
+
+    private static String alt(String alt) {
+        return alt.isBlank() ? "image" : alt;
+    }
+
+    /** A link to a GitHub page as its text, marked to open it; any other as its text and address, as before. */
+    private static void link(StringBuilder out, List<Mark> marks, String name, String target) {
+        if (Browser.accepts(target)) {
+            int start = out.length();
+            out.append(name);
+            marks.add(new Mark(start, out.length(), Tone.LINK, target));
+        } else {
+            out.append(name.isEmpty() || name.equals(target) ? target : name + " (" + target + ")");
+        }
+    }
+
+    /**
+     * A badge as a chip: its label, then what it says when known, its words kept together so a wrap never splits it. A
+     * static shields.io badge says what its address spells; a GitHub Actions badge what {@code links} read for it.
+     */
+    private static void chip(
+            StringBuilder out, List<Mark> marks, String alt, String image, String target, Links links) {
+        Optional<String[]> spelled = spelled(image);
+        String label;
+        Optional<String> value;
+        if (spelled.isPresent()) {
+            // A badge with a message only shows it alone, as shields.io draws it
+            boolean alone = spelled.get()[0].isBlank();
+            label = alone ? spelled.get()[1] : spelled.get()[0];
+            value = alone ? Optional.empty() : Optional.of(spelled.get()[1]);
+        } else {
+            label = alt.isBlank() ? "badge" : alt;
+            value = Optional.ofNullable(links.badges().get(image));
+        }
+        String link = Browser.accepts(target) ? target : "";
+        if (!out.isEmpty() && !Character.isWhitespace(out.charAt(out.length() - 1))) {
+            out.append(' ');
+        }
+        int start = out.length();
+        out.append(kept(" " + label + " "));
+        marks.add(new Mark(start, out.length(), Tone.BADGE, link));
+        if (value.isPresent() && !value.get().isBlank()) {
+            Tone tone = switch (value.get()) {
+                case "passing" -> Tone.BADGE_PASSING;
+                case "failing" -> Tone.BADGE_FAILING;
+                default -> Tone.BADGE_VALUE;
+            };
+            String symbol = switch (tone) {
+                case BADGE_PASSING -> "✓ ";
+                case BADGE_FAILING -> "✗ ";
+                default -> "";
+            };
+            start = out.length();
+            out.append(kept(" " + symbol + value.get() + " "));
+            marks.add(new Mark(start, out.length(), tone, link));
+        }
+    }
+
+    /**
+     * The label and the message a static shields.io badge spells in its address
+     * ({@code https://img.shields.io/badge/license-MIT-blue}), the label empty when it has none.
+     */
+    static Optional<String[]> spelled(String image) {
+        String prefix = "https://img.shields.io/badge/";
+        if (!image.startsWith(prefix)) {
+            return Optional.empty();
+        }
+        String content =
+                image.substring(prefix.length()).replaceFirst("[?#].*$", "").replaceFirst("\\.(svg|png)$", "");
+        // shields.io writes a dash as -- and an underscore as __; a lone underscore is a space
+        String[] parts = content.replace("--", "\u0000").split("-", -1);
+        if (parts.length < 2) {
+            return Optional.empty();
+        }
+        String label = parts.length >= 3 ? badgeWords(parts[0]) : "";
+        String message = badgeWords(parts[parts.length >= 3 ? 1 : 0]);
+        return message.isBlank() ? Optional.empty() : Optional.of(new String[] {label, message});
+    }
+
+    private static String badgeWords(String part) {
+        String words = part.replace("\u0000", "-")
+                .replace("__", "\u0001")
+                .replace('_', ' ')
+                .replace('\u0001', '_');
+        try {
+            words = java.net.URLDecoder.decode(words.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            // Kept as written
+        }
+        return words.strip().replaceAll("\\s+", " ");
+    }
+
+    private static String kept(String text) {
+        return text.replace(' ', KEEP);
+    }
+
+    /**
+     * HTML images, linked or not, written as Markdown ones, so a badge written in HTML
+     * ({@code <a href="…"><img src="…" alt="…"></a>}) reads as one written in Markdown.
+     */
+    static String htmlImages(String line) {
+        if (!line.contains("<")) {
+            return line;
+        }
+        String linked = HTML_LINKED_IMAGE
+                .matcher(line)
+                .replaceAll(match ->
+                        Matcher.quoteReplacement("[" + markdownImage(match.group(2)) + "](" + match.group(1) + ")"));
+        return HTML_IMAGE.matcher(linked).replaceAll(match -> Matcher.quoteReplacement(markdownImage(match.group())));
+    }
+
+    private static String markdownImage(String tag) {
+        Matcher src = HTML_SRC.matcher(tag);
+        if (!src.find()) {
+            return tag;
+        }
+        Matcher alt = HTML_ALT.matcher(tag);
+        return "![" + (alt.find() ? alt.group(1).replace("]", "") : "") + "](" + src.group(1) + ")";
+    }
+
+    /** GitHub Actions badges read at most per text, so a README full of them does not flood GitHub with reads. */
+    static final int WORKFLOW_BADGES = 8;
+
+    /** The images of a text's GitHub Actions badges, outside its code, each once, the first {@link #WORKFLOW_BADGES}. */
+    static List<String> workflowBadges(String body) {
+        java.util.Set<String> images = new java.util.LinkedHashSet<>();
+        Optional<String> fence = Optional.empty();
+        for (String line : HTML_COMMENT.matcher(body).replaceAll("").split("\n")) {
+            if (fence.isPresent()) {
+                fence = closes(line, fence.get()) ? Optional.empty() : fence;
+                continue;
+            }
+            Matcher opened = FENCE.matcher(line);
+            if (opened.matches()) {
+                fence = Optional.of(opened.group(1));
+                continue;
+            }
+            Matcher matcher = INLINE.matcher(htmlImages(line));
+            while (matcher.find() && images.size() < WORKFLOW_BADGES) {
+                String image =
+                        matcher.group("linkedImage") != null ? matcher.group("linkedImage") : matcher.group("image");
+                if (image != null && image.startsWith(Browser.GITHUB) && image.contains("/badge.svg")) {
+                    images.add(image);
+                }
+            }
+        }
+        return List.copyOf(images);
+    }
+
+    /** Whether an image is a badge: shields.io and its like, or any address that names a badge. */
+    static boolean badge(String image) {
+        String lower = image.toLowerCase(Locale.ROOT);
+        return lower.contains("badge")
+                || lower.startsWith("https://img.shields.io/")
+                || lower.startsWith("https://badgen.net/");
+    }
+
+    /** Whether a line holds badges and nothing else, so it joins the line of badges next to it. */
+    private static boolean badges(String line) {
+        if (line.isBlank()) {
+            return false;
+        }
+        line = htmlImages(line);
+        Matcher matcher = INLINE.matcher(line.strip());
+        StringBuilder rest = new StringBuilder();
+        int from = 0;
+        boolean any = false;
+        while (matcher.find()) {
+            String image = matcher.group("linkedImage") != null ? matcher.group("linkedImage") : matcher.group("image");
+            if (image == null || !badge(image)) {
+                return false;
+            }
+            any = true;
+            rest.append(line.strip(), from, matcher.start());
+            from = matcher.end();
+        }
+        rest.append(line.strip().substring(from));
+        return any && rest.toString().isBlank();
     }
 
     private static String nested(String spaces) {
@@ -445,23 +809,33 @@ public final class CommentText {
      * {@code rest}, so list items hang under their bullet. A word longer than a row is split across rows.
      */
     static List<String> wrap(String text, String first, String rest, int width) {
-        List<String> rows = new ArrayList<>();
+        return wrapped(text, first, rest, width).stream().map(Wrapped::text).toList();
+    }
+
+    /** A wrapped row and, for each of its characters, where it was in the text: -1 for the hang in front. */
+    private record Wrapped(String text, int[] source) {}
+
+    private static List<Wrapped> wrapped(String text, String first, String rest, int width) {
+        List<Wrapped> rows = new ArrayList<>();
         StringBuilder current = new StringBuilder(first);
+        List<Integer> source = new ArrayList<>(java.util.Collections.nCopies(first.length(), -1));
         int used = CharWidth.of(first);
         boolean empty = true;
-        for (String word : text.strip().split("\\s+")) {
-            if (word.isEmpty()) {
-                continue;
-            }
+        Matcher words = WORD.matcher(text);
+        while (words.find()) {
+            String word = words.group();
+            int at = words.start();
             int wordWidth = CharWidth.of(word);
             if (!empty && used + 1 + wordWidth > width) {
-                rows.add(current.toString());
+                rows.add(wrappedRow(current, source));
                 current = new StringBuilder(rest);
+                source = new ArrayList<>(java.util.Collections.nCopies(rest.length(), -1));
                 used = CharWidth.of(rest);
                 empty = true;
             }
             if (!empty) {
                 current.append(' ');
+                source.add(at - 1);
                 used++;
             }
             while (used + wordWidth > width && width - used > 0) {
@@ -470,22 +844,39 @@ public final class CommentText {
                     break;
                 }
                 current.append(head);
-                rows.add(current.toString());
+                for (int index = 0; index < head.length(); index++) {
+                    source.add(at + index);
+                }
+                rows.add(wrappedRow(current, source));
                 current = new StringBuilder(rest);
+                source = new ArrayList<>(java.util.Collections.nCopies(rest.length(), -1));
                 used = CharWidth.of(rest);
                 word = word.substring(head.length());
+                at += head.length();
                 wordWidth = CharWidth.of(word);
             }
             current.append(word);
+            for (int index = 0; index < word.length(); index++) {
+                source.add(at + index);
+            }
             used += wordWidth;
             if (!word.isEmpty()) {
                 empty = false;
             }
         }
         if (!empty || rows.isEmpty()) {
-            rows.add(current.toString().stripTrailing());
+            rows.add(wrappedRow(current, source));
         }
         return rows;
+    }
+
+    private static Wrapped wrappedRow(StringBuilder current, List<Integer> source) {
+        String text = current.toString().stripTrailing();
+        int[] where = new int[text.length()];
+        for (int index = 0; index < where.length; index++) {
+            where[index] = source.get(index);
+        }
+        return new Wrapped(text, where);
     }
 
     /** Splits a line that must keep its spaces, such as code, into rows of at most {@code width} columns. */

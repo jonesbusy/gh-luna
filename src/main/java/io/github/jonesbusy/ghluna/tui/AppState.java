@@ -542,6 +542,16 @@ public record AppState(
                     Progress.idle());
         }
 
+        /**
+         * Where the relative links of the file at {@code path} lead on GitHub: the commit it was read at, the branch
+         * browsed, or {@code HEAD} for a clone, whose branch may not be on GitHub. Its badges say what the README's do.
+         */
+        public CommentText.Links links(String path, Optional<String> commit) {
+            String ref = commit.or(() -> work.remote().branch()).orElse("HEAD");
+            return CommentText.Links.of(repo.fullName(), ref, path)
+                    .withBadges(work.readme().links().badges());
+        }
+
         /** A new read of everything: answers of every earlier read are dropped, so their parts no longer count. */
         public OpenRepo withRequest(long id) {
             return new OpenRepo(

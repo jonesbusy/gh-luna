@@ -305,4 +305,60 @@ class CloneReadmeTest {
         model.update(Command.REPLY);
         ScreensGoldenTest.assertGolden("overview-clone-readme-viewer-80x24.txt", model, 80, 24);
     }
+
+    /** A click on the first cell of {@code text} on screen. */
+    private static Action clickOn(AppModel model, String text, int width, int height) {
+        Buffer buffer = screen(model, width, height);
+        List<String> rows = new ArrayList<>(List.of(Frames.toPlainText(buffer).split("\n")));
+        for (int y = 0; y < rows.size(); y++) {
+            int x = rows.get(y).indexOf(text);
+            if (x >= 0) {
+                return MouseMap.actionFor(
+                        MouseEvent.press(dev.tamboui.tui.event.MouseButton.LEFT, x, y), buffer, false);
+            }
+        }
+        throw new AssertionError("\"" + text + "\" is not on screen");
+    }
+
+    private static final String BADGE = "https://github.com/octocat/gh-luna/actions/workflows/ci.yml/badge.svg";
+
+    private static final ContentClient.Readme LINKED = new ContentClient.Readme("README.md", """
+            [![CI](%s)](https://github.com/octocat/gh-luna/actions)
+
+            Read the [guide](docs/guide.md) first.
+            """.formatted(BADGE));
+
+    @Test
+    void aRelativeLinkInTheReadmeOpensOnGitHubOnAClick() {
+        AppModel model = withReadme(LINKED, 120, 24);
+
+        assertEquals(
+                new Action.OpenLink("https://github.com/octocat/gh-luna/blob/HEAD/docs/guide.md"),
+                clickOn(model, "guide", 120, 24));
+        assertFalse(Frames.toPlainText(screen(model, 120, 24)).contains("docs/guide.md"));
+    }
+
+    @Test
+    void theBadgesSayWhatTheirWorkflowDidOnceRead() {
+        AppModel model = withReadme(LINKED, 120, 24);
+        assertFalse(Frames.toPlainText(screen(model, 120, 24)).contains("passing"));
+
+        model.onBadges(model.state().open().requestId(), java.util.Map.of(BADGE, "passing"));
+
+        assertTrue(Frames.toPlainText(screen(model, 120, 24)).contains("CI  ✓ passing"));
+        assertEquals(
+                new Action.OpenLink("https://github.com/octocat/gh-luna/actions"), clickOn(model, "passing", 120, 24));
+    }
+
+    @Test
+    void anOlderReadsBadgesAreDroppedAndARereadKeepsThemUntilNewOnesCome() {
+        AppModel model = withReadme(LINKED, 120, 24);
+        model.onBadges(model.state().open().requestId() - 1, java.util.Map.of(BADGE, "failing"));
+        assertEquals(java.util.Map.of(), tile(model).links().badges());
+
+        model.onBadges(model.state().open().requestId(), java.util.Map.of(BADGE, "passing"));
+        model.onLocalReadme(model.state().open().requestId(), Optional.of(LINKED));
+
+        assertEquals(java.util.Map.of(BADGE, "passing"), tile(model).links().badges());
+    }
 }
