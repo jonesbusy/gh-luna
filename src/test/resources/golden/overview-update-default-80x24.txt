@@ -4,15 +4,15 @@
 │ Branch    feature, up to date with origin/feature                            │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
-│ Open  ╭ Confirm ─────────────────────────────────────────────────────╮       │
-│ Topics│ ? Update main from its upstream, staying on feature?         │       │
-╰───────│                                                              │───────╯
-╭ Files │  enter  confirm    esc  cancel                               │───────╮
-│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
-│ README.md                                                                    │
+│ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
+╰───────│ ? Update main from its upstream, staying on feature?         │───────╯
+╭ Files │                                                              │───────╮
+│ ▶ src/│  enter  confirm    esc  cancel                               │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

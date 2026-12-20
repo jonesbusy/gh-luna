@@ -32,6 +32,9 @@ class RepoInfoClientTest {
     private String mergeBody = "{\"message\":\"Successfully fetched and fast-forwarded from upstream\"}";
     private final List<String> merges = new ArrayList<>();
     private final List<String> asked = new ArrayList<>();
+    private String graphqlBody =
+            "{\"data\":{\"repository\":{\"viewerSubscription\":\"SUBSCRIBED\",\"licenseInfo\":{\"name\":\"MIT License\"}}}}";
+    private final List<String> queries = new ArrayList<>();
 
     @BeforeEach
     void startServer() throws IOException {
@@ -49,6 +52,9 @@ class RepoInfoClientTest {
                 body = repoJson("someone", false);
             } else if (path.equals("/repos/someone/dotfiles/forks")) {
                 body = "[" + repoJson("other", true) + "," + repoJson("octocat", true) + "]";
+            } else if (path.equals("/graphql")) {
+                queries.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                body = graphqlBody;
             } else if (path.equals("/repos/octocat/gh-luna/merge-upstream")) {
                 merges.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 status = mergeStatus;
@@ -89,6 +95,7 @@ class RepoInfoClientTest {
                 {"id":1,"name":"dotfiles","full_name":"octocat/dotfiles","private":false,"fork":true,
                  "owner":{"login":"octocat","id":1,"type":"User"},
                  "url":"https://api.github.com/repos/octocat/dotfiles","default_branch":"main",
+                 "description":"  My dotfiles  ","homepage":"",
                  "parent":{"id":2,"name":"dotfiles","full_name":"someone/dotfiles","private":false,"fork":false,
                    "owner":{"login":"someone","id":2,"type":"User"},
                    "url":"https://api.github.com/repos/someone/dotfiles","default_branch":"trunk"}}""";
@@ -101,6 +108,43 @@ class RepoInfoClientTest {
         assertEquals(true, details.fork());
         assertEquals(Optional.of(new RepoRef("someone", "dotfiles")), details.parent());
         assertEquals("main", details.defaultBranch());
+    }
+
+    @Test
+    void theDetailsCarryTheDescriptionAndLeaveOutABlankWebsite() {
+        RepoInfo.Details details = assertInstanceOf(
+                RepoInfo.Details.class, client(Optional.of(TOKEN)).details(FORK));
+        assertEquals(Optional.of("My dotfiles"), details.description());
+        assertEquals(Optional.empty(), details.homepage());
+        assertEquals(Optional.empty(), details.licence());
+        assertEquals(RepoInfo.Watching.ASKING, details.watching());
+    }
+
+    @Test
+    void theLicenceAndTheWatchStateAreOneGraphQlRead() throws IOException {
+        RepoInfoClient.LicenceAndWatch read = client(Optional.of(TOKEN)).licenceAndWatch(FORK);
+
+        assertEquals(Optional.of("MIT License"), read.licence());
+        assertEquals(Subscription.SUBSCRIBED, read.watching());
+        synchronized (asked) {
+            assertEquals(List.of("/graphql"), asked);
+        }
+        assertTrue(queries.getFirst().contains("licenseInfo"), queries.getFirst());
+    }
+
+    @Test
+    void aRepositoryWithoutALicenceHasNone() throws IOException {
+        graphqlBody = "{\"data\":{\"repository\":{\"viewerSubscription\":\"IGNORED\",\"licenseInfo\":null}}}";
+        RepoInfoClient.LicenceAndWatch read = client(Optional.of(TOKEN)).licenceAndWatch(FORK);
+
+        assertEquals(Optional.empty(), read.licence());
+        assertEquals(Subscription.IGNORED, read.watching());
+    }
+
+    @Test
+    void anUnknownWatchStateIsAFailureNotAGuess() {
+        graphqlBody = "{\"data\":{\"repository\":{\"viewerSubscription\":null,\"licenseInfo\":null}}}";
+        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).licenceAndWatch(FORK));
     }
 
     @Test

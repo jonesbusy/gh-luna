@@ -4,12 +4,12 @@
 │ Branch    main, 2 behind origin/main                                         │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      fork of upstream/gh-luna                                           │
 │ Default   main                                                               │
-│ Open      2 pull requests · 1 issue                                          │
 │ Topics    asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+
 
 
 

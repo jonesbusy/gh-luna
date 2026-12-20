@@ -298,6 +298,21 @@ public record RepoPlan(
                 .filter(name -> !name.isBlank());
     }
 
+    /**
+     * The website the repository names, as a link the browser can open: GitHub keeps what its owner typed, so a bare
+     * host gets https. Anything but a web link is not opened.
+     */
+    public static Optional<String> website(AppState.OpenRepo open) {
+        return open.info()
+                .filter(RepoInfo.Details.class::isInstance)
+                .flatMap(info -> ((RepoInfo.Details) info).homepage())
+                .map(homepage -> homepage.contains("://") ? homepage : "https://" + homepage)
+                .filter(url -> {
+                    String lower = url.toLowerCase(java.util.Locale.ROOT);
+                    return (lower.startsWith("https://") || lower.startsWith("http://")) && !url.contains(" ");
+                });
+    }
+
     /** Why U cannot update the default branch now: empty when it can. Changes in the clone do not matter. */
     public static Optional<String> updateDefaultRefusal(AppState.OpenRepo open) {
         Optional<String> clone = cloneRefusal(open);

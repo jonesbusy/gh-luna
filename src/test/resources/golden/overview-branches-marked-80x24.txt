@@ -4,15 +4,15 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Defaul╭ Switch, create or delete a branch ───────────────────────────╮       │
-│ Open  │ branch  ▏                                                    │       │
-│ Topics│  ● feature/login   local · origin ! gone                     │       │
-╰───────│  ● local-only      local                                     │───────╯
-╭ Files │    main            current · origin                          │───────╮
-│ ▶ src/│› ● renovate/maven  origin                                    │       │
-│ README│ space mark · del delete 3 marked · esc close                 │       │
+│ Topics│ branch  ▏                                                    │       │
+╰───────│  ● feature/login   local · origin ! gone                     │───────╯
+╭ Files │  ● local-only      local                                     │───────╮
+│ ▶ src/│    main            current · origin                          │       │
+│ README│› ● renovate/maven  origin                                    │       │
+│       │ space mark · del delete 3 marked · esc close                 │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

@@ -4,15 +4,15 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
-│ Open  ╭ Confirm ─────────────────────────────────────────────────────╮       │
-│ Topics│ ? Push the tag v1.2.0 to origin? Only this tag is pushed,    │       │
-╰───────│ and a workflow triggered by tags may start.                  │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
+│ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
+╰───────│ ? Push the tag v1.2.0 to origin? Only this tag is pushed,    │───────╯
+╭ Files │ and a workflow triggered by tags may start.                  │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

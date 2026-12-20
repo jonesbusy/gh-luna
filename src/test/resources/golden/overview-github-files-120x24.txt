@@ -1,9 +1,8 @@
  ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 0   Issues 0   Actions   Releases                       v1.2.3
-╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────── watch asking GitHub ─╮
 │ Path      not cloned yet                                 ││ Fork      not a fork                                     │
 │ Branch    no clone                                       ││ Default   main                                           │
-│ Changes                                                  ││ Open      0 pull requests · 0 issues                     │
-│                                                          ││ Topics    asking GitHub                                  │
+│ Changes                                                  ││ Topics    asking GitHub                                  │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
 ╭ Files 6 · main ──────────────────────────────╮╭ README.md ───────────────────────────────────────────────────────────╮
 │ ▶ .github/                                   ││ gh-luna                                                              │
@@ -14,6 +13,7 @@
 │ pom.xml                                      ││                                                                      │
 │                                              ││ • Homebrew: brew install gh-luna                                     │
 │                                              ││ • Nix: nix run                                                       │
+│                                              ││                                                                      │
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 │                                              ││                                                                      │

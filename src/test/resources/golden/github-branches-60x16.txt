@@ -8,9 +8,9 @@
 │ │  fix/typo     12 behind                              │ │
 │ │  docs/old     even with main                         │ │
 │ │  orphan       no shared history                      │ │
-│ │ The 100 latest only: type a full name to list another│ │
-╰─│ enter files · esc close                              │─╯
-╭ ╰──────────────────────────────────────────────────────╯─╮
-│ ⋯ Reading the files from GitHub                          │
+╰─│ The 100 latest only: type a full name to list another│─╯
+╭ │ enter files · esc close                              │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
   enter  files  ↑↓  choose  esc  close                     ⋯

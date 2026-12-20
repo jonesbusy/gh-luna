@@ -27,6 +27,7 @@ import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.RunApproval;
@@ -660,7 +661,7 @@ public final class AppModel {
     /** The scroll that puts the README's last row at the bottom of its tile. */
     private int readmeLast() {
         RepoWork work = state.open().work();
-        return work.readme().rows(AppView.readmeWidth(width)).size() - AppView.readmeRows(state.open(), height);
+        return work.readme().rows(AppView.readmeWidth(width)).size() - AppView.readmeRows(state.open(), width, height);
     }
 
     private Effect setReadme(UnaryOperator<ReadmeTile> change) {
@@ -687,7 +688,7 @@ public final class AppModel {
      * or R gives the keys back to the files. Any other key does what it does on the overview.
      */
     private Optional<Effect> readmeCommand(Command command) {
-        int page = Math.max(1, AppView.readmeRows(state.open(), height) - 1);
+        int page = Math.max(1, AppView.readmeRows(state.open(), width, height) - 1);
         OptionalInt step = scrollStep(command, page);
         if (step.isPresent()) {
             return Optional.of(setReadme(readme -> readme.scrolled(step.getAsInt(), readmeLast())));
@@ -3070,7 +3071,7 @@ public final class AppModel {
         Optional<String> url = switch (state.screen()) {
             case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
             case INBOX -> state.inbox().selected().map(Notification::url);
-            case REPOSITORY -> openedUrl(state.open().work());
+            case REPOSITORY -> openedUrl(state.open());
             case PICKER -> Optional.empty();
         };
         return url.filter(link -> !link.isBlank())
@@ -3078,7 +3079,8 @@ public final class AppModel {
                 .orElse(Effect.NONE);
     }
 
-    private static Optional<String> openedUrl(RepoWork work) {
+    private static Optional<String> openedUrl(OpenRepo open) {
+        RepoWork work = open.work();
         if (work.pull().isPresent()) {
             return work.pull().get().detail().map(detail -> detail.pull().url());
         }
@@ -3086,7 +3088,8 @@ public final class AppModel {
             return work.issue().get().head().map(Issue::url);
         }
         return switch (work.section()) {
-            case OVERVIEW -> Optional.empty();
+            // The repository's website, which the overview shows: GitHub's own page is a tab away
+            case OVERVIEW -> RepoPlan.website(open);
             case PULLS -> work.pulls().selected().map(WorkItem::url);
             case ISSUES -> work.issues().selected().map(WorkItem::url);
             case ACTIONS -> work.actions().selected().map(WorkflowRun::url);
@@ -3909,6 +3912,10 @@ public final class AppModel {
     private Effect reloadRepo() {
         OpenRepo open = state.open();
         long id = nextId();
+        // The watch state may have changed on GitHub: the overview says it is asked rather than show the old one
+        if (open.info().orElse(null) instanceof RepoInfo.Details details) {
+            open = open.withInfo(details.withWatching(RepoInfo.Watching.ASKING));
+        }
         setOpen(open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class))));
         List<Effect> effects = new ArrayList<>(List.of(
                 new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
@@ -5980,7 +5987,11 @@ public final class AppModel {
         setActions(change.apply(state.open().work().actions()));
     }
 
+    /** The watch popup's read: the overview's field takes the state too, as it is the newer one. */
     public void onWatching(long requestId, Subscription current) {
+        if (watchPopup().filter(watch -> watch.requestId() == requestId).isPresent()) {
+            updateDetails(details -> details.withWatching(RepoInfo.Watching.of(current)));
+        }
         updateRepoPopup(requestId, RepoPopup.Watch.class, popup -> popup.withCurrent(current));
     }
 
@@ -5993,7 +6004,10 @@ public final class AppModel {
 
     /** GitHub has the new state: the popup stays, with it marked, and says so. */
     public void onWatched(long requestId, Subscription state, String message) {
-        runningWatch(requestId).ifPresent(watch -> setRepoPopup(Optional.of(watch.changed(state, message))));
+        runningWatch(requestId).ifPresent(watch -> {
+            updateDetails(details -> details.withWatching(RepoInfo.Watching.of(state)));
+            setRepoPopup(Optional.of(watch.changed(state, message)));
+        });
     }
 
     /** GitHub refused the change: the popup stays on the state it has, with GitHub's reason. */
@@ -6003,6 +6017,11 @@ public final class AppModel {
     }
 
     private Optional<RepoPopup.Watch> runningWatch(long requestId) {
+        return watchPopup()
+                .filter(watch -> watch.running().filter(id -> id == requestId).isPresent());
+    }
+
+    private Optional<RepoPopup.Watch> watchPopup() {
         if (state.open() == null) {
             return Optional.empty();
         }
@@ -6010,8 +6029,7 @@ public final class AppModel {
                 .work()
                 .popup()
                 .filter(RepoPopup.Watch.class::isInstance)
-                .map(RepoPopup.Watch.class::cast)
-                .filter(watch -> watch.running().filter(id -> id == requestId).isPresent());
+                .map(RepoPopup.Watch.class::cast);
     }
 
     public void onWorkflows(long requestId, List<Workflow> workflows) {
@@ -6856,7 +6874,36 @@ public final class AppModel {
             if (info instanceof RepoInfo.Details details && details.topics().isEmpty() && shown.isPresent()) {
                 info = details.withTopics(shown.get());
             }
+            // And the licence, read with the watch state; the watch state is not kept, since it says it is being asked
+            Optional<String> licence = state.open()
+                    .info()
+                    .filter(RepoInfo.Details.class::isInstance)
+                    .flatMap(old -> ((RepoInfo.Details) old).licence());
+            if (info instanceof RepoInfo.Details details && details.licence().isEmpty() && licence.isPresent()) {
+                info = details.withLicence(licence);
+            }
             setOpen(state.open().withInfo(info));
+        }
+    }
+
+    /** The licence and how the user watches the repository, read after its facts, for the overview. */
+    public void onRepoLicenceAndWatch(long requestId, RepoInfoClient.LicenceAndWatch read) {
+        if (isCurrent(requestId)) {
+            updateDetails(
+                    details -> details.withLicence(read.licence()).withWatching(RepoInfo.Watching.of(read.watching())));
+        }
+    }
+
+    /** GitHub could not say how the user watches the repository: the overview says so rather than asking forever. */
+    public void onRepoWatchUnknown(long requestId) {
+        if (isCurrent(requestId)) {
+            updateDetails(details -> details.withWatching(RepoInfo.Watching.UNKNOWN));
+        }
+    }
+
+    private void updateDetails(UnaryOperator<RepoInfo.Details> change) {
+        if (state.open() != null && state.open().info().orElse(null) instanceof RepoInfo.Details details) {
+            setOpen(state.open().withInfo(change.apply(details)));
         }
     }
 

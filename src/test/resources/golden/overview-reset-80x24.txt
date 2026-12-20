@@ -4,15 +4,15 @@
 │ Branch    main, 1 ahead origin/main                                          │
 │ Changes   2 changed files, 1 untracked file, not committed                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
-│ Open  │ ? Reset to origin/main, dropping 2 changed files and 1       │       │
-│ Topics│ unpushed commit?                                             │       │
-╰───────│ Untracked files stay. Dropped changes cannot be recovered.   │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│ ? Reset to origin/main, dropping 2 changed files and 1       │       │
+╰───────│ unpushed commit?                                             │───────╯
+╭ Files │ Untracked files stay. Dropped changes cannot be recovered.   │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

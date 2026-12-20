@@ -152,7 +152,7 @@ class CloneReadmeTest {
     @Test
     void besideTheFilesRGivesTheKeysToTheReadmeAndTheArrowsScrollIt() {
         AppModel model = withReadme(LONG, 120, 24);
-        int room = AppView.readmeRows(model.state().open(), 24);
+        int room = AppView.readmeRows(model.state().open(), 120, 24);
 
         assertEquals(Effect.NONE, model.update(Command.REPLY));
         assertTrue(tile(model).focused());
@@ -228,7 +228,7 @@ class CloneReadmeTest {
         assertEquals(0, tile(model).scroll());
         model.update(new Action.ScrollReadme(1000));
 
-        int room = AppView.readmeRows(model.state().open(), 24);
+        int room = AppView.readmeRows(model.state().open(), 120, 24);
         assertEquals(rows - room, tile(model).scroll());
         assertTrue(Frames.toPlainText(screen(model, 120, 24)).contains("Line 60."));
     }
@@ -245,7 +245,7 @@ class CloneReadmeTest {
     void theTileSaysHowMuchIsLeft() {
         AppModel model = withReadme(LONG, 120, 24);
         int left = LONG.text().split("\n").length
-                - AppView.readmeRows(model.state().open(), 24)
+                - AppView.readmeRows(model.state().open(), 120, 24)
                 + 1;
 
         assertTrue(Frames.toPlainText(screen(model, 120, 24)).contains("… " + left + " more lines"));

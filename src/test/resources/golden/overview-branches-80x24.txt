@@ -4,15 +4,15 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Defaul╭ Switch, create or delete a branch ───────────────────────────╮       │
-│ Open  │ branch  feat▏                                                │       │
-│ Topics│  feature/login   local                                       │       │
-╰───────│› feature/logout  local                                       │───────╯
-╭ Files │  + new branch feat                                           │───────╮
-│ ▶ src/│ enter switch · space mark · del delete · esc close           │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│ branch  feat▏                                                │       │
+╰───────│  feature/login   local                                       │───────╯
+╭ Files │› feature/logout  local                                       │───────╮
+│ ▶ src/│  + new branch feat                                           │       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

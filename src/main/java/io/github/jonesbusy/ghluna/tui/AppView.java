@@ -121,8 +121,14 @@ public final class AppView {
     /** From this width the overview puts its two fact tiles side by side, and the README beside the files. */
     static final int WIDE = 100;
 
-    /** Lines of each fact tile on the overview: the clone's path, branch and changes; GitHub's fork, default, open, topics. */
-    private static final int FACT_LINES = 4;
+    /** Lines of the clone's fact tile on the overview: its path, branch and changes. */
+    private static final int CLONE_LINES = 3;
+
+    /** Lines GitHub's fact tile always has: fork, default branch and topics. The licence and the website may follow. */
+    private static final int GITHUB_LINES = 3;
+
+    /** Rows the repository's description may take over the fact tiles: a longer one is cut. */
+    private static final int DESCRIPTION_ROWS = 3;
 
     /** Rows of the checks tile before the list is cut short: the first ones are the ones that need attention. */
     private static final int MAX_CHECK_ROWS = 5;
@@ -707,25 +713,32 @@ public final class AppView {
                         : field("Path", List.of(Span.styled("not cloned yet", theme.label()))),
                 field("Branch", branchSpans(open)),
                 field("Changes", changesSpans(open)));
-        List<Line> github = List.of(
+        List<Line> github = new ArrayList<>(List.of(
                 field("Fork", forkSpans(open)),
                 field("Default", List.of(Span.styled(defaultBranch(open), referenceStyle()))),
-                field("Open", workText(open.work())),
-                field("Topics", topicSpans(open)));
-        Element facts;
-        int factRows = width >= WIDE
-                ? Math.max(clone.size(), github.size()) + TILE_ROWS
-                : clone.size() + github.size() + 2 * TILE_ROWS;
+                field("Topics", topicSpans(open))));
+        details(open).flatMap(RepoInfo.Details::licence).ifPresent(licence -> github.add(field("Licence", licence)));
+        details(open)
+                .flatMap(RepoInfo.Details::homepage)
+                .ifPresent(homepage -> github.add(field("Website", List.of(Span.styled(homepage, referenceStyle())))));
+        List<Line> description = descriptionRows(open, width).stream()
+                .map(row -> Line.from(Span.raw(" " + row)))
+                .toList();
+        Element tiles;
+        int factRows = factRows(open, width);
         if (width >= WIDE) {
-            int rows = factRows;
-            facts = row(
+            int githubWidth = width / 2;
+            tiles = row(
                             fitted("Local clone", "", false, clone).fill(),
-                            fitted("GitHub", "", false, github).fill())
-                    .length(rows);
+                            githubTile(open, github, githubWidth).length(githubWidth))
+                    .length(factRows - description.size());
         } else {
-            facts = column(fitted("Local clone", "", false, clone), fitted("GitHub", "", false, github))
-                    .length(clone.size() + github.size() + 2 * TILE_ROWS);
+            tiles = column(fitted("Local clone", "", false, clone), githubTile(open, github, width))
+                    .length(factRows - description.size());
         }
+        Element facts = description.isEmpty()
+                ? tiles
+                : column(lines(description, description.size()), tiles).length(factRows);
         List<Line> activity = overviewActivity(open, plan);
         FileTree files = open.work().files();
         List<Element> parts = new ArrayList<>(List.of(facts));
@@ -804,9 +817,82 @@ public final class AppView {
      * Rows of text in the README tile at {@code height}: the overview's body, less the facts, the lines of activity
      * under the files and the tile's borders. The model bounds the wheel with it.
      */
-    static int readmeRows(AppState.OpenRepo open, int height) {
-        int factRows = FACT_LINES + TILE_ROWS;
-        return Math.max(1, height - CHROME_ROWS - factRows - activityRows(open, RepoPlan.of(open)) - TILE_ROWS);
+    static int readmeRows(AppState.OpenRepo open, int width, int height) {
+        return Math.max(
+                1, height - CHROME_ROWS - factRows(open, width) - activityRows(open, RepoPlan.of(open)) - TILE_ROWS);
+    }
+
+    /** Rows the overview's facts take at {@code width}: the description, then the two tiles, side by side from WIDE. */
+    private static int factRows(AppState.OpenRepo open, int width) {
+        int github = GITHUB_LINES
+                + (details(open).flatMap(RepoInfo.Details::licence).isPresent() ? 1 : 0)
+                + (details(open).flatMap(RepoInfo.Details::homepage).isPresent() ? 1 : 0);
+        int tiles = width >= WIDE ? Math.max(CLONE_LINES, github) + TILE_ROWS : CLONE_LINES + github + 2 * TILE_ROWS;
+        return descriptionRows(open, width).size() + tiles;
+    }
+
+    /**
+     * The repository's description as GitHub shows it on its page, wrapped to the screen and cut after {@link
+     * #DESCRIPTION_ROWS} rows. None when it has no description: the overview gains no empty line.
+     */
+    static List<String> descriptionRows(AppState.OpenRepo open, int width) {
+        Optional<String> description = details(open).flatMap(RepoInfo.Details::description);
+        if (description.isEmpty()) {
+            return List.of();
+        }
+        int room = Math.max(1, width - 2);
+        List<String> rows = wrap(Line.from(Span.raw(description.get().replaceAll("\\s+", " "))), room).stream()
+                .map(row -> row.spans().stream()
+                        .map(Span::content)
+                        .collect(java.util.stream.Collectors.joining())
+                        .stripTrailing())
+                .toList();
+        if (rows.size() <= DESCRIPTION_ROWS) {
+            return rows;
+        }
+        List<String> cut = new ArrayList<>(rows.subList(0, DESCRIPTION_ROWS));
+        cut.set(DESCRIPTION_ROWS - 1, fit(cut.getLast() + " " + rows.get(DESCRIPTION_ROWS), room - 1) + "…");
+        return List.copyOf(cut);
+    }
+
+    private static Optional<RepoInfo.Details> details(AppState.OpenRepo open) {
+        return open.info().filter(RepoInfo.Details.class::isInstance).map(RepoInfo.Details.class::cast);
+    }
+
+    /**
+     * GitHub's fact tile, with how the user watches the repository at its top right, in words. On a tile too narrow for
+     * both, the watch state follows the title.
+     */
+    private Panel githubTile(AppState.OpenRepo open, List<Line> lines, int outer) {
+        if (details(open).isEmpty()) {
+            return fitted("GitHub", "", false, lines);
+        }
+        RepoInfo.Watching watching = details(open).get().watching();
+        String state = !watching.answered()
+                ? "asking GitHub"
+                : watching.state().map(Subscription::watchLabel).orElse("unknown");
+        String title = " GitHub";
+        // One border column stays before the corner, so a popup over the tile leaves the border whole
+        int fill = outer - 3 - CharWidth.of(title + " ") - CharWidth.of(" watch " + state + " ");
+        if (fill < 1) {
+            return fitted("GitHub", "watch " + state, false, lines);
+        }
+        Line heading = Line.from(
+                Span.styled(title, Style.EMPTY.bold()),
+                Span.raw(" "),
+                Span.styled("─".repeat(fill), Style.EMPTY.fg(theme.border())),
+                Span.styled(" watch ", theme.label()),
+                watching.state().isPresent()
+                        ? Span.raw(state)
+                        : Span.styled(state, watching.answered() ? Style.EMPTY.fg(theme.warning()) : theme.label()),
+                Span.raw(" "),
+                Span.styled("─", Style.EMPTY.fg(theme.border())));
+        return panel(lines(lines))
+                .title(heading)
+                .rounded()
+                .borderColor(theme.border())
+                .padding(Padding.horizontal(1))
+                .length(lines.size() + TILE_ROWS);
     }
 
     /**
@@ -3435,11 +3521,6 @@ public final class AppView {
                 .orElse("");
     }
 
-    private static String workText(RepoWork work) {
-        return plural(count(work.pulls().items()), "pull request") + " · "
-                + plural(count(work.issues().items()), "issue");
-    }
-
     /** The operation running now, what the last one reported, or why the branch cannot be updated. */
     private List<Line> overviewActivity(AppState.OpenRepo open, RepoPlan plan) {
         List<Line> lines = new ArrayList<>();
@@ -3861,6 +3942,10 @@ public final class AppView {
                                             .orElse(java.util.Set.of()))
                                     .size()),
                     RepoPlan.defaultBranch(open).isPresent());
+            if (open.work().section() == Section.OVERVIEW
+                    && RepoPlan.website(open).isPresent()) {
+                hints = KeyMap.withWebsite(hints);
+            }
             // Below WIDE there is no tile: R still opens the viewer, but the narrow bar keeps its room for other keys
             if (open.work().section() == Section.OVERVIEW
                     && width >= WIDE

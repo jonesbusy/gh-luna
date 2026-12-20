@@ -4,15 +4,15 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
-│ Open  ╭ Confirm ─────────────────────────────────────────────────────╮       │
-│ Topics│ ? Create the tag v1.3.0 on the checked-out commit of main?   │       │
-╰───────│ It is an annotated tag: “Release 1.3.0”. Nothing is pushed.  │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
+│ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
+╰───────│ ? Create the tag v1.3.0 on the checked-out commit of main?   │───────╯
+╭ Files │ It is an annotated tag: “Release 1.3.0”. Nothing is pushed.  │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -4,15 +4,15 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Defaul╭ Delete branches ─────────────────────────────────────────────╮       │
-│ Open  │ 3 branches  feature/login, local-only, renovate/maven        │       │
-│ Topics│  Delete locally · 2 branches  ✗ unmerged                     │       │
-╰───────│  Delete on origin · 2 branches  ✓ merged                     │───────╯
-╭ Files │› Delete locally and on origin · 3 branches  ✗ unmerged       │───────╮
-│ ▶ src/│ enter delete, after a confirmation · esc back                │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│ 3 branches  feature/login, local-only, renovate/maven        │       │
+╰───────│  Delete locally · 2 branches  ✗ unmerged                     │───────╯
+╭ Files │  Delete on origin · 2 branches  ✓ merged                     │───────╮
+│ ▶ src/│› Delete locally and on origin · 3 branches  ✗ unmerged       │       │
+│ README│ enter delete, after a confirmation · esc back                │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │
