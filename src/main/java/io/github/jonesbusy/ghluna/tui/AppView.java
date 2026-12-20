@@ -905,6 +905,7 @@ public final class AppView {
                 field("Fork", forkSpans(open)),
                 field("Default", List.of(Span.styled(defaultBranch(open), referenceStyle()))),
                 field("Topics", topicSpans(open))));
+        details(open).flatMap(RepoInfo.Details::stars).ifPresent(stars -> github.add(field("Stars", starSpans(stars))));
         details(open).flatMap(RepoInfo.Details::licence).ifPresent(licence -> github.add(field("Licence", licence)));
         details(open)
                 .flatMap(RepoInfo.Details::homepage)
@@ -1007,6 +1008,7 @@ public final class AppView {
     private static int factRows(AppState.OpenRepo open, int width) {
         int github = GITHUB_LINES
                 + descriptionRows(open, width).size()
+                + (details(open).flatMap(RepoInfo.Details::stars).isPresent() ? 1 : 0)
                 + (details(open).flatMap(RepoInfo.Details::licence).isPresent() ? 1 : 0)
                 + (details(open).flatMap(RepoInfo.Details::homepage).isPresent() ? 1 : 0);
         int tiles = width >= WIDE ? Math.max(CLONE_LINES, github) + TILE_ROWS : CLONE_LINES + github + 2 * TILE_ROWS;
@@ -1045,6 +1047,18 @@ public final class AppView {
 
     private static Optional<RepoInfo.Details> details(AppState.OpenRepo open) {
         return open.info().filter(RepoInfo.Details.class::isInstance).map(RepoInfo.Details.class::cast);
+    }
+
+    /**
+     * The stars on GitHub's tile, as its page counts them, and whether the user gave one, in words: {@code ★ 41.2k,
+     * starred by you}.
+     */
+    private List<Span> starSpans(RepoInfo.Stars stars) {
+        List<Span> spans = new ArrayList<>(List.of(Span.raw("★ " + starCount(stars.count()))));
+        if (stars.starred()) {
+            spans.add(Span.styled(", starred by you", theme.label()));
+        }
+        return spans;
     }
 
     /**
@@ -3922,6 +3936,12 @@ public final class AppView {
 
     /** Names the operation's outcome in plain words, and the exact change it will make. */
     private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
+        if (operation == RepoOperation.STAR || operation == RepoOperation.UNSTAR) {
+            return RepoPlan.starOffer(open)
+                            .map(RepoPlan.Offer::text)
+                            .orElse(operation.label() + " " + open.repo().fullName())
+                    + "?";
+        }
         if (operation == RepoOperation.RESET) {
             return RepoPlan.reset(open).map(RepoPlan.Offer::text).orElse("Reset the clone") + "?";
         }
@@ -4320,6 +4340,12 @@ public final class AppView {
                                             .orElse(java.util.Set.of()))
                                     .size()),
                     RepoPlan.defaultBranch(open).isPresent());
+            if (open.work().section() == Section.OVERVIEW) {
+                Optional<RepoPlan.Offer> star = RepoPlan.starOffer(open);
+                if (star.isPresent()) {
+                    hints = KeyMap.withStar(hints, star.get().operation() == RepoOperation.UNSTAR);
+                }
+            }
             if (open.work().section() == Section.OVERVIEW
                     && RepoPlan.website(open).isPresent()) {
                 hints = KeyMap.withWebsite(hints);
@@ -4357,6 +4383,7 @@ public final class AppView {
         keys.put(ListPlan.Key.DELETE, "x");
         keys.put(ListPlan.Key.ARCHIVE, "a");
         keys.put(ListPlan.Key.VISIBILITY, "v");
+        keys.put(ListPlan.Key.STAR, "*");
         keys.forEach((key, letter) -> ListPlan.offer(picker, key)
                 .ifPresent(plan -> changes.add(new KeyMap.Hint(
                         letter, plan.change().label(plan.targets().size())))));
@@ -4696,6 +4723,8 @@ public final class AppView {
             case UNARCHIVE -> question.addAll(List.of(Span.raw("Unarchive "), named, Span.raw(" on GitHub?")));
             case MAKE_PUBLIC -> question.addAll(List.of(Span.raw("Make "), named, Span.raw(" public?")));
             case MAKE_PRIVATE -> question.addAll(List.of(Span.raw("Make "), named, Span.raw(" private?")));
+            case STAR -> question.addAll(List.of(Span.raw("Star "), named, Span.raw(" on GitHub?")));
+            case UNSTAR -> question.addAll(List.of(Span.raw("Unstar "), named, Span.raw(" on GitHub?")));
         }
         if (change == RepoAction.Change.DELETE_CLONES && count > 1) {
             question.clear();
@@ -4746,6 +4775,10 @@ public final class AppView {
                     tail.add(line("Stars and watchers of people without access are lost for good,", warning));
                     tail.add(line("and the public forks are detached from the repository.", warning));
                 }
+                case STAR ->
+                    tail.add(line("Starring a repository you starred already changes nothing.", theme.label()));
+                case UNSTAR ->
+                    tail.add(line("They leave your stars. * on a repository stars it again.", theme.label()));
             }
             if (bulk.waitingForChecks()) {
                 tail.add(pending(
@@ -7099,6 +7132,7 @@ public final class AppView {
             case RepoScope.Owner owner -> owner.login();
             case RepoScope.Everything ignored -> "everything (all repositories, slow)";
             case RepoScope.Local ignored -> "local (clones only, no GitHub call)";
+            case RepoScope.Starred ignored -> "starred (repositories you starred)";
         };
     }
 

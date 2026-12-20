@@ -36,9 +36,12 @@ confirm it.
   the file viewer) and jump from a line to its commit.
   Create a branch, commit the files you mark, push, and open a pull request from it. List the tags (`T`), create one
   on any commit and push it, so a release can follow. See the repository's description, licence, website (`o` opens
-  it) and topics on the overview, with how you watch it, and add or remove a topic (`l`). Clean up branches, several at
+  it), topics and stars on the overview, with how you watch it, add or remove a topic (`l`), and star or unstar the
+  repository (`*`). List the repositories you starred with the `starred` scope (`c` in the list), and unstar up to
+  20 of them at once (`space` marks, `*` unstars). Clean up branches, several at
   once, here and on the remote, update the default branch without leaving yours, or pull your own. From the list, sync forks, delete your forks or the clones of
-  repositories GitHub no longer has, archive, or change visibility, on one repository or up to 20 marked ones.
+  repositories GitHub no longer has, archive, change visibility, star or unstar, on one repository or up to 20 marked
+  ones.
 - **Pull requests:** reviews, checks, diff (with the files in conflict with the base branch), commits (each with its own diff and whether GitHub verifies its signature), comments, and the issues they close. Approve (or withdraw your approval), merge (with auto-merge),
   update the branch (merge commit or rebase), delete it once merged, revert it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.

@@ -15,6 +15,7 @@ public sealed interface RepoInfo {
      * @param homepage the website the repository names, empty when it has none
      * @param licence the licence GitHub recognises, by its name: empty when it has none or it is not read yet
      * @param watching how the user watches the repository
+     * @param stars how many people starred the repository and whether the user did: empty until GitHub says
      */
     record Details(
             RepoRef repo,
@@ -27,7 +28,8 @@ public sealed interface RepoInfo {
             Optional<String> description,
             Optional<String> homepage,
             Optional<String> licence,
-            Watching watching)
+            Watching watching,
+            Optional<Stars> stars)
             implements RepoInfo {
 
         public Details {
@@ -38,6 +40,7 @@ public sealed interface RepoInfo {
             homepage = present(homepage);
             licence = present(licence);
             watching = watching == null ? Watching.ASKING : watching;
+            stars = stars == null ? Optional.empty() : stars;
         }
 
         public Details(
@@ -59,7 +62,8 @@ public sealed interface RepoInfo {
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
-                    Watching.ASKING);
+                    Watching.ASKING,
+                    Optional.empty());
         }
 
         public Details(
@@ -88,7 +92,8 @@ public sealed interface RepoInfo {
                     description,
                     homepage,
                     licence,
-                    watching);
+                    watching,
+                    stars);
         }
 
         public Details withAbout(Optional<String> description, Optional<String> homepage) {
@@ -103,7 +108,8 @@ public sealed interface RepoInfo {
                     description,
                     homepage,
                     licence,
-                    watching);
+                    watching,
+                    stars);
         }
 
         public Details withLicence(Optional<String> value) {
@@ -118,12 +124,40 @@ public sealed interface RepoInfo {
                     description,
                     homepage,
                     value,
-                    watching);
+                    watching,
+                    stars);
         }
 
         public Details withWatching(Watching value) {
             return new Details(
-                    repo, fork, parent, defaultBranch, source, archived, topics, description, homepage, licence, value);
+                    repo,
+                    fork,
+                    parent,
+                    defaultBranch,
+                    source,
+                    archived,
+                    topics,
+                    description,
+                    homepage,
+                    licence,
+                    value,
+                    stars);
+        }
+
+        public Details withStars(Stars value) {
+            return new Details(
+                    repo,
+                    fork,
+                    parent,
+                    defaultBranch,
+                    source,
+                    archived,
+                    topics,
+                    description,
+                    homepage,
+                    licence,
+                    watching,
+                    Optional.of(value));
         }
 
         /** A blank text from GitHub is no text: the overview leaves its line out. */
@@ -158,6 +192,24 @@ public sealed interface RepoInfo {
 
         public static Watching of(Subscription value) {
             return new Watching(true, Optional.of(value));
+        }
+    }
+
+    /**
+     * How many people starred the repository, and whether the signed-in user is one of them.
+     *
+     * @param count the stargazers GitHub counts
+     * @param starred whether the user starred it
+     */
+    record Stars(int count, boolean starred) {
+
+        public Stars {
+            count = Math.max(0, count);
+        }
+
+        /** The stars once the user starred the repository, or with {@code value} false unstarred it. */
+        public Stars starred(boolean value) {
+            return value == starred ? this : new Stars(count + (value ? 1 : -1), value);
         }
     }
 

@@ -64,6 +64,8 @@ public sealed interface Action {
          * that chooses which notifications its activity sends.
          */
         WATCH,
+        /** *: stars the repository on its overview, or unstars it. */
+        STAR,
         /** g: the Copilot popup on a pull request, to ask Copilot for a review. */
         COPILOT,
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */

@@ -544,25 +544,30 @@ public record PickerState(
     }
 
     /**
-     * The options of the scope dialog, in order: local, personal, each organisation, everything. Local is first because it
-     * asks GitHub for nothing, and everything last, after the organisations.
+     * The options of the scope dialog, in order: local, personal, starred, each organisation, everything. Local is first
+     * because it asks GitHub for nothing, and everything last, after the organisations.
      */
     public List<RepoScope> options() {
         List<RepoScope> options = new ArrayList<>();
         options.add(new RepoScope.Local());
         options.add(new RepoScope.Personal());
+        options.add(new RepoScope.Starred());
         owners.ifPresent(found -> found.organisations().forEach(org -> options.add(new RepoScope.Owner(org))));
         options.add(new RepoScope.Everything());
         return options;
     }
 
-    /** Every repository, grouped, before the filter. Local clones outside the scope are left out. */
+    /**
+     * Every repository, grouped, before the filter. Local clones outside the scope are left out: in the starred scope,
+     * the clones of repositories GitHub's list does not hold.
+     */
     public List<Entry> entries() {
         Optional<String> who = login();
-        List<LocalClone> inScope = locals.stream()
-                .filter(clone -> RepoScope.includes(scope, clone.repo(), who))
-                .toList();
         List<RepoRef> remoteRepos = found().map(RepoListing.Found::repos).orElse(List.of());
+        Set<RepoRef> listed = scope instanceof RepoScope.Starred ? Set.copyOf(remoteRepos) : Set.of();
+        List<LocalClone> inScope = locals.stream()
+                .filter(clone -> RepoScope.includes(scope, clone.repo(), who) || listed.contains(clone.repo()))
+                .toList();
         Map<RepoRef, RepoFlags> flags =
                 new LinkedHashMap<>(found().map(RepoListing.Found::flags).orElse(Map.of()));
         gone.forEach(repo -> flags.merge(repo, RepoFlags.NONE.withGone(), (known, ignored) -> known.withGone()));

@@ -37,7 +37,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20 |
-| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list the read threads too, or unread ones only again |
+| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub; `starred` the repositories you starred, of any owner). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list the read threads too, or unread ones only again |
 
 ## Pull requests and issues
 
@@ -97,6 +97,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `T` | Overview: list the tags, newest first (type to filter): a clone's own, with whether the remote has each, or GitHub's without a clone. In a clone, type a name no tag has and press `Enter` to create it on the checked-out commit (a message makes it annotated, none lightweight; `Ctrl+S` proposes it), or press `Enter` on a tag the remote lacks to push it. In the commit history (`L`) of a clone, a new tag goes on the commit under the cursor. Elsewhere, as `t` |
 | `n` | Overview of a clone, or the pull requests tab: open a pull request from the pushed branch. A fork's goes to its parent by default (`←` `→` on *Into* switches). The title is the last commit's, the description the pull request template's. `Ctrl+S` proposes it, `Enter` confirms |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
+| `*` | Overview: star the repository on GitHub, or unstar it when you starred it. `Enter` confirms. Offered once GitHub said whether you starred it. Repository list: unstar the marked repositories (or the one under the cursor) in the `starred` scope, star them in any other, up to 20 at once. `Enter` confirms |
 | `W` | Any repository tab: choose how you watch the repository, as GitHub's watch menu does: participating and @mentions, all activity, or ignore. `Enter` proposes the state under the cursor, `o` opens GitHub for a custom watch (releases only, say), which its API cannot set |
 | `R` | Overview, cloned or not, from 100 columns: move the keys from the files to the README tile. `↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it, `Enter` reads it whole in the file viewer, `Esc` or `R` gives the keys back to the files. Below 100 columns: read the whole README in the file viewer (`e` edits it in a clone, `b` blames it, `o` opens it on GitHub without a clone) |
 | `L` | Overview: list the commits of the default branch (without a clone, of the branch whose files the overview shows), newest first, 100 more each time the cursor reaches the last one. `Enter` shows a commit's diff (`Esc` goes back), `o` opens it on GitHub, `b` picks another branch, `c` compares it with a base. On a pull request or an issue, as `l` |

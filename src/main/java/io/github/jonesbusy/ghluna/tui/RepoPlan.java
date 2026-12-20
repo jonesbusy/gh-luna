@@ -96,6 +96,42 @@ public record RepoPlan(
         return updateCurrent(defaultBranch, git, sync);
     }
 
+    /**
+     * The {@code *} action on the overview: star the repository, or unstar it when the user starred it. Offered once
+     * GitHub said how many stars it has and whether the user is among them.
+     */
+    public static Optional<Offer> starOffer(AppState.OpenRepo open) {
+        return open.info()
+                .filter(RepoInfo.Details.class::isInstance)
+                .flatMap(info -> ((RepoInfo.Details) info).stars())
+                .map(stars -> stars.starred()
+                        ? new Offer(
+                                RepoOperation.UNSTAR, "Unstar " + open.repo().fullName() + " on GitHub")
+                        : new Offer(RepoOperation.STAR, "Star " + open.repo().fullName() + " on GitHub"));
+    }
+
+    /** Why {@code *} does not star or unstar the repository now, in words: empty when it does. */
+    public static Optional<String> starRefusal(AppState.OpenRepo open, RepoOperation operation) {
+        if (open.info().isEmpty()) {
+            return Optional.of("Still asking GitHub about " + open.repo().fullName());
+        }
+        if (!(open.info().get() instanceof RepoInfo.Details)) {
+            return Optional.of("GitHub did not describe " + open.repo().fullName() + ": it cannot be starred");
+        }
+        Optional<Offer> offer = starOffer(open);
+        if (offer.isEmpty()) {
+            return Optional.of(
+                    "Still asking GitHub whether you starred " + open.repo().fullName());
+        }
+        if (offer.get().operation() != operation) {
+            return Optional.of(
+                    operation == RepoOperation.STAR
+                            ? "You already starred " + open.repo().fullName()
+                            : "You have not starred " + open.repo().fullName());
+        }
+        return Optional.empty();
+    }
+
     /** What a reset keeps, said under its confirm line: the files it does not touch, and that it cannot be undone. */
     public static final String RESET_KEEPS = "Untracked files stay. Dropped changes cannot be recovered.";
 

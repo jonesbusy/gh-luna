@@ -26,6 +26,8 @@ the job logs need `Actions: Read-only`, and running a workflow needs `Actions: R
 `Contents: Read-only`, to read the workflow file). Approving a workflow run held for a maintainer needs
 `Actions: Read and write`, and `Pull requests: Read-only` for the warning to list the files the pull request changes. A classic token needs the `workflow` scope to run a workflow.
 Deleting a fork needs the `delete_repo` scope: `gh auth refresh -s delete_repo`.
+The `starred` scope of the repository list and the overview's stars need the account permission `Starring: Read-only`
+with a fine-grained token, and starring or unstarring (`*`) needs `Starring: Read and write`.
 
 The inbox needs a classic token with the `notifications` or `repo` scope; `gh auth login` grants `repo`. GitHub
 refuses notifications to fine-grained tokens, so with one in `GH_TOKEN` the inbox says so and the rest of gh-luna keeps

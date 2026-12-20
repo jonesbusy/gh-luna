@@ -1208,6 +1208,14 @@ public final class KeyMap {
     }
 
     /** The overview of a repository that names a website: o opens it, next to the other GitHub keys. */
+    /** The overview with {@code *}, which stars the repository, or unstars it when {@code starred}, before refresh. */
+    public static List<Hint> withStar(List<Hint> hints, boolean starred) {
+        List<Hint> result = new ArrayList<>(hints);
+        int at = result.indexOf(new Hint("r", "refresh"));
+        result.add(at >= 0 ? at : result.size(), new Hint("*", starred ? "unstar" : "star"));
+        return List.copyOf(result);
+    }
+
     public static List<Hint> withWebsite(List<Hint> hints) {
         List<Hint> result = new ArrayList<>(hints);
         int at = result.indexOf(new Hint("r", "refresh"));
@@ -1300,7 +1308,7 @@ public final class KeyMap {
             new Hint("space C", "Mark for a bulk change or a commit; commit"),
             new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
-            new Hint("e I M W", "Inbox: done, read, unsubscribe; W: watch"),
+            new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
             new Hint("v e l g C b", "Diff, title, labels or topics, Copilot, checks"),
             new Hint("esc", "Close, or leave a repository (back home)"),
             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"));
@@ -1481,6 +1489,9 @@ public final class KeyMap {
         // W subscribes to a pull request or an issue, and watches the repository elsewhere in it
         if (event.isChar('W')) {
             return Command.WATCH;
+        }
+        if (event.isChar('*')) {
+            return Command.STAR;
         }
         if (event.isChar('i')) {
             return Command.ASSIGN;

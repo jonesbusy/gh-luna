@@ -396,6 +396,14 @@ public final class GhLunaApp extends ToolkitApp {
                 infos.setVisibility(repo, true);
                 yield "Private now.";
             }
+            case STAR -> {
+                infos.star(repo, true);
+                yield "Starred.";
+            }
+            case UNSTAR -> {
+                infos.star(repo, false);
+                yield "Unstarred.";
+            }
         };
     }
 
@@ -1052,6 +1060,14 @@ public final class GhLunaApp extends ToolkitApp {
                     String message = infos.syncFork(operation.repo(), operation.defaultBranch());
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.SYNC_FORK, true, message, Optional.empty());
+                }
+                case STAR, UNSTAR -> {
+                    boolean starring = operation.operation() == RepoOperation.STAR;
+                    infos.star(operation.repo(), starring);
+                    String message = (starring ? "Starred " : "Unstarred ")
+                            + operation.repo().fullName();
+                    yield new OperationResult(
+                            operation.requestId(), operation.operation(), true, message, Optional.empty());
                 }
             };
         } catch (IOException | RuntimeException failure) {

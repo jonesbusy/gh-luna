@@ -64,6 +64,9 @@ class RepoListerTest {
             } else if (path.equals("/user/repos")) {
                 status = reposStatus;
                 body = repos();
+            } else if (path.equals("/user/starred")) {
+                status = 200;
+                body = orgRepos();
             } else if (path.equals("/orgs/jenkins-infra")) {
                 status = 200;
                 body = org();
@@ -345,6 +348,17 @@ class RepoListerTest {
                 ((RepoListing.Listed) listing).repos());
         assertEquals(
                 List.of("GET /user", "GET /user/repos"),
+                requests.stream().sorted().toList());
+    }
+
+    @Test
+    void starredScopeListsTheUsersStarsOfAnyOwner() {
+        userStatus = 200;
+        RepoListing listing = lister(Optional.of(TOKEN)).list(new RepoScope.Starred());
+        RepoListing.Listed listed = assertInstanceOf(RepoListing.Listed.class, listing);
+        assertEquals(List.of(new RepoRef("jenkins-infra", "plugin-modernizer")), listed.repos());
+        assertEquals(
+                List.of("GET /user", "GET /user/starred"),
                 requests.stream().sorted().toList());
     }
 
