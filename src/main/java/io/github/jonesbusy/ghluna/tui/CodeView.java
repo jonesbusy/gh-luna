@@ -1,9 +1,11 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import dev.tamboui.style.Color;
 import dev.tamboui.style.Style;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
+import dev.tamboui.widgets.syntax.Grammar;
 import dev.tamboui.widgets.syntax.RegexSyntaxHighlighter;
 import dev.tamboui.widgets.syntax.SyntaxTheme;
 import dev.tamboui.widgets.syntax.TokenType;
@@ -51,6 +53,30 @@ final class CodeView {
             Map.entry("sql", "sql"),
             Map.entry("css", "css"));
 
+    /** Names a fenced code block gives its language by, beyond the highlighter's own and the file extensions. */
+    private static final Map<String, String> FENCES = Map.ofEntries(
+            Map.entry("console", "bash"),
+            Map.entry("shell-session", "bash"),
+            Map.entry("shellsession", "bash"),
+            Map.entry("json5", "json"),
+            Map.entry("toml", "properties"),
+            Map.entry("ini", "properties"),
+            Map.entry("gradle", "kotlin"));
+
+    /** One token type per colour, so the highlighter's styled lines can be read back as tokens. */
+    private static final SyntaxTheme MARKERS;
+
+    static {
+        SyntaxTheme.Builder builder = SyntaxTheme.builder();
+        for (TokenType type : TokenType.values()) {
+            builder.token(type, Style.EMPTY.fg(Color.indexed(type.ordinal())));
+        }
+        MARKERS = builder.build();
+    }
+
+    /** A piece of a line of code and what the highlighter took it for. */
+    record Token(String text, TokenType type) {}
+
     /** The last file coloured, by text and settings: each key press draws the screen again, the file has not changed. */
     private record Coloured(String text, String language, Theme theme, List<Line> lines) {}
 
@@ -67,6 +93,53 @@ final class CodeView {
         int dot = name.lastIndexOf('.');
         String extension = dot < 0 ? name : name.substring(dot + 1);
         return Optional.ofNullable(LANGUAGES.get(extension));
+    }
+
+    /**
+     * The highlighter's language for the info string of a fenced code block ({@code java}, {@code sh}, {@code yml},
+     * {@code {.python}}), or empty when it knows none.
+     */
+    static Optional<String> fenceLanguage(String info) {
+        String word = info.strip()
+                .replaceFirst("^\\{?\\s*\\.?", "")
+                .split("[\\s,}]+", -1)[0]
+                .toLowerCase(Locale.ROOT);
+        if (word.isEmpty()) {
+            return Optional.empty();
+        }
+        Grammar grammar = HIGHLIGHTER.grammar(word);
+        if (grammar != null) {
+            return Optional.of(grammar.id());
+        }
+        return Optional.ofNullable(FENCES.getOrDefault(word, LANGUAGES.get(word)));
+    }
+
+    /**
+     * The tokens of each line of {@code text} in {@code language}, or empty when the highlighter does not give one line
+     * per line of text.
+     */
+    static Optional<List<List<Token>>> tokens(String text, String language) {
+        List<Line> lines = HIGHLIGHTER.highlight(text, language, Style.EMPTY, MARKERS);
+        if (lines.size() != text.split("\n", -1).length) {
+            return Optional.empty();
+        }
+        TokenType[] types = TokenType.values();
+        List<List<Token>> tokens = new ArrayList<>();
+        for (Line line : lines) {
+            List<Token> pieces = new ArrayList<>();
+            for (Span span : line.spans()) {
+                TokenType type = span.style()
+                        .fg()
+                        .filter(Color.Indexed.class::isInstance)
+                        .map(color -> ((Color.Indexed) color).index())
+                        .filter(index -> index >= 0 && index < types.length)
+                        .map(index -> types[index])
+                        .orElse(TokenType.PLAIN);
+                pieces.add(new Token(span.content(), type));
+            }
+            tokens.add(pieces);
+        }
+        return Optional.of(tokens);
     }
 
     /** One line per line of the text, tabs as four spaces, coloured when the language is known. */

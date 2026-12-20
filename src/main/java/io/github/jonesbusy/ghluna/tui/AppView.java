@@ -19,6 +19,8 @@ import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import dev.tamboui.toolkit.elements.Panel;
+import dev.tamboui.widgets.syntax.SyntaxTheme;
+import dev.tamboui.widgets.syntax.TokenType;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
@@ -2843,6 +2845,9 @@ public final class AppView {
      * Without colour the heavy bar and the bold label still set it apart.
      */
     private List<Span> rowSpans(CommentText.Row row, String text) {
+        if (!row.runs().isEmpty()) {
+            return codeSpans(row, text);
+        }
         if (row.alert().isEmpty() || !text.startsWith(CommentText.ALERT_BAR.strip())) {
             return List.of(Span.styled(text, rowStyle(row.kind())));
         }
@@ -2852,6 +2857,45 @@ public final class AppView {
             return List.of(Span.styled(text.substring(0, cut), bar), Span.styled(text.substring(cut), bar.bold()));
         }
         return List.of(Span.styled(text.substring(0, cut), bar), Span.raw(text.substring(cut)));
+    }
+
+    /**
+     * A code row in the tones of its runs: syntax in the file viewer's colours, a diff's lines in the diff's. What the
+     * runs do not cover, such as the {@code …} of a row cut short, reads in the code's style.
+     */
+    private List<Span> codeSpans(CommentText.Row row, String text) {
+        List<Span> spans = new ArrayList<>();
+        SyntaxTheme syntax = CodeView.syntaxTheme(theme);
+        Style plain = rowStyle(row.kind());
+        int at = 0;
+        for (CommentText.Run run : row.runs()) {
+            int end = Math.min(text.length(), at + run.length());
+            if (end > at) {
+                spans.add(Span.styled(text.substring(at, end), toneStyle(run.tone(), syntax, plain)));
+            }
+            at = end;
+        }
+        if (at < text.length()) {
+            spans.add(Span.styled(text.substring(at), plain));
+        }
+        return spans;
+    }
+
+    private Style toneStyle(CommentText.Tone tone, SyntaxTheme syntax, Style plain) {
+        return switch (tone) {
+            case PLAIN -> plain;
+            case KEYWORD -> syntax.style(TokenType.KEYWORD, Style.EMPTY);
+            case COMMENT -> syntax.style(TokenType.COMMENT, Style.EMPTY);
+            case STRING -> syntax.style(TokenType.STRING, plain);
+            case NUMBER -> syntax.style(TokenType.NUMBER, plain);
+            case TYPE -> syntax.style(TokenType.TYPE, plain);
+            case ANNOTATION -> syntax.style(TokenType.ANNOTATION, plain);
+            case FUNCTION -> syntax.style(TokenType.FUNCTION, plain);
+            case ADDED -> diffStyle(DiffText.Kind.ADDED);
+            case REMOVED -> diffStyle(DiffText.Kind.REMOVED);
+            case HUNK -> diffStyle(DiffText.Kind.HUNK);
+            case META -> Style.EMPTY.bold();
+        };
     }
 
     private List<Span> rowSpans(CommentText.Row row) {

@@ -78,6 +78,21 @@ class ColourTest {
     }
 
     @Test
+    void codeInAMarkdownFileTakesItsSyntaxAndDiffColours() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("NOTES.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        AppModel.Effect.ReadFile read = (AppModel.Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), "```java\nreturn \"quoted\";\n```\n\n```diff\n-gone\n+added\n```\n");
+        Buffer buffer = render(model);
+
+        assertEquals(Optional.of(THEME.keyword()), styleOf(buffer, "return").fg());
+        assertEquals(Optional.of(THEME.string()), styleOf(buffer, "\"quoted\"").fg());
+        assertEquals(Optional.of(THEME.error()), styleOf(buffer, "-gone").fg());
+        assertEquals(Optional.of(THEME.success()), styleOf(buffer, "+added").fg());
+    }
+
+    @Test
     void branchesAreNamesToActOnAndNotAForkIsAPlainFact() {
         Buffer buffer = render(CloneFixtures.insideAClone(CloneFixtures.clean()));
         assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "main, up").fg());
