@@ -31,6 +31,7 @@ import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -83,6 +84,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * A pure function of state, size and theme: no I/O, no mutation.
@@ -236,6 +238,7 @@ public final class AppView {
                             fileDialog(file, state.open().links(file.path(), file.commit()), width, height, now);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.History history -> historyDialog(history, width, height);
+                        case RepoPopup.Compare compare -> compareDialog(compare, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
                         case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
                         case RepoPopup.Topics topics ->
@@ -3934,8 +3937,14 @@ public final class AppView {
                 case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
                 case RepoPopup.History history ->
                     history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
+                case RepoPopup.Compare compare ->
+                    compare.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.COMPARE_HINTS;
                 case RepoPopup.GitHubBranches branches ->
-                    branches.back().isPresent() ? KeyMap.GITHUB_BRANCH_HINTS : KeyMap.GITHUB_BRANCH_CLOSE_HINTS;
+                    branches.comparing().isPresent()
+                            ? KeyMap.COMPARE_PICK_HINTS
+                            : branches.back().isPresent()
+                                    ? KeyMap.GITHUB_BRANCH_HINTS
+                                    : KeyMap.GITHUB_BRANCH_CLOSE_HINTS;
                 case RepoPopup.Tags tags -> {
                     if (tags.pushing().isPresent()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -5857,13 +5866,15 @@ public final class AppView {
 
     /**
      * The branches on GitHub, the most recently committed first, each with how far it is ahead of and behind the
-     * default branch. A typed name no branch read has is offered too, as GitHub may have it past them.
+     * default branch. A typed name no branch read has is offered too, as GitHub may have it past them. Picking a side of
+     * a comparison, the tags follow the branches, and the counts against the default branch are left out.
      */
     private Element gitHubBranchesDialog(RepoPopup.GitHubBranches branches, int width, int height) {
         int inner = Math.min(readerTextWidth(width), 60);
+        Optional<RepoPopup.Comparing> comparing = branches.comparing();
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(Line.from(
-                Span.styled(" branch  ", theme.label()),
+                Span.styled(comparing.isPresent() ? " ref  " : " branch  ", theme.label()),
                 Span.styled(
                         branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
         int visible = Math.max(1, readerRows(height) - 2);
@@ -5872,49 +5883,82 @@ public final class AppView {
             if (branches.failure().isEmpty()) {
                 rows.add(lineElement(pending("Asking GitHub for the branches")));
             }
-        } else if (branches.shown().isEmpty()) {
+        } else if (branches.rows() == 0) {
+            String what = comparing.isPresent() ? "branch or tag" : "branch";
+            String does =
+                    comparing.isPresent() ? "compares " : branches.overview().isPresent() ? "shows " : "lists ";
             rows.add(lineElement(branches.typedName()
                     .map(name -> line(
-                            " No branch read matches: enter "
-                                    + (branches.overview().isPresent() ? "shows " : "lists ")
-                                    + name + " if GitHub has it",
-                            theme.label()))
-                    .orElseGet(() -> line(" No branch matches.", theme.label()))));
+                            " No " + what + " read matches: enter " + does + name + " if GitHub has it", theme.label()))
+                    .orElseGet(() -> line(" No " + what + " matches.", theme.label()))));
         } else {
             List<Line> lines = new ArrayList<>();
             List<Branch> shown = branches.shown();
+            List<String> tags = branches.shownTags();
             int cursor = branches.clampedCursor();
-            int longest = shown.stream()
-                    .mapToInt(branch -> CharWidth.of(branch.name()))
+            int longest = Stream.concat(shown.stream().map(Branch::name), tags.stream())
+                    .mapToInt(CharWidth::of)
                     .max()
                     .orElse(0);
             int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26));
-            for (int index = 0; index < shown.size(); index++) {
-                Branch branch = shown.get(index);
+            for (int index = 0; index < shown.size() + tags.size(); index++) {
+                boolean tag = index >= shown.size();
+                String name =
+                        tag ? tags.get(index - shown.size()) : shown.get(index).name();
                 List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
-                spans.add(Span.raw(fit(branch.name(), nameWidth)));
-                spans.add(Span.styled(" " + branchGap(branch, branches.defaultBranch()), theme.label()));
-                if (branches.current().equals(Optional.of(branch.name()))) {
-                    spans.add(Span.styled(" · shown", Style.EMPTY.fg(theme.accent())));
+                spans.add(Span.raw(fit(name, nameWidth)));
+                if (tag) {
+                    spans.add(Span.styled(" tag", theme.label()));
+                } else if (comparing.isEmpty()) {
+                    spans.add(Span.styled(" " + branchGap(shown.get(index), branches.defaultBranch()), theme.label()));
+                } else if (name.equals(branches.defaultBranch())) {
+                    spans.add(Span.styled(" default", theme.label()));
                 }
+                pickedSide(branches, name)
+                        .ifPresent(side -> spans.add(Span.styled(" · " + side, Style.EMPTY.fg(theme.accent()))));
                 lines.add(selectable(spans, index == cursor, inner));
             }
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            if (comparing.isPresent() && branches.tags().isEmpty()) {
+                rows.add(lineElement(pending("Asking GitHub for the tags")));
+            }
             if (branches.more()) {
                 rows.add(lineElement(line(
-                        " The " + PullClient.PAGE_LIMIT + " latest only: type a full name to list another",
+                        " The " + PullClient.PAGE_LIMIT
+                                + (comparing.isPresent() ? " latest of each only" : " latest only")
+                                + ": type a full name to "
+                                + (comparing.isPresent() ? "compare" : "list") + " another",
                         theme.label())));
             }
         }
-        rows.add(lineElement(line(
-                " enter " + (branches.overview().isPresent() ? "files" : "history") + " · esc "
-                        + (branches.back().isPresent() ? "back" : "close"),
-                theme.label())));
-        return dialog(" Branches on GitHub ", rows.toArray(Element[]::new))
+        String enter = comparing.isPresent() ? "compare" : branches.overview().isPresent() ? "files" : "history";
+        rows.add(lineElement(
+                line(" enter " + enter + " · esc " + (branches.back().isPresent() ? "back" : "close"), theme.label())));
+        String title = comparing
+                .map(side -> side.base()
+                        ? " Base to compare " + side.other() + " with "
+                        : " Head to compare with " + side.other() + " ")
+                .orElse(" Branches on GitHub ");
+        return dialog(title, rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /**
+     * What the row of {@code name} is to the list on screen: the branch shown, or a side of the comparison being
+     * picked.
+     */
+    private static Optional<String> pickedSide(RepoPopup.GitHubBranches branches, String name) {
+        if (branches.comparing().isEmpty()) {
+            return branches.current().filter(name::equals).map(ignored -> "shown");
+        }
+        RepoPopup.Comparing comparing = branches.comparing().get();
+        if (comparing.current().filter(name::equals).isPresent()) {
+            return Optional.of(comparing.base() ? "base" : "head");
+        }
+        return comparing.other().equals(name) ? Optional.of(comparing.base() ? "head" : "base") : Optional.empty();
     }
 
     /**
@@ -6711,7 +6755,68 @@ public final class AppView {
                 history.more() ? " so far" : "",
                 last,
                 " History ",
-                " enter diff · b branch · o browser · esc close",
+                " enter diff · b branch · c compare · esc close",
+                width,
+                height);
+    }
+
+    /**
+     * Two refs compared: the commits of the head that the base lacks, newest first, under how the head stands against the
+     * base. Over them, the diff of one commit, or of the whole comparison.
+     */
+    private Element compareDialog(RepoPopup.Compare compare, int width, int height) {
+        PullPopup.Commits popup = compare.commits();
+        String refs = " " + compare.base() + "..." + compare.head();
+        if (popup.diff().isPresent()) {
+            PullPopup.Diff diff = popup.diff().get();
+            String title = diff.commit()
+                    .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
+                    .orElse(" Compare ");
+            String subject = refs
+                    + diff.commit()
+                            .map(commit -> " · " + commit.shortSha() + signedWord(commit))
+                            .orElseGet(() -> compare.comparison()
+                                    .filter(Comparison::filesCut)
+                                    .map(comparison ->
+                                            " · GitHub lists no more than " + Comparison.FILE_LIMIT + " files")
+                                    .orElse(""));
+            return diffDialog(
+                    diff,
+                    subject,
+                    title,
+                    " ↑↓ scroll · ←→ file · o browser · esc back",
+                    true,
+                    "Asking GitHub for the changed files",
+                    width,
+                    height);
+        }
+        int unread = compare.unread();
+        Optional<Line> last = compare.reading().isPresent()
+                ? Optional.of(pending("Asking GitHub for older commits"))
+                : unread > 0
+                        ? Optional.of(line(
+                                "  " + plural(String.valueOf(unread), "older commit")
+                                        + " on GitHub: move down to read them",
+                                theme.label()))
+                        : Optional.empty();
+        String standing = compare.comparison()
+                .map(comparison -> " · "
+                        + switch (comparison.status()) {
+                            case AHEAD -> "ahead";
+                            case BEHIND -> "behind";
+                            case DIVERGED -> "diverged";
+                            case IDENTICAL -> "identical";
+                            case UNKNOWN -> "compared";
+                        }
+                        + (comparison.behind() > 0 ? ", " + comparison.behind() + " behind" : ""))
+                .orElse("");
+        return commitList(
+                popup,
+                refs + standing,
+                unread > 0 ? " of " + compare.comparison().orElseThrow().total() : "",
+                last,
+                " Compare ",
+                " enter diff · v files · c base · b head · esc back",
                 width,
                 height);
     }

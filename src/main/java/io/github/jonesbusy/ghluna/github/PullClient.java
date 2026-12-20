@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -671,7 +672,7 @@ public class PullClient {
     }
 
     /** GitHub lists at most this many files in a comparison of two commits. */
-    static final int COMPARE_FILE_LIMIT = 300;
+    static final int COMPARE_FILE_LIMIT = Comparison.FILE_LIMIT;
 
     /**
      * What a base branch changed since a pull request left it.
@@ -765,6 +766,41 @@ public class PullClient {
         List<Commit> list = new ArrayList<>();
         response.json().forEach(node -> list.add(commit(node)));
         return new CommitPage(list, response.link().filter(GitHubHttp::hasNext).isPresent());
+    }
+
+    /**
+     * Blocking. {@code base...head}, as a pull request from the head into the base would show it: the newest
+     * {@link Comparison#COMMIT_LIMIT} commits the head has that the base does not, newest first, and the files they
+     * change. Asked without a page, GitHub lists the newest commits of the comparison and every file it lists.
+     */
+    public Comparison compare(RepoRef repo, String base, String head) throws IOException {
+        JsonNode node = send("GET", "/repos/" + repo.fullName() + "/compare/" + ref(base) + "..." + ref(head), null);
+        List<Commit> commits = new ArrayList<>();
+        node.path("commits").forEach(commit -> commits.add(commit(commit)));
+        Collections.reverse(commits);
+        return new Comparison(
+                Comparison.Status.of(text(node, "status")),
+                node.path("ahead_by").asInt(0),
+                node.path("behind_by").asInt(0),
+                node.path("total_commits").asInt(commits.size()),
+                text(node.path("base_commit"), "sha"),
+                commits,
+                fileDiffs(node.path("files")));
+    }
+
+    /**
+     * Blocking. Page {@code page} (from 1) of {@link #PAGE_LIMIT} commits of {@code baseSha...headSha}, oldest first as
+     * GitHub pages a comparison: the commits older than the ones {@link #compare} read.
+     */
+    public List<Commit> compareCommits(RepoRef repo, String baseSha, String headSha, int page) throws IOException {
+        JsonNode node = send(
+                "GET",
+                "/repos/" + repo.fullName() + "/compare/" + ref(baseSha) + "..." + ref(headSha) + "?per_page="
+                        + PAGE_LIMIT + "&page=" + Math.max(1, page),
+                null);
+        List<Commit> commits = new ArrayList<>();
+        node.path("commits").forEach(commit -> commits.add(commit(commit)));
+        return commits;
     }
 
     /**

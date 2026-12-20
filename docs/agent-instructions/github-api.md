@@ -169,6 +169,11 @@
 - The commit history of the overview reads a branch's commits a page of 100 at a time (`GET
   .../commits?sha={branch}`, `PullClient.branchCommits`), the next page only when the cursor reaches the last commit
   read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commitFiles`.
+- Two refs are compared with `GET .../compare/{base}...{head}` (`PullClient.compare`): asked without a page, GitHub
+  sends the newest `Comparison.COMMIT_LIMIT` commits, oldest first (reversed for the popup), `total_commits`, and up to
+  `Comparison.FILE_LIMIT` files. Older commits are pages of 100 of `{base sha}...{newest sha}`
+  (`PullClient.compareCommits`), which GitHub numbers from the oldest commit: `Compare.olderPage` picks the page that
+  holds the newest unread one, and `Compare.withOlder` keeps only those older than the ones read.
 - The files of a repository that is not cloned are in `ContentClient`, read-only: the branch's last commit (`GET
   .../commits?per_page=1&sha={branch}`, a query because a branch name may hold a `/`), its tree (`GET
   .../git/trees/{tree sha}?recursive=1`, blobs only, `truncated` past GitHub's limit), then the README (`GET

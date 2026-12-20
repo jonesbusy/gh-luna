@@ -8,6 +8,7 @@ import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
@@ -244,6 +245,16 @@ public final class AppModel {
          * {@link #onGitHubBranches}. Read-only.
          */
         record LoadGitHubBranches(long requestId, RepoRef repo, String defaultBranch) implements Effect {}
+
+        /** {@code base...head} on GitHub, reported through {@link #onComparison}. Read-only. */
+        record LoadCompare(long requestId, RepoRef repo, String base, String head) implements Effect {}
+
+        /**
+         * Page {@code page} (from 1, oldest first) of the commits of {@code baseSha...headSha}, reported through
+         * {@link #onCompareCommits}. Read-only.
+         */
+        record LoadCompareCommits(long requestId, RepoRef repo, String baseSha, String headSha, int page)
+                implements Effect {}
 
         /**
          * The tags of the repository: the clone's, with whether its remote has each, when {@code checkout} is given,
@@ -2163,6 +2174,14 @@ public final class AppModel {
                                 .isPresent()) {
                     setRepoPopup(Optional.of(history.with(
                             history.commits().withDiff(history.commits().diff().map(change)))));
+                }
+                if (state.open().work().popup().orElse(null) instanceof RepoPopup.Compare compare
+                        && compare.commits()
+                                .diff()
+                                .filter(diff -> diff.requestId() == requestId)
+                                .isPresent()) {
+                    setRepoPopup(Optional.of(compare.with(
+                            compare.commits().withDiff(compare.commits().diff().map(change)))));
                 }
             }
         }
@@ -4924,6 +4943,7 @@ public final class AppModel {
                     case RepoPopup.RerunJob ignored -> false;
                     case RepoPopup.Watch watch -> watch.requestId() == requestId;
                     case RepoPopup.History history -> history.commits().requestId() == requestId;
+                    case RepoPopup.Compare compare -> compare.requestId() == requestId;
                     case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
                     case RepoPopup.Tags tags -> tags.requestId() == requestId;
                     case RepoPopup.NewTag ignored -> false;
@@ -4954,6 +4974,7 @@ public final class AppModel {
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
             case RepoPopup.History history -> historyCommand(history, command);
+            case RepoPopup.Compare compare -> compareCommand(compare, command);
             case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
             case RepoPopup.Tags tags -> tagsCommand(tags, command);
             case RepoPopup.NewTag tag -> newTagCommand(tag, command);
@@ -5026,6 +5047,8 @@ public final class AppModel {
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case BRANCHES -> openGitHubBranches(Optional.of(history));
+            case CHANGE_SCOPE ->
+                pickCompareSide(history, new RepoPopup.Comparing(true, history.branch(), Optional.empty()));
             case TAGS ->
                 openTags(state.open().path().isPresent() ? commits.chosen() : Optional.empty(), Optional.of(history));
             case MOVE_UP -> moveHistory(history, -1);
@@ -5111,11 +5134,25 @@ public final class AppModel {
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
                         ? setRepoPopup(Optional.of(branches.withFilter("")))
-                        : setRepoPopup(branches.back());
+                        : setRepoPopup(branches.comparing()
+                                .flatMap(RepoPopup.Comparing::compare)
+                                .<RepoPopup>map(RepoPopup.class::cast)
+                                .or(() -> branches.back().map(RepoPopup.class::cast)));
             case OPEN -> {
                 Optional<String> chosen = branches.chosen();
                 if (chosen.isEmpty()) {
                     yield Effect.NONE;
+                }
+                if (branches.comparing().isPresent()) {
+                    RepoPopup.Comparing comparing = branches.comparing().get();
+                    // The comparison already has that ref on the side picked: it comes back as it was
+                    if (chosen.equals(comparing.current())) {
+                        yield setRepoPopup(comparing.compare());
+                    }
+                    RepoPopup.History history = branches.back().orElseThrow();
+                    yield comparing.base()
+                            ? openCompare(chosen.get(), comparing.other(), history)
+                            : openCompare(comparing.other(), chosen.get(), history);
                 }
                 // The history, or the overview, already shows that branch: it comes back as it was, the cursor where it
                 // was
@@ -5139,6 +5176,140 @@ public final class AppModel {
 
     public void onGitHubBranchesFailure(long requestId, String message) {
         updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withFailure(message));
+    }
+
+    // Comparing two refs
+
+    /**
+     * c in the history, or c or b in a comparison: the branches and the tags on GitHub, to pick one side of a
+     * comparison. Both are read at once, under one request id.
+     */
+    private Effect pickCompareSide(RepoPopup.History history, RepoPopup.Comparing comparing) {
+        OpenRepo open = state.open();
+        Optional<String> branch = RepoPlan.defaultBranch(open);
+        if (branch.isEmpty()) {
+            setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.GitHubBranches.comparing(id, branch.get(), history, comparing)));
+        return new Effect.Batch(List.of(
+                new Effect.LoadGitHubBranches(id, open.repo(), branch.get()),
+                new Effect.LoadTags(id, open.repo(), Optional.empty())));
+    }
+
+    /** Compares {@code base...head} on GitHub; Esc goes back to {@code history}. */
+    private Effect openCompare(String base, String head, RepoPopup.History history) {
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.Compare.loading(id, base, head, history)));
+        return new Effect.LoadCompare(id, state.open().repo(), base, head);
+    }
+
+    /**
+     * A comparison: Enter opens the diff of the commit under the cursor, v the diff of the whole comparison, Esc closes
+     * the diff, then goes back to the history. c picks the base again, b the head, s swaps them. A move onto the last
+     * commit read asks for older ones.
+     */
+    private Effect compareCommand(RepoPopup.Compare compare, Command command) {
+        PullPopup.Commits commits = compare.commits();
+        String repoUrl = "https://github.com/" + state.open().repo().fullName();
+        String compareUrl = repoUrl + "/compare/" + compare.base() + "..." + compare.head();
+        if (commits.diff().isPresent()) {
+            PullPopup.Diff shown = commits.diff().get();
+            return switch (command) {
+                case NEXT_TAB, PREVIOUS_TAB -> Effect.NONE;
+                case OPEN_BROWSER ->
+                    browse(shown.commit()
+                            .map(commit -> repoUrl + "/commit/" + commit.sha())
+                            .orElse(compareUrl));
+                default ->
+                    diffCommand(
+                            shown,
+                            command,
+                            true,
+                            diff -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.of(diff))))),
+                            () -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.empty())))));
+            };
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case CHANGE_SCOPE ->
+                pickCompareSide(compare.back(), new RepoPopup.Comparing(true, compare.head(), Optional.of(compare)));
+            case BRANCHES ->
+                pickCompareSide(compare.back(), new RepoPopup.Comparing(false, compare.base(), Optional.of(compare)));
+            case SYNC_FORK -> openCompare(compare.head(), compare.base(), compare.back());
+            case MOVE_UP -> moveCompare(compare, -1);
+            case MOVE_DOWN -> moveCompare(compare, 1);
+            case PAGE_UP -> moveCompare(compare, -DEFAULT_PAGE_ROWS);
+            case PAGE_DOWN -> moveCompare(compare, DEFAULT_PAGE_ROWS);
+            case HOME -> moveCompare(compare, -FAR);
+            case END -> moveCompare(compare, FAR);
+            case OPEN ->
+                commits.chosen()
+                        .map(commit -> {
+                            long id = nextId();
+                            setRepoPopup(Optional.of(
+                                    compare.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit))))));
+                            return (Effect)
+                                    new Effect.LoadCommitDiff(id, state.open().repo(), commit.sha());
+                        })
+                        .orElse(Effect.NONE);
+            // The files came with the comparison: the diff of the whole of it needs no read
+            case VIEW_DIFF ->
+                compare.comparison()
+                        .map(comparison -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.of(
+                                PullPopup.Diff.loading(compare.requestId()).withFiles(comparison.files())))))))
+                        .orElse(Effect.NONE);
+            case OPEN_BROWSER ->
+                browse(commits.chosen()
+                        .map(commit -> repoUrl + "/commit/" + commit.sha())
+                        .orElse(compareUrl));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(compare.back()));
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect moveCompare(RepoPopup.Compare compare, int delta) {
+        RepoPopup.Compare moved = compare.with(compare.commits().moved(delta));
+        if (!moved.wantsMore()) {
+            return setRepoPopup(Optional.of(moved));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(moved.reading(id)));
+        Comparison comparison = moved.comparison().orElseThrow();
+        return new Effect.LoadCompareCommits(
+                id,
+                state.open().repo(),
+                comparison.baseSha(),
+                comparison.headSha().orElseThrow(),
+                moved.olderPage());
+    }
+
+    /** GitHub's comparison, for the popup that asked for it. */
+    public void onComparison(long requestId, Comparison comparison) {
+        updateRepoPopup(requestId, RepoPopup.Compare.class, compare -> compare.withComparison(comparison));
+    }
+
+    public void onComparisonFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.Compare.class, compare -> compare.withFailure(message));
+    }
+
+    /** Older commits of the comparison, oldest first, for the read the cursor asked. */
+    public void onCompareCommits(long requestId, List<Commit> page) {
+        updateCompareRead(requestId, compare -> compare.withOlder(page));
+    }
+
+    public void onCompareCommitsFailure(long requestId, String message) {
+        updateCompareRead(requestId, compare -> compare.withFailure(message));
+    }
+
+    private void updateCompareRead(long requestId, UnaryOperator<RepoPopup.Compare> change) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Compare compare
+                && compare.reading().equals(Optional.of(requestId))) {
+            setRepoPopup(Optional.of(change.apply(compare)));
+        }
     }
 
     // Tags
@@ -5279,12 +5450,18 @@ public final class AppModel {
         updateRepoPopup(requestId, RepoPopup.Tags.class, tags -> tags.withLocal(local));
     }
 
+    /** GitHub's tags, for the tags popup, or for the picker of a side of a comparison, that asked for them. */
     public void onGitHubTags(long requestId, Tag.Page page) {
         updateRepoPopup(requestId, RepoPopup.Tags.class, tags -> tags.withPage(page));
+        updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withTags(page));
     }
 
     public void onTagsFailure(long requestId, String message) {
         updateRepoPopup(requestId, RepoPopup.Tags.class, tags -> tags.withFailure("Cannot list the tags: " + message));
+        updateRepoPopup(
+                requestId,
+                RepoPopup.GitHubBranches.class,
+                branches -> branches.withTagsFailure("Cannot list the tags: " + message));
     }
 
     /** git made the tag: the tags come back, read again, with the cursor on the new one. */

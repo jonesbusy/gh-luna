@@ -346,10 +346,27 @@ public final class KeyMap {
             new Hint("↑↓", "move"),
             new Hint("enter", "diff"),
             new Hint("b", "branch"),
+            new Hint("c", "compare"),
             new Hint("T", "tags"),
             new Hint("o", "browser"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
+
+    /** Two refs compared: Enter shows a commit's diff, v the whole diff, c and b pick the base and the head again. */
+    public static final List<Hint> COMPARE_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("enter", "diff"),
+            new Hint("v", "files"),
+            new Hint("c", "base"),
+            new Hint("b", "head"),
+            new Hint("s", "swap"),
+            new Hint("o", "browser"),
+            new Hint("esc", "back"),
+            new Hint("q", "quit"));
+
+    /** The branches and tags on GitHub, picking one side of a comparison: Enter compares, Esc goes back. */
+    public static final List<Hint> COMPARE_PICK_HINTS =
+            List.of(new Hint("enter", "compare"), new Hint("↑↓", "choose"), new Hint("esc", "back"));
 
     /** The branches on GitHub, over the commit history: Enter lists the commits of one, Esc goes back. */
     public static final List<Hint> GITHUB_BRANCH_HINTS =
