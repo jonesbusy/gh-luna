@@ -48,7 +48,13 @@ class GitTest {
                 [core]
                 	hooksPath = /dev/null
                 """);
+        // git ranks GIT_AUTHOR_* and GIT_COMMITTER_* above user.name and user.email, so a shell that exports them
+        // would otherwise author the test commits.
         environment = Map.of(
+                "GIT_AUTHOR_NAME", "test",
+                "GIT_AUTHOR_EMAIL", "test@example.com",
+                "GIT_COMMITTER_NAME", "test",
+                "GIT_COMMITTER_EMAIL", "test@example.com",
                 "GIT_CONFIG_GLOBAL", config.toString(),
                 "GIT_CONFIG_NOSYSTEM", "1",
                 "HOME", config.getParent().toString(),
