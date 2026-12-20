@@ -4584,8 +4584,11 @@ public final class AppView {
                 spans.add(Span.styled("! not checked: " + check.error().get(), Style.EMPTY.fg(theme.warning())));
             } else if (!check.pulls().isEmpty()) {
                 spans.add(Span.styled(
-                        "! " + plural(String.valueOf(check.pulls().size()), "open pull request") + ": "
-                                + String.join(", ", check.pulls()),
+                        "! " + plural(String.valueOf(check.pulls().total()), "open pull request") + ": "
+                                + String.join(", ", check.pulls().names())
+                                + (check.pulls().unnamed() > 0
+                                        ? " and " + check.pulls().unnamed() + " more"
+                                        : ""),
                         Style.EMPTY.fg(theme.warning())));
             } else {
                 spans.add(quiet("no open pull request"));

@@ -40,14 +40,20 @@ import java.util.function.Supplier;
  * One pull request with its reviews, comments, commits and changed files, or one issue with its comments, and the writes their
  * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
  * signed-in user, comment, hide, unhide or delete a comment, add or remove the user's reactions, re-run a check, and create an issue from one of the
- * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews are the latest GitHub has;
+ * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews and
  * comments are all of them.
  */
 @Singleton
 public class PullClient {
 
-    /** Reviews per page: the latest one or two pages are read. */
-    public static final int LIMIT = 30;
+    /** Reviews per page: the most GitHub returns at once. */
+    public static final int LIMIT = 100;
+
+    /**
+     * Pages of reviews read at most: the newest ten thousand, so in practice all of them. Each reply in a review thread
+     * is a review, so a busy pull request has hundreds, and a reviewer's decision can be far from the newest.
+     */
+    public static final int REVIEW_PAGES = 100;
 
     /** Comments per page: every page is read, the most GitHub returns at once. */
     public static final int COMMENTS_LIMIT = 100;
@@ -67,11 +73,14 @@ public class PullClient {
     /** Changed files and repository labels per request: one page, the most GitHub returns at once. */
     public static final int PAGE_LIMIT = 100;
 
-    /** Linked pull requests and issues read per item: a few in practice. */
-    public static final int LINKED_LIMIT = 10;
+    /** Linked pull requests and issues read per request, of each kind: the most GraphQL returns at once. */
+    public static final int LINKED_LIMIT = 100;
 
-    /** Sub-issues read per issue: GitHub allows a hundred, the popup scrolls. */
-    public static final int SUB_ISSUES_LIMIT = 50;
+    /** Requests read at most for one kind of linked item: ten thousand, so in practice all of them. */
+    static final int LINKED_PAGES = 100;
+
+    /** The fields read of each linked item. */
+    private static final String LINKED_FIELDS = "number title state url repository { nameWithOwner }";
 
     private static final ObjectMapper JSON = GitHubHttp.JSON;
 
@@ -97,9 +106,10 @@ public class PullClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
     }
 
-    /** Blocking. The latest reviews of a pull request, oldest first, as GitHub lists them. */
+    /** Blocking. Every review of a pull request, oldest first, as GitHub lists them. */
     public List<Review> reviews(RepoRef repo, int number) throws IOException {
-        JsonNode reviews = http.newest("/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", LIMIT);
+        JsonNode reviews =
+                http.newest("/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", LIMIT, REVIEW_PAGES);
         List<Review> list = new ArrayList<>();
         reviews.forEach(node -> list.add(review(node)));
         return list;
@@ -511,7 +521,7 @@ public class PullClient {
         String login = login();
         String path = "/repos/" + repo.fullName() + "/pulls/" + number;
         JsonNode latest = null;
-        for (JsonNode node : http.newest(path + "/reviews", LIMIT)) {
+        for (JsonNode node : http.newest(path + "/reviews", LIMIT, REVIEW_PAGES)) {
             if (login.equalsIgnoreCase(author(node))
                     && !"COMMENTED".equals(node.path("state").asText())
                     && !"PENDING".equals(node.path("state").asText())) {
@@ -869,27 +879,22 @@ public class PullClient {
     }
 
     /**
-     * Blocking. The issues the pull request closes when it merges, from a closing keyword or a link made by hand: the
-     * first {@link #LINKED_LIMIT}. Only GraphQL lists them.
+     * Blocking. Every issue the pull request closes when it merges, from a closing keyword or a link made by hand. Only
+     * GraphQL lists them.
      */
     public List<Linked> closingIssues(RepoRef repo, int number) throws IOException {
-        return linked(repo, number, """
-                query($owner: String!, $name: String!, $number: Int!, $limit: Int!) {
-                  repository(owner: $owner, name: $name) {
-                    item: pullRequest(number: $number) {
-                      links: closingIssuesReferences(first: $limit) {
-                        nodes { number title state url repository { nameWithOwner } }
-                      }
-                    }
-                  }
-                }""", WorkItem.Kind.ISSUE);
+        List<Linked> links = new ArrayList<>();
+        connection(repo, number, "pullRequest", "closingIssuesReferences", "", null)
+                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.CLOSES)
+                        .ifPresent(links::add));
+        return links;
     }
 
     /**
-     * Blocking. What GitHub links to the issue: its parent, its sub-issues (the first {@link #SUB_ISSUES_LIMIT}), the
-     * issues it is blocked by and the ones it blocks, the issue it was closed as a duplicate of, then the pull requests
-     * that close it, open, merged or closed (the first {@link #LINKED_LIMIT} of each). Only GraphQL lists them all in
-     * one query.
+     * Blocking. What GitHub links to the issue: its parent, its sub-issues, the issues it is blocked by and the ones it
+     * blocks, the issue it was closed as a duplicate of, then the pull requests that close it, open, merged or closed.
+     * All of them: one query reads the first {@link #LINKED_LIMIT} of each kind, and a kind with more reads the rest
+     * after it.
      */
     public List<Linked> issueLinks(RepoRef repo, int number) throws IOException {
         ObjectNode variables = JSON.createObjectNode();
@@ -897,67 +902,91 @@ public class PullClient {
         variables.put("name", repo.name());
         variables.put("number", number);
         variables.put("limit", LINKED_LIMIT);
-        variables.put("subLimit", SUB_ISSUES_LIMIT);
-        JsonNode item = graphql("""
-                        query($owner: String!, $name: String!, $number: Int!, $limit: Int!, $subLimit: Int!) {
-                          repository(owner: $owner, name: $name) {
-                            item: issue(number: $number) {
-                              parent { number title state url repository { nameWithOwner } }
-                              subIssues(first: $subLimit) {
-                                nodes { number title state url repository { nameWithOwner } }
-                              }
-                              blockedBy(first: $limit) {
-                                nodes { number title state url repository { nameWithOwner } }
-                              }
-                              blocking(first: $limit) {
-                                nodes { number title state url repository { nameWithOwner } }
-                              }
-                              duplicateOf { number title state url repository { nameWithOwner } }
-                              links: closedByPullRequestsReferences(first: $limit, includeClosedPrs: true) {
-                                nodes { number title state url repository { nameWithOwner } }
-                              }
-                            }
-                          }
-                        }""", variables).path("data").path("repository").path("item");
+        String page = "(first: $limit) { pageInfo { hasNextPage endCursor } nodes { " + LINKED_FIELDS + " } }";
+        JsonNode item = graphql(
+                        "query($owner: String!, $name: String!, $number: Int!, $limit: Int!) {"
+                                + " repository(owner: $owner, name: $name) { item: issue(number: $number) {"
+                                + " parent { " + LINKED_FIELDS + " }"
+                                + " subIssues" + page
+                                + " blockedBy" + page
+                                + " blocking" + page
+                                + " duplicateOf { " + LINKED_FIELDS + " }"
+                                + " closedByPullRequestsReferences"
+                                + page.replace("(first: $limit)", "(first: $limit, includeClosedPrs: true)")
+                                + " } } }",
+                        variables)
+                .path("data")
+                .path("repository")
+                .path("item");
         List<Linked> links = new ArrayList<>();
         linkOf(item.path("parent"), WorkItem.Kind.ISSUE, Linked.Relation.PARENT).ifPresent(links::add);
-        item.path("subIssues")
-                .path("nodes")
-                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.SUB_ISSUE)
-                        .ifPresent(links::add));
-        item.path("blockedBy")
-                .path("nodes")
-                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.BLOCKED_BY)
-                        .ifPresent(links::add));
-        item.path("blocking")
-                .path("nodes")
-                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.BLOCKING)
-                        .ifPresent(links::add));
+        for (var kind : List.of(
+                Map.entry("subIssues", Linked.Relation.SUB_ISSUE),
+                Map.entry("blockedBy", Linked.Relation.BLOCKED_BY),
+                Map.entry("blocking", Linked.Relation.BLOCKING))) {
+            connection(repo, number, "issue", kind.getKey(), "", item.path(kind.getKey()))
+                    .forEach(node ->
+                            linkOf(node, WorkItem.Kind.ISSUE, kind.getValue()).ifPresent(links::add));
+        }
         linkOf(item.path("duplicateOf"), WorkItem.Kind.ISSUE, Linked.Relation.DUPLICATE_OF)
                 .ifPresent(links::add);
-        item.path("links")
-                .path("nodes")
+        connection(
+                        repo,
+                        number,
+                        "issue",
+                        "closedByPullRequestsReferences",
+                        ", includeClosedPrs: true",
+                        item.path("closedByPullRequestsReferences"))
                 .forEach(node -> linkOf(node, WorkItem.Kind.PULL_REQUEST, Linked.Relation.CLOSED_BY)
                         .ifPresent(links::add));
         return links;
     }
 
-    private List<Linked> linked(RepoRef repo, int number, String query, WorkItem.Kind kind) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
-        variables.put("number", number);
-        variables.put("limit", LINKED_LIMIT);
-        JsonNode nodes = graphql(query, variables)
-                .path("data")
-                .path("repository")
-                .path("item")
-                .path("links")
-                .path("nodes");
-        List<Linked> links = new ArrayList<>();
-        Linked.Relation relation = kind == WorkItem.Kind.ISSUE ? Linked.Relation.CLOSES : Linked.Relation.CLOSED_BY;
-        nodes.forEach(node -> linkOf(node, kind, relation).ifPresent(links::add));
-        return links;
+    /**
+     * Blocking. Every node of one connection of a pull request or an issue ({@code item} names which), page after page
+     * from {@code read}, its first page when one query read it already: GraphQL gives a cursor to the next page only
+     * once the one before is in. Up to {@link #LINKED_PAGES} pages.
+     */
+    private List<JsonNode> connection(
+            RepoRef repo, int number, String item, String field, String arguments, JsonNode read) throws IOException {
+        List<JsonNode> nodes = new ArrayList<>();
+        JsonNode page = read;
+        String cursor = null;
+        for (int count = 0; count < LINKED_PAGES; count++) {
+            if (page == null) {
+                ObjectNode variables = JSON.createObjectNode();
+                variables.put("owner", repo.owner());
+                variables.put("name", repo.name());
+                variables.put("number", number);
+                variables.put("limit", LINKED_LIMIT);
+                if (cursor == null) {
+                    variables.putNull("after");
+                } else {
+                    variables.put("after", cursor);
+                }
+                page = graphql(
+                                "query($owner: String!, $name: String!, $number: Int!, $limit: Int!, $after: String) {"
+                                        + " repository(owner: $owner, name: $name) { item: " + item
+                                        + "(number: $number) { links: " + field
+                                        + "(first: $limit, after: $after" + arguments
+                                        + ") { pageInfo { hasNextPage endCursor } nodes { " + LINKED_FIELDS
+                                        + " } } } } }",
+                                variables)
+                        .path("data")
+                        .path("repository")
+                        .path("item")
+                        .path("links");
+            }
+            page.path("nodes").forEach(nodes::add);
+            JsonNode info = page.path("pageInfo");
+            String next = info.path("endCursor").asText("");
+            if (!info.path("hasNextPage").asBoolean(false) || next.isEmpty()) {
+                break;
+            }
+            cursor = next;
+            page = null;
+        }
+        return nodes;
     }
 
     /** One linked item, or empty when the node is missing or broken. */

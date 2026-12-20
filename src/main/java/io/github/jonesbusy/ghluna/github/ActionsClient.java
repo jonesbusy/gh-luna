@@ -40,10 +40,13 @@ public class ActionsClient {
     public static final int PAGE_LIMIT = 100;
 
     /**
-     * Pages of a pull request's files read to look for a change under {@code .github/}: past them, the answer is
-     * unknown rather than no.
+     * Pages of a pull request's files read to look for a change under {@code .github/}: GitHub lists the first 3000
+     * files and no more, so past them the answer is partial.
      */
-    static final int FILE_PAGES = 10;
+    static final int FILE_PAGES = 30;
+
+    /** Pages of workflows, and of the jobs of a run, read at most: ten thousand, so in practice all of them. */
+    static final int LIST_PAGES = 100;
 
     /** Lines of a job's log kept in memory: a longer log keeps its end, where a failure usually is. */
     public static final int LOG_LINES = 50_000;
@@ -59,18 +62,17 @@ public class ActionsClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
     }
 
-    /** Blocking. The workflows of the repository, sorted by name. */
+    /** Blocking. Every workflow of the repository, the pages after the first read side by side, sorted by name. */
     public List<Workflow> workflows(RepoRef repo) throws IOException {
-        JsonNode answer = http.send(
-                "GET", "/repos/" + repo.fullName() + "/actions/workflows?per_page=" + PAGE_LIMIT, Optional.empty());
+        JsonNode answer =
+                http.every("/repos/" + repo.fullName() + "/actions/workflows", "workflows", PAGE_LIMIT, LIST_PAGES);
         List<Workflow> workflows = new ArrayList<>();
-        answer.path("workflows")
-                .forEach(node -> workflows.add(new Workflow(
-                        node.path("id").asLong(),
-                        text(node, "name"),
-                        text(node, "path"),
-                        text(node, "state"),
-                        text(node, "html_url"))));
+        answer.forEach(node -> workflows.add(new Workflow(
+                node.path("id").asLong(),
+                text(node, "name"),
+                text(node, "path"),
+                text(node, "state"),
+                text(node, "html_url"))));
         workflows.sort(
                 Comparator.comparing((Workflow workflow) -> workflow.name().toLowerCase(Locale.ROOT))
                         .thenComparing(Workflow::path));
@@ -127,7 +129,7 @@ public class ActionsClient {
         if (runs.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new RunApproval(runs, Optional.of(pull), workflowFiles(repo, pull)));
+        return Optional.of(approval(runs, Optional.of(pull), workflowFiles(repo, pull)));
     }
 
     /**
@@ -146,37 +148,53 @@ public class ActionsClient {
         Optional<Integer> pull = pulls.isArray() && !pulls.isEmpty()
                 ? Optional.of(pulls.get(0).path("number").asInt())
                 : Optional.empty();
+        return approval(List.of(run), pull, pull.flatMap(number -> workflowFiles(repo, number)));
+    }
+
+    private static RunApproval approval(List<WorkflowRun> runs, Optional<Integer> pull, Optional<WorkflowFiles> files) {
         return new RunApproval(
-                List.of(run), pull, pull.isPresent() ? workflowFiles(repo, pull.get()) : Optional.empty());
+                runs,
+                pull,
+                files.map(WorkflowFiles::names),
+                files.map(WorkflowFiles::complete).orElse(true));
     }
 
     /**
-     * The files of the pull request under {@code .github/}, page after page up to {@link #FILE_PAGES}. Empty when they
-     * cannot all be read: the confirmation then says it could not check, rather than that nothing changed there.
+     * The files of a pull request under {@code .github/}.
+     *
+     * @param complete whether every file of the pull request was looked at
      */
-    Optional<List<String>> workflowFiles(RepoRef repo, int pull) {
+    record WorkflowFiles(List<String> names, boolean complete) {
+
+        WorkflowFiles {
+            names = List.copyOf(names);
+        }
+    }
+
+    /**
+     * The files of the pull request under {@code .github/}, every page GitHub lists (up to {@link #FILE_PAGES}), side
+     * by side. Not {@link WorkflowFiles#complete()} when the pull request has more files than GitHub lists: one further
+     * down could still be a workflow. Empty when they cannot be read: the confirmation then says it could not check,
+     * rather than that nothing changed there.
+     */
+    Optional<WorkflowFiles> workflowFiles(RepoRef repo, int pull) {
         List<String> found = new ArrayList<>();
-        String path = "/repos/" + repo.fullName() + "/pulls/" + pull + "/files?per_page=" + PAGE_LIMIT;
+        JsonNode files;
         try {
-            for (int page = 1; page <= FILE_PAGES; page++) {
-                JsonNode files = http.send("GET", path + "&page=" + page, Optional.empty());
-                files.forEach(file -> {
-                    String name = text(file, "filename");
-                    String before = text(file, "previous_filename");
-                    if (name.startsWith(RunApproval.WORKFLOW_FOLDER)
-                            || before.startsWith(RunApproval.WORKFLOW_FOLDER)) {
-                        found.add(name);
-                    }
-                });
-                if (files.size() < PAGE_LIMIT) {
-                    return Optional.of(found);
-                }
-            }
+            files = http.every("/repos/" + repo.fullName() + "/pulls/" + pull + "/files", PAGE_LIMIT, FILE_PAGES);
         } catch (IOException | RuntimeException unreadable) {
             return Optional.empty();
         }
-        // More files than were read: one further down could still be a workflow
-        return found.isEmpty() ? Optional.empty() : Optional.of(found);
+        files.forEach(file -> {
+            String name = text(file, "filename");
+            String before = text(file, "previous_filename");
+            if (name.startsWith(RunApproval.WORKFLOW_FOLDER) || before.startsWith(RunApproval.WORKFLOW_FOLDER)) {
+                found.add(name);
+            }
+        });
+        boolean complete = files.size() < FILE_PAGES * PAGE_LIMIT;
+        // A partial list that names no workflow says nothing: unknown, never "no change"
+        return complete || !found.isEmpty() ? Optional.of(new WorkflowFiles(found, complete)) : Optional.empty();
     }
 
     /**
@@ -199,21 +217,18 @@ public class ActionsClient {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
-    /** Blocking. The jobs of the latest attempt of a run, with their steps, in the order GitHub started them. */
+    /**
+     * Blocking. Every job of the latest attempt of a run, with their steps, in the order GitHub started them. A matrix
+     * can have hundreds: the pages after the first are read side by side.
+     */
     public List<RunJob> jobs(RepoRef repo, long runId) throws IOException {
         List<RunJob> jobs = new ArrayList<>();
-        String path =
-                "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/jobs?filter=latest&per_page=" + PAGE_LIMIT;
-        // A matrix can have hundreds of jobs: three pages cover all but the largest
-        for (int page = 1; page <= 3; page++) {
-            JsonNode answer = http.send("GET", path + "&page=" + page, Optional.empty());
-            JsonNode entries = answer.path("jobs");
-            entries.forEach(node -> jobs.add(job(node)));
-            if (entries.size() < PAGE_LIMIT
-                    || jobs.size() >= answer.path("total_count").asInt(jobs.size())) {
-                break;
-            }
-        }
+        http.every(
+                        "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/jobs?filter=latest",
+                        "jobs",
+                        PAGE_LIMIT,
+                        LIST_PAGES)
+                .forEach(node -> jobs.add(job(node)));
         return jobs;
     }
 

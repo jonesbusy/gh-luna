@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -136,7 +137,7 @@ class RepoActionTest {
         model.update(Command.CLOSE_OVERLAY);
 
         check = assertInstanceOf(Effect.CheckForks.class, model.update(Command.CLOSE));
-        model.onForkChecked(check.requestId(), MY_FORK, List.of(), Optional.empty());
+        model.onForkChecked(check.requestId(), MY_FORK, OpenPulls.of(List.of()), Optional.empty());
 
         type(model, "octocat/for");
         assertEquals(Effect.NONE, model.update(Command.OPEN), "a partial name never deletes");
@@ -173,7 +174,7 @@ class RepoActionTest {
         Effect.CheckForks check = assertInstanceOf(Effect.CheckForks.class, model.update(Command.CLOSE));
         RepoAction.Bulk delete = assertInstanceOf(RepoAction.Bulk.class, popup(model));
         assertTrue(delete.typing());
-        model.onForkChecked(check.requestId(), MY_FORK, List.of(), Optional.empty());
+        model.onForkChecked(check.requestId(), MY_FORK, OpenPulls.of(List.of()), Optional.empty());
 
         type(model, "octocat/fork");
         Effect.ChangeRepos run = assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN));
@@ -275,7 +276,7 @@ class RepoActionTest {
         select(model, MY_FORK);
         Effect.CheckForks check = (Effect.CheckForks) model.update(Command.CLOSE);
         assertTrue(frame(model, 80, 24).contains("Asking GitHub for open pull requests"));
-        model.onForkChecked(check.requestId(), MY_FORK, List.of(), Optional.empty());
+        model.onForkChecked(check.requestId(), MY_FORK, OpenPulls.of(List.of()), Optional.empty());
         type(model, "octo");
         String frame = frame(model, 80, 24);
         assertTrue(frame.contains("Delete octocat/fork on GitHub?"), frame);

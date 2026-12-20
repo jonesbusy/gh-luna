@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.nio.file.Path;
@@ -216,11 +217,7 @@ public sealed interface RepoAction {
      * What GitHub answered for a fork before it is deleted: the open pull requests deleting it would close, or why it
      * could not tell.
      */
-    record Check(List<String> pulls, Optional<String> error) {
-
-        public Check {
-            pulls = List.copyOf(pulls);
-        }
+    record Check(OpenPulls pulls, Optional<String> error) {
 
         /** Whether deleting the fork is held back: it has open pull requests, or GitHub could not say. */
         boolean blocks() {

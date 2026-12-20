@@ -6,7 +6,8 @@
   Where that client reads too much (lists, pull requests, issues, writes), REST calls go through `GitHubHttp`: one
   HTTP client, one place for the headers, a 401 as `RejectedTokenException`, GitHub's own `message` in the error,
   and a redirect back to the API (a renamed repository) followed once. Reviews, which GitHub
-  lists oldest first, are read from their last pages (`GitHubHttp.newest`). Comments, of an issue and of a pull
+  lists oldest first, are read whole, pages side by side (`GitHubHttp.newest`, up to `PullClient.REVIEW_PAGES`, the
+  newest pages kept past it): each thread reply is a review, and a decision older than the last pages must still count. Comments, of an issue and of a pull
   request's conversation and diff, are read whole (`GitHubHttp.every`: 100 a page, the pages after the first side by
   side, at most `GitHubHttp.MAX_CONCURRENT` at once, up to `PullClient.COMMENTS_PAGES`), so the conversation tile
   counts them all. Their GraphQL moderation batches are bound the same way.
@@ -16,7 +17,8 @@
   creation (`POST /repos/{repo}/forks`, with `organization` for an organisation, in `RepoInfoClient.createFork`, after
   checking the destination has no repository of that name and no fork of it), deleting one of the user's own forks
   (`DELETE /repos/{fork}` in `RepoInfoClient.deleteFork`, after GitHub confirms it is a fork owned by the user: never
-  another repository; `RepoInfoClient.openPulls` lists its open pull requests first, over GraphQL), archiving and
+  another repository; `RepoInfoClient.openPulls` lists its open pull requests first, over GraphQL, the first 100 of each connection
+  named and the rest counted from `totalCount` into `OpenPulls.total`), archiving and
   unarchiving (`PATCH /repos/{repo}` with `archived`, `RepoInfoClient.setArchived`), changing visibility (`PATCH
   /repos/{repo}` with `visibility`, `RepoInfoClient.setVisibility`), adding or removing one topic (`PUT
   /repos/{repo}/topics` in `RepoInfoClient.changeTopic`, after it reads the topics again with `GET .../topics`: GitHub
@@ -96,7 +98,8 @@
 - Linked items are read with GraphQL, which alone has them: `closingIssuesReferences` of a pull request
   (`PullClient.closingIssues`), and of an issue its `parent`, its `subIssues`, its `blockedBy` and `blocking`
   dependencies, its `duplicateOf` and its `closedByPullRequestsReferences`, closed pull requests included, in one query
-  (`PullClient.issueLinks`). Each `Linked` carries its `Relation`. The lists read an issue's parent, sub-issue counts
+  (`PullClient.issueLinks`). Each connection asks `pageInfo`, and one with more than `LINKED_LIMIT` (100) is read on with
+  its cursor (`PullClient.connection`), so none is cut short. Each `Linked` carries its `Relation`. The lists read an issue's parent, sub-issue counts
   and dependency counts from the REST fields `parent_issue_url`, `sub_issues_summary` and `issue_dependencies_summary`
   (`WorkItem.family`: `blocked_by` counts the open blockers only). They are what GitHub links from a closing keyword or by hand, never a parse of the
   description. Read-only.
@@ -104,13 +107,15 @@
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.
 - GitHub Actions is read only, in `ActionsClient`: the workflows (`GET /repos/{repo}/actions/workflows`), the latest
   runs (`.../actions/runs`, or `.../actions/workflows/{id}/runs` for one workflow), the jobs of a run with their steps
-  (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`). One write runs a
+  (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`). The workflows and
+  the jobs are read whole, the pages after the first side by side (`GitHubHttp.every` with the list's field). One write runs a
   workflow by hand (`POST .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch
   form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. The other
   approves a run GitHub holds for a maintainer (`POST .../actions/runs/{id}/approve`, `ActionsClient.approve`), from the
   checks popup of a pull request or the actions tab, only after a confirmation built by `RunApprovalText`. The held runs
   of a pull request are read with its checks (`.../actions/runs?head_sha={sha}&status=action_required`, in
-  `ActionsClient.approval`, silently dropped when unreadable), and with them its files (`.../pulls/{n}/files`) to warn
+  `ActionsClient.approval`, silently dropped when unreadable), and with them its files (`.../pulls/{n}/files`, every
+  page side by side; GitHub lists the first 3000 only, so past them `RunApproval.allFilesRead` is false) to warn
   about a change under `.github/`; unreadable files are unknown, never "no change". A run from a fork lists no pull
   request, so the actions tab finds it with `GET .../pulls?head={fork owner}:{branch}`. A finished job is re-run with
   `POST .../actions/jobs/{id}/rerun` (`ActionsClient.rerunJob`), from the run popup or the checks popup of a pull

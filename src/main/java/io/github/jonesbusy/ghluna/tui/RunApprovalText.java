@@ -70,7 +70,11 @@ final class RunApprovalText {
                     Level.DANGER,
                     "It changes " + RunApproval.WORKFLOW_FOLDER + ": " + named
                             + (more > 0 ? " and " + more + " more" : "")
-                            + ". The run follows these files as the pull request wrote them."));
+                            + ". The run follows these files as the pull request wrote them."
+                            + (approval.allFilesRead()
+                                    ? ""
+                                    : " GitHub lists only the first 3000 files of #"
+                                            + approval.pull().orElseThrow() + ": check the others on GitHub.")));
         }
         String who = approval.author().isBlank() ? "the author" : approval.author();
         cautions.add(new Caution(
