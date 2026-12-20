@@ -174,26 +174,23 @@ final class GitHubHttp {
     }
 
     /**
-     * Blocking. The newest entries of a list GitHub gives oldest first (reviews), which has no
-     * order to ask for: its last page and the one before it, or the only page when there is one.
+     * Blocking. The entries of a list GitHub gives oldest first (reviews), which has no order to ask for, in GitHub's
+     * order: every page, the ones after the first side by side, or the last {@code maxPages} of a longer list, so
+     * that the newest are never the ones left out.
      */
-    JsonNode newest(String path, int perPage) throws IOException {
+    JsonNode newest(String path, int perPage, int maxPages) throws IOException {
         String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
         Response answer = exchange(token(), "GET", first, Optional.empty(), Map.of(), TIMEOUT);
         if (!answer.ok()) {
             throw failure(answer, first);
         }
         int last = answer.link().map(GitHubHttp::lastPage).orElse(1);
-        if (last <= 1) {
-            return answer.json();
-        }
+        int from = Math.max(1, last - maxPages + 1);
         ArrayNode all = JSON.createArrayNode();
-        if (last == 2) {
+        if (from == 1) {
             answer.json().forEach(all::add);
-        } else {
-            send("GET", first + "&page=" + (last - 1), Optional.empty()).forEach(all::add);
         }
-        send("GET", first + "&page=" + last, Optional.empty()).forEach(all::add);
+        pages(first, Math.max(2, from), last, "").forEach(all::add);
         return all;
     }
 
@@ -203,6 +200,14 @@ final class GitHubHttp {
      * maxPages}.
      */
     JsonNode every(String path, int perPage, int maxPages) throws IOException {
+        return every(path, "", perPage, maxPages);
+    }
+
+    /**
+     * Blocking. As {@link #every(String, int, int)}, for a list GitHub wraps in an object: the entries of each page are
+     * its {@code field} ({@code workflows}, {@code jobs}), or the page itself when {@code field} is empty.
+     */
+    JsonNode every(String path, String field, int perPage, int maxPages) throws IOException {
         String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
         Response answer = exchange(token(), "GET", first, Optional.empty(), Map.of(), TIMEOUT);
         if (!answer.ok()) {
@@ -210,22 +215,36 @@ final class GitHubHttp {
         }
         int last = Math.min(answer.link().map(GitHubHttp::lastPage).orElse(1), maxPages);
         ArrayNode all = JSON.createArrayNode();
-        answer.json().forEach(all::add);
-        if (last <= 1) {
+        entries(answer.json(), field).forEach(all::add);
+        pages(first, 2, last, field).forEach(all::add);
+        return all;
+    }
+
+    /**
+     * Blocking. The entries of pages {@code from} to {@code to} of {@code first}, in page order, read side by side,
+     * {@link #MAX_CONCURRENT} at most at once. None when {@code from} is past {@code to}.
+     */
+    private ArrayNode pages(String first, int from, int to, String field) throws IOException {
+        ArrayNode all = JSON.createArrayNode();
+        if (from > to) {
             return all;
         }
         Semaphore slots = new Semaphore(MAX_CONCURRENT);
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<JsonNode>> pages = new ArrayList<>();
-            for (int page = 2; page <= last; page++) {
+            for (int page = from; page <= to; page++) {
                 String next = first + "&page=" + page;
                 pages.add(pool.submit(() -> limited(slots, () -> send("GET", next, Optional.empty()))));
             }
             for (Future<JsonNode> page : pages) {
-                join(page).forEach(all::add);
+                entries(join(page), field).forEach(all::add);
             }
         }
         return all;
+    }
+
+    private static JsonNode entries(JsonNode page, String field) {
+        return field.isEmpty() ? page : page.path(field);
     }
 
     /** A call that waits for one of the {@code slots} first, so only so many run at once. */

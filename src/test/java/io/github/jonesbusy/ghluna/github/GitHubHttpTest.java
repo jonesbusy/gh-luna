@@ -82,8 +82,8 @@ class GitHubHttpTest {
         return numbers;
     }
 
-    private List<Integer> newest() throws IOException {
-        return numbers(http().newest("/list", 2));
+    private List<Integer> newest(int maxPages) throws IOException {
+        return numbers(http().newest("/list", 2, maxPages));
     }
 
     @Test
@@ -119,21 +119,27 @@ class GitHubHttpTest {
     }
 
     @Test
-    void oneLastPageAndTheOneBeforeIt() throws IOException {
+    void aListGivenOldestFirstIsReadWhole() throws IOException {
         pages = 5;
-        assertEquals(List.of(7, 8, 9, 10), newest());
+        assertEquals(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), newest(100));
+    }
+
+    @Test
+    void aListLongerThanTheMostPagesKeepsItsNewestPages() throws IOException {
+        pages = 5;
+        assertEquals(List.of(5, 6, 7, 8, 9, 10), newest(3));
     }
 
     @Test
     void twoPagesAreBothKept() throws IOException {
         pages = 2;
-        assertEquals(List.of(1, 2, 3, 4), newest());
+        assertEquals(List.of(1, 2, 3, 4), newest(100));
     }
 
     @Test
     void aSinglePageIsReadOnce() throws IOException {
         pages = 1;
-        assertEquals(List.of(1, 2), newest());
+        assertEquals(List.of(1, 2), newest(100));
     }
 
     @Test

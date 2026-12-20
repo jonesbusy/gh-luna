@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,9 @@ class ActionsClientTest {
 
     private HttpServer server;
     private final Map<String, Reply> replies = new HashMap<>();
+    /** The {@code Link} header of an answer, by request: the last page, as GitHub names it. */
+    private final Map<String, String> links = new HashMap<>();
+
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, Optional<String>> authorizations = Collections.synchronizedMap(new HashMap<>());
     private volatile String lastBody = "";
@@ -51,6 +55,8 @@ class ActionsClientTest {
             Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}", Optional.empty()));
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             reply.location().ifPresent(location -> exchange.getResponseHeaders().add("Location", location));
+            Optional.ofNullable(links.get(key))
+                    .ifPresent(link -> exchange.getResponseHeaders().add("Link", link));
             exchange.sendResponseHeaders(reply.status(), bytes.length == 0 ? -1 : bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(bytes);
@@ -74,6 +80,98 @@ class ActionsClientTest {
 
     private void reply(String request, int status, String body) {
         replies.put(request, new Reply(status, body, Optional.empty()));
+    }
+
+    /**
+     * Answers {@code pages} pages of {@code path}, {@code body} giving each page's JSON; the first page names the last
+     * one, as GitHub does.
+     */
+    private void pages(String path, int pages, IntFunction<String> body) {
+        String query = path + (path.contains("?") ? "&" : "?") + "per_page=100";
+        String first = "GET " + query;
+        reply(first, 200, body.apply(1));
+        links.put(
+                first,
+                "<" + endpoint() + query + "&page=2>; rel=\"next\", <" + endpoint() + query + "&page=" + pages
+                        + ">; rel=\"last\"");
+        for (int page = 2; page <= pages; page++) {
+            reply(first + "&page=" + page, 200, body.apply(page));
+        }
+    }
+
+    @Test
+    void everyWorkflowIsReadPastTheFirstPage() throws IOException {
+        pages("/repos/octocat/gh-luna/actions/workflows", 4, page -> {
+            StringBuilder json = new StringBuilder("{\"total_count\":361,\"workflows\":[");
+            for (int index = 0; index < (page < 4 ? 100 : 61); index++) {
+                int id = (page - 1) * 100 + index;
+                json.append(index == 0 ? "" : ",")
+                        .append("{\"id\":%d,\"name\":\"w%03d\",\"path\":\".github/workflows/w%03d.yml\"}"
+                                .formatted(id, id, id));
+            }
+            return json.append("]}").toString();
+        });
+
+        List<Workflow> workflows = client().workflows(REPO);
+
+        assertEquals(361, workflows.size(), "beam has 361 workflows: none is left out");
+        assertEquals("w360", workflows.getLast().name());
+    }
+
+    @Test
+    void everyJobOfALargeRunIsReadPastThreeHundred() throws IOException {
+        pages("/repos/octocat/gh-luna/actions/runs/11/jobs?filter=latest", 4, page -> {
+            StringBuilder json = new StringBuilder("{\"total_count\":350,\"jobs\":[");
+            for (int index = 0; index < (page < 4 ? 100 : 50); index++) {
+                int id = (page - 1) * 100 + index;
+                String conclusion = id == 340 ? "failure" : "success";
+                json.append(index == 0 ? "" : ",")
+                        .append("{\"id\":%d,\"name\":\"job %d\",\"status\":\"completed\",\"conclusion\":\"%s\"}"
+                                .formatted(id, id, conclusion));
+            }
+            return json.append("]}").toString();
+        });
+
+        List<RunJob> jobs = client().jobs(REPO, 11);
+
+        assertEquals(350, jobs.size());
+        assertEquals("job 340", jobs.get(340).name(), "the jobs keep GitHub's order");
+        assertEquals(Check.Outcome.FAILING, jobs.get(340).outcome(), "a failure past the 300th is listed");
+    }
+
+    @Test
+    void aPullRequestPastTheFilesGitHubListsNamesWhatItFoundAndSaysTheRestIsUnchecked() throws IOException {
+        reply(HELD_RUNS, 200, "{\"total_count\":1,\"workflow_runs\":[" + HELD_RUN + "]}");
+        pages("/repos/octocat/gh-luna/pulls/196/files", ActionsClient.FILE_PAGES, page -> {
+            StringBuilder json = new StringBuilder("[");
+            for (int index = 0; index < 100; index++) {
+                String name = page == 12 && index == 5 ? ".github/workflows/ci.yml" : "src/f" + page + "-" + index;
+                json.append(index == 0 ? "" : ",").append("{\"filename\":\"" + name + "\"}");
+            }
+            return json.append("]").toString();
+        });
+
+        RunApproval approval = client().approval(REPO, 196, "abc123").orElseThrow();
+
+        assertEquals(Optional.of(List.of(".github/workflows/ci.yml")), approval.workflowFiles());
+        assertFalse(approval.allFilesRead(), "GitHub lists 3000 files at most: more may change .github/");
+        assertTrue(requests.contains(FILES + "&page=30"), "every page GitHub lists is read");
+    }
+
+    @Test
+    void aPullRequestPastTheFilesGitHubListsWithNoWorkflowFoundIsUnknown() throws IOException {
+        reply(HELD_RUNS, 200, "{\"total_count\":1,\"workflow_runs\":[" + HELD_RUN + "]}");
+        pages("/repos/octocat/gh-luna/pulls/196/files", ActionsClient.FILE_PAGES, page -> {
+            StringBuilder json = new StringBuilder("[");
+            for (int index = 0; index < 100; index++) {
+                json.append(index == 0 ? "" : ",").append("{\"filename\":\"src/f" + page + "-" + index + "\"}");
+            }
+            return json.append("]").toString();
+        });
+
+        RunApproval approval = client().approval(REPO, 196, "abc123").orElseThrow();
+
+        assertEquals(Optional.empty(), approval.workflowFiles(), "unknown, never \"no change\"");
     }
 
     @Test
@@ -131,7 +229,7 @@ class ActionsClientTest {
 
     @Test
     void jobsComeWithTheirSteps() throws IOException {
-        reply("GET /repos/octocat/gh-luna/actions/runs/11/jobs?filter=latest&per_page=100&page=1", 200, """
+        reply("GET /repos/octocat/gh-luna/actions/runs/11/jobs?filter=latest&per_page=100", 200, """
                 {"total_count":1,"jobs":[
                  {"id":99,"name":"build","status":"completed","conclusion":"failure",
                   "started_at":"2026-12-16T10:00:00Z","completed_at":"2026-12-16T10:01:05Z",
@@ -250,7 +348,7 @@ class ActionsClientTest {
     private static final String HELD_RUNS =
             "GET /repos/octocat/gh-luna/actions/runs?head_sha=abc123&status=action_required&per_page=100";
 
-    private static final String FILES = "GET /repos/octocat/gh-luna/pulls/196/files?per_page=100&page=1";
+    private static final String FILES = "GET /repos/octocat/gh-luna/pulls/196/files?per_page=100";
 
     @Test
     void aRunHeldForApprovalNamesItsForkAndTheWorkflowFilesThePullRequestChanges() throws IOException {

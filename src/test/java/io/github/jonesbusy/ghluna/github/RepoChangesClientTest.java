@@ -62,7 +62,7 @@ class RepoChangesClientTest {
     private static String pulls(int branches, String intoFork, String fromBranches) {
         return """
                 {"data":{"repository":{
-                  "pullRequests":{"totalCount":1,"nodes":[%2$s]},
+                  "pullRequests":{"nodes":[%2$s]},
                   "refs":{"totalCount":%1$d,"nodes":[
                     {"associatedPullRequests":{"nodes":[%3$s]}},
                     {"associatedPullRequests":{"nodes":[]}}]}}}}""".formatted(branches, intoFork, fromBranches);
@@ -74,9 +74,24 @@ class RepoChangesClientTest {
         String own = "{\"number\":3,\"repository\":{\"nameWithOwner\":\"octocat/dotfiles\"}}";
         answer = pulls(2, own, upstream + "," + upstream);
 
-        assertEquals(List.of("octocat/dotfiles#3", "someone/dotfiles#12"), client().openPulls(REPO));
+        assertEquals(OpenPulls.of(List.of("octocat/dotfiles#3", "someone/dotfiles#12")), client().openPulls(REPO));
         assertTrue(requests.getFirst().startsWith("POST /graphql "), requests.toString());
         assertTrue(requests.getFirst().contains("\"owner\":\"octocat\""), requests.toString());
+    }
+
+    @Test
+    void openPullsCountThoseGitHubCountsButDoesNotList() throws IOException {
+        answer = """
+                {"data":{"repository":{
+                  "pullRequests":{"totalCount":130,"nodes":[{"number":3,"repository":{"nameWithOwner":"octocat/dotfiles"}}]},
+                  "refs":{"totalCount":1,"nodes":[{"associatedPullRequests":{"totalCount":2,
+                    "nodes":[{"number":12,"repository":{"nameWithOwner":"someone/dotfiles"}}]}}]}}}}""";
+
+        OpenPulls pulls = client().openPulls(REPO);
+
+        assertEquals(List.of("octocat/dotfiles#3", "someone/dotfiles#12"), pulls.names());
+        assertEquals(132, pulls.total());
+        assertEquals(130, pulls.unnamed());
     }
 
     @Test

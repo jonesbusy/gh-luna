@@ -36,6 +36,7 @@ import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.NotificationsClient;
+import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
@@ -304,14 +305,14 @@ public final class GhLunaApp extends ToolkitApp {
     /** Asks GitHub for the open pull requests of each fork, one at a time, each answer shown as it comes. */
     private void checkForks(AppModel.Effect.CheckForks check) {
         for (RepoRef fork : check.forks()) {
-            List<String> pulls = List.of();
+            OpenPulls pulls = OpenPulls.of(List.of());
             Optional<String> error = Optional.empty();
             try {
                 pulls = infos.openPulls(fork);
             } catch (IOException | RuntimeException failure) {
                 error = Optional.of(messageOf(failure));
             }
-            List<String> found = pulls;
+            OpenPulls found = pulls;
             Optional<String> reason = error;
             post(() -> run(model.onForkChecked(check.requestId(), fork, found, reason)));
         }
@@ -359,9 +360,10 @@ public final class GhLunaApp extends ToolkitApp {
             case DELETE_FORKS -> {
                 // Asked again just before: a pull request opened since the popup showed must not close unseen
                 if (!change.force()) {
-                    List<String> pulls = infos.openPulls(repo);
+                    OpenPulls pulls = infos.openPulls(repo);
                     if (!pulls.isEmpty()) {
-                        throw new IOException("Kept: open pull requests " + String.join(", ", pulls));
+                        throw new IOException("Kept: open pull requests " + String.join(", ", pulls.names())
+                                + (pulls.unnamed() > 0 ? " and " + pulls.unnamed() + " more" : ""));
                     }
                 }
                 infos.deleteFork(repo, change.login());

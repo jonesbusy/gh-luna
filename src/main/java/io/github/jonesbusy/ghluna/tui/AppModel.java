@@ -19,6 +19,7 @@ import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Notification;
+import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
@@ -8338,7 +8339,7 @@ public final class AppModel {
     }
 
     /** GitHub's answer about one fork's open pull requests, while the delete popup that asked is still open. */
-    public Effect onForkChecked(long requestId, RepoRef fork, List<String> pulls, Optional<String> error) {
+    public Effect onForkChecked(long requestId, RepoRef fork, OpenPulls pulls, Optional<String> error) {
         state.repoAction()
                 .filter(RepoAction.Bulk.class::isInstance)
                 .map(RepoAction.Bulk.class::cast)

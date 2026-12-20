@@ -10,8 +10,11 @@ import java.util.Optional;
  * @param runs the runs to approve, never empty
  * @param pull the pull request the runs test, when it could be found
  * @param workflowFiles the files of the pull request under {@code .github/}; empty when its files could not be read
+ * @param allFilesRead whether every file of the pull request was looked at: GitHub lists only its first 3000, so a
+ *     larger one may change more under {@code .github/} than {@code workflowFiles} names
  */
-public record RunApproval(List<WorkflowRun> runs, Optional<Integer> pull, Optional<List<String>> workflowFiles) {
+public record RunApproval(
+        List<WorkflowRun> runs, Optional<Integer> pull, Optional<List<String>> workflowFiles, boolean allFilesRead) {
 
     /** Where workflows, composite actions and their settings live: a change there runs as the workflow itself. */
     public static final String WORKFLOW_FOLDER = ".github/";
@@ -22,6 +25,11 @@ public record RunApproval(List<WorkflowRun> runs, Optional<Integer> pull, Option
             throw new IllegalArgumentException("No run to approve");
         }
         workflowFiles = workflowFiles.map(List::copyOf);
+    }
+
+    /** Runs whose pull request's files were all looked at, or could not be read at all. */
+    public RunApproval(List<WorkflowRun> runs, Optional<Integer> pull, Optional<List<String>> workflowFiles) {
+        this(runs, pull, workflowFiles, true);
     }
 
     /** Who started the runs: the author of the pull request, for a run held for approval. */

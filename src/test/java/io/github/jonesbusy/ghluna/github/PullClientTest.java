@@ -43,6 +43,8 @@ class PullClientTest {
     private String lastBody;
     private String lastQuery;
     private final Map<String, String> links = new HashMap<>();
+    /** GraphQL answers chosen by the request body: the first whose parts are all in it, before {@link #replies}. */
+    private final List<Map.Entry<List<String>, String>> graphqlWhen = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeEach
     void startServer() throws IOException {
@@ -53,7 +55,15 @@ class PullClientTest {
             requests.add(key);
             lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             lastQuery = exchange.getRequestURI().getRawQuery();
-            Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"));
+            String body = lastBody;
+            Reply reply = graphqlWhen.stream()
+                    .filter(when -> key.equals("POST /graphql")
+                            && when.getKey().stream().allMatch(body::contains))
+                    .findFirst()
+                    .map(when -> new Reply(200, when.getValue()))
+                    .orElseGet(() -> replies.getOrDefault(
+                            key + "?" + lastQuery,
+                            replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"))));
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             if (links.containsKey(key)) {
@@ -305,6 +315,47 @@ class PullClientTest {
                         "POST " + PULL + "/requested_reviewers"),
                 requests);
         assertEquals("{\"reviewers\":[\"me\"]}", lastBody);
+    }
+
+    /** Reviews of {@code PULL} in three pages of 100, as GitHub lists them: oldest first. */
+    private void replyWithThreePagesOfReviews(String first, String last) {
+        String path = PULL + "/reviews";
+        String base = "http://127.0.0.1:" + server.getAddress().getPort() + path + "?per_page=100&page=";
+        links.put("GET " + path, "<" + base + "2>; rel=\"next\", <" + base + "3>; rel=\"last\"");
+        reply("GET", path, 200, "[" + first + "]");
+        reply("GET", path + "?per_page=100&page=2", 200, "[]");
+        reply("GET", path + "?per_page=100&page=3", 200, "[" + last + "]");
+    }
+
+    @Test
+    void reviewsAreReadWholeSoAnOldDecisionCounts() throws IOException {
+        // kubernetes/kubernetes#140186: the change request is review 200 of 267, followed by replies in threads
+        replyWithThreePagesOfReviews(
+                "{\"id\":200,\"user\":{\"login\":\"deads2k\"},\"state\":\"CHANGES_REQUESTED\"}",
+                "{\"id\":267,\"user\":{\"login\":\"bob\"},\"state\":\"COMMENTED\"}");
+
+        List<Review> reviews = client(Optional.of(TOKEN)).reviews(REPO, 42);
+
+        assertEquals(
+                List.of("deads2k CHANGES_REQUESTED", "bob COMMENTED"),
+                reviews.stream()
+                        .map(review -> review.author() + " " + review.state())
+                        .toList(),
+                "oldest first, none left out");
+    }
+
+    @Test
+    void unapproveFindsAnApprovalFarFromTheNewestReviews() throws IOException {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        replyWithThreePagesOfReviews(
+                "{\"id\":3,\"user\":{\"login\":\"me\"},\"state\":\"APPROVED\"}",
+                "{\"id\":250,\"user\":{\"login\":\"bob\"},\"state\":\"COMMENTED\"}");
+        reply("PUT", PULL + "/reviews/3/dismissals", 200, "{\"state\":\"DISMISSED\"}");
+        reply("POST", PULL + "/requested_reviewers", 201, "{}");
+
+        client(Optional.of(TOKEN)).unapprove(REPO, 42);
+
+        assertTrue(requests.contains("PUT " + PULL + "/reviews/3/dismissals"), requests.toString());
     }
 
     @Test
@@ -1047,6 +1098,63 @@ class PullClientTest {
         assertEquals("#7", links.get(0).reference(REPO));
     }
 
+    private static String linkedNodes(int from, int to, String state) {
+        StringBuilder nodes = new StringBuilder();
+        for (int number = from; number <= to; number++) {
+            nodes.append(number == from ? "" : ",")
+                    .append("{\"number\":%d,\"title\":\"t\",\"state\":\"%s\",\"url\":\"u\",".formatted(number, state))
+                    .append("\"repository\":{\"nameWithOwner\":\"octocat/gh-luna\"}}");
+        }
+        return nodes.toString();
+    }
+
+    @Test
+    void issueLinksFollowTheCursorsOfEveryKindPastTheFirstPage() throws IOException {
+        // The first query: 100 sub-issues and 100 closing pull requests, each with more to read
+        graphqlWhen.add(Map.entry(List.of("\"after\":\"sub-1\""), """
+                {"data":{"repository":{"item":{"links":{
+                  "pageInfo":{"hasNextPage":false,"endCursor":"sub-2"},"nodes":[%s]}}}}}""".formatted(linkedNodes(201, 230, "OPEN"))));
+        graphqlWhen.add(Map.entry(List.of("closedByPullRequestsReferences(first: $limit, after: $after"), """
+                {"data":{"repository":{"item":{"links":{
+                  "pageInfo":{"hasNextPage":false,"endCursor":"pr-2"},"nodes":[%s]}}}}}""".formatted(
+                        linkedNodes(1101, 1105, "MERGED"))));
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{
+                  "subIssues":{"pageInfo":{"hasNextPage":true,"endCursor":"sub-1"},"nodes":[%s]},
+                  "blockedBy":{"pageInfo":{"hasNextPage":false},"nodes":[]},
+                  "blocking":{"pageInfo":{"hasNextPage":false},"nodes":[]},
+                  "closedByPullRequestsReferences":{"pageInfo":{"hasNextPage":true,"endCursor":"pr-1"},"nodes":[%s]}
+                }}}}""".formatted(
+                        linkedNodes(101, 200, "CLOSED"), linkedNodes(1001, 1100, "MERGED")));
+
+        List<Linked> links = client(Optional.of(TOKEN)).issueLinks(REPO, 7);
+
+        List<Linked> subIssues = links.stream()
+                .filter(link -> link.relation() == Linked.Relation.SUB_ISSUE)
+                .toList();
+        assertEquals(130, subIssues.size(), "the sub-issues past the first 100 are read");
+        assertEquals(230, subIssues.getLast().number());
+        assertEquals(
+                105,
+                links.stream()
+                        .filter(link -> link.relation() == Linked.Relation.CLOSED_BY)
+                        .count(),
+                "the closing pull requests past the first 100 are read");
+        assertTrue(lastBody.contains("includeClosedPrs: true"), lastBody);
+    }
+
+    @Test
+    void closingIssuesFollowTheirCursor() throws IOException {
+        graphqlWhen.add(Map.entry(List.of("\"after\":\"c-1\""), """
+                {"data":{"repository":{"item":{"links":{
+                  "pageInfo":{"hasNextPage":false,"endCursor":"c-2"},"nodes":[%s]}}}}}""".formatted(linkedNodes(101, 112, "OPEN"))));
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{"links":{
+                  "pageInfo":{"hasNextPage":true,"endCursor":"c-1"},"nodes":[%s]}}}}}""".formatted(linkedNodes(1, 100, "OPEN")));
+
+        assertEquals(112, client(Optional.of(TOKEN)).closingIssues(REPO, 42).size());
+    }
+
     @Test
     void issueLinksListTheParentTheSubIssuesThenThePullRequests() throws IOException {
         reply("POST", "/graphql", 200, """
@@ -1067,7 +1175,7 @@ class PullClientTest {
                   ]},
                   "duplicateOf":{"number":9,"title":"Crash on start","state":"OPEN","url":"u9",
                     "repository":{"nameWithOwner":"octocat/gh-luna"}},
-                  "links":{"nodes":[
+                  "closedByPullRequestsReferences":{"nodes":[
                     {"number":42,"title":"Fix it","state":"MERGED","url":"u42",
                      "repository":{"nameWithOwner":"octocat/gh-luna"}},
                     {"number":40,"title":"First try","state":"CLOSED","url":"u40",
@@ -1107,7 +1215,7 @@ class PullClientTest {
         assertTrue(lastBody.contains("blocking(first: $limit)"), lastBody);
         assertTrue(lastBody.contains("closedByPullRequestsReferences"), lastBody);
         assertTrue(lastBody.contains("includeClosedPrs: true"), lastBody);
-        assertTrue(lastBody.contains("subIssues(first: $subLimit)"), lastBody);
+        assertTrue(lastBody.contains("subIssues(first: $limit)"), lastBody);
     }
 
     @Test

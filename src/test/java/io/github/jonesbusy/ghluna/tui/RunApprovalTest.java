@@ -139,6 +139,19 @@ class RunApprovalTest {
     }
 
     @Test
+    void aPullRequestPastTheFilesGitHubListsSaysTheRestWasNotChecked() {
+        RunApproval partial = new RunApproval(
+                List.of(held(901, "CI")), Optional.of(42), Optional.of(List.of(".github/workflows/ci.yml")), false);
+
+        RunApprovalText.Caution first = RunApprovalText.cautions(partial, true).getFirst();
+
+        assertEquals(RunApprovalText.Level.DANGER, first.level());
+        assertTrue(
+                first.text().endsWith("GitHub lists only the first 3000 files of #42: check the others on GitHub."),
+                first.text());
+    }
+
+    @Test
     void filesThatCouldNotBeReadAreNotPassedOffAsUnchanged() {
         List<RunApprovalText.Caution> cautions = RunApprovalText.cautions(approval(Optional.empty()), true);
         assertEquals(

@@ -148,7 +148,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   `make 2 repositories public`). A sync or an unarchive changes no data and Enter confirms it. The popup shows what
   each repository came to as it runs; a failed one stays marked so you can try again.
 - **Forks with open pull requests:** before a fork is deleted, gh-luna lists its open pull requests (from its branches
-  to any repository, and into it) and holds back a fork that has some, or that GitHub could not check. `Tab` in the
+  to any repository, and into it), and counts any past the first 100 GitHub lists of each, and holds back a fork that has some, or that GitHub could not check. `Tab` in the
   popup deletes those too, closing their pull requests. Just before each deletion GitHub is asked again, so a pull
   request opened meanwhile keeps the fork.
 
@@ -247,7 +247,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   of each file both sides changed (at most 30) and merges them with `git merge-file`, in a temporary folder it deletes
   at once: no clone is needed, and nothing is resolved. A conflict that comes from a renamed or moved file is not
   found; the diff says so when it finds none.
-- **Linked issues:** the issues the pull request closes when it merges show under its title, each with its state:
+- **Linked issues:** every issue the pull request closes when it merges shows under its title, with its state:
   those GitHub links from a closing keyword in the description (`Fixes #12`) or by hand in the sidebar. A bare `#12`
   mention is not a link. `J` opens the linked issue; with several, or one in another repository, it lists them to
   choose from (`o` there opens one on GitHub). `Esc` comes back to the pull request. An issue in another repository
@@ -275,7 +275,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   names the runs, the fork and the author, and warns that approving runs the author's code on the repository's
   runners. It also reads the pull request's files: a change under `.github/` (workflows, actions, their settings) is
   named in red, since the run follows those files as the pull request wrote them. When the files cannot all be read,
-  it says so rather than reporting no change. Approving needs `Actions: Read and write`. The checks are read again a
+  it says so rather than reporting no change. GitHub lists only the first 3000 files of a pull request: past them, the
+  confirmation names the changes it found and says the other files were not checked. Approving needs `Actions: Read and write`. The checks are read again a
   few seconds after GitHub accepts, once the approved runs have started.
 - **Merge popup:** `m` lists the merges the pull request accepts now, one row per method the repository allows
   (merge commit, squash, rebase). Where a required review or check is still missing and the repository allows
@@ -300,7 +301,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   does. GitHub makes the branch and the revert commit, and gives the new pull request its usual title and description;
   the merged one stays as it is. The note names the new pull request, which the pull requests tab lists. GitHub
   refuses when you cannot push to the repository or the revert does not apply cleanly.
-- **Withdraw an approval:** `A` dismisses your latest review when it approves, then asks for your review again, so the
+- **Withdraw an approval:** `A` dismisses your latest review when it approves (every review is read, so an approval
+  followed by hundreds of thread replies still counts), then asks for your review again, so the
   pull request is back in *Review requested*. GitHub shows the dismissal on the pull request with its reason. It is
   offered once the reviews show your approval; on the dashboard, `A` acts on the marked pull requests or the one under
   the cursor, typically in *Reviewed by you*.
@@ -327,7 +329,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   with its state, the issue it was closed as a duplicate of (`Duplicate`), and the pull requests that close it, open,
   merged or closed. `J` opens the one linked item; with several it lists them, each named `parent`, `sub-issue`,
   `blocked by`, `blocking`, `duplicates` or `closed by`, as on a
-  [pull request](#pull-requests). `Esc` comes back to the issue.
+  [pull request](#pull-requests). `Esc` comes back to the issue. Every linked item is read, past the first 100 of
+  each kind, so the sub-issue progress counts them all.
 - **Change relationships:** `K` lists the issue's parent, sub-issues and dependencies. `Delete` proposes removing the
   one under the cursor; the issue itself stays. `a` adds one: `Tab` picks the relation (sub-issue, parent, blocked by,
   blocking, or duplicates, which closes the issue as a duplicate of the one chosen), and typing finds the issue among those the issues tab read, by number or by words of its title, or
@@ -393,8 +396,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 ## GitHub Actions
 
 - **Actions tab (`4`):** the latest 30 workflow runs, newest first: outcome, workflow, title, branch and age, and the
-  selected run in full underneath (event, actor, length, attempt). `w` lists the repository's workflows (a disabled
-  one says why) to show the runs of one only; Esc shows every workflow again. Enter on a run lists its jobs, the
+  selected run in full underneath (event, actor, length, attempt). `w` lists every workflow of the repository (a
+  disabled one says why) to show the runs of one only; Esc shows every workflow again. Enter on a run lists all its
+  jobs, however many a matrix makes, the
   cursor on the first one that failed, with the steps of the job under the cursor.
 - **Re-run a job:** `R` in a run proposes to run the job under the cursor again, as a new attempt of the run on the same
   commit, and `Enter` confirms. The run and its jobs are read again a few seconds after GitHub accepts it, once the

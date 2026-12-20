@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
@@ -168,8 +169,8 @@ class ListChangesTest {
         mark(model, FORK_A, FORK_B);
         Effect.CheckForks check = assertInstanceOf(Effect.CheckForks.class, model.update(Command.CLOSE));
         assertEquals(List.of(FORK_A, FORK_B), check.forks());
-        model.onForkChecked(check.requestId(), FORK_A, List.of(), Optional.empty());
-        model.onForkChecked(check.requestId(), FORK_B, List.of(), Optional.empty());
+        model.onForkChecked(check.requestId(), FORK_A, OpenPulls.of(List.of()), Optional.empty());
+        model.onForkChecked(check.requestId(), FORK_B, OpenPulls.of(List.of()), Optional.empty());
         assertEquals("delete 2 forks", bulk(model).phrase());
 
         type(model, "octocat/fork-a");
@@ -188,8 +189,8 @@ class ListChangesTest {
         AppModel model = list();
         mark(model, FORK_A, FORK_B);
         Effect.CheckForks check = (Effect.CheckForks) model.update(Command.CLOSE);
-        model.onForkChecked(check.requestId(), FORK_A, List.of("jenkinsci/plugin#12"), Optional.empty());
-        model.onForkChecked(check.requestId(), FORK_B, List.of(), Optional.empty());
+        model.onForkChecked(check.requestId(), FORK_A, OpenPulls.of(List.of("jenkinsci/plugin#12")), Optional.empty());
+        model.onForkChecked(check.requestId(), FORK_B, OpenPulls.of(List.of()), Optional.empty());
 
         RepoAction.Bulk skipping = bulk(model);
         assertEquals(List.of(Target.of(FORK_B)), skipping.chosen());
@@ -207,11 +208,26 @@ class ListChangesTest {
     }
 
     @Test
+    void aForkWithMoreOpenPullRequestsThanGitHubListedCountsThemAll() {
+        AppModel model = list();
+        mark(model, FORK_A, FORK_B);
+        Effect.CheckForks check = (Effect.CheckForks) model.update(Command.CLOSE);
+        model.onForkChecked(
+                check.requestId(), FORK_A, new OpenPulls(List.of("jenkinsci/plugin#12"), 25), Optional.empty());
+
+        String frame = frame(model, 120, 24);
+        assertTrue(
+                frame.contains("! 25 open pull requests: jenkinsci/plugin#12"),
+                "GitHub's count, not the 1 listed: " + frame);
+    }
+
+    @Test
     void aForkGitHubCouldNotCheckIsHeldBackToo() {
         AppModel model = list();
         select(model, FORK_A);
         Effect.CheckForks check = (Effect.CheckForks) model.update(Command.CLOSE);
-        model.onForkChecked(check.requestId(), FORK_A, List.of(), Optional.of("GitHub answered HTTP 502"));
+        model.onForkChecked(
+                check.requestId(), FORK_A, OpenPulls.of(List.of()), Optional.of("GitHub answered HTTP 502"));
 
         assertTrue(bulk(model).chosen().isEmpty());
         type(model, "octocat/fork-a");
@@ -226,10 +242,10 @@ class ListChangesTest {
         model.update(Command.CLOSE_OVERLAY);
         Effect.CheckForks second = (Effect.CheckForks) model.update(Command.CLOSE);
 
-        model.onForkChecked(first.requestId(), FORK_A, List.of(), Optional.empty());
+        model.onForkChecked(first.requestId(), FORK_A, OpenPulls.of(List.of()), Optional.empty());
 
         assertTrue(bulk(model).waitingForChecks());
-        model.onForkChecked(second.requestId(), FORK_A, List.of(), Optional.empty());
+        model.onForkChecked(second.requestId(), FORK_A, OpenPulls.of(List.of()), Optional.empty());
         assertFalse(bulk(model).waitingForChecks());
     }
 

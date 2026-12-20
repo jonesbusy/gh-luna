@@ -251,22 +251,28 @@ public class RepoInfoClient {
     /** The most branches of a fork whose pull requests are read: a fork with more is not checked to the end. */
     static final int BRANCH_LIMIT = 100;
 
+    /** Open pull requests listed by name, into the fork and from each branch: the most GraphQL returns at once. */
+    static final int PULLS_LIMIT = 100;
+
     /**
      * Blocking. The open pull requests that deleting {@code fork} would close: those from its branches, wherever they
-     * go, and those into it, as {@code owner/name#number}. Refused when the fork has more branches than {@link
+     * go, and those into it, as {@code owner/name#number}. The first {@link #PULLS_LIMIT} of each are named, and the
+     * total counts the others from GitHub's {@code totalCount}. Refused when the fork has more branches than {@link
      * #BRANCH_LIMIT}: an answer that read only some of them would say "none" too early.
      */
-    public List<String> openPulls(RepoRef fork) throws IOException {
+    public OpenPulls openPulls(RepoRef fork) throws IOException {
         ObjectNode body = GitHubHttp.JSON.createObjectNode();
         body.put("query", """
-                query($owner: String!, $name: String!, $limit: Int!) {
+                query($owner: String!, $name: String!, $limit: Int!, $pulls: Int!) {
                   repository(owner: $owner, name: $name) {
-                    pullRequests(states: OPEN, first: 20) { totalCount nodes { number repository { nameWithOwner } } }
+                    pullRequests(states: OPEN, first: $pulls) {
+                      totalCount nodes { number repository { nameWithOwner } }
+                    }
                     refs(refPrefix: "refs/heads/", first: $limit) {
                       totalCount
                       nodes {
-                        associatedPullRequests(states: OPEN, first: 20) {
-                          nodes { number repository { nameWithOwner } }
+                        associatedPullRequests(states: OPEN, first: $pulls) {
+                          totalCount nodes { number repository { nameWithOwner } }
                         }
                       }
                     }
@@ -276,6 +282,7 @@ public class RepoInfoClient {
         variables.put("owner", fork.owner());
         variables.put("name", fork.name());
         variables.put("limit", BRANCH_LIMIT);
+        variables.put("pulls", PULLS_LIMIT);
         JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
         JsonNode errors = reply.path("errors");
         if (errors.isArray() && !errors.isEmpty()) {
@@ -292,11 +299,18 @@ public class RepoInfoClient {
                     + " branches: its pull requests were not all checked");
         }
         Set<String> pulls = new LinkedHashSet<>();
-        repository.path("pullRequests").path("nodes").forEach(node -> pulls.add(pullName(node)));
-        refs.path("nodes")
-                .forEach(ref ->
-                        ref.path("associatedPullRequests").path("nodes").forEach(node -> pulls.add(pullName(node))));
-        return List.copyOf(pulls);
+        int unnamed = unnamed(repository.path("pullRequests"), pulls);
+        for (JsonNode ref : refs.path("nodes")) {
+            unnamed += unnamed(ref.path("associatedPullRequests"), pulls);
+        }
+        return new OpenPulls(List.copyOf(pulls), pulls.size() + unnamed);
+    }
+
+    /** Adds the pull requests a connection names to {@code pulls}, and returns how many more it counts. */
+    private static int unnamed(JsonNode connection, Set<String> pulls) {
+        JsonNode nodes = connection.path("nodes");
+        nodes.forEach(node -> pulls.add(pullName(node)));
+        return Math.max(0, connection.path("totalCount").asInt(nodes.size()) - nodes.size());
     }
 
     private static String pullName(JsonNode node) {
