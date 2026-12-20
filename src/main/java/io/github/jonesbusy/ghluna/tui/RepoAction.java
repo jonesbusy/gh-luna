@@ -137,7 +137,9 @@ public sealed interface RepoAction {
         ARCHIVE("Archive", "archive", "repository", "Archiving"),
         UNARCHIVE("Unarchive", "unarchive", "repository", "Unarchiving"),
         MAKE_PUBLIC("Make public", "make", "repository", "Making public"),
-        MAKE_PRIVATE("Make private", "make", "repository", "Making private");
+        MAKE_PRIVATE("Make private", "make", "repository", "Making private"),
+        STAR("Star", "star", "repository", "Starring"),
+        UNSTAR("Unstar", "unstar", "repository", "Unstarring");
 
         private final String title;
         private final String verb;
@@ -162,7 +164,7 @@ public sealed interface RepoAction {
             return switch (this) {
                 case MAKE_PUBLIC -> "make " + many + "public";
                 case MAKE_PRIVATE -> "make " + many + "private";
-                case ARCHIVE, UNARCHIVE -> verb + (count == 1 ? "" : " " + count);
+                case ARCHIVE, UNARCHIVE, STAR, UNSTAR -> verb + (count == 1 ? "" : " " + count);
                 default -> verb + " " + many + nouns(count);
             };
         }
@@ -177,11 +179,11 @@ public sealed interface RepoAction {
         }
 
         /**
-         * Whether Enter alone may start it. A sync and an unarchive change no data and are easy to take back; every
-         * other change is confirmed by typing what it does.
+         * Whether Enter alone may start it. A sync, an unarchive and a star change no data and are easy to take back;
+         * every other change is confirmed by typing what it does.
          */
         boolean typed() {
-            return this != SYNC_FORKS && this != UNARCHIVE;
+            return this != SYNC_FORKS && this != UNARCHIVE && this != STAR && this != UNSTAR;
         }
 
         String nouns(int count) {

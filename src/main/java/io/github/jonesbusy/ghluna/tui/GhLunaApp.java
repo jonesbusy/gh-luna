@@ -396,6 +396,14 @@ public final class GhLunaApp extends ToolkitApp {
                 infos.setVisibility(repo, true);
                 yield "Private now.";
             }
+            case STAR -> {
+                infos.star(repo, true);
+                yield "Starred.";
+            }
+            case UNSTAR -> {
+                infos.star(repo, false);
+                yield "Unstarred.";
+            }
         };
     }
 

@@ -4383,6 +4383,7 @@ public final class AppView {
         keys.put(ListPlan.Key.DELETE, "x");
         keys.put(ListPlan.Key.ARCHIVE, "a");
         keys.put(ListPlan.Key.VISIBILITY, "v");
+        keys.put(ListPlan.Key.STAR, "*");
         keys.forEach((key, letter) -> ListPlan.offer(picker, key)
                 .ifPresent(plan -> changes.add(new KeyMap.Hint(
                         letter, plan.change().label(plan.targets().size())))));
@@ -4722,6 +4723,8 @@ public final class AppView {
             case UNARCHIVE -> question.addAll(List.of(Span.raw("Unarchive "), named, Span.raw(" on GitHub?")));
             case MAKE_PUBLIC -> question.addAll(List.of(Span.raw("Make "), named, Span.raw(" public?")));
             case MAKE_PRIVATE -> question.addAll(List.of(Span.raw("Make "), named, Span.raw(" private?")));
+            case STAR -> question.addAll(List.of(Span.raw("Star "), named, Span.raw(" on GitHub?")));
+            case UNSTAR -> question.addAll(List.of(Span.raw("Unstar "), named, Span.raw(" on GitHub?")));
         }
         if (change == RepoAction.Change.DELETE_CLONES && count > 1) {
             question.clear();
@@ -4772,6 +4775,10 @@ public final class AppView {
                     tail.add(line("Stars and watchers of people without access are lost for good,", warning));
                     tail.add(line("and the public forks are detached from the repository.", warning));
                 }
+                case STAR ->
+                    tail.add(line("Starring a repository you starred already changes nothing.", theme.label()));
+                case UNSTAR ->
+                    tail.add(line("They leave your stars. * on a repository stars it again.", theme.label()));
             }
             if (bulk.waitingForChecks()) {
                 tail.add(pending(

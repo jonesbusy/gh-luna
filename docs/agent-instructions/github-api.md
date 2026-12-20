@@ -23,7 +23,8 @@
   /repos/{repo}` with `visibility`, `RepoInfoClient.setVisibility`), adding or removing one topic (`PUT
   /repos/{repo}/topics` in `RepoInfoClient.changeTopic`, after it reads the topics again with `GET .../topics`: GitHub
   only replaces the whole list, so a topic changed meanwhile is kept), starring and unstarring (`PUT` or `DELETE
-  /user/starred/{owner}/{repo}` in `RepoInfoClient.star`, the `*` proposal on the overview), and on a
+  /user/starred/{owner}/{repo}` in `RepoInfoClient.star`, the `*` proposal on the overview, or the list's bulk
+  `RepoAction.Change.STAR` and `UNSTAR`), and on a
   pull request, approve (`POST .../pulls/{n}/reviews`), withdraw the user's approval (`PUT
   .../pulls/{n}/reviews/{id}/dismissals` on their latest approving review, then `POST .../pulls/{n}/requested_reviewers`
   with their own login, in `PullClient.unapprove`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`

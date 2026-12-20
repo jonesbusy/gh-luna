@@ -952,13 +952,15 @@ public final class AppModel {
                 }
                 yield command == Command.UPDATE_DEFAULT ? proposeUpdateDefault() : proposeUpdate();
             }
-            // * unstars a repository the user starred, and stars any other
+            // * unstars a repository the user starred, and stars any other; in the list, the marked ones
             case STAR ->
-                state.screen() == Screen.REPOSITORY
-                        ? repositoryCommand(RepoPlan.starOffer(state.open())
-                                .map(RepoPlan.Offer::operation)
-                                .orElse(RepoOperation.STAR))
-                        : Effect.NONE;
+                state.screen() == Screen.PICKER
+                        ? proposeList(ListPlan.Key.STAR)
+                        : state.screen() == Screen.REPOSITORY
+                                ? repositoryCommand(RepoPlan.starOffer(state.open())
+                                        .map(RepoPlan.Offer::operation)
+                                        .orElse(RepoOperation.STAR))
+                                : Effect.NONE;
             case SYNC_FORK ->
                 state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.SYNC)

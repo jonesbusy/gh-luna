@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.RepoAction.Change;
 import io.github.jonesbusy.ghluna.tui.RepoAction.Target;
 import java.nio.file.Path;
@@ -22,7 +23,8 @@ final class ListPlan {
         SYNC,
         DELETE,
         ARCHIVE,
-        VISIBILITY
+        VISIBILITY,
+        STAR
     }
 
     /** A proposal, or a refusal with its reason. */
@@ -53,6 +55,7 @@ final class ListPlan {
                     case DELETE -> delete(picker, entries);
                     case ARCHIVE -> archive(picker, entries);
                     case VISIBILITY -> visibility(picker, entries);
+                    case STAR -> star(picker, entries);
                 });
     }
 
@@ -169,6 +172,31 @@ final class ListPlan {
                     + ": GitHub keeps the visibility of its network");
         }
         return plan(change, targets(entries), refusal);
+    }
+
+    /**
+     * Stars the repositories, or unstars them in the starred scope, where GitHub's list says they are starred. Elsewhere
+     * gh-luna does not know which are starred, and starring a starred repository changes nothing, so it only stars. A
+     * starred scope showing repositories its list does not hold (found by a search) stars those, and refuses a mix.
+     */
+    private static Plan star(PickerState picker, List<Entry> entries) {
+        boolean starredScope = picker.scope() instanceof RepoScope.Starred;
+        List<RepoRef> listed = picker.found().map(RepoListing.Found::repos).orElse(List.of());
+        boolean unstar = starredScope && listed.contains(entries.getFirst().repo());
+        Change change = unstar ? Change.UNSTAR : Change.STAR;
+        List<Target> targets = targets(entries);
+        if (picker.login().isEmpty()) {
+            return new Plan.Refuse(change, targets, "Sign in to star repositories on GitHub");
+        }
+        List<Entry> gone = only(entries, entry -> entry.flags().gone());
+        if (!gone.isEmpty()) {
+            return new Plan.Refuse(change, targets, "GitHub no longer has " + names(gone));
+        }
+        if (starredScope && entries.stream().anyMatch(entry -> listed.contains(entry.repo()) != unstar)) {
+            return new Plan.Refuse(
+                    change, targets, "Some are starred and some are not: mark only starred ones, or only others");
+        }
+        return new Plan.Propose(change, targets);
     }
 
     /**
