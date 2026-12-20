@@ -944,6 +944,35 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void markdownFileWithAlerts80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("GUIDE.MD", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                # Guide
+
+                > [!NOTE]
+                > Read this first.
+
+                > [!TIP]
+                > - Press `R` on the overview to read the README.
+
+                > [!IMPORTANT]
+                > Nothing is written without a confirmation.
+
+                > [!WARNING]
+                > A token is never shown.
+
+                > [!CAUTION]
+                > Deleting a clone cannot be undone.
+
+                > A plain quote.
+                """);
+        assertGolden("markdown-alerts-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void theNewPopupsStayReadableAtTheMinimumSize() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
@@ -953,6 +982,7 @@ class ScreensGoldenTest {
         assertTrue(frame.contains("enter"), frame);
         model.update(Command.CLOSE_OVERLAY);
 
+        model.onFiles(model.state().open().requestId(), List.of("notes.txt", "src/App.java"));
         model.update(Command.MOVE_DOWN);
         Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
         model.onFile(read.requestId(), "# gh-luna\n");

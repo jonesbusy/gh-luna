@@ -1,6 +1,6 @@
  ◆ octocat/gh-luna    Overview   Pulls 0   Issues 0   Actions   Releases
 ╭ ╭ README.md ───────────────────────────────────────────────────────────────╮─╮
-│ │ README.md · README on GitHub · read-only                                 │ │
+│ │ README.md · on GitHub · read-only                                        │ │
 │ │ gh-luna                                                                  │ │
 │ │                                                                          │ │
 ╰─│ A read-only terminal UI for GitHub pull requests and issues.             │─╯

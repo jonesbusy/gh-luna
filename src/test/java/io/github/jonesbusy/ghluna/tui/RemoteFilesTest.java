@@ -122,7 +122,9 @@ class RemoteFilesTest {
                         .map(row -> row.node().path())
                         .toList());
         assertEquals(Optional.of(README), model.state().open().work().readme().readme());
-        assertTrue(model.state().open().work().readme().isReadme("README.md"));
+        assertEquals(
+                Optional.of("README.md"),
+                model.state().open().work().readme().readme().map(ContentClient.Readme::path));
     }
 
     @Test

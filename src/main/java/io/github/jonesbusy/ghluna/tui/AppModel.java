@@ -41,6 +41,7 @@ import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import io.github.jonesbusy.ghluna.repo.Readmes;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -4178,14 +4179,13 @@ public final class AppModel {
     }
 
     /**
-     * Enter on a file of the clone, or of the branch on GitHub: shows it, read-only. The README the overview shows is
-     * laid out when it is Markdown. Nothing is written.
+     * Enter on a file of the clone, or of the branch on GitHub: shows it, read-only. A Markdown file, whatever its
+     * folder and the case of its extension, is laid out. Nothing is written.
      */
     private Effect openFile(String path) {
         OpenRepo open = state.open();
         long id = nextId();
-        ReadmeTile readme = open.work().readme();
-        boolean markdown = readme.isReadme(path) && readme.markdown();
+        boolean markdown = Readmes.markdown(path);
         if (open.path().isEmpty()) {
             RemoteFiles remote = open.work().remote();
             if (remote.commit().isEmpty()) {

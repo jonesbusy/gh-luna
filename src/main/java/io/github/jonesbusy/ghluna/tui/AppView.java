@@ -986,7 +986,7 @@ public final class AppView {
             int start = Math.min(Math.max(0, tile.scroll()), Math.max(0, rows.size() - room));
             int end = Math.min(rows.size(), start + room);
             for (CommentText.Row row : rows.subList(start, end)) {
-                shown.add(Line.from(Span.styled(row.text(), rowStyle(row.kind()))));
+                shown.add(Line.from(rowSpans(row)));
             }
             if (end < rows.size()) {
                 int left = rows.size() - end + 1;
@@ -1378,7 +1378,7 @@ public final class AppView {
             notes.add(line(" No release notes.", theme.label()));
         }
         for (CommentText.Row row : rows.subList(start, end)) {
-            notes.add(Line.from(Span.raw(" "), Span.styled(row.text(), rowStyle(row.kind()))));
+            notes.add(indented(rowSpans(row)));
         }
         elements.add(lines(notes, visible));
         List<Release.Asset> files = release.downloads();
@@ -2683,7 +2683,7 @@ public final class AppView {
         for (int index = 0; index < shown; index++) {
             CommentText.Row row = rows.get(index);
             String text = cut && limit == 1 ? fit(row.text() + " …", width) : row.text();
-            lines.add(Line.from(gutter, Span.styled(text, rowStyle(row.kind()))));
+            lines.add(withGutter(gutter, rowSpans(row, text)));
         }
         if (cut && limit > 1) {
             int more = rows.size() - shown;
@@ -2692,6 +2692,10 @@ public final class AppView {
         }
         reactionLine(comment.reactions(), width).ifPresent(spans -> lines.add(withGutter(gutter, spans)));
         return lines;
+    }
+
+    private static Line indented(List<Span> spans) {
+        return withGutter(Span.raw(" "), spans);
     }
 
     private static Line withGutter(Span gutter, List<Span> spans) {
@@ -2736,7 +2740,37 @@ public final class AppView {
             case HEADING -> Style.EMPTY.bold().fg(theme.accent());
             case CODE -> theme.label();
             case QUOTE -> Style.EMPTY.italic();
-            case TEXT -> Style.EMPTY;
+            case TEXT, ALERT_TITLE, ALERT -> Style.EMPTY;
+        };
+    }
+
+    /**
+     * A row of laid out Markdown, as spans. An alert's bar and label take its colour, as on GitHub; its text stays plain.
+     * Without colour the heavy bar and the bold label still set it apart.
+     */
+    private List<Span> rowSpans(CommentText.Row row, String text) {
+        if (row.alert().isEmpty() || !text.startsWith(CommentText.ALERT_BAR.strip())) {
+            return List.of(Span.styled(text, rowStyle(row.kind())));
+        }
+        Style bar = Style.EMPTY.fg(alertColor(row.alert().get()));
+        int cut = Math.min(text.length(), CommentText.ALERT_BAR.length());
+        if (row.kind() == CommentText.Kind.ALERT_TITLE) {
+            return List.of(Span.styled(text.substring(0, cut), bar), Span.styled(text.substring(cut), bar.bold()));
+        }
+        return List.of(Span.styled(text.substring(0, cut), bar), Span.raw(text.substring(cut)));
+    }
+
+    private List<Span> rowSpans(CommentText.Row row) {
+        return rowSpans(row, row.text());
+    }
+
+    private Color alertColor(CommentText.Alert alert) {
+        return switch (alert) {
+            case NOTE -> theme.accent();
+            case TIP -> theme.success();
+            case IMPORTANT -> theme.merged();
+            case WARNING -> theme.warning();
+            case CAUTION -> theme.error();
         };
     }
 
@@ -4486,8 +4520,7 @@ public final class AppView {
                 Span.raw(" "), Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(about, theme.label()))));
         List<Line> text = new ArrayList<>();
         for (CommentText.Row row : rows.subList(start, end)) {
-            Style style = rowStyle(row.kind());
-            text.add(Line.from(Span.raw(" "), Span.styled(row.text(), style)));
+            text.add(indented(rowSpans(row)));
         }
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -5958,13 +5991,13 @@ public final class AppView {
             elements.add(lines(List.of(pending("Reading the file"))));
         } else if (file.laidOut()) {
             List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width));
-            String where = file.commit().isPresent() ? " · README on GitHub" : "";
+            String where = file.commit().isPresent() ? " · on GitHub" : "";
             elements.add(lineElement(line(" " + file.path() + where + " · read-only", theme.label())));
             int start = Math.min(Math.max(0, file.scroll()), Math.max(0, rows.size() - visible));
             int end = Math.min(rows.size(), start + visible);
             List<Line> shown = new ArrayList<>();
             for (CommentText.Row row : rows.subList(start, end)) {
-                shown.add(Line.from(Span.raw(" "), Span.styled(row.text(), rowStyle(row.kind()))));
+                shown.add(indented(rowSpans(row)));
             }
             elements.add(lines(shown));
             position = rows.size() > visible ? "  rows %d–%d of %d".formatted(start + 1, end, rows.size()) : "";

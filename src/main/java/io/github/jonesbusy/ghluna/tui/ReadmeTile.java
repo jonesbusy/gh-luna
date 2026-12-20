@@ -40,11 +40,6 @@ public record ReadmeTile(
         return new ReadmeTile(read, readme, failure, scroll, value);
     }
 
-    /** Whether {@code path} is the README shown: Enter lays it out when it is Markdown. */
-    public boolean isReadme(String path) {
-        return readme.filter(found -> found.path().equals(path)).isPresent();
-    }
-
     /** Whether the README is laid out from Markdown rather than shown as plain text. */
     public boolean markdown() {
         return readme.filter(found -> Readmes.markdown(found.path())).isPresent();

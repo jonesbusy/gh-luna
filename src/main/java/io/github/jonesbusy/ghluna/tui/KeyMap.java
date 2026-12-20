@@ -218,7 +218,7 @@ public final class KeyMap {
     public static final List<Hint> BRANCH_DELETE_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "delete"), new Hint("esc", "back"));
 
-    /** A file of the clone: e edits it. The README, laid out, has no columns. */
+    /** A file of the clone: e edits it. A Markdown file, laid out, has no columns. */
     public static List<Hint> fileHints(boolean markdown) {
         List<Hint> hints = new ArrayList<>(List.of(
                 new Hint("e", "edit"), new Hint("b", "blame"), new Hint("↑↓", "scroll"), new Hint("pgup/dn", "page")));
@@ -230,7 +230,7 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
-    /** A file read from GitHub: no clone to edit it in, and o opens it there. The README, laid out, has no columns. */
+    /** A file read from GitHub: no clone to edit it in, and o opens it there. A Markdown file, laid out, has no columns. */
     public static List<Hint> remoteFileHints(boolean markdown) {
         List<Hint> hints =
                 new ArrayList<>(List.of(new Hint("o", "github"), new Hint("b", "blame"), new Hint("↑↓", "scroll")));

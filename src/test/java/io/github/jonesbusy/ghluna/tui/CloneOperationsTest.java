@@ -179,6 +179,8 @@ class CloneOperationsTest {
     @Test
     void theFileViewerScrollsAndShiftsAndClosesWithEsc() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        // A Markdown file is laid out and has no columns: a plain file shows its lines as they are
+        model.onFiles(model.state().open().requestId(), List.of("notes.txt", "src/App.java"));
         model.update(Command.MOVE_DOWN);
         Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
         String text = String.join(
