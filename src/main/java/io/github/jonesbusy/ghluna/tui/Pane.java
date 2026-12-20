@@ -42,12 +42,25 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
      * frame and every key, so a list of thousands is filtered and sorted once until it or the filter changes.
      */
     public List<WorkItem> rows() {
-        return Rows.of(allRows(), filter, found.itemsFor(filter.keyword()));
+        return Rows.of(allRows(), shownFilter(), found.itemsFor(filter.keyword()));
     }
 
     /** How many items are left out only because they are stale. */
     public int staleHidden() {
-        return Rows.staleHidden(allRows(), filter, found.itemsFor(filter.keyword()));
+        return Rows.staleHidden(allRows(), shownFilter(), found.itemsFor(filter.keyword()));
+    }
+
+    /** Whether GitHub's search answered the keyword: its items show, and the list grows by reading more of them. */
+    public boolean searchShown() {
+        return found.shownFor(filter.keyword());
+    }
+
+    /**
+     * The filter the rows go through: stale items are hidden as the list opens, but not among what was searched for on
+     * purpose.
+     */
+    private ListFilter shownFilter() {
+        return searchShown() && filter.hideStale() ? filter.toggledStale() : filter;
     }
 
     /**
@@ -70,6 +83,24 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
     /** The answer to the search {@code requestId}, the cursor on the item it was on. */
     public Pane searched(long requestId, Items answer) {
         return anchored(new Pane(items, cursor, filter, growing, found.answered(requestId, answer)));
+    }
+
+    /**
+     * Whether the pages after what GitHub's search found should be read now: it found more, and the cursor is within
+     * {@link #LOOKAHEAD} rows of the end, as for the list's own pages ({@link #wantsMore}).
+     */
+    public boolean wantsMoreFound() {
+        return searchShown() && found.canGrow() && clampedCursor() >= rows().size() - LOOKAHEAD;
+    }
+
+    /** The pages after what GitHub's search found are being read under {@code requestId}. */
+    public Pane growingFound(long requestId) {
+        return new Pane(items, cursor, filter, growing, found.growing(requestId));
+    }
+
+    /** The answer to the read {@code requestId} of more of what GitHub found: added at the end, the cursor where it was. */
+    public Pane grownFound(long requestId, Items answer) {
+        return anchored(new Pane(items, cursor, filter, growing, found.grown(requestId, answer)));
     }
 
     /** {@code change} applied to every item, those GitHub's search found included, as after a change made here. */
@@ -129,6 +160,7 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
      */
     public boolean wantsMore() {
         return growing.isEmpty()
+                && !searchShown()
                 && items instanceof Items.Ready ready
                 && ready.canGrow()
                 && clampedCursor() >= rows().size() - LOOKAHEAD;

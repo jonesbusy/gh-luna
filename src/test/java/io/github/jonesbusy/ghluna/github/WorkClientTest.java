@@ -921,4 +921,23 @@ class WorkClientTest {
 
         assertEquals(SEARCH_RESET, limited.resetAt());
     }
+
+    @Test
+    void aRepositorySearchReadsFromTheAskedPageAndStopsAtAShortOne() throws IOException {
+        StringBuilder items = new StringBuilder();
+        for (int number = 1; number <= 3; number++) {
+            items.append(number > 1 ? "," : "").append(pullJson(number, "Crash " + number, false, null));
+        }
+        bodies.put(
+                "/search/issues&page=2",
+                "{\"total_count\":103,\"incomplete_results\":false,\"items\":[" + items + "]}");
+
+        WorkClient.Listed found = client(Optional.of(TOKEN)).find("repo:octocat/gh-luna is:pr crash", 2, 3);
+
+        assertEquals(1, queries.size(), "a short page is the last: " + queries);
+        assertTrue(queries.getFirst().contains("page=2"), queries.getFirst());
+        assertEquals(2, found.pages());
+        assertEquals(3, found.items().size());
+        assertFalse(found.more());
+    }
 }

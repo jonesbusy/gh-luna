@@ -104,11 +104,14 @@ for open items only unless `c` lists closed ones too. Some differences remain:
   they are.
 - `is:stale`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking` and `repo:` are gh-luna's own:
   they are left out of the search and checked on what GitHub found. A keyword made of these only is not searched.
-- Stale results are hidden as stale items of the list are: `h` shows them.
+- Stale items are hidden only as the list opens: once GitHub answered, every match shows, stale or not.
 
-GitHub's search gives the 100 most recently updated results, and the tab says how many it found in all: narrow the
-keyword to reach the others. Another keyword shows the list's own matches until `Enter` searches it, and `Esc` gives
-the list back as it was. `r` and `c` search again with the list. Search results are not saved. GitHub allows 30
+GitHub's search gives its results 100 at a time, the most recently updated first. As the cursor nears the end, the
+next 100 are read, as the list reads its own older pages, and the tile says how many are read of what GitHub found
+(`200 of 1271 found on GitHub`). GitHub's search lists no more than 1000: narrow the keyword to reach the others.
+Another keyword shows the list's own matches until `Enter` searches it, and `Esc` gives
+the list back as it was. `r` searches again as far as you scrolled, and `c` from the start, with the
+list. Search results are not saved. GitHub allows 30
 searches a minute: when they are spent, the tab says until when.
 
 ## Stale items

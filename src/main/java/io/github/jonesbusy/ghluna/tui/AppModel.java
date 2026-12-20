@@ -142,9 +142,12 @@ public final class AppModel {
 
         /**
          * GitHub's search for the keyword of the pull requests or issues tab, {@code terms} as {@link RepoSearch#terms}
-         * makes them, reported through {@link #onSearchWork}. Read-only.
+         * makes them: {@code count} pages from page {@code from}, reported through {@link #onSearchWork}. From the first
+         * page it is a new search, which replaces what was found; from a later one, the pages after what was found.
+         * Read-only.
          */
-        record SearchWork(long requestId, RepoRef repo, boolean pullRequests, String terms) implements Effect {}
+        record SearchWork(long requestId, RepoRef repo, boolean pullRequests, String terms, int from, int count)
+                implements Effect {}
 
         /**
          * The dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
@@ -3060,11 +3063,11 @@ public final class AppModel {
             return Optional.empty();
         }
         stopTyping();
-        return Optional.of(searchList(pullRequests));
+        return Optional.of(searchList(pullRequests, 1));
     }
 
-    /** Asks GitHub's search for the keyword of the pull requests or the issues tab. */
-    private Effect searchList(boolean pullRequests) {
+    /** Asks GitHub's search for the first {@code pages} pages of what it finds for the keyword of a tab. */
+    private Effect searchList(boolean pullRequests, int pages) {
         OpenRepo open = state.open();
         RepoWork work = open.work();
         Pane pane = pullRequests ? work.pulls() : work.issues();
@@ -3072,47 +3075,86 @@ public final class AppModel {
         Pane searching = pane.searching(id);
         setOpen(open.withWork(
                 pullRequests ? work.withPanes(searching, work.issues()) : work.withPanes(work.pulls(), searching)));
-        return new Effect.SearchWork(
-                id,
-                open.repo(),
+        return new Effect.SearchWork(id, open.repo(), pullRequests, searchTerms(pane, pullRequests), 1, pages);
+    }
+
+    /** The keyword of a tab as GitHub search terms, in the repository and the state the tab lists. */
+    private String searchTerms(Pane pane, boolean pullRequests) {
+        RepoWork work = state.open().work();
+        return RepoSearch.terms(
+                pane.filter().keyword(),
+                state.open().repo(),
                 pullRequests,
-                RepoSearch.terms(
-                        pane.filter().keyword(),
-                        open.repo(),
-                        pullRequests,
-                        pullRequests ? work.closedPulls() : work.closedIssues()));
+                pullRequests ? work.closedPulls() : work.closedIssues());
+    }
+
+    /**
+     * The next page of what GitHub's search found for the keyword of the tab on screen, when its cursor nears the end
+     * of the rows and GitHub found more: while what it found shows, the list grows by it rather than by its own pages.
+     */
+    private Optional<Effect> growFound(boolean pullRequests) {
+        RepoWork work = state.open().work();
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        if (!pane.wantsMoreFound()) {
+            return Optional.empty();
+        }
+        long id = nextId();
+        Pane growing = pane.growingFound(id);
+        setOpen(state.open()
+                .withWork(
+                        pullRequests ? work.withPanes(growing, work.issues()) : work.withPanes(work.pulls(), growing)));
+        return Optional.of(new Effect.SearchWork(
+                id,
+                state.open().repo(),
+                pullRequests,
+                searchTerms(pane, pullRequests),
+                pane.found().pages() + 1,
+                1));
     }
 
     /**
      * GitHub's search asked again for each tab that shows what it found for its keyword, as its list is read again: the
      * found items stay until the answer replaces them.
      */
-    private List<Effect> searchesAgain(boolean pulls, boolean issues) {
+    private List<Effect> searchesAgain(boolean pulls, boolean issues, boolean sameDepth) {
         List<Effect> effects = new ArrayList<>();
         RepoWork work = state.open().work();
         if (pulls && work.pulls().found().answers(work.pulls().filter().keyword())) {
-            effects.add(searchList(true));
+            effects.add(searchList(
+                    true, sameDepth ? Math.max(1, work.pulls().found().pages()) : 1));
         }
         if (issues && work.issues().found().answers(work.issues().filter().keyword())) {
-            effects.add(searchList(false));
+            effects.add(searchList(
+                    false, sameDepth ? Math.max(1, work.issues().found().pages()) : 1));
         }
         return effects;
     }
 
     /**
-     * What GitHub's search found for the keyword of a tab, unless a newer search replaced it. A failure stays on the
-     * tab: the list still shows the items it holds that match.
+     * What GitHub's search found for the keyword of a tab, unless a newer search replaced it: a new search from its
+     * first page, or the pages after what was found, added at the end. A failed search stays on the tab, where the list
+     * still shows the items it holds that match; a failed read of more pages says why on the status line, and the next
+     * move near the end asks again.
      */
-    public void onSearchWork(long requestId, boolean pullRequests, Items answer) {
+    public void onSearchWork(long requestId, boolean pullRequests, int from, Items answer) {
         OpenRepo open = state.open();
         if (open == null) {
             return;
         }
         RepoWork work = open.work();
-        setOpen(open.withWork(
-                pullRequests
-                        ? work.withPanes(work.pulls().searched(requestId, answer), work.issues())
-                        : work.withPanes(work.pulls(), work.issues().searched(requestId, answer))));
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        boolean more = from > 1;
+        if (more && (pane.found().growing().isEmpty() || pane.found().growing().getAsLong() != requestId)) {
+            return;
+        }
+        Pane next = more ? pane.grownFound(requestId, answer) : pane.searched(requestId, answer);
+        OpenRepo changed =
+                open.withWork(pullRequests ? work.withPanes(next, work.issues()) : work.withPanes(work.pulls(), next));
+        if (more && answer instanceof Items.Failed failed) {
+            changed =
+                    changed.withNote(Optional.of(new Note(false, "Cannot search GitHub further: " + failed.message())));
+        }
+        setOpen(changed);
     }
 
     /** Enter on a repository tab: opens the selected pull request, or confirms what is proposed. Never starts a write. */
@@ -3376,7 +3418,7 @@ public final class AppModel {
                 issues ? pagesRead(work.pulls()) : WorkClient.FIRST_PAGES,
                 issues ? WorkClient.FIRST_PAGES : pagesRead(work.issues()),
                 false)));
-        effects.addAll(searchesAgain(!issues, issues));
+        effects.addAll(searchesAgain(!issues, issues, false));
         return effects.size() == 1 ? effects.getFirst() : new Effect.Batch(effects);
     }
 
@@ -4112,7 +4154,7 @@ public final class AppModel {
         if (open.path().isEmpty()) {
             effects.add(loadRemoteFiles(open.work().remote().branch()));
         }
-        effects.addAll(searchesAgain(true, true));
+        effects.addAll(searchesAgain(true, true, true));
         return new Effect.Batch(effects);
     }
 
@@ -4214,6 +4256,10 @@ public final class AppModel {
             return Effect.NONE;
         }
         boolean pullRequests = work.section() == Section.PULLS;
+        Optional<Effect> found = growFound(pullRequests);
+        if (found.isPresent()) {
+            return found.get();
+        }
         Pane pane = pullRequests ? work.pulls() : work.issues();
         if (!pane.wantsMore() || !(pane.items() instanceof Items.Ready ready)) {
             return Effect.NONE;

@@ -712,7 +712,7 @@ public final class GhLunaApp extends ToolkitApp {
     private void searchWork(AppModel.Effect.SearchWork search) {
         Items items;
         try {
-            items = shown(work.find(search.terms()));
+            items = shown(work.find(search.terms(), search.from(), search.count()));
         } catch (SearchLimited limited) {
             items = new Items.Failed("GitHub's search limit is spent until " + LIMIT_RESET.format(limited.resetAt()));
         } catch (SignInRequired needed) {
@@ -721,7 +721,7 @@ public final class GhLunaApp extends ToolkitApp {
             items = new Items.Failed(messageOf(failure));
         }
         Items answer = items;
-        post(() -> model.onSearchWork(search.requestId(), search.pullRequests(), answer));
+        post(() -> model.onSearchWork(search.requestId(), search.pullRequests(), search.from(), answer));
     }
 
     private void loadDashboard(AppModel.Effect.LoadDashboard load, WorkClient.Query query) {

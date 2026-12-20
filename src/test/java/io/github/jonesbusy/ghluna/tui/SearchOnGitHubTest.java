@@ -109,12 +109,11 @@ class SearchOnGitHubTest {
         Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
         assertEquals(List.of(10_250), shown(model));
 
-        model.onSearchWork(search.requestId(), false, found(issue(10_250, "Crash on start", 50), OLDER));
+        model.onSearchWork(search.requestId(), false, 1, found(issue(10_250, "Crash on start", 50), OLDER));
 
         assertEquals(List.of(10_250, 9_000), shown(model));
         String screen = screen(model);
-        assertTrue(screen.contains("148 found on GitHub"), screen);
-        assertTrue(screen.contains("GitHub found 148: the 2 updated last show."), screen);
+        assertTrue(screen.contains("2 of 148 found on GitHub"), screen);
     }
 
     @Test
@@ -122,7 +121,7 @@ class SearchOnGitHubTest {
         AppModel model = onIssues(true);
         type(model, "crash");
         Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
-        model.onSearchWork(search.requestId(), false, found(OLDER));
+        model.onSearchWork(search.requestId(), false, 1, found(OLDER));
 
         // Typing the same keyword again does not spend another search
         model.update(Command.START_FILTER);
@@ -135,7 +134,7 @@ class SearchOnGitHubTest {
         AppModel model = onIssues(true);
         type(model, "crash");
         Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
-        model.onSearchWork(search.requestId(), false, found(OLDER));
+        model.onSearchWork(search.requestId(), false, 1, found(OLDER));
 
         model.update(Command.START_FILTER);
         model.update(new Action.Type('x'));
@@ -159,16 +158,16 @@ class SearchOnGitHubTest {
         AppModel model = onIssues(true);
         type(model, "crash");
         Effect.SearchWork first = (Effect.SearchWork) model.update(Command.OPEN);
-        model.onSearchWork(first.requestId(), false, new Items.Failed("Server Error"));
+        model.onSearchWork(first.requestId(), false, 1, new Items.Failed("Server Error"));
         assertTrue(screen(model).contains("Cannot search GitHub: Server Error"), screen(model));
 
         // A failed search is asked again on Enter
         model.update(Command.START_FILTER);
         Effect.SearchWork again = assertInstanceOf(Effect.SearchWork.class, model.update(Command.OPEN));
-        model.onSearchWork(first.requestId(), false, found(OLDER));
+        model.onSearchWork(first.requestId(), false, 1, found(OLDER));
         assertEquals(List.of(10_250), shown(model));
 
-        model.onSearchWork(again.requestId(), false, found(OLDER));
+        model.onSearchWork(again.requestId(), false, 1, found(OLDER));
         assertEquals(List.of(10_250, 9_000), shown(model));
     }
 
@@ -177,7 +176,7 @@ class SearchOnGitHubTest {
         AppModel model = onIssues(true);
         type(model, "crash");
         Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
-        model.onSearchWork(search.requestId(), false, found(OLDER));
+        model.onSearchWork(search.requestId(), false, 1, found(OLDER));
 
         Effect.Batch refresh = assertInstanceOf(Effect.Batch.class, model.update(Command.REFRESH));
 
@@ -195,7 +194,7 @@ class SearchOnGitHubTest {
         AppModel model = onIssues(true);
         type(model, "crash");
         Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
-        model.onSearchWork(search.requestId(), false, found(OLDER));
+        model.onSearchWork(search.requestId(), false, 1, found(OLDER));
 
         Effect.Batch closed = assertInstanceOf(Effect.Batch.class, model.update(Command.CHANGE_SCOPE));
 
@@ -221,5 +220,106 @@ class SearchOnGitHubTest {
 
         assertEquals(
                 List.of(10_250), closed.rows().stream().map(WorkItem::number).toList());
+    }
+
+    /** A page of what GitHub's search found: issues numbered down from {@code first}, from page {@code page}. */
+    private static Items foundPage(int first, int count, int page, int total, long minutesAgo) {
+        List<WorkItem> items = new ArrayList<>();
+        for (int number = first; number > first - count; number--) {
+            items.add(issue(number, "Crash " + number, minutesAgo + first - number));
+        }
+        return new Items.Ready(items, Optional.empty(), true, page, false, OptionalInt.of(total));
+    }
+
+    @Test
+    void whatWasSearchedShowsEvenWhenStale() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+
+        // Two months without activity: hidden as stale in the list as it opens
+        model.onSearchWork(search.requestId(), false, 1, found(issue(8_000, "Crash in 2026", 60 * 24 * 60)));
+
+        assertEquals(List.of(10_250, 8_000), shown(model));
+        assertEquals(0, issues(model).staleHidden());
+        assertFalse(screen(model).contains("stale hidden"), screen(model));
+    }
+
+    @Test
+    void scrollingToTheEndOfWhatWasFoundReadsItsNextPage() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, 1, foundPage(5_000, 100, 1, 250, 400));
+
+        // The list does not read older pages of its own: what GitHub found reaches further
+        Effect.SearchWork more = assertInstanceOf(Effect.SearchWork.class, model.update(Command.END));
+        assertEquals(search.terms(), more.terms());
+        assertEquals(2, more.from());
+        assertEquals(1, more.count());
+        assertTrue(screen(model).contains("Reading more issues GitHub found"), screen(model));
+        assertEquals(Effect.NONE, model.update(Command.MOVE_UP), "one read at a time");
+
+        model.update(Command.END);
+        WorkItem selected = issues(model).selected().orElseThrow();
+        model.onSearchWork(more.requestId(), false, 2, foundPage(4_900, 100, 2, 250, 600));
+
+        assertEquals(201, shown(model).size());
+        assertEquals(selected, issues(model).selected().orElseThrow(), "the cursor stays on its issue");
+        assertTrue(screen(model).contains("200 of 250 found on GitHub"), screen(model));
+    }
+
+    @Test
+    void moreOfAnEarlierSearchIsDropped() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, 1, foundPage(5_000, 100, 1, 250, 400));
+        Effect.SearchWork more = (Effect.SearchWork) model.update(Command.END);
+
+        Effect.Batch refresh = (Effect.Batch) model.update(Command.REFRESH);
+        model.onSearchWork(more.requestId(), false, 2, foundPage(4_900, 100, 2, 250, 600));
+
+        assertEquals(101, shown(model).size());
+        Effect.SearchWork again = refresh.effects().stream()
+                .filter(Effect.SearchWork.class::isInstance)
+                .map(Effect.SearchWork.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, again.from());
+        assertEquals(1, again.count());
+    }
+
+    @Test
+    void aRefreshReadsAgainAsMuchOfWhatWasFoundAsWasRead() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, 1, foundPage(5_000, 100, 1, 250, 400));
+        Effect.SearchWork more = (Effect.SearchWork) model.update(Command.END);
+        model.onSearchWork(more.requestId(), false, 2, foundPage(4_900, 100, 2, 250, 600));
+
+        Effect.Batch refresh = (Effect.Batch) model.update(Command.REFRESH);
+
+        Effect.SearchWork again = refresh.effects().stream()
+                .filter(Effect.SearchWork.class::isInstance)
+                .map(Effect.SearchWork.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, again.from());
+        assertEquals(2, again.count());
+    }
+
+    @Test
+    void theSearchSaysWhenItListsNoMore() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+
+        model.onSearchWork(search.requestId(), false, 1, foundPage(5_000, 100, WorkClient.LAST_FOUND_PAGE, 5_000, 400));
+        model.update(Command.END);
+
+        assertTrue(
+                screen(model).contains("GitHub's search lists no more than 1000: narrow the keyword"), screen(model));
     }
 }

@@ -56,6 +56,7 @@ import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -451,6 +452,9 @@ public final class AppView {
      * reads them, or GitHub lists none further back. Nothing for a list that holds every item.
      */
     private Optional<Line> olderLine(Pane pane, Items.Ready ready, String noun) {
+        if (pane.searchShown()) {
+            return foundLine(pane.found(), noun);
+        }
         // A list read again whole says nothing here: it has no older items to wait for
         if (pane.growing().isPresent() || (ready.reading() && ready.more())) {
             return Optional.of(pending("Reading older " + noun));
@@ -462,6 +466,26 @@ public final class AppView {
             return Optional.of(line("↓ reads older " + noun, theme.label()));
         }
         return Optional.of(line("GitHub lists no older " + noun + " here: / narrows the newest", theme.label()));
+    }
+
+    /**
+     * The row under the last item while what GitHub's search found shows: more of it on its way, or reaching the end
+     * reads it, or the search lists no more. Nothing once every item found is read.
+     */
+    private Optional<Line> foundLine(Found found, String noun) {
+        if (found.growing().isPresent()) {
+            return Optional.of(pending("Reading more " + noun + " GitHub found"));
+        }
+        if (found.items().size() >= found.total()) {
+            return Optional.empty();
+        }
+        if (found.canGrow()) {
+            return Optional.of(line("↓ reads more " + noun + " GitHub found", theme.label()));
+        }
+        return Optional.of(line(
+                "GitHub's search lists no more than " + WorkClient.FOUND * WorkClient.LAST_FOUND_PAGE
+                        + ": narrow the keyword",
+                theme.label()));
     }
 
     // Tiles
@@ -654,12 +678,6 @@ public final class AppView {
                 return Optional.of(
                         warning("Cannot search GitHub: " + found.failure().get()));
             }
-            if (found.total() > found.items().size()) {
-                return Optional.of(line(
-                        "GitHub found " + found.total() + ": the "
-                                + found.items().size() + " updated last show. Narrow the keyword for the others.",
-                        theme.label()));
-            }
             return Optional.empty();
         }
         if (pane.filter().typing() && ready.more() && RepoSearch.searchable(keyword)) {
@@ -670,22 +688,17 @@ public final class AppView {
 
     /** Whether GitHub's search answered for the keyword, and found nothing more than the list holds. */
     private static boolean searchedAll(Pane pane) {
-        Found found = pane.found();
-        return found.answers(pane.filter().keyword())
-                && !found.isSearching()
-                && found.failure().isEmpty()
-                && pane.staleHidden() == 0;
+        return pane.searchShown();
     }
 
     /** The count of what GitHub's search found for the keyword, after the count of the list. */
     private static String foundNote(Pane pane) {
-        Found found = pane.found();
-        if (!found.answers(pane.filter().keyword())
-                || found.isSearching()
-                || found.failure().isPresent()) {
+        if (!pane.searchShown()) {
             return "";
         }
-        return " · " + found.total() + " found on GitHub";
+        Found found = pane.found();
+        String read = found.items().size() < found.total() ? found.items().size() + " of " : "";
+        return " · " + read + found.total() + " found on GitHub";
     }
 
     /** What a filtered list shows when nothing is left: why, and how to see the items again. */
