@@ -21,10 +21,12 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,6 +38,12 @@ import java.util.regex.Pattern;
 final class GitHubHttp {
 
     static final ObjectMapper JSON = new ObjectMapper();
+
+    /**
+     * Requests one list sends at once at most. A long conversation is read whole and side by side, but a thread of
+     * thousands of comments must stay well under GitHub's limit of a hundred concurrent requests.
+     */
+    static final int MAX_CONCURRENT = 20;
 
     /** How long one answer may take; a fork sync gets more, since GitHub merges before it answers. */
     static final Duration TIMEOUT = Duration.ofSeconds(30);
@@ -191,7 +199,8 @@ final class GitHubHttp {
 
     /**
      * Blocking. Every entry of a paged list, in GitHub's order: the first page names the last one in its {@code Link}
-     * header, and the pages after it are read side by side, up to {@code maxPages}.
+     * header, and the pages after it are read side by side, {@link #MAX_CONCURRENT} at most at once, up to {@code
+     * maxPages}.
      */
     JsonNode every(String path, int perPage, int maxPages) throws IOException {
         String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
@@ -205,17 +214,28 @@ final class GitHubHttp {
         if (last <= 1) {
             return all;
         }
+        Semaphore slots = new Semaphore(MAX_CONCURRENT);
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<JsonNode>> pages = new ArrayList<>();
             for (int page = 2; page <= last; page++) {
                 String next = first + "&page=" + page;
-                pages.add(pool.submit(() -> send("GET", next, Optional.empty())));
+                pages.add(pool.submit(() -> limited(slots, () -> send("GET", next, Optional.empty()))));
             }
             for (Future<JsonNode> page : pages) {
                 join(page).forEach(all::add);
             }
         }
         return all;
+    }
+
+    /** A call that waits for one of the {@code slots} first, so only so many run at once. */
+    static <T> T limited(Semaphore slots, Callable<T> call) throws Exception {
+        slots.acquire();
+        try {
+            return call.call();
+        } finally {
+            slots.release();
+        }
     }
 
     /** The answer of a call run on another thread, with its own exception, so callers see what a direct call throws. */

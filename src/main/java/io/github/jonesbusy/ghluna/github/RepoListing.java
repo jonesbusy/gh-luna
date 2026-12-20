@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Outcome of listing the repositories the token can reach. */
 public sealed interface RepoListing {
@@ -26,20 +27,31 @@ public sealed interface RepoListing {
 
     /**
      * The token's owner and every repository they can reach: their own, collaborator repositories and organisation
-     * repositories where the token has access.
+     * repositories where the token has access. {@code notice} is set when GitHub could not answer and the list is the
+     * one saved before, or stops partway.
      */
     record Listed(
             String login,
             String tokenSource,
             List<RepoRef> repos,
             Map<RepoRef, RepoFlags> flags,
-            Map<RepoRef, Instant> pushed)
+            Map<RepoRef, Instant> pushed,
+            Optional<String> notice)
             implements RepoListing, Found {
 
         public Listed {
             repos = List.copyOf(repos);
             flags = Map.copyOf(flags);
             pushed = Map.copyOf(pushed);
+        }
+
+        public Listed(
+                String login,
+                String tokenSource,
+                List<RepoRef> repos,
+                Map<RepoRef, RepoFlags> flags,
+                Map<RepoRef, Instant> pushed) {
+            this(login, tokenSource, repos, flags, pushed, Optional.empty());
         }
 
         public Listed(String login, String tokenSource, List<RepoRef> repos, Map<RepoRef, RepoFlags> flags) {

@@ -83,6 +83,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -526,6 +527,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
             case AppModel.Effect.LoadReleases load ->
                 Thread.ofVirtual().name("gh-luna-releases").start(() -> loadReleases(load));
+            case AppModel.Effect.LoadMoreReleases load ->
+                Thread.ofVirtual().name("gh-luna-more-releases").start(() -> loadMoreReleases(load));
             case AppModel.Effect.LoadRelease load ->
                 Thread.ofVirtual().name("gh-luna-release").start(() -> loadRelease(load));
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
@@ -593,11 +596,13 @@ public final class GhLunaApp extends ToolkitApp {
         List<CloneFinder.LocalClone> found = locals;
         post(() -> model.onLocals(load.requestId(), found));
 
-        // The organisation list is small, so it comes before the scope's repositories. A local scope asks GitHub for
-        // nothing.
+        // The organisation list is asked beside the scope's repositories, which then show their saved copy at once. A
+        // local scope asks GitHub for nothing.
         if (!(load.scope() instanceof RepoScope.Local)) {
-            RepoListing owners = safely(lister::owners);
-            post(() -> model.onOwners(load.requestId(), owners));
+            Thread.ofVirtual().name("gh-luna-owners").start(() -> {
+                RepoListing owners = safely(lister::owners);
+                post(() -> model.onOwners(load.requestId(), owners));
+            });
         }
 
         RepoListing listing = safely(() ->
@@ -1453,16 +1458,43 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    /** The releases, reported as their pages arrive: each report replaces the list the tab shows. */
     private void loadReleases(AppModel.Effect.LoadReleases load) {
         try {
-            List<Release> found = releases.releases(load.repo());
-            post(() -> run(model.onReleases(load.requestId(), found)));
+            releases.releases(load.repo(), load.pages(), listed -> {
+                Optional<String> saved = listed.failure()
+                        .map(reason -> listed.savedAt()
+                                .map(savedAt -> "Saved copy from " + SAVED_AT.format(savedAt) + ": " + reason)
+                                .orElse("GitHub stopped after "
+                                        + listed.releases().size() + ": " + reason));
+                ReleasesTab.Paging paging = new ReleasesTab.Paging(
+                        listed.pages(), listed.more(), listed.reading(), listed.total(), OptionalLong.empty());
+                post(() -> run(model.onReleases(load.requestId(), listed.releases(), saved, paging)));
+            });
         } catch (SignInRequired needed) {
             post(() -> model.onReleasesSignIn(load.requestId()));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReleasesFailure(load.requestId(), message));
         }
+    }
+
+    /** The next pages of releases, added to the end of the tab; a failure leaves the tab as it is and says why. */
+    private void loadMoreReleases(AppModel.Effect.LoadMoreReleases load) {
+        Optional<List<Release>> found = Optional.empty();
+        ReleasesTab.Paging after = ReleasesTab.Paging.NONE;
+        Optional<String> failure = Optional.empty();
+        try {
+            ReleasesClient.Listed listed = releases.moreReleases(load.repo(), load.after(), load.latest());
+            found = Optional.of(listed.releases());
+            after = new ReleasesTab.Paging(listed.pages(), listed.more(), false, listed.total(), OptionalLong.empty());
+        } catch (IOException | RuntimeException problem) {
+            failure = Optional.of(messageOf(problem));
+        }
+        Optional<List<Release>> answer = found;
+        ReleasesTab.Paging paging = after;
+        Optional<String> reason = failure;
+        post(() -> model.onMoreReleases(load.requestId(), load.listsId(), answer, paging, reason));
     }
 
     private void loadRelease(AppModel.Effect.LoadRelease load) {

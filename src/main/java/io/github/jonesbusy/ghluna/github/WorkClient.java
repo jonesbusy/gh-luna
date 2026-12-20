@@ -61,9 +61,6 @@ public class WorkClient {
      */
     public static final int LAST_PAGE = 99;
 
-    /** Pages asked side by side: enough to read a large list quickly, few enough to stay clear of abuse limits. */
-    static final int PARALLEL = 4;
-
     /**
      * How long a dashboard search is reused without asking GitHub. Search has no ETag and a quota of 30 requests a
      * minute, so a quick reopen would spend it again. The user's refresh key always asks.
@@ -130,12 +127,14 @@ public class WorkClient {
     private final GitHubHttp http;
     private final ListCache cache;
     private final int perPage;
+    private final PagedList paged;
 
     @Inject
     public WorkClient(TokenSource tokens, ListCache cache) {
         this.http = new GitHubHttp(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
         this.cache = cache;
         this.perPage = PER_PAGE;
+        this.paged = new PagedList(http, cache, PER_PAGE, LAST_PAGE);
     }
 
     WorkClient(Supplier<Optional<Token>> tokens, String endpoint, ListCache cache) {
@@ -147,6 +146,7 @@ public class WorkClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
         this.cache = cache;
         this.perPage = perPage;
+        this.paged = new PagedList(http, cache, perPage, LAST_PAGE);
     }
 
     /**
@@ -208,29 +208,7 @@ public class WorkClient {
      */
     public Listed morePages(RepoRef repo, boolean pullRequests, boolean closed, int after) throws IOException {
         Listing listing = pullRequests ? Listing.PULLS : Listing.ISSUES;
-        String path = listPath(repo, listing, closed);
-        Token token = http.token();
-        int from = after + 1;
-        int to = Math.min(LAST_PAGE, after + MORE_PAGES);
-        if (from > to) {
-            return new Listed(List.of(), Optional.empty(), Optional.empty(), true, after, false, OptionalInt.empty());
-        }
-        List<JsonNode> read = batch(token, path, from, to, List.of());
-        List<JsonNode> bodies = new ArrayList<>();
-        for (JsonNode body : read) {
-            bodies.add(body);
-            if (body.size() < perPage) {
-                break;
-            }
-        }
-        return new Listed(
-                pagedItems(bodies, repo, listing),
-                Optional.empty(),
-                Optional.empty(),
-                full(bodies),
-                after + bodies.size(),
-                false,
-                OptionalInt.empty());
+        return listed(paged.more(http.token(), listPath(repo, listing, closed), after, MORE_PAGES), repo, listing);
     }
 
     private String listPath(RepoRef repo, Listing listing, boolean closed) {
@@ -449,196 +427,26 @@ public class WorkClient {
     }
 
     /**
-     * Blocking. The first {@code pages} pages of a repository's list, until a page is not full. The first page is read
-     * alone and reported at once; the next ones are read {@link #PARALLEL} at a time and each batch is reported as it
-     * arrives, so the list grows on screen. Each page is saved and asked with its own ETag. With {@code showSaved}, the
-     * saved copy is reported first, and until GitHub's pages replace it, its own later pages fill the end of the list:
-     * the list on screen never shrinks while it is read. An item that moved between pages while they were read is
-     * listed once. When a page fails, the saved copy is shown with the reason; with no saved copy, the pages already
-     * read are, or the failure is thrown when there are none.
+     * Blocking. The first {@code pages} pages of a repository's list, read by {@link PagedList#read}: the first page at
+     * once, then batches side by side, each reported as it arrives. An item that moved between pages while they were
+     * read is listed once.
      */
     private void pages(
             String path, RepoRef repo, Listing listing, int pages, boolean showSaved, Consumer<Listed> reporter)
             throws IOException {
-        Token token = http.token();
-        int wanted = Math.max(1, Math.min(pages, LAST_PAGE));
-        List<ListCache.Entry> saved = new ArrayList<>();
-        for (int page = 1; page <= wanted; page++) {
-            Optional<ListCache.Entry> entry = cache.read(token, pagePath(path, page));
-            if (entry.isEmpty()) {
-                break;
-            }
-            saved.add(entry.get());
-            if (entry.get().body().size() < perPage) {
-                break;
-            }
-        }
-        if (showSaved && !saved.isEmpty()) {
-            reporter.accept(savedListed(saved, repo, listing, Optional.empty(), showSaved));
-        }
-        List<JsonNode> bodies = new ArrayList<>();
-        try {
-            AtomicReference<String> link = new AtomicReference<>();
-            bodies.add(fetch(token, pagePath(path, 1), savedPage(saved, 1), link));
-            int last = Math.min(wanted, lastPage(link.get()));
-            while (bodies.size() < last && bodies.getLast().size() >= perPage) {
-                if (showSaved) {
-                    reporter.accept(growing(bodies, saved, repo, listing));
-                }
-                int from = bodies.size() + 1;
-                for (JsonNode body : batch(token, path, from, Math.min(last, from + PARALLEL - 1), saved)) {
-                    bodies.add(body);
-                    if (body.size() < perPage) {
-                        break;
-                    }
-                }
-            }
-        } catch (IOException failure) {
-            if (!saved.isEmpty()) {
-                reporter.accept(savedListed(saved, repo, listing, Optional.of(messageOf(failure)), false));
-            } else if (!bodies.isEmpty()) {
-                // What was read stays; the end of the list reads the rest again
-                reporter.accept(new Listed(
-                        pagedItems(bodies, repo, listing),
-                        Optional.empty(),
-                        Optional.of(messageOf(failure)),
-                        true,
-                        bodies.size(),
-                        false,
-                        OptionalInt.empty()));
-            } else {
-                throw failure;
-            }
-            return;
-        }
-        reporter.accept(new Listed(
-                pagedItems(bodies, repo, listing),
-                Optional.empty(),
-                Optional.empty(),
-                full(bodies),
-                bodies.size(),
-                false,
-                OptionalInt.empty()));
+        paged.read(http.token(), path, pages, showSaved, read -> reporter.accept(listed(read, repo, listing)));
     }
 
-    /**
-     * The pages read so far, then the saved pages after them: the list as it will be once read, so it does not shrink to
-     * the first page and grow back.
-     */
-    private Listed growing(List<JsonNode> bodies, List<ListCache.Entry> saved, RepoRef repo, Listing listing) {
-        List<JsonNode> shown = new ArrayList<>(bodies);
-        saved.stream().skip(bodies.size()).map(ListCache.Entry::body).forEach(shown::add);
+    /** One report of the pages as a list of items. */
+    private static Listed listed(PagedList.Read read, RepoRef repo, Listing listing) {
         return new Listed(
-                pagedItems(shown, repo, listing),
-                Optional.empty(),
-                Optional.empty(),
-                true,
-                bodies.size(),
-                true,
+                pagedItems(read.bodies(), repo, listing),
+                read.savedAt(),
+                read.failure(),
+                read.more(),
+                read.pages(),
+                read.reading(),
                 OptionalInt.empty());
-    }
-
-    /**
-     * Pages {@code from} to {@code to}, asked side by side, in their order, up to the first that is not full. When one
-     * fails, the pages before it are returned; when the first fails, the failure is thrown.
-     */
-    private List<JsonNode> batch(Token token, String path, int from, int to, List<ListCache.Entry> saved)
-            throws IOException {
-        if (from == to) {
-            return List.of(fetch(token, pagePath(path, from), savedPage(saved, from)));
-        }
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<JsonNode>> asked = new ArrayList<>();
-            for (int page = from; page <= to; page++) {
-                String next = pagePath(path, page);
-                Optional<ListCache.Entry> entry = savedPage(saved, page);
-                asked.add(pool.submit(() -> fetch(token, next, entry)));
-            }
-            List<JsonNode> bodies = new ArrayList<>();
-            for (Future<JsonNode> page : asked) {
-                JsonNode body;
-                try {
-                    body = answer(page);
-                } catch (IOException | RuntimeException failure) {
-                    if (bodies.isEmpty()) {
-                        throw failure;
-                    }
-                    // The pages before it are kept; the next batch starts with the one that failed
-                    asked.forEach(later -> later.cancel(true));
-                    break;
-                }
-                bodies.add(body);
-                if (body.size() < perPage) {
-                    // The end of the list: the pages asked after it hold nothing, and a failure of one does not count
-                    asked.forEach(later -> later.cancel(true));
-                    break;
-                }
-            }
-            return bodies;
-        }
-    }
-
-    /** The saved copy of a page, or for a page past the saved ones, whatever the cache holds for it. */
-    private static Optional<ListCache.Entry> savedPage(List<ListCache.Entry> saved, int page) {
-        return page <= saved.size() ? Optional.of(saved.get(page - 1)) : Optional.empty();
-    }
-
-    /** A page read on another thread, with the exception a direct read throws. */
-    private static JsonNode answer(Future<JsonNode> page) throws IOException {
-        try {
-            return page.get();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException("The request to GitHub was interrupted", interrupted);
-        } catch (ExecutionException failure) {
-            if (failure.getCause() instanceof IOException io) {
-                throw io;
-            }
-            if (failure.getCause() instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IOException(failure.getCause());
-        }
-    }
-
-    /**
-     * The last page of a list, as the {@code Link} header of its first page names it, so no page past the end is asked.
-     * An unchanged first page (304, {@code null} here) has no header, and a large list names only its next page: both
-     * are read until a page is not full. A first page with no link is the only one.
-     */
-    private static int lastPage(String link) {
-        if (link == null || (!link.contains("rel=\"last\"") && GitHubHttp.hasNext(link))) {
-            return LAST_PAGE;
-        }
-        return link.contains("rel=\"last\"") ? GitHubHttp.lastPage(link) : 1;
-    }
-
-    /** The address of one page: the first is {@code path} itself, so its saved copy keeps its name. */
-    private static String pagePath(String path, int page) {
-        return page == 1 ? path : path + "&page=" + page;
-    }
-
-    /** A saved list, as old as its oldest page. {@code reading} says GitHub is being asked for it again. */
-    private Listed savedListed(
-            List<ListCache.Entry> saved, RepoRef repo, Listing listing, Optional<String> failure, boolean reading) {
-        List<JsonNode> bodies = saved.stream().map(ListCache.Entry::body).toList();
-        Instant oldest = saved.stream()
-                .map(ListCache.Entry::confirmedAt)
-                .min(Instant::compareTo)
-                .orElseThrow();
-        return new Listed(
-                pagedItems(bodies, repo, listing),
-                Optional.of(oldest),
-                failure,
-                full(bodies),
-                bodies.size(),
-                reading,
-                OptionalInt.empty());
-    }
-
-    /** True when the last page read was full: GitHub has more after it. */
-    private boolean full(List<JsonNode> bodies) {
-        return !bodies.isEmpty() && bodies.getLast().size() >= perPage;
     }
 
     /** The items of every page, each once: an item updated while the pages were read can show on two of them. */
@@ -706,31 +514,7 @@ public class WorkClient {
      * answer replaces the saved copy, unless a read started later saved its answer first.
      */
     private JsonNode fetch(Token token, String path, Optional<ListCache.Entry> saved) throws IOException {
-        return fetch(token, path, saved, new AtomicReference<>());
-    }
-
-    /** As {@link #fetch(Token, String, Optional)}, and sets {@code link} to the {@code Link} header of a 200 answer. */
-    private JsonNode fetch(Token token, String path, Optional<ListCache.Entry> saved, AtomicReference<String> link)
-            throws IOException {
-        Map<String, String> headers = saved.flatMap(ListCache.Entry::etag)
-                .map(etag -> Map.of("If-None-Match", etag))
-                .orElse(Map.of());
-        // Stamped before asking, so the cache can tell which of two overlapping reads is the newer
-        Instant now = Instant.now();
-        GitHubHttp.Response response = http.exchange(token, "GET", path, Optional.empty(), headers, GitHubHttp.TIMEOUT);
-        if (response.status() == 304 && saved.isPresent()) {
-            ListCache.Entry entry = saved.get();
-            cache.write(token, path, new ListCache.Entry(entry.etag(), now, entry.body()));
-            return entry.body();
-        }
-        if (response.status() != 200) {
-            // GitHub's message says why, such as a search rate limit
-            throw GitHubHttp.listFailure(response, path);
-        }
-        JsonNode body = response.json();
-        cache.write(token, path, new ListCache.Entry(response.etag(), now, body));
-        link.set(response.link().orElse(""));
-        return body;
+        return paged.fetch(token, path, saved);
     }
 
     private static boolean isRecent(Instant confirmedAt, Duration reuseFor) {
@@ -739,8 +523,7 @@ public class WorkClient {
     }
 
     private static String messageOf(IOException failure) {
-        String message = failure.getMessage();
-        return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
+        return PagedList.messageOf(failure);
     }
 
     /** Which endpoint a list came from: only search results say what each item is. */

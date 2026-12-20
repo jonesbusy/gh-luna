@@ -250,6 +250,45 @@ class LargeListTest {
     }
 
     @Test
+    void listingClosedIssuesShowsTheirPagesAsTheyArriveAndAddsNoOpenOnesMeanwhile() {
+        AppModel model = onALargeIssueList();
+
+        Effect.LoadWork load = assertInstanceOf(Effect.LoadWork.class, model.update(Command.CHANGE_SCOPE));
+
+        assertFalse(load.fresh(), "nothing changed on GitHub: the saved copy and the first page show at once");
+        // The open issues stay on screen until the closed ones arrive; older pages of another list must not join them
+        assertSame(Effect.NONE, model.update(Command.END));
+        model.onIssues(
+                load.requestId(),
+                new Items.Ready(issues(FIRST, 100), Optional.empty(), true, 1, true, OptionalInt.of(9000)));
+        assertSame(Effect.NONE, model.update(Command.MOVE_UP), "the first pages are still arriving");
+        model.onIssues(
+                load.requestId(),
+                new Items.Ready(
+                        issues(FIRST, FIRST),
+                        Optional.empty(),
+                        true,
+                        WorkClient.FIRST_PAGES,
+                        false,
+                        OptionalInt.of(9000)));
+        Effect.LoadMoreWork more = assertInstanceOf(Effect.LoadMoreWork.class, model.update(Command.END));
+        assertTrue(more.closed());
+    }
+
+    @Test
+    void aRefreshGitHubCannotAnswerKeepsTheListAndSaysWhy() {
+        AppModel model = onALargeIssueList();
+        model.update(Command.REFRESH);
+
+        model.onIssues(model.state().open().listsId(), new Items.Failed("Bad credentials"));
+
+        Items.Ready ready = assertInstanceOf(Items.Ready.class, issuePane(model).items());
+        assertEquals(FIRST, ready.items().size(), "a refresh never blanks the list");
+        assertEquals(Optional.of("Cannot refresh: Bad credentials"), ready.notice());
+        assertInstanceOf(Effect.LoadMoreWork.class, model.update(Command.END), "the list can still grow");
+    }
+
+    @Test
     void theTabCountsEveryIssueAndTheListSaysHowFarItReaches() {
         AppModel model = onALargeIssueList();
         String screen = screen(model);

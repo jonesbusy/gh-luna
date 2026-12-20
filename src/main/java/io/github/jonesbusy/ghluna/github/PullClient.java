@@ -33,6 +33,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 
 /**
@@ -1350,11 +1351,15 @@ public class PullClient {
         }
         Map<String, Comment.Moderation> found = new ConcurrentHashMap<>();
         Map<String, ReactionTally> reacted = new ConcurrentHashMap<>();
-        // GitHub takes a hundred ids per query: a long conversation asks in batches, side by side
+        // GitHub takes a hundred ids per query: a long conversation asks in batches, side by side, a few at a time
+        Semaphore slots = new Semaphore(GitHubHttp.MAX_CONCURRENT);
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int from = 0; from < ids.size(); from += NODES_LIMIT) {
                 List<String> batch = ids.subList(from, Math.min(from + NODES_LIMIT, ids.size()));
-                pool.submit(() -> moderation(batch, found, reacted));
+                pool.submit(() -> GitHubHttp.limited(slots, () -> {
+                    moderation(batch, found, reacted);
+                    return null;
+                }));
             }
         }
         return comments.stream()

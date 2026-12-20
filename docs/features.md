@@ -59,7 +59,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   GitHub's list leaves out is asked about once the list is in, and marked `✗ not on GitHub` when GitHub cannot find
   its repository. Each row marks a private repository with `private`, a fork with `fork` and an archived repository
   with `archived`, in words so they show without colour. The groups say where a repository was found
-  (`Cloned locally`, `Personal`, an organisation).
+  (`Cloned locally`, `Personal`, an organisation). GitHub's list is read 100 a page, eight pages side by side, so an
+  organisation of thousands of repositories is in within seconds, and it is saved: the next time, the saved list shows
+  at once while GitHub confirms it, which an unchanged list does without counting against your rate limit. When GitHub
+  cannot answer, the saved list stays and says how old it is.
 - **Filter and sort every list:** `/` filters with GitHub-style qualifiers (`label:bug -is:draft`), and `S` sorts by
   date, number, title, author, labels, repository or last push. See
   [Filtering and sorting](configuration.md#filtering-and-sorting).
@@ -79,11 +82,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   in. The pull requests and issues are read 100 at a time, the newest first: the first page shows at once, and the
   next ones are added as they arrive, up to 1000. On a list GitHub has more of, the tile says how far it reaches
   (`550 of 3047`), and moving the cursor near its end reads the next 500, without a key to press: the list grows as
-  you scroll, and the cursor stays on its item. A refresh reads again as many as you scrolled to. GitHub lists no
+  you scroll, and the cursor stays on its item. A refresh reads again as many as you scrolled to; when GitHub cannot
+  answer it, the list stays and says why. GitHub lists no
   further back than 9,900, and the last row says so. `/` and `S` work on the ones loaded; a filter that matches
   nothing says how far back it looked, and `↓` reads older ones. A pull request row shows its labels, author and
   branch in their own columns, an issue row its labels; the *Selected* tile under the list names every label. `c` on
-  the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too (each tab on its
+  the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too, its saved copy and
+  first page at once (each tab on its
   own); `c` again goes back to open ones only.
 - **Commit history:** `L` on the overview lists the commits of the default branch, newest first, with their short
   hash, signature (as in a pull request's commits), headline, author and age, whether the repository is cloned or not. GitHub sends
@@ -411,12 +416,17 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 ## Releases
 
-- **Releases tab (`5`):** the latest 30 releases, newest first: tag, name, whether it is the latest release (`✓`), a
+- **Releases tab (`5`):** the releases, newest first: tag, name, whether it is the latest release (`✓`), a
   pre-release (`!`) or a draft (`–`), and its age, with the selected release in full underneath. Drafts show only to
   users who can push. Enter shows its notes, then its files and the source code archives. The tab only reads: it never
   creates, edits or deletes a release.
+- **Many releases:** they are read 100 at a time, as the issues are: the first page shows at once, the next ones are
+  added as they arrive, up to 1000, and the tab counts every release (`1000 of 12703`). Moving the cursor near the end
+  reads the next 500; the cursor stays on its release, and `r` reads again as many as you scrolled to. GitHub lists
+  the newest 10,000 only, and the last row says so. The releases are saved, so the tab shows them at once next time.
+  `/` and `S` work on the ones loaded.
 - **From the inbox:** Enter on a release thread opens this tab on that release, its notes and files shown. One older
-  than the 30 listed is read by itself and added to the list. `Esc` closes the release onto the list, and `Esc` again
+  than the ones listed is read by itself and added to the list. `Esc` closes the release onto the list, and `Esc` again
   goes back to the inbox.
 - **Copy a download link:** `y` copies the link of the chosen file, or on the tab the link of the release under the
   cursor. gh-luna uses the system's clipboard command (`pbcopy`, `clip`, `clip.exe` under WSL, `wl-copy`, `xclip` or

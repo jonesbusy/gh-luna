@@ -45,7 +45,6 @@ import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.ReactionTally;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
-import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
@@ -368,10 +367,7 @@ public final class AppView {
             return work.actions().runs().map(runs -> " " + runCount(runs)).orElse("");
         }
         if (section == Section.RELEASES) {
-            return work.releases()
-                    .releases()
-                    .map(releases -> " " + releaseCount(releases))
-                    .orElse("");
+            return work.releases().releases().isPresent() ? " " + releaseCount(work.releases()) : "";
         }
         Pane pane = switch (section) {
             case OVERVIEW, ACTIONS, RELEASES -> null;
@@ -392,9 +388,22 @@ public final class AppView {
                 : " " + unread + (inbox.more() && unread == inbox.allRows().size() ? "+" : "");
     }
 
-    /** The number of releases as the tab shows it: 30+ when GitHub was asked for no more. */
-    private static String releaseCount(List<Release> releases) {
-        return releases.size() + (releases.size() == ReleasesClient.LIMIT ? "+" : "");
+    /** The number of releases as the tab shows it: GitHub's count when it gave one, a plus when it has more. */
+    private static String releaseCount(ReleasesTab tab) {
+        ReleasesTab.Paging paging = tab.paging();
+        if (paging.total().isPresent()) {
+            return String.valueOf(paging.total().getAsInt());
+        }
+        return tab.allRows().size() + (paging.more() ? "+" : "");
+    }
+
+    /** The releases listed out of GitHub's count, when the tab holds fewer: how far back it reaches. */
+    private static String listedReleases(ReleasesTab tab) {
+        ReleasesTab.Paging paging = tab.paging();
+        int listed = tab.allRows().size();
+        return paging.total().isPresent() && listed < paging.total().getAsInt()
+                ? listed + " of " + paging.total().getAsInt()
+                : releaseCount(tab);
     }
 
     /** The number of runs as the tab shows it: 30+ when GitHub was asked for no more. */
@@ -435,7 +444,8 @@ public final class AppView {
      * reads them, or GitHub lists none further back. Nothing for a list that holds every item.
      */
     private Optional<Line> olderLine(Pane pane, Items.Ready ready, String noun) {
-        if (pane.growing().isPresent() || ready.reading()) {
+        // A list read again whole says nothing here: it has no older items to wait for
+        if (pane.growing().isPresent() || (ready.reading() && ready.more())) {
             return Optional.of(pending("Reading older " + noun));
         }
         if (!ready.more()) {
@@ -537,8 +547,8 @@ public final class AppView {
         return switch (remote.get()) {
             case RepoListing.Partial partial ->
                 List.of(pending(partial.repos().size() + " repositories so far, still loading"));
-            case RepoListing.Listed listed ->
-                List.of(Line.from(
+            case RepoListing.Listed listed -> {
+                Line signedIn = Line.from(
                         Span.styled("✓ ", Style.EMPTY.fg(theme.success()).bold()),
                         Span.raw("signed in as "),
                         Span.styled(
@@ -546,7 +556,12 @@ public final class AppView {
                         Span.styled(
                                 " · " + listed.repos().size() + " repositories in this scope · token from "
                                         + listed.tokenSource(),
-                                theme.label())));
+                                theme.label()));
+                // A saved list GitHub could not confirm, or one it stopped giving partway, says so
+                yield listed.notice()
+                        .map(text -> List.of(signedIn, warning(text)))
+                        .orElse(List.of(signedIn));
+            }
             case RepoListing.NoToken ignored ->
                 List.of(
                         Line.from(
@@ -1292,23 +1307,37 @@ public final class AppView {
         } else if (releases.allRows().isEmpty()) {
             lines.add(line("No releases in this repository.", Style.EMPTY.bold()));
         } else if (releases.rows().isEmpty()) {
-            lines.add(line("Nothing matches \"" + releases.filter().keyword() + "\".", theme.label()));
+            // Releases GitHub has more of were only searched as far back as they reach
+            String reach =
+                    releases.paging().more() ? " in the " + releases.allRows().size() + " newest" : "";
+            lines.add(line("Nothing matches \"" + releases.filter().keyword() + "\"" + reach + ".", theme.label()));
+            olderReleases(releases).ifPresent(lines::add);
         } else {
             List<Release> rows = releases.rows();
             int cursor = releases.clampedCursor();
-            List<Line> shown = new ArrayList<>();
-            for (int index = 0; index < rows.size(); index++) {
-                shown.add(MouseMap.picking(
+            int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS - lines.size());
+            int start = windowStart(rows.size(), cursor, room);
+            Optional<Line> older = olderReleases(releases);
+            // The row about older releases takes the last row only once the window reaches the end
+            if (older.isPresent() && start + room >= rows.size() && room > 1) {
+                room--;
+                start = windowStart(rows.size(), cursor, room);
+            }
+            // Only the rows that fit are drawn: a tab can hold thousands of releases
+            for (int index = start; index < Math.min(rows.size(), start + room); index++) {
+                lines.add(MouseMap.picking(
                         releaseRow(rows.get(index), index == cursor, inner, now), Optional.empty(), index));
             }
-            int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS - lines.size());
-            lines.addAll(window(shown, cursor, room));
+            if (start + room >= rows.size() && room > 1) {
+                older.ifPresent(lines::add);
+            }
             selected = Optional.of(rows.get(cursor));
         }
-        String count =
-                releases.filter().keyword().isEmpty() || releases.releases().isEmpty()
-                        ? releases.releases().map(AppView::releaseCount).orElse("…")
-                        : releases.rows().size() + " of " + releaseCount(releases.allRows());
+        String count = releases.releases().isEmpty()
+                ? "…"
+                : releases.filter().keyword().isEmpty()
+                        ? listedReleases(releases)
+                        : releases.rows().size() + " of " + releases.allRows().size();
         String note = count
                 + (releases.sort() == ReleaseSort.NEWEST
                         ? ""
@@ -1316,6 +1345,24 @@ public final class AppView {
                 + (releases.loading() && releases.releases().isPresent() ? " ⋯" : "");
         Element list = tile("Releases", note, true, lines(lines)).fill();
         return (selected.isPresent() ? column(list, releaseDetail(selected.get(), now)) : column(list)).fill();
+    }
+
+    /**
+     * The row under the last release when GitHub has older ones: they are on their way, or reaching the end reads them,
+     * or GitHub lists none further back. Nothing when the tab holds every release.
+     */
+    private Optional<Line> olderReleases(ReleasesTab tab) {
+        ReleasesTab.Paging paging = tab.paging();
+        if (paging.growing().isPresent() || (paging.reading() && paging.more())) {
+            return Optional.of(pending("Reading older releases"));
+        }
+        if (!paging.more()) {
+            return Optional.empty();
+        }
+        if (paging.canGrow()) {
+            return Optional.of(line("↓ reads older releases", theme.label()));
+        }
+        return Optional.of(line("GitHub lists no older releases here: / narrows the newest", theme.label()));
     }
 
     /** A release: its kind, tag, name and age. */

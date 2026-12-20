@@ -51,7 +51,8 @@ confirm it.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.
-- **Releases:** notes, assets and download links copied to the clipboard.
+- **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
+  shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On
   the repository list, a change that is hard to take back waits until you type what it does (`delete 3 forks`).
 - **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort.

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.repo.RepoFlags;
@@ -14,17 +15,24 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Runs the real repository lister against a local fake API: no network, no real token. */
 class RepoListerTest {
 
     private static final Token TOKEN = new Token("fake-test-token", "GH_TOKEN");
+
+    @TempDir
+    Path cacheDir;
 
     private HttpServer server;
     private final List<String> requests = new ArrayList<>();
@@ -36,9 +44,15 @@ class RepoListerTest {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
+            String query =
+                    Optional.ofNullable(exchange.getRequestURI().getQuery()).orElse("");
             requests.add(exchange.getRequestMethod() + " " + path);
             int status;
             String body;
+            if (path.startsWith("/orgs/big")) {
+                big(exchange, path, query);
+                return;
+            }
             if (path.equals("/user")) {
                 status = userStatus;
                 body = user();
@@ -71,6 +85,121 @@ class RepoListerTest {
         server.start();
     }
 
+    /** Repositories of the organisation {@code big} in pages of {@link #SMALL}. */
+    private static final int SMALL = 3;
+
+    private int bigRepos;
+    private boolean bigFailing;
+    private final List<String> unchanged = new ArrayList<>();
+
+    /**
+     * The organisation {@code big}: {@link #bigRepos} repositories, the first page naming the last as GitHub does, each
+     * page with an ETag that answers 304 when sent back.
+     */
+    private void big(HttpExchange exchange, String path, String query) throws IOException {
+        if (path.equals("/orgs/big")) {
+            send(exchange, 200, "{\"login\":\"big\",\"id\":3,\"type\":\"Organization\"}");
+            return;
+        }
+        if (bigFailing) {
+            send(exchange, 502, "{\"message\":\"Server Error\"}");
+            return;
+        }
+        Matcher asked = Pattern.compile("(?:^|&)page=(\\d+)").matcher(query);
+        int page = asked.find() ? Integer.parseInt(asked.group(1)) : 1;
+        int last = (bigRepos + SMALL - 1) / SMALL;
+        String etag = "\"page-" + page + "\"";
+        exchange.getResponseHeaders().add("ETag", etag);
+        if (page == 1 && last > 1) {
+            exchange.getResponseHeaders()
+                    .add("Link", "<http://x/orgs/big/repos?per_page=" + SMALL + "&page=" + last + ">; rel=\"last\"");
+        }
+        if (etag.equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
+            unchanged.add(query);
+            exchange.sendResponseHeaders(304, -1);
+            exchange.close();
+            return;
+        }
+        List<String> nodes = new ArrayList<>();
+        for (int index = (page - 1) * SMALL; index < Math.min(bigRepos, page * SMALL); index++) {
+            nodes.add("{\"name\":\"repo-" + index + "\",\"owner\":{\"login\":\"big\"},\"fork\":" + (index == 0)
+                    + ",\"archived\":false,\"private\":false,\"pushed_at\":\"2026-12-01T10:00:00Z\"}");
+        }
+        send(exchange, 200, "[" + String.join(",", nodes) + "]");
+    }
+
+    private static void send(HttpExchange exchange, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private RepoLister smallPages() {
+        return new RepoLister(
+                () -> Optional.of(TOKEN),
+                () -> {},
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                new ListCache(cacheDir),
+                SMALL);
+    }
+
+    @Test
+    void aLargeOrganisationIsReadSideBySideAndShownAsItsPagesArrive() {
+        userStatus = 200;
+        bigRepos = 40;
+        List<RepoListing.Partial> partials = new ArrayList<>();
+
+        RepoListing listing = smallPages().list(new RepoScope.Owner("big"), partials::add);
+
+        RepoListing.Listed listed = assertInstanceOf(RepoListing.Listed.class, listing);
+        assertEquals(40, listed.repos().size());
+        assertEquals(new RepoRef("big", "repo-39"), listed.repos().getLast());
+        assertEquals(true, listed.flags().get(new RepoRef("big", "repo-0")).fork());
+        assertEquals(Optional.empty(), listed.notice());
+        assertEquals(SMALL, partials.getFirst().repos().size(), "the first page shows alone, at once");
+        assertEquals(true, partials.size() >= 2, "the next pages arrive in batches: " + partials.size());
+    }
+
+    @Test
+    void aSecondListShowsTheSavedCopyFirstAndAnUnchangedPageCostsNothing() {
+        userStatus = 200;
+        bigRepos = 40;
+        smallPages().list(new RepoScope.Owner("big"));
+        requests.clear();
+        List<RepoListing.Partial> partials = new ArrayList<>();
+
+        RepoListing listing = smallPages().list(new RepoScope.Owner("big"), partials::add);
+
+        assertEquals(40, partials.getFirst().repos().size(), "the saved copy shows before GitHub answers");
+        assertEquals(
+                true,
+                partials.stream().allMatch(partial -> partial.repos().size() == 40),
+                "the list never shrinks while GitHub confirms it");
+        assertEquals(
+                40, assertInstanceOf(RepoListing.Listed.class, listing).repos().size());
+        assertEquals(14, unchanged.size(), "every page was asked with its ETag: " + unchanged);
+        assertFalse(requests.contains("GET /orgs/big"), "the saved list says the owner is an organisation");
+    }
+
+    @Test
+    void aFailedListKeepsTheSavedCopyAndSaysWhy() {
+        userStatus = 200;
+        bigRepos = 7;
+        smallPages().list(new RepoScope.Owner("big"));
+        bigFailing = true;
+
+        RepoListing listing = smallPages().list(new RepoScope.Owner("big"));
+
+        RepoListing.Listed listed = assertInstanceOf(RepoListing.Listed.class, listing);
+        assertEquals(7, listed.repos().size());
+        String notice = listed.notice().orElseThrow();
+        assertEquals(true, notice.startsWith("Saved copy from "), notice);
+        assertEquals(true, notice.contains("Server Error"), notice);
+    }
+
     @AfterEach
     void stopServer() {
         server.stop(0);
@@ -78,7 +207,7 @@ class RepoListerTest {
 
     private RepoLister lister(Optional<Token> token) {
         return new RepoLister(
-                () -> token, "http://127.0.0.1:" + server.getAddress().getPort());
+                () -> token, "http://127.0.0.1:" + server.getAddress().getPort(), new ListCache(cacheDir));
     }
 
     private static String user() {
@@ -145,7 +274,9 @@ class RepoListerTest {
         assertEquals(
                 List.of(new RepoRef("octocat", "gh-luna"), new RepoRef("jenkins-infra", "plugin-modernizer")),
                 ((RepoListing.Listed) listing).repos());
-        assertEquals(List.of("GET /user", "GET /user/repos"), requests);
+        assertEquals(
+                List.of("GET /user", "GET /user/repos"),
+                requests.stream().sorted().toList());
     }
 
     @Test

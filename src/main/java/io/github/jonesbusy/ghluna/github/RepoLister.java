@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.github;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.RepoFlags;
@@ -8,22 +9,29 @@ import io.github.jonesbusy.ghluna.repo.RepoScope;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import org.kohsuke.github.GHFileNotFoundException;
 import org.kohsuke.github.GHMyself;
 import org.kohsuke.github.GHOrganization;
-import org.kohsuke.github.GHPerson;
-import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.HttpException;
-import org.kohsuke.github.PagedIterable;
 
 /**
  * Lists repositories for one scope (the signed-in user, one organisation or user, or everything) and the
@@ -35,24 +43,52 @@ public class RepoLister {
     /** GitHub's maximum page size, so a long list costs as few calls as possible. */
     static final int PAGE_SIZE = 100;
 
+    /**
+     * The last page GitHub lists by number: it gives the first ten thousand entries of a list, and answers 422 past
+     * them.
+     */
+    static final int LAST_PAGE = 100;
+
+    /**
+     * Pages asked side by side: the whole list is read, so more at once than for a list read as it is scrolled, still
+     * well under GitHub's limit on concurrent requests.
+     */
+    static final int PARALLEL = 8;
+
+    private static final String USER = "/user";
+
+    private static final DateTimeFormatter SAVED_AT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
+
     private final Supplier<Optional<Token>> tokens;
     private final Runnable rejected;
     private final String endpoint;
+    private final ListCache cache;
+    private final GitHubHttp http;
+    private final PagedList paged;
+    private final int perPage;
 
     @Inject
-    public RepoLister(TokenSource tokens) {
-        this(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
+    public RepoLister(TokenSource tokens, ListCache cache) {
+        this(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT, cache, PAGE_SIZE);
     }
 
-    RepoLister(Supplier<Optional<Token>> tokens, String endpoint) {
-        this(tokens, () -> {}, endpoint);
+    RepoLister(Supplier<Optional<Token>> tokens, String endpoint, ListCache cache) {
+        this(tokens, () -> {}, endpoint, cache, PAGE_SIZE);
     }
 
-    /** {@code rejected} runs when GitHub refuses the token, so the next call looks for a fresh one. */
-    RepoLister(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint) {
+    /**
+     * {@code rejected} runs when GitHub refuses the token, so the next call looks for a fresh one. {@code perPage} is
+     * small in a test, so it reads many pages.
+     */
+    RepoLister(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint, ListCache cache, int perPage) {
         this.tokens = tokens;
         this.rejected = rejected;
         this.endpoint = endpoint;
+        this.cache = cache;
+        this.perPage = perPage;
+        this.http = new GitHubHttp(tokens, rejected, endpoint);
+        this.paged = new PagedList(http, cache, perPage, LAST_PAGE, PARALLEL);
     }
 
     /** Lists the repositories of one scope. Blocking: call it off the UI thread. */
@@ -61,8 +97,11 @@ public class RepoLister {
     }
 
     /**
-     * As {@link #list(RepoScope)}, but reports the list after every page, so a long list can show while it loads.
-     * Each report is a {@link RepoListing.Partial}; the return value is the final {@link RepoListing.Listed}.
+     * As {@link #list(RepoScope)}, but reports the list as it grows, so a long list shows while it loads. The saved copy
+     * comes first, when there is one; then the first page, then batches of pages read side by side, each with the saved
+     * pages after it, so the list does not shrink while it is confirmed. Each report is a {@link RepoListing.Partial};
+     * the return value is the final {@link RepoListing.Listed}. Every page is saved and asked with its ETag: an
+     * unchanged list costs no rate limit.
      */
     public RepoListing list(RepoScope scope, Consumer<RepoListing.Partial> progress) {
         if (scope instanceof RepoScope.Local) {
@@ -73,49 +112,150 @@ public class RepoLister {
             return new RepoListing.NoToken();
         }
         Token value = token.get();
-        try {
-            GitHub github = GitHubConnection.open(endpoint, value);
-            GHMyself myself = github.getMyself();
-            String login = myself.getLogin();
-            PagedIterable<GHRepository> source;
-            switch (scope) {
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            // Asked beside the pages: the login saved last time labels the saved copy, shown before GitHub answers
+            Optional<String> savedLogin = cache.read(value, USER).map(entry -> loginOf(entry.body()));
+            Future<String> asked = pool.submit(() -> login(value));
+            Optional<String> path = switch (scope) {
                 case RepoScope.Local ignored -> throw new IllegalStateException("A local scope is never listed");
-                case RepoScope.Personal ignored ->
-                    source = myself.listRepositories(PAGE_SIZE, GHMyself.RepositoryListFilter.OWNER);
-                case RepoScope.Everything ignored -> source = myself.listRepositories(PAGE_SIZE);
-                case RepoScope.Owner owner -> {
-                    Optional<GHPerson> person = resolveOwner(github, owner.login());
-                    if (person.isEmpty()) {
-                        return new RepoListing.Failed("No organisation or user named " + owner.login());
-                    }
-                    source = person.get().listRepositories(PAGE_SIZE);
-                }
+                case RepoScope.Personal ignored -> Optional.of("/user/repos?type=owner&per_page=" + perPage);
+                case RepoScope.Everything ignored -> Optional.of("/user/repos?per_page=" + perPage);
+                case RepoScope.Owner owner -> ownerPath(value, owner.login());
+            };
+            if (path.isEmpty()) {
+                joined(asked);
+                return new RepoListing.Failed("No organisation or user named " + ((RepoScope.Owner) scope).login());
             }
-            List<RepoRef> repos = new ArrayList<>();
-            Map<RepoRef, RepoFlags> flags = new HashMap<>();
-            Map<RepoRef, Instant> pushed = new HashMap<>();
-            for (GHRepository repository : source) {
-                RepoRef ref = toRef(repository);
-                repos.add(ref);
-                RepoFlags found = new RepoFlags(repository.isFork(), repository.isArchived(), repository.isPrivate());
-                if (found.any()) {
-                    flags.put(ref, found);
+            AtomicReference<PagedList.Read> last = new AtomicReference<>();
+            paged.read(value, path.get(), paged.lastPage(), true, read -> {
+                if (!read.reading()) {
+                    last.set(read);
+                    return;
                 }
-                Optional.ofNullable(repository.getPushedAt()).ifPresent(at -> pushed.put(ref, at));
-                if (repos.size() % PAGE_SIZE == 0) {
-                    progress.accept(new RepoListing.Partial(login, value.source(), List.copyOf(repos), flags, pushed));
+                try {
+                    String login = savedLogin.isPresent() ? savedLogin.get() : joined(asked);
+                    progress.accept(partial(login, value, read.bodies()));
+                } catch (IOException failure) {
+                    // No login to show the pages with: the same failure ends the list once the read is over
                 }
+            });
+            String login = joined(asked);
+            PagedList.Read read = last.get();
+            RepoListing.Partial found = partial(login, value, read.bodies());
+            Optional<String> notice = read.failure()
+                    .map(reason -> read.savedAt()
+                            .map(savedAt -> "Saved copy from " + SAVED_AT.format(savedAt) + ": " + reason)
+                            .orElse("GitHub stopped after " + found.repos().size() + ": " + reason));
+            if (notice.isEmpty() && read.more()) {
+                notice = Optional.of("GitHub lists the first " + found.repos().size() + " only");
             }
-            return new RepoListing.Listed(login, value.source(), List.copyOf(repos), flags, pushed);
-        } catch (HttpException e) {
-            return failed(e, value);
+            return new RepoListing.Listed(
+                    login,
+                    value.source(),
+                    found.repos(),
+                    found.flags(),
+                    found.pushed(),
+                    notice.map(text -> text.replace(value.value(), "***")));
+        } catch (ViewerClient.RejectedTokenException e) {
+            return new RepoListing.Rejected(value.source());
         } catch (IOException e) {
             return new RepoListing.Failed(describe(e, value));
         } catch (RuntimeException e) {
-            // Page iteration wraps the HTTP error, so look for it in the causes to keep the status code
-            Optional<HttpException> http = causeOf(e, HttpException.class);
-            return http.isPresent() ? failed(http.get(), value) : new RepoListing.Failed(describe(e, value));
+            return new RepoListing.Failed(describe(e, value));
         }
+    }
+
+    /** The answer of a call run on another thread, with the exception a direct call throws. */
+    private static <T> T joined(Future<T> future) throws IOException {
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("The request to GitHub was interrupted", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException io) {
+                throw io;
+            }
+            if (e.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IOException(e.getCause());
+        }
+    }
+
+    /** The login of the token's user, saved so the next list shows its saved copy before GitHub answers. */
+    private String login(Token token) throws IOException {
+        JsonNode body = paged.fetch(token, USER, cache.read(token, USER));
+        String login = loginOf(body);
+        if (login.isEmpty()) {
+            throw new IOException("GitHub did not say who the token belongs to");
+        }
+        return login;
+    }
+
+    private static String loginOf(JsonNode user) {
+        return user.path("login").asText("");
+    }
+
+    /**
+     * The repositories of an organisation, or of a user when the login is not one; empty when neither exists or is
+     * visible. A list saved before says which it is without asking.
+     */
+    private Optional<String> ownerPath(Token token, String login) throws IOException {
+        String name = URLEncoder.encode(login, StandardCharsets.UTF_8);
+        String organisation = "/orgs/" + name + "/repos?per_page=" + perPage;
+        String user = "/users/" + name + "/repos?per_page=" + perPage;
+        if (cache.read(token, organisation).isPresent()) {
+            return Optional.of(organisation);
+        }
+        if (cache.read(token, user).isPresent()) {
+            return Optional.of(user);
+        }
+        for (String kind : List.of("/orgs/", "/users/")) {
+            GitHubHttp.Response response =
+                    http.exchange(token, "GET", kind + name, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+            if (response.ok()) {
+                return Optional.of(kind.equals("/orgs/") ? organisation : user);
+            }
+            if (response.status() != 404) {
+                throw GitHubHttp.listFailure(response, kind + name);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The repositories of the pages, each once: one created or renamed while they were read can be on two. */
+    private static RepoListing.Partial partial(String login, Token token, List<JsonNode> bodies) {
+        Set<RepoRef> seen = new HashSet<>();
+        List<RepoRef> repos = new ArrayList<>();
+        Map<RepoRef, RepoFlags> flags = new HashMap<>();
+        Map<RepoRef, Instant> pushed = new HashMap<>();
+        for (JsonNode body : bodies) {
+            for (JsonNode node : body) {
+                String owner = node.path("owner").path("login").asText("");
+                String name = node.path("name").asText("");
+                if (owner.isEmpty() || name.isEmpty()) {
+                    continue;
+                }
+                RepoRef ref = new RepoRef(owner, name);
+                if (!seen.add(ref)) {
+                    continue;
+                }
+                repos.add(ref);
+                RepoFlags found = new RepoFlags(
+                        node.path("fork").asBoolean(false),
+                        node.path("archived").asBoolean(false),
+                        node.path("private").asBoolean(false));
+                if (found.any()) {
+                    flags.put(ref, found);
+                }
+                Instant at = Json.instant(node, "pushed_at");
+                if (!Instant.EPOCH.equals(at)) {
+                    pushed.put(ref, at);
+                }
+            }
+        }
+        return new RepoListing.Partial(login, token.source(), repos, flags, pushed);
     }
 
     /** The organisations the signed-in user belongs to, for the scope dialog. */
@@ -143,19 +283,6 @@ public class RepoLister {
         }
     }
 
-    /** An organisation when the login is one, otherwise a user. Empty when neither exists or is visible. */
-    private static Optional<GHPerson> resolveOwner(GitHub github, String login) throws IOException {
-        try {
-            return Optional.of(github.getOrganization(login));
-        } catch (GHFileNotFoundException notAnOrganisation) {
-            try {
-                return Optional.of(github.getUser(login));
-            } catch (GHFileNotFoundException notAUser) {
-                return Optional.empty();
-            }
-        }
-    }
-
     private RepoListing failed(HttpException e, Token token) {
         IOException failure = GitHubConnection.failure(e, token);
         if (failure instanceof ViewerClient.RejectedTokenException) {
@@ -172,10 +299,6 @@ public class RepoLister {
             }
         }
         return Optional.empty();
-    }
-
-    private static RepoRef toRef(GHRepository repository) {
-        return new RepoRef(repository.getOwnerName(), repository.getName());
     }
 
     private static String describe(Exception e, Token token) {

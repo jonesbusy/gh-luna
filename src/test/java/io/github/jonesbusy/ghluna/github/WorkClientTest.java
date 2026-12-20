@@ -393,6 +393,23 @@ class WorkClientTest {
     }
 
     @Test
+    void olderPagesReadAgainSendTheirETagAndCostNothingWhenUnchanged() throws IOException {
+        issuePages(40);
+        String issues = "/repos/octocat/gh-luna/issues";
+        for (int page = WorkClient.FIRST_PAGES + 1; page <= WorkClient.FIRST_PAGES + WorkClient.MORE_PAGES; page++) {
+            etags.put(issues + "&page=" + page, "\"older-" + page + "\"");
+        }
+        smallPages().morePages(GH_LUNA, false, false, WorkClient.FIRST_PAGES);
+        ifNoneMatch.clear();
+
+        WorkClient.Listed again = smallPages().morePages(GH_LUNA, false, false, WorkClient.FIRST_PAGES);
+
+        assertEquals(WorkClient.MORE_PAGES * SMALL, again.items().size(), "a 304 answers with the saved page");
+        assertEquals(
+                WorkClient.MORE_PAGES, ifNoneMatch.size(), "each saved page is asked with its ETag: " + ifNoneMatch);
+    }
+
+    @Test
     void theNextPagesStopAtTheEndOfTheList() throws IOException {
         issuePages(12);
         bodies.put("/repos/octocat/gh-luna/issues&page=13", issuePage(1003, 3));
