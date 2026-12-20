@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import dev.tamboui.text.CharWidth;
+import dev.tamboui.widgets.syntax.TokenType;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -15,7 +16,8 @@ import java.util.regex.Pattern;
 /**
  * A comment body laid out for the terminal: the basic Markdown GitHub comments use, turned into plain lines wrapped to a
  * width. Headings, lists, quotes and fenced code keep their shape; links read as their text and address; HTML comments,
- * which bots use to hide metadata, are dropped. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
+ * which bots use to hide metadata, are dropped. Fenced code in a language the highlighter knows carries its tokens, and a
+ * {@code diff} block its added and removed lines, for the view to colour. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
  * behind a heavy bar, so they stand apart from a quote without colour. Nothing of the visible text is lost: a word or a
  * code line wider than the width is split, never cut.
  */
@@ -55,19 +57,51 @@ public final class CommentText {
     /** The bar in front of every row of an alert, heavier than a quote's. */
     public static final String ALERT_BAR = "┃ ";
 
-    /** @param alert which alert the row belongs to, for an {@link Kind#ALERT_TITLE} or {@link Kind#ALERT} row */
-    public record Row(String text, Kind kind, Optional<Alert> alert) {
+    /** What a piece of a code row is: a token of its language, or a line of a diff. */
+    public enum Tone {
+        PLAIN,
+        KEYWORD,
+        COMMENT,
+        STRING,
+        NUMBER,
+        TYPE,
+        ANNOTATION,
+        FUNCTION,
+        /** A diff's line that starts with {@code +}. */
+        ADDED,
+        /** A diff's line that starts with {@code -}. */
+        REMOVED,
+        /** A diff's {@code @@} line. */
+        HUNK,
+        /** A diff's file lines: {@code diff --git}, {@code index}, {@code ---} and {@code +++}. */
+        META
+    }
+
+    /** The next {@code length} characters of a row, in one tone. */
+    public record Run(int length, Tone tone) {}
+
+    /**
+     * @param alert which alert the row belongs to, for an {@link Kind#ALERT_TITLE} or {@link Kind#ALERT} row
+     * @param runs the tones of a code row from its start, none when the whole row reads in its kind's style
+     */
+    public record Row(String text, Kind kind, Optional<Alert> alert, List<Run> runs) {
 
         public Row(String text, Kind kind) {
-            this(text, kind, Optional.empty());
+            this(text, kind, Optional.empty(), List.of());
+        }
+
+        public Row(String text, Kind kind, Optional<Alert> alert) {
+            this(text, kind, alert, List.of());
         }
     }
 
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern HEADING = Pattern.compile("^#{1,6}\\s+(.*?)\\s*#*\\s*$");
     private static final Pattern BULLET = Pattern.compile("^(\\s*)[-*+]\\s+(.*)$");
+    private static final Pattern FENCE = Pattern.compile("^\\s*(`{3,}|~{3,})(.*)$");
     private static final Pattern NUMBERED = Pattern.compile("^(\\s*)(\\d+[.)])\\s+(.*)$");
     private static final Pattern TASK = Pattern.compile("^\\[([ xX])]\\s+(.*)$");
+    private static final String[] BULLETS = {"• ", "◦ ", "▪ "};
     private static final Pattern RULE = Pattern.compile("^\\s*([-*_])(\\s*\\1){2,}\\s*$");
     private static final Pattern IMAGE = Pattern.compile("!\\[([^]]*)]\\(([^)\\s]+)[^)]*\\)");
     private static final Pattern LINK = Pattern.compile("\\[([^]]+)]\\(([^)\\s]+)[^)]*\\)");
@@ -114,20 +148,41 @@ public final class CommentText {
         int room = Math.max(4, width);
         List<Row> rows = new ArrayList<>();
         String text = HTML_COMMENT.matcher(body == null ? "" : body).replaceAll("");
-        boolean code = false;
+        Optional<String> fence = Optional.empty();
+        String info = "";
+        int fenceIndent = 0;
+        List<String> code = new ArrayList<>();
         Optional<Alert> alert = Optional.empty();
         boolean alertCode = false;
+        // The hang of the list item above, so a line indented under it, or right after it, stays inside it
+        Optional<String> hang = Optional.empty();
+        boolean blank = false;
         for (String raw : text.replace("\r", "").split("\n", -1)) {
             String line = raw.replace("\t", "    ");
+            if (fence.isPresent()) {
+                if (closes(line, fence.get())) {
+                    code(code, info, room, rows);
+                    code.clear();
+                    fence = Optional.empty();
+                } else {
+                    int strip = 0;
+                    while (strip < fenceIndent && strip < line.length() && line.charAt(strip) == ' ') {
+                        strip++;
+                    }
+                    code.add(line.substring(strip));
+                }
+                continue;
+            }
             Matcher opened = ALERT.matcher(line.strip());
-            if (!code && opened.matches()) {
+            if (opened.matches()) {
                 alert = Optional.of(Alert.valueOf(opened.group(1).toUpperCase(Locale.ROOT)));
                 alertCode = false;
+                hang = Optional.empty();
                 rows.add(new Row(ALERT_BAR + alert.get().label(), Kind.ALERT_TITLE, alert));
                 continue;
             }
             if (alert.isPresent()) {
-                if (!code && line.stripLeading().startsWith(">")) {
+                if (line.stripLeading().startsWith(">")) {
                     String inside = line.stripLeading().substring(1);
                     inside = inside.startsWith(" ") ? inside.substring(1) : inside;
                     Optional<Alert> current = alert;
@@ -145,47 +200,52 @@ public final class CommentText {
                 }
                 alert = Optional.empty();
             }
-            if (line.strip().startsWith("```") || line.strip().startsWith("~~~")) {
-                code = !code;
-                continue;
-            }
-            if (code) {
-                split(line.isEmpty() ? " " : "  " + line, room).forEach(part -> rows.add(new Row(part, Kind.CODE)));
+            Matcher matcher = FENCE.matcher(line);
+            if (matcher.matches()
+                    && !(matcher.group(1).startsWith("`") && matcher.group(2).contains("`"))) {
+                fence = Optional.of(matcher.group(1));
+                info = matcher.group(2);
+                fenceIndent = line.length() - line.stripLeading().length();
+                if (!line.startsWith(" ")) {
+                    hang = Optional.empty();
+                }
                 continue;
             }
             if (line.isBlank()) {
                 if (!rows.isEmpty() && !rows.getLast().text().isEmpty()) {
                     rows.add(new Row("", Kind.TEXT));
                 }
+                blank = true;
                 continue;
             }
-            Matcher matcher;
+            boolean under = hang.isPresent() && (!blank || line.startsWith("  "));
+            blank = false;
+            Optional<Item> item;
             if ((matcher = HEADING.matcher(line.strip())).matches()) {
+                hang = Optional.empty();
                 wrap(inline(matcher.group(1)), "", "", room).forEach(part -> rows.add(new Row(part, Kind.HEADING)));
             } else if (RULE.matcher(line).matches()) {
+                hang = Optional.empty();
                 rows.add(new Row("─".repeat(Math.min(room, 40)), Kind.TEXT));
             } else if (line.stripLeading().startsWith(">")) {
+                hang = Optional.empty();
                 String quoted = line.stripLeading().replaceFirst("^(>\\s?)+", "");
                 wrap(inline(quoted), "│ ", "│ ", room).forEach(part -> rows.add(new Row(part, Kind.QUOTE)));
-            } else if ((matcher = BULLET.matcher(line)).matches()) {
-                String indent = nested(matcher.group(1));
-                String item = matcher.group(2);
-                Matcher task = TASK.matcher(item);
-                String mark = "• ";
-                if (task.matches()) {
-                    mark = task.group(1).isBlank() ? "☐ " : "☑ ";
-                    item = task.group(2);
-                }
-                wrap(inline(item), indent + mark, indent + "  ", room)
+            } else if ((item = item(line)).isPresent()) {
+                hang = Optional.of(item.get().rest());
+                wrap(inline(item.get().text()), item.get().first(), item.get().rest(), room)
                         .forEach(part -> rows.add(new Row(part, Kind.TEXT)));
-            } else if ((matcher = NUMBERED.matcher(line)).matches()) {
-                String indent = nested(matcher.group(1));
-                String number = matcher.group(2) + " ";
-                wrap(inline(matcher.group(3)), indent + number, indent + " ".repeat(number.length()), room)
+            } else if (under) {
+                wrap(inline(line.strip()), hang.get(), hang.get(), room)
                         .forEach(part -> rows.add(new Row(part, Kind.TEXT)));
             } else {
+                hang = Optional.empty();
                 wrap(inline(line.strip()), "", "", room).forEach(part -> rows.add(new Row(part, Kind.TEXT)));
             }
+        }
+        if (fence.isPresent()) {
+            // An unclosed fence runs to the end of the text, as on GitHub
+            code(code, info, room, rows);
         }
         while (!rows.isEmpty() && rows.getLast().text().isEmpty()) {
             rows.removeLast();
@@ -208,27 +268,158 @@ public final class CommentText {
         if (RULE.matcher(line).matches()) {
             return List.of(bar + "─".repeat(Math.max(1, Math.min(room, 40) - CharWidth.of(bar))));
         }
-        if ((matcher = BULLET.matcher(line)).matches()) {
-            String indent = bar + nested(matcher.group(1));
-            String item = matcher.group(2);
-            Matcher task = TASK.matcher(item);
-            String mark = "• ";
-            if (task.matches()) {
-                mark = task.group(1).isBlank() ? "☐ " : "☑ ";
-                item = task.group(2);
-            }
-            return wrap(inline(item), indent + mark, indent + "  ", room);
-        }
-        if ((matcher = NUMBERED.matcher(line)).matches()) {
-            String indent = bar + nested(matcher.group(1));
-            String number = matcher.group(2) + " ";
-            return wrap(inline(matcher.group(3)), indent + number, indent + " ".repeat(number.length()), room);
+        Optional<Item> item = item(line);
+        if (item.isPresent()) {
+            return wrap(
+                    inline(item.get().text()),
+                    bar + item.get().first(),
+                    bar + item.get().rest(),
+                    room);
         }
         if (line.stripLeading().startsWith(">")) {
             String quoted = line.stripLeading().replaceFirst("^(>\\s?)+", "");
             return wrap(inline(quoted), bar + "│ ", bar + "│ ", room);
         }
         return wrap(inline(line.strip()), bar, bar, room);
+    }
+
+    /**
+     * A list item: its mark ({@code •}, {@code ◦} or {@code ▪} by depth, or its number), then a box for a task.
+     *
+     * @param first what starts its first row
+     * @param rest what starts the rows it wraps onto, so they hang under its text
+     */
+    private record Item(String first, String rest, String text) {}
+
+    private static Optional<Item> item(String line) {
+        Matcher matcher;
+        String indent;
+        String mark;
+        String item;
+        if ((matcher = BULLET.matcher(line)).matches()) {
+            indent = nested(matcher.group(1));
+            mark = BULLETS[Math.min(BULLETS.length - 1, indent.length() / 2)];
+            item = matcher.group(2);
+        } else if ((matcher = NUMBERED.matcher(line)).matches()) {
+            indent = nested(matcher.group(1));
+            mark = matcher.group(2) + " ";
+            item = matcher.group(3);
+        } else {
+            return Optional.empty();
+        }
+        String rest = indent + " ".repeat(mark.length());
+        Matcher task = TASK.matcher(item);
+        if (task.matches()) {
+            mark += task.group(1).isBlank() ? "☐ " : "☑ ";
+            item = task.group(2);
+        }
+        return Optional.of(new Item(indent + mark, rest, item));
+    }
+
+    /** Whether {@code line} closes a fence opened by {@code fence}: the same mark, at least as long, and nothing after. */
+    private static boolean closes(String line, String fence) {
+        String stripped = line.strip();
+        int length = 0;
+        while (length < stripped.length() && stripped.charAt(length) == fence.charAt(0)) {
+            length++;
+        }
+        return length >= fence.length() && stripped.substring(length).isBlank();
+    }
+
+    /**
+     * The rows of a fenced code block, each line split rather than wrapped. A line keeps the tones of its language's
+     * tokens, or of a diff's lines, on every row it is split across.
+     */
+    private static void code(List<String> lines, String info, int room, List<Row> rows) {
+        String word = info.strip().split("\\s+", -1)[0].toLowerCase(Locale.ROOT);
+        boolean diff = word.equals("diff") || word.equals("patch");
+        Optional<List<List<CodeView.Token>>> tokens = diff || lines.isEmpty()
+                ? Optional.empty()
+                : CodeView.fenceLanguage(info).flatMap(language -> CodeView.tokens(String.join("\n", lines), language));
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (line.isEmpty()) {
+                rows.add(new Row(" ", Kind.CODE));
+                continue;
+            }
+            List<Run> runs = new ArrayList<>();
+            if (diff) {
+                runs.add(new Run(2, Tone.PLAIN));
+                runs.add(new Run(line.length(), diffTone(line)));
+            } else if (tokens.isPresent()) {
+                runs.add(new Run(2, Tone.PLAIN));
+                runs.addAll(runs(tokens.get().get(index), line));
+            }
+            int from = 0;
+            for (String part : split("  " + line, room)) {
+                rows.add(new Row(part, Kind.CODE, Optional.empty(), slice(runs, from, part.length())));
+                from += part.length();
+            }
+        }
+    }
+
+    private static Tone diffTone(String line) {
+        if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ")) {
+            return Tone.META;
+        }
+        if (line.startsWith("@@")) {
+            return Tone.HUNK;
+        }
+        return switch (line.charAt(0)) {
+            case '+' -> Tone.ADDED;
+            case '-' -> Tone.REMOVED;
+            default -> Tone.PLAIN;
+        };
+    }
+
+    /** The tones of a highlighted line; none when its tokens do not spell the line, so nothing is coloured amiss. */
+    private static List<Run> runs(List<CodeView.Token> tokens, String line) {
+        List<Run> runs = new ArrayList<>();
+        StringBuilder spelled = new StringBuilder();
+        for (CodeView.Token token : tokens) {
+            spelled.append(token.text());
+            Tone tone = tone(token.type());
+            if (!runs.isEmpty() && runs.getLast().tone() == tone) {
+                runs.set(
+                        runs.size() - 1,
+                        new Run(runs.getLast().length() + token.text().length(), tone));
+            } else if (!token.text().isEmpty()) {
+                runs.add(new Run(token.text().length(), tone));
+            }
+        }
+        if (!spelled.toString().equals(line)) {
+            return List.of(new Run(line.length(), Tone.PLAIN));
+        }
+        return runs;
+    }
+
+    private static Tone tone(TokenType type) {
+        return switch (type) {
+            case KEYWORD -> Tone.KEYWORD;
+            case COMMENT -> Tone.COMMENT;
+            case STRING -> Tone.STRING;
+            case NUMBER, CONSTANT -> Tone.NUMBER;
+            case TYPE -> Tone.TYPE;
+            case ANNOTATION, ATTRIBUTE -> Tone.ANNOTATION;
+            case FUNCTION, TAG -> Tone.FUNCTION;
+            case PLAIN, OPERATOR, PUNCTUATION -> Tone.PLAIN;
+        };
+    }
+
+    /** The runs that cover characters {@code from} to {@code from + length} of a line. */
+    static List<Run> slice(List<Run> runs, int from, int length) {
+        List<Run> sliced = new ArrayList<>();
+        int start = 0;
+        for (Run run : runs) {
+            int end = start + run.length();
+            int left = Math.max(start, from);
+            int right = Math.min(end, from + length);
+            if (right > left) {
+                sliced.add(new Run(right - left, run.tone()));
+            }
+            start = end;
+        }
+        return List.copyOf(sliced);
     }
 
     /** Links and images read as their text then their address; emphasis and code marks go. */

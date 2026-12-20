@@ -7,6 +7,8 @@ import dev.tamboui.text.CharWidth;
 import io.github.jonesbusy.ghluna.tui.CommentText.Alert;
 import io.github.jonesbusy.ghluna.tui.CommentText.Kind;
 import io.github.jonesbusy.ghluna.tui.CommentText.Row;
+import io.github.jonesbusy.ghluna.tui.CommentText.Run;
+import io.github.jonesbusy.ghluna.tui.CommentText.Tone;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -69,8 +71,103 @@ class CommentTextTest {
                         new Row("", Kind.TEXT),
                         new Row("│ quoted", Kind.QUOTE),
                         new Row("", Kind.TEXT),
-                        new Row("  int x = 1;", Kind.CODE)),
+                        new Row(
+                                "  int x = 1;",
+                                Kind.CODE,
+                                Optional.empty(),
+                                rows.getLast().runs())),
                 rows);
+    }
+
+    @Test
+    void codeInAKnownLanguageCarriesItsTokens() {
+        Row row = CommentText.layout("```java\nint x = \"a\";\n```", 40).getFirst();
+
+        assertEquals("  int x = \"a\";", row.text());
+        assertEquals(new Run(2, Tone.PLAIN), row.runs().getFirst());
+        assertTrue(row.runs().contains(new Run(3, Tone.STRING)), row.runs().toString());
+        assertEquals(
+                row.text().length(), row.runs().stream().mapToInt(Run::length).sum());
+    }
+
+    @Test
+    void codeInAnUnknownLanguageOrNoneIsPlain() {
+        assertEquals(
+                List.of(),
+                CommentText.layout("```klingon\nqapla\n```", 40).getFirst().runs());
+        assertEquals(
+                List.of(), CommentText.layout("```\nint x;\n```", 40).getFirst().runs());
+    }
+
+    @Test
+    void aFenceNamesItsLanguageByExtensionOrAlias() {
+        assertEquals(Optional.of("bash"), CodeView.fenceLanguage("sh"));
+        assertEquals(Optional.of("bash"), CodeView.fenceLanguage("console"));
+        assertEquals(Optional.of("yaml"), CodeView.fenceLanguage("yml title=\"a.yml\""));
+        assertEquals(Optional.of("python"), CodeView.fenceLanguage("{.python}"));
+        assertEquals(Optional.empty(), CodeView.fenceLanguage(""));
+    }
+
+    @Test
+    void aDiffBlockTonesEachLineByItsMark() {
+        List<Row> rows = CommentText.layout("```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n same\n```", 40);
+
+        assertEquals(
+                List.of(Tone.META, Tone.META, Tone.HUNK, Tone.REMOVED, Tone.ADDED, Tone.PLAIN),
+                rows.stream().map(row -> row.runs().getLast().tone()).toList());
+    }
+
+    @Test
+    void aSplitCodeLineKeepsItsTonesOnEveryRow() {
+        List<Row> rows = CommentText.layout("```diff\n+" + "x".repeat(20) + "\n```", 10);
+
+        assertEquals(3, rows.size());
+        assertTrue(rows.stream().allMatch(row -> row.runs().getLast().tone() == Tone.ADDED), rows.toString());
+        rows.forEach(row -> assertEquals(
+                row.text().length(), row.runs().stream().mapToInt(Run::length).sum()));
+    }
+
+    @Test
+    void aFenceClosesOnlyOnItsOwnMark() {
+        assertEquals(
+                List.of("  ```", "  inside", "after"), texts(CommentText.layout("~~~~\n```\ninside\n~~~~\nafter", 40)));
+    }
+
+    @Test
+    void anUnclosedFenceRunsToTheEnd() {
+        assertEquals(List.of("  one", "  two"), texts(CommentText.layout("```\none\ntwo", 40)));
+    }
+
+    @Test
+    void nestedBulletsChangeTheirMarkByDepth() {
+        assertEquals(
+                List.of("• one", "  ◦ two", "    ▪ three", "      ▪ four"),
+                texts(CommentText.layout("- one\n  - two\n    - three\n      - four", 40)));
+    }
+
+    @Test
+    void aTaskListCanBeNumbered() {
+        assertEquals(
+                List.of("1. ☐ todo", "2. ☑ done", "• ☑ also done"),
+                texts(CommentText.layout("1. [ ] todo\n2. [x] done\n- [X] also done", 40)));
+    }
+
+    @Test
+    void aTaskWrapsUnderItsBullet() {
+        assertEquals(List.of("• ☐ one two", "  three"), texts(CommentText.layout("- [ ] one two three", 12)));
+    }
+
+    @Test
+    void aLineIndentedUnderAnItemStaysInIt() {
+        assertEquals(
+                List.of("• item", "  more text", "", "  a second paragraph", "", "after"),
+                texts(CommentText.layout("- item\nmore text\n\n  a second paragraph\n\nafter", 40)));
+    }
+
+    @Test
+    void codeInsideAnItemLosesTheFenceIndent() {
+        assertEquals(
+                List.of("1. step", "  run it"), texts(CommentText.layout("1. step\n   ```sh\n   run it\n   ```", 40)));
     }
 
     @Test

@@ -174,7 +174,12 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the tree shows it laid out too: `e` still opens it in your editor, and `b` blames its source lines.
 - **Markdown:** Enter on any Markdown file in the tree, in any folder (`.md`, `.MD`, `.markdown` and the other
   Markdown extensions, in any case), shows it laid out as the README is, cloned or not. Headings, lists, task lists,
-  quotes, rules and fenced code keep their shape; links and images read as their text and address. GitHub's alerts
+  quotes, rules and fenced code keep their shape; links and images read as their text and address. Nested bullets
+  change from `•` to `◦` to `▪` with depth, a task shows `☐` or `☑` after its bullet or number, and a line indented
+  under an item stays in it. Fenced code takes the file viewer's syntax colours when its language is one the viewer
+  knows (`java`, `sh`, `yaml`, `python` and the rest); a `diff` block shows its added lines green, its removed lines red
+  and its `@@` lines dimmed. Without colour, code reads dimmed with bold keywords, and a diff keeps its `+` and `-`.
+  The same holds in comments, descriptions and release notes. GitHub's alerts
   (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) read as a block behind a heavy bar `┃`
   under their label, so they stand apart from a plain quote without colour; with colour, the bar and the label take
   the alert's colour, as on GitHub. Alerts read the same way in comments, descriptions and release notes. HTML,
