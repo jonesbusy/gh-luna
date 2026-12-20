@@ -32,6 +32,7 @@ import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -223,6 +224,25 @@ public final class AppModel {
          * {@link #onGitHubBranches}. Read-only.
          */
         record LoadGitHubBranches(long requestId, RepoRef repo, String defaultBranch) implements Effect {}
+
+        /**
+         * The tags of the repository: the clone's, with whether its remote has each, when {@code checkout} is given,
+         * otherwise GitHub's. Reported through {@link #onLocalTags} or {@link #onGitHubTags}. Read-only.
+         */
+        record LoadTags(long requestId, RepoRef repo, Optional<Path> checkout) implements Effect {}
+
+        /**
+         * Creates the tag the user confirmed in the clone, on {@code commit} or the checked-out commit, annotated with
+         * {@code message} when there is one. Reported through {@link #onTagCreated} or {@link #onTagRefused}.
+         */
+        record CreateTag(long requestId, Path checkout, String name, Optional<String> commit, Optional<String> message)
+                implements Effect {}
+
+        /**
+         * Pushes the tag the user confirmed to {@code remote}, and nothing else. Reported through {@link #onTagPushed}
+         * or {@link #onTagPushRefused}.
+         */
+        record PushTag(long requestId, Path checkout, String remote, String name) implements Effect {}
 
         /**
          * The latest workflow runs, of every workflow or of {@code workflowId}, reported through {@link #onRuns}.
@@ -984,15 +1004,8 @@ public final class AppModel {
                 }
                 yield state.screen() == Screen.REPOSITORY && !state.helpVisible() ? openWatch() : Effect.NONE;
             }
-            case DRAFT ->
-                onActions()
-                        ? openDispatch()
-                        : popupAllowed() && pullOpen()
-                                ? proposePull(PullPlan.draftToggle(
-                                        state.open().work().pull().orElseThrow().detail()))
-                                : !state.helpVisible() && (state.screen() == Screen.DASHBOARD || repoPullList())
-                                        ? proposeListDraft()
-                                        : Effect.NONE;
+            case DRAFT -> draft();
+            case TAGS -> onOverview() && !state.helpVisible() ? openTags(Optional.empty(), Optional.empty()) : draft();
             case BRANCHES ->
                 popupAllowed() && pullOpen()
                         ? branchOfPull()
@@ -1415,8 +1428,11 @@ public final class AppModel {
      */
     private Effect paste(String text) {
         if (!state.typingRepoName() && (state.filtering() || typingScope())) {
-            // A branch name has no space, and a space in the branch picker marks the branch under the cursor
+            // A branch or tag name has no space, and a space in the branch picker marks the branch under the cursor
             String line = state.pickingBranch()
+                            || state.repoPopup()
+                                    .filter(RepoPopup.Tags.class::isInstance)
+                                    .isPresent()
                     ? text.replaceAll("\\s+", "")
                     : text.strip().replaceAll("\\s*\\R\\s*", " ");
             line.codePoints().forEach(this::type);
@@ -1430,6 +1446,9 @@ public final class AppModel {
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Commit commit && commit.writing()) {
             return setRepoPopup(Optional.of(commit.withMessage(typed(commit.message(), commit.focus(), text))));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
+            return setRepoPopup(Optional.of(tag.withMessage(typed(tag.message(), tag.focus(), text))));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
             return typeIntoPull(pull, text);
@@ -2508,6 +2527,9 @@ public final class AppModel {
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.GitHubBranches branches) {
             return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
+            return setRepoPopup(Optional.of(tags.withFilter(tags.filter() + text)));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
@@ -4011,6 +4033,18 @@ public final class AppModel {
         return propose(RepoOperation.UPDATE_DEFAULT);
     }
 
+    /** The key t: runs a workflow on the actions tab, or proposes a draft toggle on a pull request or a list. */
+    private Effect draft() {
+        return onActions()
+                ? openDispatch()
+                : popupAllowed() && pullOpen()
+                        ? proposePull(PullPlan.draftToggle(
+                                state.open().work().pull().orElseThrow().detail()))
+                        : !state.helpVisible() && (state.screen() == Screen.DASHBOARD || repoPullList())
+                                ? proposeListDraft()
+                                : Effect.NONE;
+    }
+
     /** The key s: proposes a fork sync. Only on the overview, where the clone and the fork are shown. */
     private Effect repositoryCommand(RepoOperation operation) {
         if (state.screen() != Screen.REPOSITORY || state.open().work().section() != Section.OVERVIEW) {
@@ -4720,6 +4754,8 @@ public final class AppModel {
                     case RepoPopup.Watch watch -> watch.requestId() == requestId;
                     case RepoPopup.History history -> history.commits().requestId() == requestId;
                     case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
+                    case RepoPopup.Tags tags -> tags.requestId() == requestId;
+                    case RepoPopup.NewTag ignored -> false;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -4747,6 +4783,8 @@ public final class AppModel {
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
             case RepoPopup.History history -> historyCommand(history, command);
             case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
+            case RepoPopup.Tags tags -> tagsCommand(tags, command);
+            case RepoPopup.NewTag tag -> newTagCommand(tag, command);
         };
     }
 
@@ -4812,6 +4850,8 @@ public final class AppModel {
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case BRANCHES -> openGitHubBranches(Optional.of(history));
+            case TAGS ->
+                openTags(state.open().path().isPresent() ? commits.chosen() : Optional.empty(), Optional.of(history));
             case MOVE_UP -> moveHistory(history, -1);
             case MOVE_DOWN -> moveHistory(history, 1);
             case PAGE_UP -> moveHistory(history, -DEFAULT_PAGE_ROWS);
@@ -4923,6 +4963,204 @@ public final class AppModel {
 
     public void onGitHubBranchesFailure(long requestId, String message) {
         updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withFailure(message));
+    }
+
+    // Tags
+
+    /**
+     * T on the overview, or in the commit history: the tags of the clone, or of GitHub for a repository that is not
+     * cloned. From the history of a clone, a new tag goes on the commit under the cursor.
+     */
+    private Effect openTags(Optional<Commit> target, Optional<RepoPopup.History> back) {
+        OpenRepo open = state.open();
+        long id = nextId();
+        setOpen(open.withProposed(Optional.empty()).withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.Tags.loading(id, open.path().isPresent(), target, back)));
+        return new Effect.LoadTags(id, open.repo(), open.path());
+    }
+
+    /**
+     * The tags: typing filters, Enter on a typed name no tag has opens the new tag form, Enter on a tag the remote lacks
+     * proposes its push and Enter again in the confirmation pushes it. Esc clears the filter, then goes back to the
+     * history it was opened from, or closes.
+     */
+    private Effect tagsCommand(RepoPopup.Tags tags, Command command) {
+        if (tags.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (tags.pushing().isPresent()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> startTagPush(tags, tags.pushing().get());
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(tags.proposing(Optional.empty())));
+                default -> Effect.NONE;
+            };
+        }
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(tags.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(tags.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(tags.moved(-page)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(tags.moved(page)));
+            case HOME -> setRepoPopup(Optional.of(tags.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(tags.moved(FAR)));
+            case BACKSPACE ->
+                tags.filter().isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(tags.withFilter(tags.filter()
+                                .substring(
+                                        0,
+                                        tags.filter()
+                                                .offsetByCodePoints(
+                                                        tags.filter().length(), -1)))));
+            case CLOSE_OVERLAY ->
+                !tags.filter().isEmpty() ? setRepoPopup(Optional.of(tags.withFilter(""))) : setRepoPopup(tags.back());
+            case OPEN -> {
+                if (tags.onNew()) {
+                    yield setRepoPopup(
+                            Optional.of(RepoPopup.NewTag.of(tags, tags.newName().orElseThrow())));
+                }
+                Optional<Tag> chosen = tags.selected().filter(ignored -> tags.local());
+                if (chosen.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                Optional<String> refusal = RepoPlan.tagPushRefusal(chosen.get(), tags.remote());
+                yield refusal.isPresent()
+                        ? setRepoPopup(Optional.of(tags.withNote(Note.info(refusal.get()))))
+                        : setRepoPopup(Optional.of(tags.proposing(chosen)));
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the push's confirmation: the only place a tag is pushed. */
+    private Effect startTagPush(RepoPopup.Tags tags, Tag tag) {
+        Optional<Path> checkout = state.open().path();
+        if (checkout.isEmpty()) {
+            return setRepoPopup(Optional.of(tags.proposing(Optional.empty())));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(tags.started(id)));
+        return new Effect.PushTag(id, checkout.get(), tags.remote(), tag.name());
+    }
+
+    /**
+     * The new tag form: Tab moves between the subject and the details of its message, Ctrl+S proposes the tag, Enter in
+     * the confirmation creates it. Esc with edits asks first, then goes back to the tags.
+     */
+    private Effect newTagCommand(RepoPopup.NewTag tag, Command command) {
+        if (tag.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (tag.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> startTag(tag);
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(tag.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        RepoPopup.Message message = tag.message();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case SAVE -> setRepoPopup(Optional.of(tag.withProposed(true)));
+            case CLOSE_OVERLAY -> {
+                if (message.changed() && !message.discarding()) {
+                    yield setRepoPopup(Optional.of(tag.withMessage(message.askingToDiscard())));
+                }
+                yield setRepoPopup(Optional.of(tag.back()));
+            }
+            case NEXT_TAB, PREVIOUS_TAB ->
+                setRepoPopup(Optional.of(tag.focused(
+                        tag.focus() == RepoPopup.Field.TITLE ? RepoPopup.Field.BODY : RepoPopup.Field.TITLE)));
+            default -> {
+                if (tag.focus() == RepoPopup.Field.TITLE && (command == Command.OPEN || command == Command.MOVE_DOWN)) {
+                    yield setRepoPopup(Optional.of(tag.focused(RepoPopup.Field.BODY)));
+                }
+                if (tag.focus() == RepoPopup.Field.BODY && command == Command.MOVE_UP && atTop(message.body())) {
+                    yield setRepoPopup(Optional.of(tag.focused(RepoPopup.Field.TITLE)));
+                }
+                yield editMessage(message, tag.focus(), command)
+                        .map(edited -> setRepoPopup(Optional.of(tag.withMessage(edited))))
+                        .orElse(Effect.NONE);
+            }
+        };
+    }
+
+    /** Enter in the new tag's confirmation: the only place a tag is made. */
+    private Effect startTag(RepoPopup.NewTag tag) {
+        Optional<Path> checkout = state.open().path();
+        if (checkout.isEmpty()) {
+            return setRepoPopup(Optional.of(tag.withNote("The tag needs a clone")));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(tag.started(id)));
+        return new Effect.CreateTag(id, checkout.get(), tag.name(), tag.target().map(Commit::sha), tag.annotation());
+    }
+
+    public void onLocalTags(long requestId, Tag.Local local) {
+        updateRepoPopup(requestId, RepoPopup.Tags.class, tags -> tags.withLocal(local));
+    }
+
+    public void onGitHubTags(long requestId, Tag.Page page) {
+        updateRepoPopup(requestId, RepoPopup.Tags.class, tags -> tags.withPage(page));
+    }
+
+    public void onTagsFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.Tags.class, tags -> tags.withFailure("Cannot list the tags: " + message));
+    }
+
+    /** git made the tag: the tags come back, read again, with the cursor on the new one. */
+    public Effect onTagCreated(long requestId, String text) {
+        OpenRepo open = state.open();
+        if (open == null
+                || !(open.work().popup().orElse(null) instanceof RepoPopup.NewTag tag)
+                || tag.running().filter(id -> id == requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(tag.back().reading(id, tag.name(), new Note(true, text))));
+        return new Effect.LoadTags(id, open.repo(), open.path());
+    }
+
+    /** git refused the tag: the form stays, with the reason, so nothing typed is lost. */
+    public void onTagRefused(long requestId, String message) {
+        OpenRepo open = state.open();
+        if (open != null
+                && open.work().popup().orElse(null) instanceof RepoPopup.NewTag tag
+                && tag.running().filter(id -> id == requestId).isPresent()) {
+            setRepoPopup(Optional.of(tag.withNote(message)));
+        }
+    }
+
+    /** The remote has the tag: the tags are read again, so it shows as pushed, the cursor staying on it. */
+    public Effect onTagPushed(long requestId, String name, String text) {
+        Optional<RepoPopup.Tags> tags = runningPush(requestId);
+        if (tags.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(tags.get().reading(id, name, new Note(true, text))));
+        return new Effect.LoadTags(id, state.open().repo(), state.open().path());
+    }
+
+    /** git refused the push: the tags stay as they are, with git's reason. */
+    public void onTagPushRefused(long requestId, String message) {
+        runningPush(requestId)
+                .ifPresent(tags -> setRepoPopup(Optional.of(tags.withNote(new Note(false, "Not pushed: " + message)))));
+    }
+
+    private Optional<RepoPopup.Tags> runningPush(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Tags.class::isInstance)
+                .map(RepoPopup.Tags.class::cast)
+                .filter(tags -> tags.running().filter(id -> id == requestId).isPresent());
     }
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */

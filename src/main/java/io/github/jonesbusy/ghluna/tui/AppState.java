@@ -445,6 +445,9 @@ public record AppState(
         if (repoPopup().orElse(null) instanceof RepoPopup.Commit commit && commit.writing()) {
             return true;
         }
+        if (repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
+            return true;
+        }
         if (repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
             return true;
         }
@@ -461,7 +464,8 @@ public record AppState(
         if (pickingBranch()
                 || repoPopup()
                         .filter(RepoPopup.GitHubBranches.class::isInstance)
-                        .isPresent()) {
+                        .isPresent()
+                || repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
             return true;
         }
         return switch (screen) {

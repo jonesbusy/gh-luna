@@ -282,6 +282,26 @@ public final class KeyMap {
     public static final List<Hint> COMMIT_HINTS =
             List.of(new Hint("ctrl+s", "done"), new Hint("tab", "message or details"), new Hint("esc", "back"));
 
+    /** The new tag form: Ctrl+S proposes the tag, which Enter then confirms. */
+    public static final List<Hint> NEW_TAG_HINTS =
+            List.of(new Hint("ctrl+s", "done"), new Hint("tab", "message or details"), new Hint("esc", "back"));
+
+    /**
+     * The tags: Enter creates the typed name ({@code create}), or pushes the tag under the cursor ({@code push}); Esc
+     * goes back to the history ({@code back}) or closes.
+     */
+    public static List<Hint> tagHints(boolean create, boolean push, boolean back) {
+        List<Hint> hints = new ArrayList<>();
+        if (create) {
+            hints.add(new Hint("enter", "create"));
+        } else if (push) {
+            hints.add(new Hint("enter", "push"));
+        }
+        hints.add(new Hint("↑↓", "choose"));
+        hints.add(new Hint("esc", back ? "back" : "close"));
+        return List.copyOf(hints);
+    }
+
     /** The new pull request form: Tab goes through its fields, ← → switch the target on its row. */
     public static final List<Hint> NEW_PULL_HINTS =
             List.of(new Hint("ctrl+s", "done"), new Hint("tab", "next field"), new Hint("esc", "back"));
@@ -308,6 +328,7 @@ public final class KeyMap {
             new Hint("↑↓", "move"),
             new Hint("enter", "diff"),
             new Hint("b", "branch"),
+            new Hint("T", "tags"),
             new Hint("o", "browser"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
@@ -811,6 +832,7 @@ public final class KeyMap {
             if (history) {
                 hints.add(new Hint("L", "history"));
             }
+            hints.add(new Hint("T", "tags"));
         }
         // The actions and releases tabs' own keys go before refresh: the bar is cut from its end
         if (section == Section.ACTIONS) {
@@ -1211,7 +1233,7 @@ public final class KeyMap {
             new Hint("d N p", "Dashboard, inbox, or the repository list"),
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-            new Hint("o y L V", "Open on GitHub, copy a link, history, select"),
+            new Hint("o y L T V", "GitHub, copy a link, history, tags, select"),
             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
@@ -1439,8 +1461,12 @@ public final class KeyMap {
         if (event.isChar('g') || event.isChar('G')) {
             return Command.COPILOT;
         }
-        if (event.isChar('t') || event.isChar('T')) {
+        if (event.isChar('t')) {
             return Command.DRAFT;
+        }
+        // T lists the tags on the overview and in the commit history; the model treats it as t elsewhere
+        if (event.isChar('T')) {
+            return Command.TAGS;
         }
         if (event.isChar('e') || event.isChar('E')) {
             return Command.EDIT_TITLE;

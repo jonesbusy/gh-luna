@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ New tag v1.3.0 ──────────────────────────────────────────────────────────╮─╮
+│ │ On the checked-out commit of main                                        │ │
+│ │ Message · empty for a lightweight tag                                    │ │
+│ │ Release 1.3.0                                                            │ │
+╰─│ Details                                                                  │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s done, then enter to create · tab message or details · esc back    │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  done  tab  message or details  esc  back                      ✓ 13:00

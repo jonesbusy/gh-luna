@@ -52,6 +52,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -226,6 +227,8 @@ public final class AppView {
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.History history -> historyDialog(history, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
+                        case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
+                        case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
                         case RepoPopup.NewPull pull -> newPullDialog(pull, width, height);
                         case RepoPopup.NewIssue issue ->
@@ -3600,6 +3603,25 @@ public final class AppView {
                     history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
                 case RepoPopup.GitHubBranches branches ->
                     branches.back().isPresent() ? KeyMap.GITHUB_BRANCH_HINTS : KeyMap.GITHUB_BRANCH_CLOSE_HINTS;
+                case RepoPopup.Tags tags -> {
+                    if (tags.pushing().isPresent()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (tags.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield KeyMap.tagHints(
+                            tags.onNew(),
+                            tags.local()
+                                    && tags.selected().filter(Tag::pushable).isPresent(),
+                            tags.back().isPresent());
+                }
+                case RepoPopup.NewTag tag -> {
+                    if (tag.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    yield tag.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.NEW_TAG_HINTS;
+                }
                 case RepoPopup.Commit commit -> {
                     if (commit.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -4485,6 +4507,12 @@ public final class AppView {
                 question.add(questionLine(RunApprovalText.question(approval)));
                 question.addAll(approvalCautions(approval, false));
                 danger = approval.changesWorkflows();
+            } else if (work.popup().orElse(null) instanceof RepoPopup.NewTag tag && tag.proposed()) {
+                question.add(questionLine(newTagQuestion(tag, open)));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Tags tags
+                    && tags.pushing().isPresent()) {
+                question.add(questionLine("Push the tag " + tags.pushing().get().name() + " to " + tags.remote()
+                        + "? Only this tag is pushed, and a workflow triggered by tags may start."));
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {
                 question.add(questionLine(watchQuestion(open.repo(), watch.chosen())));
             } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {
@@ -5535,6 +5563,150 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /**
+     * The tags, the newest first, each with its commit, its age and, in a clone, whether the remote has it. A typed name
+     * no tag has is offered as a new tag in a clone.
+     */
+    private Element tagsDialog(RepoPopup.Tags tags, int width, int height, Instant now) {
+        int inner = Math.min(readerTextWidth(width), 64);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(Line.from(
+                Span.styled(" tag  ", theme.label()),
+                Span.styled(
+                        tags.filter() + (tags.typing() ? "▏" : ""),
+                        Style.EMPTY.fg(theme.accent()).bold()))));
+        int visible = Math.max(1, readerRows(height) - 3);
+        tags.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
+        if (tags.tags().isEmpty()) {
+            if (tags.failure().isEmpty()) {
+                rows.add(lineElement(pending(tags.local() ? "Asking git for the tags" : "Asking GitHub for the tags")));
+            }
+        } else if (tags.rows() == 0) {
+            rows.add(lineElement(line(
+                    tags.filter().isEmpty()
+                            ? tags.local() ? " No tag yet: type a name to create one." : " No tag."
+                            : " No tag matches.",
+                    theme.label())));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            List<Tag> shown = tags.shown();
+            int cursor = tags.clampedCursor();
+            int longest = shown.stream()
+                    .mapToInt(tag -> CharWidth.of(tag.name()))
+                    .max()
+                    .orElse(0);
+            int nameWidth = Math.max(4, Math.min(longest + 1, inner - (tags.local() ? 30 : 16)));
+            for (int index = 0; index < shown.size(); index++) {
+                Tag tag = shown.get(index);
+                List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
+                spans.add(Span.raw(fit(tag.name(), nameWidth)));
+                spans.add(Span.styled(" " + tag.shortCommit(), Style.EMPTY.fg(theme.reference())));
+                spans.add(Span.styled(
+                        " " + fit(tag.date().map(date -> age(date, now)).orElse(""), 4), theme.label()));
+                tag.remote().ifPresent(remote -> spans.add(tagRemote(remote, tags.remote())));
+                lines.add(selectable(spans, index == cursor, inner));
+            }
+            tags.newName()
+                    .ifPresent(name -> lines.add(selectable(
+                            List.of(
+                                    marker(tags.onNew()),
+                                    Span.styled("+ new tag ", Style.EMPTY.fg(theme.success())),
+                                    Span.styled(fit(name, Math.max(4, inner - 15)), Style.EMPTY.bold())),
+                            tags.onNew(),
+                            inner)));
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            if (tags.more()) {
+                rows.add(lineElement(
+                        line(" The " + PullClient.PAGE_LIMIT + " newest only: type to narrow them", theme.label())));
+            }
+        }
+        if (tags.local()) {
+            String on = tags.target()
+                    .map(commit ->
+                            commit.sha().substring(0, Math.min(7, commit.sha().length())) + " " + commit.headline())
+                    .orElse("the checked-out commit");
+            rows.add(lineElement(line(fit(" New tags go on " + on, inner), theme.label())));
+        }
+        tags.unreachable()
+                .ifPresent(reason -> rows.add(
+                        lineElement(line(fit(" Cannot read " + tags.remote() + ": " + reason, inner), theme.label()))));
+        if (tags.running().isPresent()) {
+            rows.add(lineElement(
+                    pending("Pushing " + tags.pushing().map(Tag::name).orElse("the tag"))));
+        }
+        tags.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
+        return dialog(
+                        tags.local() ? " Tags · push to " + tags.remote() + " " : " Tags on GitHub ",
+                        rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** Where a tag of the clone stands on the remote, with a symbol so it reads without colour. */
+    private Span tagRemote(Tag.Remote remote, String name) {
+        return switch (remote) {
+            case PUSHED -> Span.styled(" ✓ pushed", Style.EMPTY.fg(theme.success()));
+            case MISSING -> Span.styled(" ! not pushed", Style.EMPTY.fg(theme.warning()));
+            case MOVED -> Span.styled(" ✗ moved on " + name, Style.EMPTY.fg(theme.error()));
+            case UNKNOWN -> Span.styled(" ? unknown", theme.label());
+        };
+    }
+
+    /** The new tag form: its name and commit, then a message whose subject makes the tag annotated. */
+    private Element newTagDialog(RepoPopup.NewTag tag, AppState.OpenRepo open, int width, int height) {
+        int room = bodyTextWidth(width);
+        RepoPopup.Message message = tag.message();
+        boolean onTitle = tag.focus() == RepoPopup.Field.TITLE;
+        EditorRows body = editorRows(message.body(), room, !onTitle);
+        int bodyRows = Math.max(1, height - 2 - 7);
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(Line.from(
+                Span.styled(" On ", theme.label()),
+                Span.styled(fit(tagTarget(tag, open), room - 4), Style.EMPTY.fg(theme.reference())))));
+        elements.add(lineElement(line(
+                " Message · empty for a lightweight tag",
+                onTitle ? Style.EMPTY.fg(theme.accent()).bold() : theme.label())));
+        elements.add(lineElement(titleLine(message.title(), room, onTitle)));
+        elements.add(lineElement(line(
+                " Details",
+                onTitle ? theme.label() : Style.EMPTY.fg(theme.accent()).bold())));
+        elements.add(lines(window(body.rows(), body.cursorRow(), bodyRows)));
+        elements.add(lineElement(formFooter(
+                tag.running().isPresent(),
+                "Creating the tag",
+                message.discarding(),
+                tag.note(),
+                " ctrl+s done, then enter to create · tab message or details · esc back")));
+        return dialog(" New tag " + tag.name() + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(Math.min(height - 2, bodyRows + 7));
+    }
+
+    /** The commit a new tag goes on, in words: the one chosen in the history, or the checked-out one. */
+    private static String tagTarget(RepoPopup.NewTag tag, AppState.OpenRepo open) {
+        return tag.target()
+                .map(commit ->
+                        commit.sha().substring(0, Math.min(7, commit.sha().length())) + " " + commit.headline())
+                .orElseGet(() -> open.git()
+                        .filter(git -> !git.detached())
+                        .map(git -> "the checked-out commit of " + git.branch())
+                        .orElse("the checked-out commit"));
+    }
+
+    /** The new tag's question: its name, its commit, and whether it carries a message. */
+    private static String newTagQuestion(RepoPopup.NewTag tag, AppState.OpenRepo open) {
+        String kind = tag.annotation()
+                .map(text ->
+                        "an annotated tag: \u201c" + text.lines().findFirst().orElse("") + "\u201d")
+                .orElse("a lightweight tag, with no message");
+        return "Create the tag " + tag.name() + " on " + tagTarget(tag, open) + "? It is " + kind
+                + ". Nothing is pushed.";
     }
 
     /** How far a branch is from the default branch, in words: "3 ahead · 1 behind", "even", or "default". */

@@ -21,4 +21,4 @@
 │                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  esc  back  b  branch  tab  pull requests  L  history  r  refresh  ↑↓  files  enter  open  ?  help  q  quit    ✓ 13:00
+  esc  back  b  branch  tab  pull requests  L  history  T  tags  r  refresh  ↑↓  files  ?  help  q  quit        ✓ 13:00

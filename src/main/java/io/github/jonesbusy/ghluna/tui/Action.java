@@ -68,6 +68,8 @@ public sealed interface Action {
         COPILOT,
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */
         DRAFT,
+        /** T: on the overview, the tags of the repository, to create one or push it in a clone; t elsewhere. */
+        TAGS,
         VIEW_DIFF,
         /** J: on a pull request, the issues it closes; on an issue, the pull requests that close it. */
         LINKED,

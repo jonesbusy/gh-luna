@@ -94,6 +94,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
 | `C` | Overview of a clone: commit the marked files, or every change when none is marked. Write the message (`Tab` moves to the details), `Ctrl+S` proposes the commit, `Enter` confirms. Git's hooks run |
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
+| `T` | Overview: list the tags, newest first (type to filter): a clone's own, with whether the remote has each, or GitHub's without a clone. In a clone, type a name no tag has and press `Enter` to create it on the checked-out commit (a message makes it annotated, none lightweight; `Ctrl+S` proposes it), or press `Enter` on a tag the remote lacks to push it. In the commit history (`L`) of a clone, a new tag goes on the commit under the cursor. Elsewhere, as `t` |
 | `n` | Overview of a clone, or the pull requests tab: open a pull request from the pushed branch. A fork's goes to its parent by default (`←` `→` on *Into* switches). The title is the last commit's, the description the pull request template's. `Ctrl+S` proposes it, `Enter` confirms |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
 | `W` | Any repository tab: choose how you watch the repository, as GitHub's watch menu does: participating and @mentions, all activity, or ignore. `Enter` proposes the state under the cursor, `o` opens GitHub for a custom watch (releases only, say), which its API cannot set |
@@ -128,6 +129,8 @@ browser either: `o` does.
 - **Commit history (`L`):** show the diff of the commit under the cursor (`Esc` goes back to the commits).
 - **Branches on GitHub (`b`):** list the commits of the branch under the cursor, or of the full name typed (`Esc`
   clears the filter, then goes back).
+- **Tags (`T`) of a clone:** on a typed name no tag has, open the new tag form; on a tag the remote lacks, propose its
+  push. Either waits for `Enter` in the confirmation (`Esc` clears the filter, then goes back).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
   opens it in your editor). The README shows laid out from Markdown, as on GitHub; `e` still edits it and `b` blames
   its source lines.

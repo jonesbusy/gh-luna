@@ -107,6 +107,14 @@
   opens `RepoPopup.Watch` (`Effect.LoadWatch`): `Watch.CHOICES` in GitHub's order, Enter on another state sets
   `proposed` for `confirmDialog`, and Enter there runs `Effect.Watch`. The popup stays after `onWatched`, with the new
   state marked and the note, since the repository's note line shows only on the overview.
+- `T` (`Command.TAGS`, which is `DRAFT` off the overview) opens `RepoPopup.Tags` on any overview, cloned or not, and
+  in `RepoPopup.History`, where it keeps the history in `back` and, in a clone, the commit under the cursor in
+  `target`. `Effect.LoadTags` reads the clone's tags (`onLocalTags`, with `Tag.Remote` from the push remote) or
+  GitHub's (`onGitHubTags`). Letters type the filter while `Tags.typing()`. In a clone, Enter on `Tags.newName()` opens
+  `RepoPopup.NewTag` (its `back` is the tags), which follows the commit form: Ctrl+S proposes, Enter in
+  `confirmDialog` runs `Effect.CreateTag`, and `onTagCreated` puts the tags back with `Tags.reading`, which keeps
+  the old list on screen and moves the cursor to the new tag once read. Enter on a tag `RepoPlan.tagPushRefusal`
+  accepts sets `Tags.pushing` for `confirmDialog`; Enter there runs `Effect.PushTag`.
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.

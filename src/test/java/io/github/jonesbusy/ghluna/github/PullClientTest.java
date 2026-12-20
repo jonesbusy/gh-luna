@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -975,6 +976,39 @@ class PullClientTest {
 
         IOException failure =
                 assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).branches(REPO, "main"));
+
+        assertEquals("Could not resolve to a Repository", failure.getMessage());
+    }
+
+    @Test
+    void tagsNameTheCommitEachPointsToThroughItsAnnotation() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":true},"nodes":[
+                  {"name":"v2.0.0","target":{"__typename":"Tag","oid":"tag1",
+                    "tagger":{"date":"2026-12-01T10:00:00Z"},"target":{"oid":"c2"}}},
+                  {"name":"v1.0.0","target":{"__typename":"Commit","oid":"c1",
+                    "committedDate":"2026-01-01T10:00:00Z"}},
+                  {"name":"tree","target":{"__typename":"Tag","oid":"tag2","tagger":null,"target":{}}},
+                  {"name":"","target":{"__typename":"Commit","oid":"c3"}}]}}}}""");
+
+        Tag.Page page = client(Optional.of(TOKEN)).tags(REPO);
+
+        assertEquals(
+                List.of(
+                        Tag.onGitHub("v2.0.0", "c2", Optional.of(Instant.parse("2026-12-01T10:00:00Z")), true),
+                        Tag.onGitHub("v1.0.0", "c1", Optional.of(Instant.parse("2026-01-01T10:00:00Z")), false)),
+                page.tags());
+        assertTrue(page.more());
+        assertTrue(lastBody.contains("refs/tags/"), lastBody);
+        assertTrue(lastBody.contains("TAG_COMMIT_DATE"), lastBody);
+    }
+
+    @Test
+    void tagsReportGitHubsReason() {
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Could not resolve to a Repository\"}]}");
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).tags(REPO));
 
         assertEquals("Could not resolve to a Repository", failure.getMessage());
     }

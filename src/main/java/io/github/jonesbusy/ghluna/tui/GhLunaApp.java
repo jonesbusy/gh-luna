@@ -53,6 +53,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
@@ -509,6 +510,12 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
             case AppModel.Effect.LoadGitHubBranches load ->
                 Thread.ofVirtual().name("gh-luna-github-branches").start(() -> loadGitHubBranches(load));
+            case AppModel.Effect.LoadTags load ->
+                Thread.ofVirtual().name("gh-luna-tags").start(() -> loadTags(load));
+            case AppModel.Effect.CreateTag create ->
+                Thread.ofVirtual().name("gh-luna-new-tag").start(() -> createTag(create));
+            case AppModel.Effect.PushTag push ->
+                Thread.ofVirtual().name("gh-luna-push-tag").start(() -> pushTag(push));
             case AppModel.Effect.LoadRuns load ->
                 Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
             case AppModel.Effect.LoadWorkflows load ->
@@ -1349,6 +1356,42 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onGitHubBranchesFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadTags(AppModel.Effect.LoadTags load) {
+        try {
+            if (load.checkout().isPresent()) {
+                Path clone = load.checkout().get();
+                Tag.Local local = git.tags(clone, pushRemote(clone, load.repo()));
+                post(() -> model.onLocalTags(load.requestId(), local));
+            } else {
+                Tag.Page page = pulls.tags(load.repo());
+                post(() -> model.onGitHubTags(load.requestId(), page));
+            }
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTagsFailure(load.requestId(), message));
+        }
+    }
+
+    private void createTag(AppModel.Effect.CreateTag create) {
+        try {
+            String text = git.createTag(create.checkout(), create.name(), create.commit(), create.message());
+            post(() -> run(model.onTagCreated(create.requestId(), text)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTagRefused(create.requestId(), message));
+        }
+    }
+
+    private void pushTag(AppModel.Effect.PushTag push) {
+        try {
+            String text = git.pushTag(push.checkout(), push.remote(), push.name());
+            post(() -> run(model.onTagPushed(push.requestId(), push.name(), text)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTagPushRefused(push.requestId(), message));
         }
     }
 

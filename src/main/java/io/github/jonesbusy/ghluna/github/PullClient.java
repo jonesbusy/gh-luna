@@ -16,6 +16,7 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -805,6 +806,52 @@ public class PullClient {
         });
         return new BranchPage(
                 branches, refs.path("pageInfo").path("hasNextPage").asBoolean(false));
+    }
+
+    /**
+     * Blocking. The first {@link #PAGE_LIMIT} tags of a repository on GitHub, the newest first, each with the commit it
+     * points to. REST's {@code /tags} has no order by date.
+     */
+    public Tag.Page tags(RepoRef repo) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("limit", PAGE_LIMIT);
+        JsonNode refs = graphql("""
+                        query($owner: String!, $name: String!, $limit: Int!) {
+                          repository(owner: $owner, name: $name) {
+                            refs(refPrefix: "refs/tags/", first: $limit,
+                                 orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {
+                              pageInfo { hasNextPage }
+                              nodes {
+                                name
+                                target {
+                                  __typename
+                                  oid
+                                  ... on Commit { committedDate }
+                                  ... on Tag { tagger { date } target { oid } }
+                                }
+                              }
+                            }
+                          }
+                        }""", variables).path("data").path("repository").path("refs");
+        List<Tag> tags = new ArrayList<>();
+        refs.path("nodes").forEach(node -> {
+            String name = text(node, "name");
+            JsonNode target = node.path("target");
+            boolean annotated = text(target, "__typename").equals("Tag");
+            String commit = annotated ? text(target.path("target"), "oid") : text(target, "oid");
+            if (name.isBlank() || commit.isBlank()) {
+                return;
+            }
+            JsonNode dated = annotated ? target.path("tagger") : target;
+            String field = annotated ? "date" : "committedDate";
+            Optional<Instant> date = dated.hasNonNull(field)
+                    ? Optional.of(instant(dated, field)).filter(time -> !time.equals(Instant.EPOCH))
+                    : Optional.empty();
+            tags.add(Tag.onGitHub(name, commit, date, annotated));
+        });
+        return new Tag.Page(tags, refs.path("pageInfo").path("hasNextPage").asBoolean(false));
     }
 
     private static Commit commit(JsonNode node) {
