@@ -35,6 +35,8 @@ class RepoInfoClientTest {
     private String graphqlBody =
             "{\"data\":{\"repository\":{\"viewerSubscription\":\"SUBSCRIBED\",\"licenseInfo\":{\"name\":\"MIT License\"}}}}";
     private final List<String> queries = new ArrayList<>();
+    private final List<String> stars = new ArrayList<>();
+    private int starStatus = 204;
 
     @BeforeEach
     void startServer() throws IOException {
@@ -55,6 +57,12 @@ class RepoInfoClientTest {
             } else if (path.equals("/graphql")) {
                 queries.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 body = graphqlBody;
+            } else if (path.startsWith("/user/starred/")) {
+                synchronized (stars) {
+                    stars.add(exchange.getRequestMethod() + " " + path);
+                }
+                status = starStatus;
+                body = starStatus == 204 ? "" : "{\"message\":\"Not Found\"}";
             } else if (path.equals("/repos/octocat/gh-luna/merge-upstream")) {
                 merges.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 status = mergeStatus;
@@ -65,7 +73,7 @@ class RepoInfoClientTest {
             }
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(bytes);
             }
@@ -130,6 +138,41 @@ class RepoInfoClientTest {
             assertEquals(List.of("/graphql"), asked);
         }
         assertTrue(queries.getFirst().contains("licenseInfo"), queries.getFirst());
+    }
+
+    @Test
+    void theStarsComeWithTheLicenceAndTheWatchState() throws IOException {
+        graphqlBody = "{\"data\":{\"repository\":{\"viewerSubscription\":\"SUBSCRIBED\",\"licenseInfo\":null,"
+                + "\"stargazerCount\":41234,\"viewerHasStarred\":true}}}";
+        RepoInfoClient.LicenceAndWatch read = client(Optional.of(TOKEN)).licenceAndWatch(FORK);
+
+        assertEquals(Optional.of(new RepoInfo.Stars(41234, true)), read.stars());
+        assertTrue(queries.getFirst().contains("viewerHasStarred"), queries.getFirst());
+    }
+
+    @Test
+    void starsGitHubDidNotGiveAreNotGuessed() throws IOException {
+        assertEquals(
+                Optional.empty(),
+                client(Optional.of(TOKEN)).licenceAndWatch(FORK).stars());
+    }
+
+    @Test
+    void starringPutsAndUnstarringDeletesTheUsersStar() throws IOException {
+        RepoInfoClient client = client(Optional.of(TOKEN));
+        client.star(FORK, true);
+        client.star(FORK, false);
+        synchronized (stars) {
+            assertEquals(List.of("PUT /user/starred/octocat/dotfiles", "DELETE /user/starred/octocat/dotfiles"), stars);
+        }
+    }
+
+    @Test
+    void aRefusedStarSaysWhy() {
+        starStatus = 404;
+        IOException refused =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).star(FORK, true));
+        assertTrue(refused.getMessage().contains("star octocat/dotfiles"), refused.getMessage());
     }
 
     @Test

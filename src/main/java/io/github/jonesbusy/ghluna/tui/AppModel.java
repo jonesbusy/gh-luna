@@ -952,6 +952,13 @@ public final class AppModel {
                 }
                 yield command == Command.UPDATE_DEFAULT ? proposeUpdateDefault() : proposeUpdate();
             }
+            // * unstars a repository the user starred, and stars any other
+            case STAR ->
+                state.screen() == Screen.REPOSITORY
+                        ? repositoryCommand(RepoPlan.starOffer(state.open())
+                                .map(RepoPlan.Offer::operation)
+                                .orElse(RepoOperation.STAR))
+                        : Effect.NONE;
             case SYNC_FORK ->
                 state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.SYNC)
@@ -7395,6 +7402,9 @@ public final class AppModel {
         if (operation == RepoOperation.SYNC_FORK) {
             return plan.syncFork().isPresent() ? Optional.empty() : Optional.of(syncRefusal(open.info()));
         }
+        if (operation == RepoOperation.STAR || operation == RepoOperation.UNSTAR) {
+            return RepoPlan.starRefusal(open, operation);
+        }
         if (operation == RepoOperation.RESET) {
             return RepoPlan.resetRefusal(open);
         }
@@ -7466,15 +7476,26 @@ public final class AppModel {
             if (info instanceof RepoInfo.Details details && details.licence().isEmpty() && licence.isPresent()) {
                 info = details.withLicence(licence);
             }
+            // And the stars, read with them too
+            Optional<RepoInfo.Stars> stars = state.open()
+                    .info()
+                    .filter(RepoInfo.Details.class::isInstance)
+                    .flatMap(old -> ((RepoInfo.Details) old).stars());
+            if (info instanceof RepoInfo.Details details && details.stars().isEmpty() && stars.isPresent()) {
+                info = details.withStars(stars.get());
+            }
             setOpen(state.open().withInfo(info));
         }
     }
 
-    /** The licence and how the user watches the repository, read after its facts, for the overview. */
+    /** The licence, how the user watches the repository and its stars, read after its facts, for the overview. */
     public void onRepoLicenceAndWatch(long requestId, RepoInfoClient.LicenceAndWatch read) {
         if (isCurrent(requestId)) {
-            updateDetails(
-                    details -> details.withLicence(read.licence()).withWatching(RepoInfo.Watching.of(read.watching())));
+            updateDetails(details -> {
+                RepoInfo.Details known =
+                        details.withLicence(read.licence()).withWatching(RepoInfo.Watching.of(read.watching()));
+                return read.stars().map(known::withStars).orElse(known);
+            });
         }
     }
 
@@ -7532,6 +7553,16 @@ public final class AppModel {
                 .withPath(result.path().isPresent() ? result.path() : open.path())
                 .withNote(Optional.of(new Note(result.ok(), result.message()))));
         result.path().ifPresent(path -> rememberClone(open.repo(), path));
+        // A star changes nothing else: the overview counts it without reading the repository again
+        if (result.operation() == RepoOperation.STAR || result.operation() == RepoOperation.UNSTAR) {
+            if (result.ok()) {
+                boolean starred = result.operation() == RepoOperation.STAR;
+                updateDetails(details -> details.stars()
+                        .map(stars -> details.withStars(stars.starred(starred)))
+                        .orElse(details));
+            }
+            return Effect.NONE;
+        }
         Effect reload = reloadRepo();
         // A cleanup deletes one branch after another: the picker comes back with what is left
         if (result.operation() == RepoOperation.DELETE_BRANCH

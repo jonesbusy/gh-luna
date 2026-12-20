@@ -329,14 +329,23 @@ public class RepoInfoClient {
     }
 
     /**
-     * The facts the overview reads after the repository's: the licence GitHub recognises, by its name, and how the user
-     * watches it.
+     * The facts the overview reads after the repository's: the licence GitHub recognises, by its name, how the user
+     * watches it, and its stars.
      */
-    public record LicenceAndWatch(Optional<String> licence, Subscription watching) {}
+    public record LicenceAndWatch(Optional<String> licence, Subscription watching, Optional<RepoInfo.Stars> stars) {
+
+        public LicenceAndWatch {
+            stars = stars == null ? Optional.empty() : stars;
+        }
+
+        public LicenceAndWatch(Optional<String> licence, Subscription watching) {
+            this(licence, watching, Optional.empty());
+        }
+    }
 
     /**
-     * Blocking. The licence and the watch state of {@code repo} in one GraphQL call. The REST repository carries the
-     * licence too, but the client reads it with one more request.
+     * Blocking. The licence, the watch state and the stars of {@code repo} in one GraphQL call. The REST repository
+     * carries the licence too, but the client reads it with one more request.
      */
     public LicenceAndWatch licenceAndWatch(RepoRef repo) throws IOException {
         ObjectNode variables = GitHubHttp.JSON.createObjectNode();
@@ -345,7 +354,9 @@ public class RepoInfoClient {
         JsonNode repository =
                 graphql("""
                         query($owner: String!, $name: String!) {
-                          repository(owner: $owner, name: $name) { viewerSubscription licenseInfo { name } }
+                          repository(owner: $owner, name: $name) {
+                            viewerSubscription licenseInfo { name } stargazerCount viewerHasStarred
+                          }
                         }""", variables, "GitHub did not answer").path("data").path("repository");
         if (repository.isMissingNode() || repository.isNull()) {
             throw new IOException("GitHub cannot find " + repo.fullName());
@@ -354,7 +365,31 @@ public class RepoInfoClient {
                         repository.path("viewerSubscription").asText(""))
                 .orElseThrow(() -> new IOException("GitHub did not say whether you watch " + repo.fullName()));
         String licence = repository.path("licenseInfo").path("name").asText("");
-        return new LicenceAndWatch(licence.isBlank() ? Optional.empty() : Optional.of(licence), watching);
+        Optional<RepoInfo.Stars> stars = repository.path("stargazerCount").isNumber()
+                ? Optional.of(new RepoInfo.Stars(
+                        repository.path("stargazerCount").asInt(0),
+                        repository.path("viewerHasStarred").asBoolean(false)))
+                : Optional.empty();
+        return new LicenceAndWatch(licence.isBlank() ? Optional.empty() : Optional.of(licence), watching, stars);
+    }
+
+    /**
+     * Blocking. Stars {@code repo} for the signed-in user ({@code PUT /user/starred/{owner}/{repo}}), or with {@code
+     * starred} false unstars it ({@code DELETE}). Both are idempotent on GitHub: starring a starred repository changes
+     * nothing.
+     */
+    public void star(RepoRef repo, boolean starred) throws IOException {
+        String path = "/user/starred/" + repo.fullName();
+        GitHubHttp.Response response = http.exchange(
+                http.token(), starred ? "PUT" : "DELETE", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.ok()) {
+            return;
+        }
+        if (response.status() == 403 || response.status() == 404) {
+            throw new IOException("GitHub refused to " + (starred ? "star " : "unstar ") + repo.fullName()
+                    + ": the token may lack the right to star repositories");
+        }
+        throw GitHubHttp.failure(response, path);
     }
 
     /**

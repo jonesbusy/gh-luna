@@ -593,6 +593,14 @@ class KeyMapTest {
     }
 
     @Test
+    void asteriskStarsAndIsTextInTheFilter() {
+        assertEquals(Command.STAR, KeyMap.actionFor(KeyEvent.ofChar('*'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('*'), KeyMap.actionFor(KeyEvent.ofChar('*'), KeyMap.Mode.FILTER));
+        List<KeyMap.Hint> hints = KeyMap.withStar(List.of(new KeyMap.Hint("r", "refresh")), true);
+        assertEquals(List.of(new KeyMap.Hint("*", "unstar"), new KeyMap.Hint("r", "refresh")), hints);
+    }
+
+    @Test
     void shiftWWatchesAndIsTextInAnEditor() {
         assertEquals(Command.WATCH, KeyMap.actionFor(KeyEvent.ofChar('W'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('W'), KeyMap.actionFor(KeyEvent.ofChar('W'), KeyMap.Mode.EDIT));

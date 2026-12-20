@@ -1053,6 +1053,14 @@ public final class GhLunaApp extends ToolkitApp {
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.SYNC_FORK, true, message, Optional.empty());
                 }
+                case STAR, UNSTAR -> {
+                    boolean starring = operation.operation() == RepoOperation.STAR;
+                    infos.star(operation.repo(), starring);
+                    String message = (starring ? "Starred " : "Unstarred ")
+                            + operation.repo().fullName();
+                    yield new OperationResult(
+                            operation.requestId(), operation.operation(), true, message, Optional.empty());
+                }
             };
         } catch (IOException | RuntimeException failure) {
             result = new OperationResult(

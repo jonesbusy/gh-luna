@@ -63,6 +63,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   organisation of thousands of repositories is in within seconds, and it is saved: the next time, the saved list shows
   at once while GitHub confirms it, which an unchanged list does without counting against your rate limit. When GitHub
   cannot answer, the saved list stays and says how old it is.
+- **Starred repositories:** the `starred` scope (`c`, then the line after `personal`) lists the repositories you
+  starred on GitHub, of any owner, read and saved as the other scopes are. The clones of starred repositories show in
+  `Cloned locally`; your other clones stay out of it.
+- **Stars:** the overview's GitHub tile counts the repository's stars as its page does (`★ 41.2k`), and says
+  `starred by you` when you starred it. They are read with the licence and the watch state, and a refresh keeps them
+  until GitHub answers again. `*` on the overview stars the repository, or unstars it when you starred it: the
+  confirmation names it, `Enter` sends it, and the count follows without reading the repository again.
 - **Find any repository:** `Enter` while typing the repository list's filter asks GitHub's repository search for the
   keyword, so a repository of any owner can be found by name, its forks included, and opened on its repository screens
   without cloning it (see [Repositories of any owner](configuration.md#repositories-of-any-owner)).
@@ -508,7 +515,8 @@ The full list of writes:
   inside is removed, never followed, and only a clone inside the scanned folder is deleted).
 - **Repositories:** sync forks, fork a repository, delete your own forks (never a repository that is not a fork, and
   only once you type its name or the count; a fork with open pull requests only when you include it), archive or
-  unarchive, make public or private (once you type the name or the count). Up to 20 at once. Add or remove one topic
+  unarchive, make public or private (once you type the name or the count). Up to 20 at once. Star or unstar the
+  repository on screen (`PUT` or `DELETE /user/starred/{owner}/{repo}`). Add or remove one topic
   of the repository on screen (`PUT /repos/{repo}/topics`, with the topics read again just before, so a change made
   meanwhile by someone else is kept).
 - **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your approval (dismiss your approving review and request your own review

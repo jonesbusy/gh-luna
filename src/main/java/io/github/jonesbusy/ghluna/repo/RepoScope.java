@@ -15,6 +15,9 @@ public sealed interface RepoScope {
     /** The signed-in user's own repositories. The default. */
     record Personal() implements RepoScope {}
 
+    /** The repositories the signed-in user starred, of any owner. */
+    record Starred() implements RepoScope {}
+
     /** One organisation or user, by login. */
     record Owner(String login) implements RepoScope {
 
@@ -36,10 +39,14 @@ public sealed interface RepoScope {
             case Owner owner -> owner.login();
             case Everything ignored -> "everything";
             case Local ignored -> "local";
+            case Starred ignored -> "starred";
         };
     }
 
-    /** Whether a repository belongs in this scope. A personal scope with no login yet accepts everything. */
+    /**
+     * Whether a repository belongs in this scope. A personal scope with no login yet accepts everything. A starred scope
+     * cannot tell from the name: only GitHub's list says, so it accepts nothing here.
+     */
     static boolean includes(RepoScope scope, RepoRef repo, Optional<String> login) {
         return switch (scope) {
             case Personal ignored ->
@@ -48,6 +55,7 @@ public sealed interface RepoScope {
                 repo.owner().toLowerCase(Locale.ROOT).equals(owner.login().toLowerCase(Locale.ROOT));
             case Everything ignored -> true;
             case Local ignored -> true;
+            case Starred ignored -> false;
         };
     }
 }

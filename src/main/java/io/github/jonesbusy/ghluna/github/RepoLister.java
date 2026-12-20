@@ -123,6 +123,7 @@ public class RepoLister {
                 case RepoScope.Local ignored -> throw new IllegalStateException("A local scope is never listed");
                 case RepoScope.Personal ignored -> Optional.of("/user/repos?type=owner&per_page=" + perPage);
                 case RepoScope.Everything ignored -> Optional.of("/user/repos?per_page=" + perPage);
+                case RepoScope.Starred ignored -> Optional.of("/user/starred?per_page=" + perPage);
                 case RepoScope.Owner owner -> ownerPath(value, owner.login());
             };
             if (path.isEmpty()) {

@@ -305,10 +305,40 @@ class AppModelTest {
     void theDialogLoadsAnOrganisationFromTheList() {
         AppModel model = withOwners(loaded(picker()), "jenkins-infra");
         model.update(Command.CHANGE_SCOPE);
+        // Past starred, which follows personal
+        model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
         assertEquals(
                 new RepoScope.Owner("jenkins-infra"),
                 loadOf(model.update(Command.OPEN)).scope());
+    }
+
+    @Test
+    void theDialogLoadsTheStarredRepositoriesAfterPersonal() {
+        AppModel model = withOwners(loaded(picker()), "jenkins-infra");
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(new RepoScope.Starred(), loadOf(model.update(Command.OPEN)).scope());
+        assertEquals("starred", RepoScope.label(model.state().picker().scope(), Optional.empty()));
+    }
+
+    @Test
+    void theStarredScopeShowsOnlyTheClonesGitHubListsAsStarred() {
+        AppModel model = loaded(picker());
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
+        long id = loadOf(model.update(Command.OPEN)).requestId();
+        LocalClone dotfiles = clone(DOTFILES, "/work/dotfiles");
+        model.onLocals(id, List.of(clone(GH_LUNA, "/work/gh-luna"), dotfiles));
+        assertTrue(model.state().picker().entries().isEmpty(), "no clone shows before GitHub says which are starred");
+
+        model.onRemote(id, new RepoListing.Listed("octocat", "test", List.of(DOTFILES, PLUGIN)));
+        assertEquals(
+                List.of(PLUGIN, DOTFILES),
+                model.state().picker().entries().stream()
+                        .map(entry -> entry.repo())
+                        .sorted(java.util.Comparator.comparing(RepoRef::fullName))
+                        .toList());
     }
 
     @Test
@@ -363,6 +393,7 @@ class AppModelTest {
     void everythingNeedsASecondEnterAfterTheWarning() {
         AppModel model = loaded(picker());
         model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
         assertEquals(Effect.NONE, model.update(Command.OPEN));
         assertTrue(model.state().picker().context().confirmEverything());

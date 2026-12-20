@@ -23,7 +23,11 @@ public enum RepoOperation {
     /** Delete a branch the user picked: the local branch, its copy on a remote, or both. */
     DELETE_BRANCH("Delete branch"),
     /** Push the checked-out branch, and track it on the remote when it is new there. */
-    PUSH("Push");
+    PUSH("Push"),
+    /** Star the repository on GitHub for the signed-in user. */
+    STAR("Star"),
+    /** Remove the signed-in user's star from the repository on GitHub. */
+    UNSTAR("Unstar");
 
     private final String label;
 
