@@ -15,6 +15,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -63,8 +64,18 @@ final class GitHubHttp {
         return client;
     }
 
-    /** An answer, whatever its status. */
-    record Response(int status, Optional<String> etag, String body, Optional<String> location, Optional<String> link) {
+    /**
+     * An answer, whatever its status.
+     *
+     * @param limitResetAt when the rate limit the request counted against is spent, the time GitHub restores it
+     */
+    record Response(
+            int status,
+            Optional<String> etag,
+            String body,
+            Optional<String> location,
+            Optional<String> link,
+            Optional<Instant> limitResetAt) {
 
         boolean ok() {
             return status >= 200 && status < 300;
@@ -161,7 +172,22 @@ final class GitHubHttp {
                 response.headers().firstValue("ETag"),
                 response.body(),
                 response.headers().firstValue("Location"),
-                response.headers().firstValue("Link"));
+                response.headers().firstValue("Link"),
+                limitResetAt(response));
+    }
+
+    /** The {@code X-RateLimit-Reset} of an answer that spent the last request of its rate limit. */
+    private static Optional<Instant> limitResetAt(HttpResponse<String> response) {
+        if (!response.headers().firstValue("X-RateLimit-Remaining").orElse("").equals("0")) {
+            return Optional.empty();
+        }
+        try {
+            return response.headers()
+                    .firstValue("X-RateLimit-Reset")
+                    .map(seconds -> Instant.ofEpochSecond(Long.parseLong(seconds.trim())));
+        } catch (NumberFormatException broken) {
+            return Optional.empty();
+        }
     }
 
     /** Blocking. The JSON of a successful answer; otherwise an error with GitHub's reason. */

@@ -5,8 +5,14 @@ import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * How one list is narrowed and ordered: the keyword typed after {@code /}, whether items with no activity for a month
@@ -14,7 +20,8 @@ import java.util.Optional;
  * the rows do not move while the user reads them; a refresh reads them again.
  *
  * <p>The keyword is a {@link FilterQuery}: plain words must each appear in the title, number, repository, author, a
- * label or the branch, and these qualifiers narrow on one field: {@code label:}, {@code author:}, {@code repo:},
+ * label or the branch, and these qualifiers narrow on one field: {@code label:} and {@code author:}, which match a
+ * whole name as GitHub's search does, {@code repo:},
  * {@code branch:}, {@code is:} ({@code pr}, {@code issue}, {@code open}, {@code closed}, {@code merged}, {@code draft},
  * {@code pinned}, {@code stale}) and {@code no:label}. A leading {@code -} excludes. A pinned issue is never hidden as
  * stale: it is pinned to be seen.
@@ -87,8 +94,33 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
 
     /** The items this filter keeps, in its order. */
     public List<WorkItem> apply(List<WorkItem> items) {
+        return apply(items, List.of());
+    }
+
+    /**
+     * The items this filter keeps, and those GitHub's search {@code found} for its keyword, each once, in its order.
+     * GitHub already matched what it found against the keyword, words in the description and comments included: only
+     * the terms it does not answer ({@link RepoSearch#onGitHub}) and the stale rule are checked again. A found item the
+     * list also holds is shown as the list has it.
+     */
+    public List<WorkItem> apply(List<WorkItem> items, List<WorkItem> found) {
         FilterQuery query = FilterQuery.parse(keyword);
-        return sort.sorted(items.stream().filter(item -> keeps(item, query)).toList());
+        List<WorkItem> kept = new ArrayList<>(
+                items.stream().filter(item -> keeps(item, query)).toList());
+        if (!found.isEmpty()) {
+            Map<Integer, WorkItem> listed = new HashMap<>();
+            items.forEach(item -> listed.put(item.number(), item));
+            Set<Integer> shown = new HashSet<>();
+            kept.forEach(item -> shown.add(item.number()));
+            FilterQuery ownTerms = query.only(term -> !RepoSearch.onGitHub(term));
+            for (WorkItem hit : found) {
+                WorkItem item = listed.getOrDefault(hit.number(), hit);
+                if (shown.add(item.number()) && keeps(item, ownTerms)) {
+                    kept.add(item);
+                }
+            }
+        }
+        return sort.sorted(kept);
     }
 
     /** Whether the item was not updated in the month before the list was read. */
@@ -98,8 +130,17 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
 
     /** How many of the items only the stale rule hides: stale ones the keyword would otherwise keep. */
     public int staleHidden(List<WorkItem> items) {
+        return staleHidden(items, List.of());
+    }
+
+    /** As {@link #staleHidden(List)}, with the items GitHub's search {@code found} for the keyword. */
+    public int staleHidden(List<WorkItem> items, List<WorkItem> found) {
         if (!hideStale) {
             return 0;
+        }
+        if (!found.isEmpty()) {
+            return toggledStale().apply(items, found).size()
+                    - apply(items, found).size();
         }
         FilterQuery query = FilterQuery.parse(keyword);
         ListFilter withStale = toggledStale();
@@ -142,8 +183,8 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
     private Optional<Boolean> matchesQualifier(WorkItem item, FilterQuery.Term term) {
         String value = term.value();
         return switch (term.key().orElseThrow()) {
-            case "label" -> Optional.of(item.labels().stream().anyMatch(label -> contains(label, value)));
-            case "author" -> Optional.of(contains(item.author(), value));
+            case "label" -> Optional.of(item.labels().stream().anyMatch(label -> named(label, value)));
+            case "author" -> Optional.of(named(item.author(), value));
             case "repo" -> Optional.of(contains(item.repo().fullName(), value));
             case "branch" ->
                 Optional.of(
@@ -152,6 +193,11 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             case "is" -> is(item, value);
             default -> Optional.empty();
         };
+    }
+
+    /** Whether {@code name} is {@code value} whole, whatever its case: GitHub's search reads a label or a login so. */
+    private static boolean named(String name, String value) {
+        return name.toLowerCase(Locale.ROOT).equals(value);
     }
 
     private Optional<Boolean> is(WorkItem item, String value) {

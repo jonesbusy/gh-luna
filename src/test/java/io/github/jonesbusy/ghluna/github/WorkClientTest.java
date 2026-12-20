@@ -68,6 +68,12 @@ class WorkClientTest {
                 respond(exchange, 502, "{\"message\":\"Server Error\"}");
                 return;
             }
+            if (searchSpent && path.startsWith("/search/")) {
+                exchange.getResponseHeaders().add("X-RateLimit-Remaining", "0");
+                exchange.getResponseHeaders().add("X-RateLimit-Reset", String.valueOf(SEARCH_RESET.getEpochSecond()));
+                respond(exchange, 403, "{\"message\":\"API rate limit exceeded\"}");
+                return;
+            }
             if (!bodies.containsKey(path)) {
                 respond(exchange, 404, "{\"message\":\"Not Found\"}");
                 return;
@@ -114,6 +120,11 @@ class WorkClientTest {
 
     /** Whether lists leave out their last page, as GitHub does for a very large one. */
     private boolean uncounted;
+
+    /** Whether the search rate limit is spent: a search answers 403 until {@link #SEARCH_RESET}. */
+    private boolean searchSpent;
+
+    private static final Instant SEARCH_RESET = Instant.parse("2026-12-20T10:15:30Z");
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -878,5 +889,36 @@ class WorkClientTest {
 
         assertEquals(1, queries.size(), "an expired search is asked again");
         assertEquals(42, last(reports).items().get(0).number());
+    }
+
+    @Test
+    void aRepositorySearchSendsItsTermsAndSaysHowManyItFound() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":148,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + "]}");
+
+        WorkClient.Listed found =
+                client(Optional.of(TOKEN)).find("repo:octocat/gh-luna is:pr label:\"good first issue\"");
+
+        assertEquals(List.of(42), found.items().stream().map(WorkItem::number).toList());
+        assertEquals(java.util.OptionalInt.of(148), found.total());
+        assertTrue(found.more());
+        String query = java.net.URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
+        assertTrue(
+                query.startsWith("q=repo:octocat/gh-luna is:pr label:\"good first issue\"&sort=updated&order=desc"),
+                query);
+        assertTrue(query.contains("per_page=" + WorkClient.FOUND), query);
+        assertTrue(cache.read(TOKEN, "/search/issues?" + queries.getFirst()).isEmpty(), "a search is not saved");
+    }
+
+    @Test
+    void aSpentSearchLimitSaysWhenGitHubSearchesAgain() {
+        searchSpent = true;
+
+        SearchLimited limited = assertThrows(
+                SearchLimited.class, () -> client(Optional.of(TOKEN)).find("repo:octocat/gh-luna is:pr"));
+
+        assertEquals(SEARCH_RESET, limited.resetAt());
     }
 }

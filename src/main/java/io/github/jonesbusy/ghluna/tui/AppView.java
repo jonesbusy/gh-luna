@@ -639,6 +639,55 @@ public final class AppView {
         return Line.from(spans);
     }
 
+    /**
+     * The line under the keyword of a list that holds only the newest part of GitHub's: GitHub's search under way, why
+     * it failed, how much of what it found shows, or that Enter asks it. Nothing for a list that holds every item.
+     */
+    private Optional<Line> searchLine(Pane pane, Items.Ready ready, String noun) {
+        Found found = pane.found();
+        String keyword = pane.filter().keyword();
+        if (found.answers(keyword)) {
+            if (found.isSearching()) {
+                return Optional.of(pending("Searching GitHub for the " + noun + " matching \"" + keyword + "\""));
+            }
+            if (found.failure().isPresent()) {
+                return Optional.of(
+                        warning("Cannot search GitHub: " + found.failure().get()));
+            }
+            if (found.total() > found.items().size()) {
+                return Optional.of(line(
+                        "GitHub found " + found.total() + ": the "
+                                + found.items().size() + " updated last show. Narrow the keyword for the others.",
+                        theme.label()));
+            }
+            return Optional.empty();
+        }
+        if (pane.filter().typing() && ready.more() && RepoSearch.searchable(keyword)) {
+            return Optional.of(line("Enter searches all of GitHub's " + noun, theme.label()));
+        }
+        return Optional.empty();
+    }
+
+    /** Whether GitHub's search answered for the keyword, and found nothing more than the list holds. */
+    private static boolean searchedAll(Pane pane) {
+        Found found = pane.found();
+        return found.answers(pane.filter().keyword())
+                && !found.isSearching()
+                && found.failure().isEmpty()
+                && pane.staleHidden() == 0;
+    }
+
+    /** The count of what GitHub's search found for the keyword, after the count of the list. */
+    private static String foundNote(Pane pane) {
+        Found found = pane.found();
+        if (!found.answers(pane.filter().keyword())
+                || found.isSearching()
+                || found.failure().isPresent()) {
+            return "";
+        }
+        return " · " + found.total() + " found on GitHub";
+    }
+
     /** What a filtered list shows when nothing is left: why, and how to see the items again. */
     private Line noRows(ListFilter filter, int staleHidden, Items items) {
         if (!(items instanceof Items.Ready ready) || ready.items().isEmpty()) {
@@ -1132,10 +1181,17 @@ public final class AppView {
                 if (filter.active()) {
                     lines.add(filterLine(filter));
                 }
+                Optional<Line> searched = searchLine(pane, ready, noun);
+                searched.ifPresent(lines::add);
                 List<WorkItem> visible = pane.rows();
                 Optional<Line> older = olderLine(pane, ready, noun);
                 if (visible.isEmpty()) {
-                    lines.add(noRows(filter, pane.staleHidden(), ready));
+                    lines.add(
+                            searchedAll(pane)
+                                    ? line(
+                                            "Nothing matches \"" + filter.keyword() + "\" on GitHub either.",
+                                            theme.label())
+                                    : noRows(filter, pane.staleHidden(), ready));
                     older.ifPresent(lines::add);
                 } else {
                     // As clampedCursor, without filtering and sorting the items again
@@ -1147,7 +1203,8 @@ public final class AppView {
                                     - DETAIL_ROWS
                                     - (notice.isPresent() ? 1 : 0)
                                     - (status.isPresent() ? 1 : 0)
-                                    - (filter.active() ? 1 : 0));
+                                    - (filter.active() ? 1 : 0)
+                                    - (searched.isPresent() ? 1 : 0));
                     int start = windowStart(visible.size(), cursor, room);
                     // The row about older items takes the last row only once the window reaches the end
                     if (older.isPresent() && start + room >= visible.size() && room > 1) {
@@ -1183,6 +1240,7 @@ public final class AppView {
         }
         notice.ifPresent(text -> lines.add(0, warning(text)));
         String note = listedCount(pane.items())
+                + foundNote(pane)
                 + (closed ? " · with closed" : "")
                 + hiddenNote(pane.staleHidden())
                 + sortNote(pane.filter());
@@ -3880,6 +3938,15 @@ public final class AppView {
                 .sum();
     }
 
+    /** Whether Enter on the tab on screen asks GitHub's search for the keyword typed, rather than opening an item. */
+    private static boolean searchable(RepoWork work) {
+        return switch (work.section()) {
+            case PULLS -> work.pulls().wantsSearch();
+            case ISSUES -> work.issues().wantsSearch();
+            default -> false;
+        };
+    }
+
     static List<KeyMap.Hint> hintsFor(AppState state) {
         return hintsFor(state, WIDE);
     }
@@ -4130,7 +4197,7 @@ public final class AppView {
                 return bulkConfirmHints(open.work().bulk().proposed().get());
             }
             if (state.filtering()) {
-                return KeyMap.FILTER_HINTS;
+                return searchable(open.work()) ? KeyMap.SEARCH_HINTS : KeyMap.FILTER_HINTS;
             }
             if (open.work().section() == Section.OVERVIEW && readmeFocused(open, width)) {
                 return KeyMap.README_HINTS;

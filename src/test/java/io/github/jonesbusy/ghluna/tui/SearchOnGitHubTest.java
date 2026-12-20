@@ -1,0 +1,225 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.WorkClient;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The keyword of the issues tab on a list that holds only the newest part of GitHub's: Enter asks GitHub's search, and
+ * what it finds shows beside the issues the list holds, for that keyword only.
+ */
+class SearchOnGitHubTest {
+
+    private static final int FIRST = 300;
+
+    private static WorkItem issue(int number, String title, long minutesAgo) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                PullFixtures.GH_LUNA,
+                number,
+                title,
+                "bob",
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                List.of(),
+                TestClock.NOW.minusSeconds(60L * minutesAgo),
+                "https://github.com/octocat/gh-luna/issues/" + number);
+    }
+
+    /** The newest issues, one of them about a crash, numbered away from the fixtures' #7 and #42. */
+    private static List<WorkItem> newest() {
+        List<WorkItem> items = new ArrayList<>();
+        for (int number = 10_000 + FIRST; number > 10_000; number--) {
+            items.add(issue(number, number == 10_250 ? "Crash on start" : "Issue " + number, 10_000 + FIRST - number));
+        }
+        return items;
+    }
+
+    /** An older crash GitHub's search finds, beyond the issues the list holds. */
+    private static final WorkItem OLDER = issue(9_000, "Crash when the window closes", 2_000);
+
+    private static AppModel onIssues(boolean more) {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onIssues(
+                model.state().open().listsId(),
+                new Items.Ready(
+                        newest(),
+                        Optional.empty(),
+                        more,
+                        WorkClient.FIRST_PAGES,
+                        false,
+                        more ? OptionalInt.of(3047) : OptionalInt.of(FIRST)));
+        model.update(Command.TAB_ISSUES);
+        return model;
+    }
+
+    private static void type(AppModel model, String text) {
+        model.update(Command.START_FILTER);
+        text.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+    }
+
+    private static Pane issues(AppModel model) {
+        return model.state().open().work().issues();
+    }
+
+    private static List<Integer> shown(AppModel model) {
+        return issues(model).rows().stream().map(WorkItem::number).toList();
+    }
+
+    private static String screen(AppModel model) {
+        return Frames.toPlainText(Frames.render(
+                new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 120, 40), 120, 40));
+    }
+
+    private static Items found(WorkItem... items) {
+        return new Items.Ready(List.of(items), Optional.empty(), true, 1, false, OptionalInt.of(148));
+    }
+
+    @Test
+    void enterWhileTypingAsksGitHubsSearchInsteadOfOpening() {
+        AppModel model = onIssues(true);
+        type(model, "crash -label:bug");
+        assertEquals(KeyMap.SEARCH_HINTS, AppView.hintsFor(model.state()));
+        assertTrue(screen(model).contains("Enter searches all of GitHub's issues"), screen(model));
+
+        Effect.SearchWork search = assertInstanceOf(Effect.SearchWork.class, model.update(Command.OPEN));
+
+        assertFalse(search.pullRequests());
+        assertEquals("repo:octocat/gh-luna is:issue is:open crash -label:bug", search.terms());
+        assertFalse(issues(model).filter().typing(), "the keys are commands again");
+        assertTrue(screen(model).contains("Searching GitHub for the issues matching \"crash -label:bug\""));
+    }
+
+    @Test
+    void whatGitHubFoundShowsBesideTheListsOwnMatches() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        assertEquals(List.of(10_250), shown(model));
+
+        model.onSearchWork(search.requestId(), false, found(issue(10_250, "Crash on start", 50), OLDER));
+
+        assertEquals(List.of(10_250, 9_000), shown(model));
+        String screen = screen(model);
+        assertTrue(screen.contains("148 found on GitHub"), screen);
+        assertTrue(screen.contains("GitHub found 148: the 2 updated last show."), screen);
+    }
+
+    @Test
+    void enterOnceSearchedOpensTheIssueUnderTheCursor() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, found(OLDER));
+
+        // Typing the same keyword again does not spend another search
+        model.update(Command.START_FILTER);
+        assertEquals(KeyMap.FILTER_HINTS, AppView.hintsFor(model.state()));
+        assertFalse(model.update(Command.OPEN) instanceof Effect.SearchWork);
+    }
+
+    @Test
+    void anotherKeywordLeavesWhatWasFoundOutAndEscGivesTheListBack() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, found(OLDER));
+
+        model.update(Command.START_FILTER);
+        model.update(new Action.Type('x'));
+        assertEquals(List.of(), shown(model), "\"crashx\" was not searched");
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(FIRST, shown(model).size(), "the list as it was, without what GitHub found");
+    }
+
+    @Test
+    void aListThatHoldsEveryIssueIsFilteredHereAndEnterOpens() {
+        AppModel model = onIssues(false);
+        type(model, "crash");
+        assertEquals(KeyMap.FILTER_HINTS, AppView.hintsFor(model.state()));
+
+        assertFalse(model.update(Command.OPEN) instanceof Effect.SearchWork);
+    }
+
+    @Test
+    void anAnswerToAnEarlierSearchIsDropped() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork first = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(first.requestId(), false, new Items.Failed("Server Error"));
+        assertTrue(screen(model).contains("Cannot search GitHub: Server Error"), screen(model));
+
+        // A failed search is asked again on Enter
+        model.update(Command.START_FILTER);
+        Effect.SearchWork again = assertInstanceOf(Effect.SearchWork.class, model.update(Command.OPEN));
+        model.onSearchWork(first.requestId(), false, found(OLDER));
+        assertEquals(List.of(10_250), shown(model));
+
+        model.onSearchWork(again.requestId(), false, found(OLDER));
+        assertEquals(List.of(10_250, 9_000), shown(model));
+    }
+
+    @Test
+    void aRefreshSearchesAgainAndKeepsWhatWasFoundMeanwhile() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, found(OLDER));
+
+        Effect.Batch refresh = assertInstanceOf(Effect.Batch.class, model.update(Command.REFRESH));
+
+        Effect.SearchWork again = refresh.effects().stream()
+                .filter(Effect.SearchWork.class::isInstance)
+                .map(Effect.SearchWork.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(search.terms(), again.terms());
+        assertEquals(List.of(10_250, 9_000), shown(model));
+    }
+
+    @Test
+    void closedIssuesAreSearchedWithTheListThatHoldsThem() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, found(OLDER));
+
+        Effect.Batch closed = assertInstanceOf(Effect.Batch.class, model.update(Command.CHANGE_SCOPE));
+
+        Effect.SearchWork again = closed.effects().stream()
+                .filter(Effect.SearchWork.class::isInstance)
+                .map(Effect.SearchWork.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals("repo:octocat/gh-luna is:issue crash", again.terms());
+    }
+
+    @Test
+    void aFoundIssueClosedHereLeavesTheOpenList() {
+        Pane pane = new Pane(new Items.Ready(newest(), Optional.empty(), true), 0, ListFilter.initial())
+                .withFilter(new ListFilter("crash", false, true, TestClock.NOW))
+                .searching(1)
+                .searched(1, found(OLDER));
+        assertEquals(
+                List.of(10_250, 9_000),
+                pane.rows().stream().map(WorkItem::number).toList());
+
+        Pane closed = pane.filtered(item -> item.number() != 9_000, TestClock.NOW);
+
+        assertEquals(
+                List.of(10_250), closed.rows().stream().map(WorkItem::number).toList());
+    }
+}

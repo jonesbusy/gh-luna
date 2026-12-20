@@ -43,6 +43,9 @@ public class WorkClient {
     /** Items per dashboard search: the first page of GitHub's order, not a full export. */
     public static final int LIMIT = 30;
 
+    /** Items a search of one repository's list shows: one page, the most GitHub gives. */
+    public static final int FOUND = 100;
+
     /** Items per page of a repository's list, the most GitHub gives. */
     static final int PER_PAGE = 100;
 
@@ -424,6 +427,32 @@ public class WorkClient {
                 refresh ? Duration.ZERO : SEARCH_WINDOW,
                 !refresh,
                 reporter);
+    }
+
+    /**
+     * Blocking. The first {@link #FOUND} items GitHub's search finds for {@code terms}, most recently updated first, with
+     * how many it found in all. The terms are sent as they are, so they name the repository and the kind of item. Not
+     * saved: each search is asked of GitHub.
+     *
+     * @throws SearchLimited when the search rate limit is spent
+     */
+    public Listed find(String terms) throws IOException {
+        String path = "/search/issues?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8)
+                + "&sort=updated&order=desc&per_page=" + FOUND;
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            if ((response.status() == 403 || response.status() == 429)
+                    && response.limitResetAt().isPresent()) {
+                throw new SearchLimited(response.limitResetAt().get());
+            }
+            throw GitHubHttp.listFailure(response, path);
+        }
+        JsonNode body = response.json();
+        int total = body.path("total_count").asInt(0);
+        List<WorkItem> items = itemsOf(body, Optional.empty(), Listing.SEARCH);
+        return new Listed(
+                items, Optional.empty(), Optional.empty(), total > items.size(), 1, false, OptionalInt.of(total));
     }
 
     /**

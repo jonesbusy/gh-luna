@@ -72,4 +72,5 @@ To measure again: `gh api -i "/repos/OWNER/NAME/issues?state=open&per_page=100&p
 
 - GraphQL `repository.issues(orderBy: UPDATED_AT)` lists issues only (no pull requests wasting half of each page),
   but is read with cursors one page after another and has no free 304.
-- A GitHub search for a filter on a list past `LAST_PAGE` pages.
+- The search (`Enter` on a typed filter, `Pane.wantsSearch`, `RepoSearch`, `WorkClient.find`) reads one page of 100
+  results; it does not grow as the cursor nears the end of what it found.

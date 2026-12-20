@@ -53,6 +53,7 @@ import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SearchLimited;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -105,6 +106,9 @@ import java.util.function.Supplier;
  * shutdown hook does the same on Ctrl+C or SIGTERM.
  */
 public final class GhLunaApp extends ToolkitApp {
+
+    private static final DateTimeFormatter LIMIT_RESET =
+            DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private static final DateTimeFormatter SAVED_AT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
@@ -464,6 +468,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
             case AppModel.Effect.LoadMoreWork load ->
                 Thread.ofVirtual().name("gh-luna-more-work").start(() -> loadMoreWork(load));
+            case AppModel.Effect.SearchWork search ->
+                Thread.ofVirtual().name("gh-luna-search").start(() -> searchWork(search));
             case AppModel.Effect.LoadDashboard load -> {
                 // The searches are independent: side by side, the slowest one sets the wait, not their sum
                 for (WorkClient.Query query : WorkClient.Query.values()) {
@@ -700,6 +706,22 @@ public final class GhLunaApp extends ToolkitApp {
         }
         Items answer = items;
         post(() -> model.onMoreWork(load.requestId(), load.listsId(), load.pullRequests(), answer));
+    }
+
+    /** GitHub's search for the keyword of a tab; a spent search limit says when GitHub searches again. */
+    private void searchWork(AppModel.Effect.SearchWork search) {
+        Items items;
+        try {
+            items = shown(work.find(search.terms()));
+        } catch (SearchLimited limited) {
+            items = new Items.Failed("GitHub's search limit is spent until " + LIMIT_RESET.format(limited.resetAt()));
+        } catch (SignInRequired needed) {
+            items = new Items.NeedsSignIn();
+        } catch (IOException | RuntimeException failure) {
+            items = new Items.Failed(messageOf(failure));
+        }
+        Items answer = items;
+        post(() -> model.onSearchWork(search.requestId(), search.pullRequests(), answer));
     }
 
     private void loadDashboard(AppModel.Effect.LoadDashboard load, WorkClient.Query query) {

@@ -114,7 +114,7 @@ class ListQualifierTest {
     @Test
     void qualifiersNarrowOnOneField() {
         assertEquals(List.of(2), kept("label:bug"));
-        assertEquals(List.of(1), kept("label:\"good first\""));
+        assertEquals(List.of(1), kept("label:\"good first issue\""));
         assertEquals(List.of(2, 3), kept("author:jdoe"));
         assertEquals(List.of(1, 3), kept("repo:gh-luna"));
         assertEquals(List.of(1), kept("branch:feat"));
@@ -143,5 +143,14 @@ class ListQualifierTest {
     void anUnknownQualifierIsMatchedAsText() {
         assertEquals(List.of(), kept("milestone:v1"));
         assertEquals(List.of(), kept("is:unknown"));
+    }
+
+    @Test
+    void aLabelOrAnAuthorMatchesAWholeNameAsOnGitHub() {
+        assertEquals(List.of(), kept("label:\"good first\""));
+        assertEquals(List.of(), kept("label:bu"));
+        assertEquals(List.of(2), kept("label:BUG"));
+        assertEquals(List.of(), kept("author:jd"));
+        assertEquals(List.of(1, 3), kept("-author:jdo -is:merged"));
     }
 }

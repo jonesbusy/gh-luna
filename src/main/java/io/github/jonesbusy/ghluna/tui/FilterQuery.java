@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -122,6 +123,11 @@ public record FilterQuery(List<Term> terms) {
 
     public boolean isEmpty() {
         return terms.isEmpty();
+    }
+
+    /** The terms for which {@code kept} holds, the others left out. */
+    public FilterQuery only(Predicate<Term> kept) {
+        return new FilterQuery(terms.stream().filter(kept).toList());
     }
 
     /**

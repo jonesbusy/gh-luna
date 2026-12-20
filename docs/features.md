@@ -85,7 +85,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   you scroll, and the cursor stays on its item. A refresh reads again as many as you scrolled to; when GitHub cannot
   answer it, the list stays and says why. GitHub lists no
   further back than 9,900, and the last row says so. `/` and `S` work on the ones loaded; a filter that matches
-  nothing says how far back it looked, and `↓` reads older ones. A pull request row shows its labels, author and
+  nothing says how far back it looked, and `↓` reads older ones. `Enter` while typing the filter asks GitHub's search
+  for the same keyword over the whole list, and shows what it finds beside the loaded matches (see
+  [Searching GitHub](configuration.md#searching-github)). A pull request row shows its labels, author and
   branch in their own columns, an issue row its labels; the *Selected* tile under the list names every label. `c` on
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too, its saved copy and
   first page at once (each tab on its

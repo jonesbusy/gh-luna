@@ -5,20 +5,27 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * One list and the row under the cursor. {@link #rows()} is what the list shows: the items the filter keeps. The cursor
  * is clamped when read, so a shorter list never points past its end.
  *
  * @param growing the read of the pages after the ones listed, while it runs: the list grows when it answers
+ * @param found what GitHub's search found for the keyword, shown beside the items while the keyword is the one searched
  */
-public record Pane(Items items, int cursor, ListFilter filter, OptionalLong growing) {
+public record Pane(Items items, int cursor, ListFilter filter, OptionalLong growing, Found found) {
 
     /** How close to the end of a list the cursor gets before the next pages are read: about a screen of rows. */
     static final int LOOKAHEAD = 30;
 
     public Pane(Items items, int cursor, ListFilter filter) {
-        this(items, cursor, filter, OptionalLong.empty());
+        this(items, cursor, filter, OptionalLong.empty(), Found.NONE);
+    }
+
+    public Pane(Items items, int cursor, ListFilter filter, OptionalLong growing) {
+        this(items, cursor, filter, growing, Found.NONE);
     }
 
     public static Pane loading() {
@@ -31,16 +38,50 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
     }
 
     /**
-     * The items the filter keeps, in the order it chose. Asked by every frame and every key, so a list of thousands is
-     * filtered and sorted once until it or the filter changes.
+     * The items the filter keeps, with what GitHub's search found for its keyword, in the order it chose. Asked by every
+     * frame and every key, so a list of thousands is filtered and sorted once until it or the filter changes.
      */
     public List<WorkItem> rows() {
-        return Rows.of(allRows(), filter);
+        return Rows.of(allRows(), filter, found.itemsFor(filter.keyword()));
     }
 
     /** How many items are left out only because they are stale. */
     public int staleHidden() {
-        return Rows.staleHidden(allRows(), filter);
+        return Rows.staleHidden(allRows(), filter, found.itemsFor(filter.keyword()));
+    }
+
+    /**
+     * Whether Enter should ask GitHub's search for the keyword: the list holds only part of what GitHub has, the
+     * keyword has terms GitHub answers, and it was not searched already. A search that failed is asked again.
+     */
+    public boolean wantsSearch() {
+        return items instanceof Items.Ready ready
+                && ready.more()
+                && RepoSearch.searchable(filter.keyword())
+                && !(found.answers(filter.keyword())
+                        && (found.isSearching() || found.failure().isEmpty()));
+    }
+
+    /** The keyword is being searched on GitHub under {@code requestId}. */
+    public Pane searching(long requestId) {
+        return new Pane(items, cursor, filter, growing, found.searching(filter.keyword(), requestId));
+    }
+
+    /** The answer to the search {@code requestId}, the cursor on the item it was on. */
+    public Pane searched(long requestId, Items answer) {
+        return anchored(new Pane(items, cursor, filter, growing, found.answered(requestId, answer)));
+    }
+
+    /** {@code change} applied to every item, those GitHub's search found included, as after a change made here. */
+    public Pane mapped(UnaryOperator<WorkItem> change, Instant readAt) {
+        return new Pane(items, cursor, filter, growing, found.mapped(change))
+                .withItems(Items.mapped(items, change), readAt);
+    }
+
+    /** The items for which {@code keep} holds, those GitHub's search found included, as after a change made here. */
+    public Pane filtered(Predicate<WorkItem> keep, Instant readAt) {
+        return new Pane(items, cursor, filter, growing, found.filtered(keep))
+                .withItems(Items.filtered(items, keep), readAt);
     }
 
     public int clampedCursor() {
@@ -53,7 +94,7 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
     }
 
     public Pane moved(int delta) {
-        return new Pane(items, clampedCursor() + delta, filter, growing);
+        return new Pane(items, clampedCursor() + delta, filter, growing, found);
     }
 
     /**
@@ -74,10 +115,11 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
                                 ready.items(), Optional.of(reason), ready.more(), ready.pages(), false, ready.total()),
                         cursor,
                         filter,
-                        growing);
+                        growing,
+                        found);
             }
         }
-        return anchored(new Pane(value, cursor, filter.readAt(readAt), growing));
+        return anchored(new Pane(value, cursor, filter.readAt(readAt), growing, found));
     }
 
     /**
@@ -101,12 +143,13 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
                 new Items.Ready(ready.items(), ready.notice(), ready.more(), ready.pages(), true, ready.total()),
                 cursor,
                 filter,
-                growing);
+                growing,
+                found);
     }
 
     /** The pages after the ones listed are being read under {@code requestId}. */
     public Pane growing(long requestId) {
-        return new Pane(items, cursor, filter, OptionalLong.of(requestId));
+        return new Pane(items, cursor, filter, OptionalLong.of(requestId), found);
     }
 
     /**
@@ -118,15 +161,15 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
             return this;
         }
         if (next.isEmpty() || !(items instanceof Items.Ready ready)) {
-            return new Pane(items, cursor, filter, OptionalLong.empty());
+            return new Pane(items, cursor, filter, OptionalLong.empty(), found);
         }
-        return anchored(new Pane(ready.extendedBy(next.get()), cursor, filter, OptionalLong.empty()));
+        return anchored(new Pane(ready.extendedBy(next.get()), cursor, filter, OptionalLong.empty(), found));
     }
 
     /** {@code next} with its cursor on the item this pane's cursor is on, when it still lists it. */
     private Pane anchored(Pane next) {
         int index = selected().map(item -> indexOf(next.rows(), item)).orElse(-1);
-        return index < 0 ? next : new Pane(next.items(), index, next.filter(), next.growing());
+        return index < 0 ? next : new Pane(next.items(), index, next.filter(), next.growing(), next.found());
     }
 
     /** Where the same pull request or issue is in {@code rows}, whatever changed about it, or -1. */
@@ -143,14 +186,14 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
     /** A new keyword starts at the top; a new order keeps the cursor on the item it was on. */
     public Pane withFilter(ListFilter value) {
         if (!value.keyword().equals(filter.keyword())) {
-            return new Pane(items, 0, value, growing);
+            return new Pane(items, 0, value, growing, found);
         }
-        Pane next = new Pane(items, cursor, value, growing);
+        Pane next = new Pane(items, cursor, value, growing, found);
         if (value.sort() == filter.sort()) {
             return next;
         }
         int index = selected().map(item -> indexOf(next.rows(), item)).orElse(-1);
-        return index < 0 ? next : new Pane(items, index, value, growing);
+        return index < 0 ? next : new Pane(items, index, value, growing, found);
     }
 
     /**
@@ -159,30 +202,34 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
      */
     private static final class Rows {
 
-        private record Entry(List<WorkItem> items, ListFilter filter, List<WorkItem> rows, int staleHidden) {}
+        private record Entry(
+                List<WorkItem> items, List<WorkItem> found, ListFilter filter, List<WorkItem> rows, int staleHidden) {}
 
         private static final int SIZE = 8;
         private static final Entry[] ENTRIES = new Entry[SIZE];
         private static int next;
 
-        static List<WorkItem> of(List<WorkItem> items, ListFilter filter) {
-            return entry(items, filter).rows();
+        static List<WorkItem> of(List<WorkItem> items, ListFilter filter, List<WorkItem> found) {
+            return entry(items, filter, found).rows();
         }
 
-        static int staleHidden(List<WorkItem> items, ListFilter filter) {
-            return entry(items, filter).staleHidden();
+        static int staleHidden(List<WorkItem> items, ListFilter filter, List<WorkItem> found) {
+            return entry(items, filter, found).staleHidden();
         }
 
-        private static synchronized Entry entry(List<WorkItem> items, ListFilter filter) {
-            if (items.isEmpty()) {
-                return new Entry(items, filter, List.of(), 0);
+        private static synchronized Entry entry(List<WorkItem> items, ListFilter filter, List<WorkItem> found) {
+            if (items.isEmpty() && found.isEmpty()) {
+                return new Entry(items, found, filter, List.of(), 0);
             }
             for (Entry entry : ENTRIES) {
-                if (entry != null && entry.items() == items && entry.filter().equals(filter)) {
+                if (entry != null
+                        && entry.items() == items
+                        && entry.found() == found
+                        && entry.filter().equals(filter)) {
                     return entry;
                 }
             }
-            Entry made = new Entry(items, filter, filter.apply(items), filter.staleHidden(items));
+            Entry made = new Entry(items, found, filter, filter.apply(items, found), filter.staleHidden(items, found));
             ENTRIES[next] = made;
             next = (next + 1) % SIZE;
             return made;
