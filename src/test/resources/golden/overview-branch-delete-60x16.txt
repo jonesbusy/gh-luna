@@ -8,9 +8,9 @@
 │ │  Delete on origin  ✓ merged                          │ │
 │ │› Delete locally and on origin  ✗ unmerged            │ │
 │ │ enter delete, after a confirmation · esc back        │ │
-╰─╰──────────────────────────────────────────────────────╯─╯
+│ ╰──────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────────────────╮
-│ ▶ src/                                                   │
 ╰──────────────────────────────────────────────────────────╯
  main is up to date with origin/main
   ↑↓  choose  enter  delete  esc  back                     ✓

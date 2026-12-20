@@ -3,6 +3,7 @@
 │ Path      not cloned yet                                 ││ Fork      not a fork                                     │
 │ Branch    no clone                                       ││ Default   main                                           │
 │ Changes                                                  ││ Open      0 pull requests · 0 issues                     │
+│                                                          ││ Topics    asking GitHub                                  │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
 ╭ Files main ──────────────────────────────────╮╭ README ──────────────────────────────────────────────────────────────╮
 │ ⋯ Reading the files from GitHub              ││ ⋯ Reading the README                                                 │
@@ -19,6 +20,5 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 │                                              ││                                                                      │
-│                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-  esc  back  c  clone  b  branch  tab  pull requests  L  history  T  tags  r  refresh  ?  help  q  quit         ✓ 13:00
+  esc  back  c  clone  b  branch  tab  pull requests  L  history  T  tags  l  topics  ?  help  q  quit          ✓ 13:00

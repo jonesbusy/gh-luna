@@ -211,4 +211,70 @@ class RepoWritesTest {
         assertTrue(refused.getMessage().contains("delete_repo"), refused.getMessage());
         assertFalse(refused.getMessage().contains("fake-test-token"));
     }
+
+    @Test
+    void topicsAreReadFromTheirOwnEndpoint() throws IOException {
+        replies.put("GET /repos/jenkinsci/plugin/topics", "{\"names\":[\"java\",\"jenkins\"]}");
+        assertEquals(List.of("java", "jenkins"), client().topics(UPSTREAM));
+    }
+
+    @Test
+    void addingATopicReadsThemAgainThenSendsTheWholeList() throws IOException {
+        replies.put("GET /repos/jenkinsci/plugin/topics", "{\"names\":[\"java\"]}");
+        replies.put("PUT /repos/jenkinsci/plugin/topics", "{\"names\":[\"java\",\"tui\"]}");
+
+        assertEquals(List.of("java", "tui"), client().changeTopic(UPSTREAM, "tui", true));
+
+        assertEquals(List.of("GET /repos/jenkinsci/plugin/topics", "PUT /repos/jenkinsci/plugin/topics"), asked);
+        assertEquals("{\"names\":[\"java\",\"tui\"]}", bodies.getLast());
+    }
+
+    @Test
+    void removingATopicKeepsTheOthersAsGitHubHasThemNow() throws IOException {
+        // Someone added "ci" since the popup read the topics: it stays
+        replies.put("GET /repos/jenkinsci/plugin/topics", "{\"names\":[\"java\",\"ci\",\"tui\"]}");
+        replies.put("PUT /repos/jenkinsci/plugin/topics", "{\"names\":[\"java\",\"ci\"]}");
+
+        assertEquals(List.of("java", "ci"), client().changeTopic(UPSTREAM, "tui", false));
+
+        assertEquals("{\"names\":[\"java\",\"ci\"]}", bodies.getLast());
+    }
+
+    @Test
+    void aTopicAlreadyThereOrAlreadyGoneIsReportedWithoutAChange() {
+        replies.put("GET /repos/jenkinsci/plugin/topics", "{\"names\":[\"java\"]}");
+
+        IOException present = assertThrows(IOException.class, () -> client().changeTopic(UPSTREAM, "java", true));
+        IOException gone = assertThrows(IOException.class, () -> client().changeTopic(UPSTREAM, "tui", false));
+
+        assertEquals("jenkinsci/plugin already has the topic java", present.getMessage());
+        assertEquals("jenkinsci/plugin no longer has the topic tui", gone.getMessage());
+        assertFalse(asked.contains("PUT /repos/jenkinsci/plugin/topics"));
+    }
+
+    @Test
+    void aTopicPastGitHubsLimitIsRefusedBeforeAnyChange() {
+        String twenty = java.util.stream.IntStream.range(0, RepoInfoClient.TOPIC_LIMIT)
+                .mapToObj(index -> "\"t" + index + "\"")
+                .collect(java.util.stream.Collectors.joining(","));
+        replies.put("GET /repos/jenkinsci/plugin/topics", "{\"names\":[" + twenty + "]}");
+
+        IOException refused = assertThrows(IOException.class, () -> client().changeTopic(UPSTREAM, "tui", true));
+
+        assertTrue(refused.getMessage().contains("the most GitHub allows"), refused.getMessage());
+        assertFalse(asked.contains("PUT /repos/jenkinsci/plugin/topics"));
+    }
+
+    @Test
+    void aRefusedTopicChangeSaysItNeedsAdminRights() {
+        replies.put("GET /repos/jenkinsci/plugin/topics", "{\"names\":[]}");
+        replies.put("PUT /repos/jenkinsci/plugin/topics", "{\"message\":\"Resource not accessible\"}");
+        statuses.put("PUT /repos/jenkinsci/plugin/topics", 403);
+
+        IOException refused = assertThrows(IOException.class, () -> client().changeTopic(UPSTREAM, "tui", true));
+
+        assertEquals(
+                "GitHub refused to change the topics of jenkinsci/plugin: it needs admin rights on the repository",
+                refused.getMessage());
+    }
 }

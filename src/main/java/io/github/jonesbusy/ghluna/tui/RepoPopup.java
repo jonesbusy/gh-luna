@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone, the commits of a branch or
  * the branches on GitHub over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
- * the actions tab, a release over the releases tab, or the tags and a new tag over the overview. One at a time.
+ * the actions tab, a release over the releases tab, or the tags, a new tag and the topics over the
+ * overview. One at a time.
  */
 public sealed interface RepoPopup {
 
@@ -628,6 +629,175 @@ public sealed interface RepoPopup {
                     pushing,
                     Optional.of(id),
                     focus);
+        }
+    }
+
+    /**
+     * The repository's topics, opened with l on the overview and read again each time. Typing filters them, and a typed
+     * name the repository lacks is offered as a new topic: Enter proposes adding it, Delete proposes removing the topic
+     * under the cursor, and the confirmation waits for Enter. Once GitHub has the change, the popup shows the topics it
+     * then has.
+     *
+     * @param topics the topics read; empty while they are asked
+     * @param failure why they could not be read
+     * @param note what the last change reported, or why it was refused
+     * @param proposed the change waiting for Enter in the confirmation
+     * @param running the request of the change once Enter confirmed it
+     */
+    record Topics(
+            long requestId,
+            Optional<List<String>> topics,
+            String filter,
+            int cursor,
+            Optional<String> failure,
+            Optional<AppState.OpenRepo.Note> note,
+            Optional<Change> proposed,
+            Optional<Long> running)
+            implements RepoPopup {
+
+        /** What GitHub accepts as a topic: lowercase letters, digits and hyphens, starting with a letter or a digit. */
+        static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9-]{0,49}");
+
+        /** A topic to add, or to remove with {@code add} false. */
+        public record Change(String topic, boolean add) {}
+
+        public Topics {
+            topics = topics.map(List::copyOf);
+        }
+
+        static Topics loading(long requestId) {
+            return new Topics(
+                    requestId,
+                    Optional.empty(),
+                    "",
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        /** Whether the keys type the filter: not while a change waits for Enter or runs. */
+        public boolean typing() {
+            return proposed.isEmpty() && running.isEmpty();
+        }
+
+        /** The topics that contain the filter, ignoring case. */
+        public List<String> shown() {
+            String needle = typed();
+            return topics.orElse(List.of()).stream()
+                    .filter(topic -> topic.contains(needle))
+                    .toList();
+        }
+
+        /** The filter as GitHub would store it: topics are lowercase. */
+        private String typed() {
+            return filter.strip().toLowerCase(Locale.ROOT);
+        }
+
+        /** The typed name, once the topics are read, when it is a valid topic the repository does not have yet. */
+        public Optional<String> newName() {
+            String name = typed();
+            if (topics.isEmpty() || !NAME.matcher(name).matches()) {
+                return Optional.empty();
+            }
+            return topics.get().contains(name) ? Optional.empty() : Optional.of(name);
+        }
+
+        /** Whether the typed text can never be a topic, so the popup says what GitHub accepts. */
+        public boolean invalid() {
+            return !typed().isEmpty() && !NAME.matcher(typed()).matches();
+        }
+
+        /** The topics shown, then the new topic when one is offered. */
+        public int rows() {
+            return shown().size() + (newName().isPresent() ? 1 : 0);
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+        }
+
+        /** Whether the cursor is on the new topic row. */
+        public boolean onNew() {
+            return newName().isPresent() && clampedCursor() == shown().size();
+        }
+
+        /** The topic under the cursor. */
+        public Optional<String> selected() {
+            List<String> shown = shown();
+            return shown.isEmpty() || onNew() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
+        }
+
+        private Topics with(
+                Optional<List<String>> topics,
+                String filter,
+                int cursor,
+                Optional<String> failure,
+                Optional<AppState.OpenRepo.Note> note,
+                Optional<Change> proposed,
+                Optional<Long> running) {
+            return new Topics(requestId, topics, filter, cursor, failure, note, proposed, running);
+        }
+
+        Topics withTopics(List<String> value) {
+            return with(Optional.of(value), filter, 0, Optional.empty(), note, Optional.empty(), Optional.empty());
+        }
+
+        Topics withFailure(String message) {
+            return with(topics, filter, cursor, Optional.of(message), note, Optional.empty(), Optional.empty());
+        }
+
+        Topics withFilter(String value) {
+            return with(topics, value, 0, failure, Optional.empty(), proposed, running);
+        }
+
+        Topics moved(int delta) {
+            int last = Math.max(0, rows() - 1);
+            return with(
+                    topics,
+                    filter,
+                    Math.min(Math.max(clampedCursor() + delta, 0), last),
+                    failure,
+                    note,
+                    proposed,
+                    running);
+        }
+
+        Topics proposing(Optional<Change> change) {
+            return with(topics, filter, cursor, failure, Optional.empty(), change, running);
+        }
+
+        Topics started(long id) {
+            return with(topics, filter, cursor, failure, Optional.empty(), proposed, Optional.of(id));
+        }
+
+        /**
+         * GitHub has the change and these {@code value} topics: the filter is cleared, and the cursor goes to the topic
+         * added, or stays in place after a removal.
+         */
+        Topics changed(List<String> value, Change change, String message) {
+            int at = change.add() ? value.indexOf(change.topic()) : Math.min(clampedCursor(), value.size() - 1);
+            return with(
+                    Optional.of(value),
+                    "",
+                    Math.max(0, at),
+                    Optional.empty(),
+                    Optional.of(new AppState.OpenRepo.Note(true, message)),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        /** GitHub refused the change: the topics stay as they were, with its reason. */
+        Topics refused(String message) {
+            return with(
+                    topics,
+                    filter,
+                    cursor,
+                    failure,
+                    Optional.of(new AppState.OpenRepo.Note(false, message)),
+                    Optional.empty(),
+                    Optional.empty());
         }
     }
 

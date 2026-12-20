@@ -115,6 +115,12 @@
   `confirmDialog` runs `Effect.CreateTag`, and `onTagCreated` puts the tags back with `Tags.reading`, which keeps
   the old list on screen and moves the cursor to the new tag once read. Enter on a tag `RepoPlan.tagPushRefusal`
   accepts sets `Tags.pushing` for `confirmDialog`; Enter there runs `Effect.PushTag`.
+- `l` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
+  `Effect.LoadTopics`. It follows the tags: letters type the filter while `Topics.typing()`, Enter on
+  `Topics.newName()` and Delete on `Topics.selected()` set `Topics.proposed` for `confirmDialog`, and Enter there runs
+  `Effect.ChangeTopic`. `onTopicChanged` puts GitHub's answer in the popup and in `RepoInfo.Details.topics`, which the
+  overview's GitHub tile shows. The overview reads the topics after the repository's facts (`onRepoTopics`); a refresh
+  keeps the old ones until then.
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.

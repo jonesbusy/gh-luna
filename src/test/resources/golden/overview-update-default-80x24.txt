@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Open  ╭ Confirm ─────────────────────────────────────────────────────╮       │
-╰───────│ ? Update main from its upstream, staying on feature?         │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Topics│ ? Update main from its upstream, staying on feature?         │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  confirm    esc  cancel                               │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

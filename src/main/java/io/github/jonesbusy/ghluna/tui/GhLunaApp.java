@@ -541,6 +541,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-approve-runs").start(() -> approveRuns(approve));
             case AppModel.Effect.RerunJob rerun ->
                 Thread.ofVirtual().name("gh-luna-rerun-job").start(() -> rerunJob(rerun));
+            case AppModel.Effect.LoadTopics load ->
+                Thread.ofVirtual().name("gh-luna-topics").start(() -> loadTopics(load));
+            case AppModel.Effect.ChangeTopic change ->
+                Thread.ofVirtual().name("gh-luna-topic").start(() -> changeTopic(change));
             case AppModel.Effect.LoadWatch load ->
                 Thread.ofVirtual().name("gh-luna-watching").start(() -> loadWatch(load));
             case AppModel.Effect.Watch watch ->
@@ -746,6 +750,16 @@ public final class GhLunaApp extends ToolkitApp {
         }
         RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
         post(() -> model.onRepoInfo(load.requestId(), info));
+        if (info instanceof RepoInfo.Details) {
+            // After the facts, so a fork shows at once; the topics read apart, and their failure only leaves them
+            // unread
+            try {
+                List<String> topics = infos.topics(load.repo());
+                post(() -> model.onRepoTopics(load.requestId(), topics));
+            } catch (IOException | RuntimeException ignored) {
+                // The overview keeps saying the topics are unread
+            }
+        }
         load.path().ifPresent(path -> {
             // Fetch first so ahead and behind count against GitHub now
             // A failed fetch is shown, and the local state is still read
@@ -1591,6 +1605,28 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onJobRerunRefused(rerun.requestId(), message));
+        }
+    }
+
+    private void loadTopics(AppModel.Effect.LoadTopics load) {
+        try {
+            List<String> topics = infos.topics(load.repo());
+            post(() -> model.onTopics(load.requestId(), topics));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTopicsFailure(load.requestId(), message));
+        }
+    }
+
+    /** The one place a repository's topics change on GitHub: only a change the user confirmed in the popup reaches it. */
+    private void changeTopic(AppModel.Effect.ChangeTopic change) {
+        try {
+            List<String> topics = infos.changeTopic(change.repo(), change.topic(), change.add());
+            String message = (change.add() ? "Added the topic " : "Removed the topic ") + change.topic();
+            post(() -> model.onTopicChanged(change.requestId(), topics, message));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTopicRefused(change.requestId(), message));
         }
     }
 

@@ -95,6 +95,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the cursor instead. Enter on a tag the remote does not have proposes to push it, that tag alone
   (`git push <remote> refs/tags/<tag>`), so a release or a workflow triggered by tags can follow; a push never forces
   a tag the remote has on another commit. `Esc` clears the filter, then closes, or goes back to the history.
+- **Topics:** the overview's GitHub tile lists the repository's topics, as its page on GitHub shows them (`none` when
+  it has none). `l` on the overview opens them in a popup, read again from GitHub, with how many of GitHub's 20 the
+  repository uses. Type to filter: a name the repository does not have is offered as a new topic, lowercased, and
+  Enter proposes adding it; `Delete` proposes removing the topic under the cursor. Each change waits for `Enter` in a
+  confirmation that names the topic, then the popup and the overview show the topics GitHub has. A name GitHub would
+  refuse (anything but lowercase letters, digits and hyphens, up to 50) is not offered. GitHub lets only the
+  repository's admins change its topics: a refusal is shown as it words it. `Esc` clears the filter, then closes.
 - **Files on GitHub:** the overview of a repository that is not cloned shows the files of the default branch, or of
   the branch picked with `b`, as a tree read from GitHub: the arrows move and open folders as in a clone. The tile
   names the branch and says when GitHub cut a very large tree short. From 100 columns the README sits beside the
@@ -442,7 +449,9 @@ The full list of writes:
   inside is removed, never followed, and only a clone inside the scanned folder is deleted).
 - **Repositories:** sync forks, fork a repository, delete your own forks (never a repository that is not a fork, and
   only once you type its name or the count; a fork with open pull requests only when you include it), archive or
-  unarchive, make public or private (once you type the name or the count). Up to 20 at once.
+  unarchive, make public or private (once you type the name or the count). Up to 20 at once. Add or remove one topic
+  of the repository on screen (`PUT /repos/{repo}/topics`, with the topics read again just before, so a change made
+  meanwhile by someone else is kept).
 - **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your approval (dismiss your approving review and request your own review
   again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the

@@ -47,6 +47,7 @@ import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
@@ -120,8 +121,8 @@ public final class AppView {
     /** From this width the overview puts its two fact tiles side by side, and the README beside the files. */
     static final int WIDE = 100;
 
-    /** Lines of each fact tile on the overview: the clone's path, branch and changes; GitHub's fork, default, open. */
-    private static final int FACT_LINES = 3;
+    /** Lines of each fact tile on the overview: the clone's path, branch and changes; GitHub's fork, default, open, topics. */
+    private static final int FACT_LINES = 4;
 
     /** Rows of the checks tile before the list is cut short: the first ones are the ones that need attention. */
     private static final int MAX_CHECK_ROWS = 5;
@@ -228,6 +229,8 @@ public final class AppView {
                         case RepoPopup.History history -> historyDialog(history, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
                         case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
+                        case RepoPopup.Topics topics ->
+                            topicsDialog(topics, state.open().repo(), width, height);
                         case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
                         case RepoPopup.NewPull pull -> newPullDialog(pull, width, height);
@@ -707,7 +710,8 @@ public final class AppView {
         List<Line> github = List.of(
                 field("Fork", forkSpans(open)),
                 field("Default", List.of(Span.styled(defaultBranch(open), referenceStyle()))),
-                field("Open", workText(open.work())));
+                field("Open", workText(open.work())),
+                field("Topics", topicSpans(open)));
         Element facts;
         int factRows = width >= WIDE
                 ? Math.max(clone.size(), github.size()) + TILE_ROWS
@@ -3403,6 +3407,27 @@ public final class AppView {
         return spans;
     }
 
+    /** The topics GitHub shows on the repository's page, in its order; nothing when GitHub did not describe it. */
+    private List<Span> topicSpans(AppState.OpenRepo open) {
+        if (!(open.info().orElse(null) instanceof RepoInfo.Details details)) {
+            return List.of();
+        }
+        if (details.topics().isEmpty()) {
+            return List.of(quiet("asking GitHub"));
+        }
+        if (details.topics().get().isEmpty()) {
+            return List.of(quiet("none"));
+        }
+        List<Span> spans = new ArrayList<>();
+        for (String topic : details.topics().get()) {
+            if (!spans.isEmpty()) {
+                spans.add(quiet(" · "));
+            }
+            spans.add(Span.styled(topic, referenceStyle()));
+        }
+        return spans;
+    }
+
     private static String defaultBranch(AppState.OpenRepo open) {
         return open.info()
                 .filter(RepoInfo.Details.class::isInstance)
@@ -3615,6 +3640,15 @@ public final class AppView {
                             tags.local()
                                     && tags.selected().filter(Tag::pushable).isPresent(),
                             tags.back().isPresent());
+                }
+                case RepoPopup.Topics topics -> {
+                    if (topics.proposed().isPresent()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (topics.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield KeyMap.topicHints(topics.onNew(), topics.selected().isPresent());
                 }
                 case RepoPopup.NewTag tag -> {
                     if (tag.proposed()) {
@@ -4513,6 +4547,10 @@ public final class AppView {
                     && tags.pushing().isPresent()) {
                 question.add(questionLine("Push the tag " + tags.pushing().get().name() + " to " + tags.remote()
                         + "? Only this tag is pushed, and a workflow triggered by tags may start."));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Topics topics
+                    && topics.proposed().isPresent()) {
+                question.add(questionLine(
+                        topicQuestion(open.repo(), topics.proposed().get())));
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {
                 question.add(questionLine(watchQuestion(open.repo(), watch.chosen())));
             } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {
@@ -5644,6 +5682,74 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** The topics of the repository, in GitHub's order. A typed name it lacks is offered as a new topic. */
+    private Element topicsDialog(RepoPopup.Topics topics, RepoRef repo, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 64);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(Line.from(
+                Span.styled(" topic  ", theme.label()),
+                Span.styled(
+                        topics.filter() + (topics.typing() ? "▏" : ""),
+                        Style.EMPTY.fg(theme.accent()).bold()))));
+        int visible = Math.max(1, readerRows(height) - 3);
+        topics.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
+        if (topics.topics().isEmpty()) {
+            if (topics.failure().isEmpty()) {
+                rows.add(lineElement(pending("Asking GitHub for the topics")));
+            }
+        } else if (topics.rows() == 0) {
+            rows.add(lineElement(line(
+                    topics.filter().isEmpty() ? " No topic yet: type a name to add one." : " No topic matches.",
+                    theme.label())));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            List<String> shown = topics.shown();
+            int cursor = topics.clampedCursor();
+            for (int index = 0; index < shown.size(); index++) {
+                lines.add(selectable(
+                        List.of(
+                                marker(index == cursor),
+                                Span.styled(fit(shown.get(index), Math.max(4, inner - 2)), referenceStyle())),
+                        index == cursor,
+                        inner));
+            }
+            topics.newName()
+                    .ifPresent(name -> lines.add(selectable(
+                            List.of(
+                                    marker(topics.onNew()),
+                                    Span.styled("+ add topic ", Style.EMPTY.fg(theme.success())),
+                                    Span.styled(fit(name, Math.max(4, inner - 14)), Style.EMPTY.bold())),
+                            topics.onNew(),
+                            inner)));
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+        }
+        if (topics.invalid()) {
+            rows.add(lineElement(
+                    line(fit(" A topic is lowercase letters, digits and hyphens, at most 50", inner), theme.label())));
+        }
+        if (topics.running().isPresent()) {
+            rows.add(lineElement(pending(topics.proposed()
+                    .map(change -> (change.add() ? "Adding " : "Removing ") + change.topic())
+                    .orElse("Changing the topics"))));
+        }
+        topics.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
+        String count = topics.topics()
+                .map(list -> " · " + list.size() + "/" + RepoInfoClient.TOPIC_LIMIT)
+                .orElse("");
+        return dialog(" Topics of " + repo.fullName() + count + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** The confirmation of a topic change, naming the topic and the repository. */
+    static String topicQuestion(RepoRef repo, RepoPopup.Topics.Change change) {
+        return change.add()
+                ? "Add the topic " + change.topic() + " to " + repo.fullName() + "?"
+                : "Remove the topic " + change.topic() + " from " + repo.fullName() + "?";
     }
 
     /** Where a tag of the clone stands on the remote, with a symbol so it reads without colour. */

@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Open  ╭ Switch, create or delete a branch ───────────────────────────╮       │
-╰───────│ branch  ▏                                                    │───────╯
-╭ Files │› side  worktree · origin                                     │───────╮
-│ ▶ src/│  main  current · origin                                      │       │
-│ README│ enter switch · space mark · del delete · esc close           │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Topics│ branch  ▏                                                    │       │
+╰───────│› side  worktree · origin                                     │───────╯
+╭ Files │  main  current · origin                                      │───────╮
+│ ▶ src/│ enter switch · space mark · del delete · esc close           │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

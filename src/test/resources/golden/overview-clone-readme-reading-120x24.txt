@@ -3,6 +3,7 @@
 │ Path      /work/gh-luna                                  ││ Fork      not a fork                                     │
 │ Branch    main, up to date with origin/main              ││ Default   main                                           │
 │ Changes   none                                           ││ Open      1 pull request · 1 issue                       │
+│                                                          ││ Topics    asking GitHub                                  │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────╮╭ README ──────────────────────────────────────────────────────────────╮
 │ ▶ src/                                       ││ ⋯ Reading the README                                                 │
@@ -18,7 +19,6 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 │                                              ││                                                                      │
-│                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  esc  back  b  branch  tab  pull requests  L  history  T  tags  r  refresh  ↑↓  files  ?  help  q  quit        ✓ 13:00
+  esc  back  b  branch  tab  pull requests  L  history  T  tags  l  topics  r  refresh  ?  help  q  quit        ✓ 13:00
