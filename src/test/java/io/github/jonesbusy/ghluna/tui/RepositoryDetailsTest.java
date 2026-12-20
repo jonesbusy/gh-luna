@@ -16,7 +16,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * The repository's details on the overview: its description over the facts, its licence and website in GitHub's tile,
+ * The repository's details in the overview's GitHub tile: its description, licence and website,
  * and how the user watches it at the tile's top right, read with the other facts and again on each refresh.
  */
 class RepositoryDetailsTest {

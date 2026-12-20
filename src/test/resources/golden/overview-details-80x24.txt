@@ -1,12 +1,12 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
- A read-only terminal UI for GitHub pull requests and issues, built with
- Quarkus, picocli and TamboUI
 ╭ Local clone ─────────────────────────────────────────────────────────────────╮
 │ Path      /work/gh-luna                                                      │
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ────────────────────────────────── watch Participating and @mentions ─╮
+│ About     A read-only terminal UI for GitHub pull requests and issues, built │
+│           with Quarkus, picocli and TamboUI                                  │
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Topics    java · tui                                                         │

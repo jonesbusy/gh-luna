@@ -72,9 +72,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   it is read with the repository's facts and on each refresh, says `asking GitHub` meanwhile rather than the old
   state, `unknown` when GitHub could not say, and follows a change made in the popup.
 - **Repository screens:** an overview (local clone, branch, fork), every open pull request, every open issue, the
-  latest GitHub Actions runs and the latest releases. The overview starts with the repository's description, wrapped
-  to the screen and cut after three rows; its GitHub tile adds the licence GitHub recognises (`MIT License`) and the
-  website, which `o` opens in the browser. Each is left out when the repository has none. The open counts are on the
+  latest GitHub Actions runs and the latest releases. The overview's GitHub tile starts with the repository's
+  description (`About`), wrapped to the tile and cut after three rows, and adds the licence GitHub recognises
+  (`MIT License`) and the website, which `o` opens in the browser. Each is left out when the repository has none. The open counts are on the
   tabs. The pull requests and issues are read 100 at a time, up to
   1000; past that, the tab count ends with `+` (`1000+`), and `/` and `S` work on the ones loaded. A pull request row shows its labels, author and
   branch in their own columns, an issue row its labels; the *Selected* tile under the list names every label. `c` on

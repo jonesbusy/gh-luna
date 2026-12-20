@@ -713,7 +713,12 @@ public final class AppView {
                         : field("Path", List.of(Span.styled("not cloned yet", theme.label()))),
                 field("Branch", branchSpans(open)),
                 field("Changes", changesSpans(open)));
-        List<Line> github = new ArrayList<>(List.of(
+        List<Line> github = new ArrayList<>();
+        List<String> about = descriptionRows(open, width);
+        for (int row = 0; row < about.size(); row++) {
+            github.add(field(row == 0 ? "About" : "", about.get(row)));
+        }
+        github.addAll(List.of(
                 field("Fork", forkSpans(open)),
                 field("Default", List.of(Span.styled(defaultBranch(open), referenceStyle()))),
                 field("Topics", topicSpans(open))));
@@ -721,24 +726,17 @@ public final class AppView {
         details(open)
                 .flatMap(RepoInfo.Details::homepage)
                 .ifPresent(homepage -> github.add(field("Website", List.of(Span.styled(homepage, referenceStyle())))));
-        List<Line> description = descriptionRows(open, width).stream()
-                .map(row -> Line.from(Span.raw(" " + row)))
-                .toList();
-        Element tiles;
+        Element facts;
         int factRows = factRows(open, width);
         if (width >= WIDE) {
-            int githubWidth = width / 2;
-            tiles = row(
+            facts = row(
                             fitted("Local clone", "", false, clone).fill(),
-                            githubTile(open, github, githubWidth).length(githubWidth))
-                    .length(factRows - description.size());
+                            githubTile(open, github, githubWidth(width)).length(githubWidth(width)))
+                    .length(factRows);
         } else {
-            tiles = column(fitted("Local clone", "", false, clone), githubTile(open, github, width))
-                    .length(factRows - description.size());
+            facts = column(fitted("Local clone", "", false, clone), githubTile(open, github, width))
+                    .length(factRows);
         }
-        Element facts = description.isEmpty()
-                ? tiles
-                : column(lines(description, description.size()), tiles).length(factRows);
         List<Line> activity = overviewActivity(open, plan);
         FileTree files = open.work().files();
         List<Element> parts = new ArrayList<>(List.of(facts));
@@ -822,25 +820,32 @@ public final class AppView {
                 1, height - CHROME_ROWS - factRows(open, width) - activityRows(open, RepoPlan.of(open)) - TILE_ROWS);
     }
 
-    /** Rows the overview's facts take at {@code width}: the description, then the two tiles, side by side from WIDE. */
+    /** Rows the overview's two fact tiles take at {@code width}: side by side from WIDE, one over the other below. */
     private static int factRows(AppState.OpenRepo open, int width) {
         int github = GITHUB_LINES
+                + descriptionRows(open, width).size()
                 + (details(open).flatMap(RepoInfo.Details::licence).isPresent() ? 1 : 0)
                 + (details(open).flatMap(RepoInfo.Details::homepage).isPresent() ? 1 : 0);
         int tiles = width >= WIDE ? Math.max(CLONE_LINES, github) + TILE_ROWS : CLONE_LINES + github + 2 * TILE_ROWS;
-        return descriptionRows(open, width).size() + tiles;
+        return tiles;
+    }
+
+    /** Columns of GitHub's fact tile at {@code width}: the right half from WIDE, the whole width below. */
+    private static int githubWidth(int width) {
+        return width >= WIDE ? width / 2 : width;
     }
 
     /**
-     * The repository's description as GitHub shows it on its page, wrapped to the screen and cut after {@link
-     * #DESCRIPTION_ROWS} rows. None when it has no description: the overview gains no empty line.
+     * The repository's description as GitHub shows it on its page, wrapped to the value column of GitHub's tile at
+     * screen {@code width} and cut after {@link #DESCRIPTION_ROWS} rows. None when it has no description: the tile
+     * gains no empty line.
      */
     static List<String> descriptionRows(AppState.OpenRepo open, int width) {
         Optional<String> description = details(open).flatMap(RepoInfo.Details::description);
         if (description.isEmpty()) {
             return List.of();
         }
-        int room = Math.max(1, width - 2);
+        int room = Math.max(1, githubWidth(width) - TILE_COLUMNS - LABEL_WIDTH);
         List<String> rows = wrap(Line.from(Span.raw(description.get().replaceAll("\\s+", " "))), room).stream()
                 .map(row -> row.spans().stream()
                         .map(Span::content)
