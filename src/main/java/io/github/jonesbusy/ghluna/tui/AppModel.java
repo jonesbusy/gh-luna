@@ -4839,7 +4839,10 @@ public final class AppModel {
 
     /** The README of the branch on GitHub, or empty when it has none. */
     public void onReadme(long requestId, Optional<ContentClient.Readme> readme) {
-        updateRemote(requestId, (work, remote) -> work.withReadme(work.readme().withReadme(readme)));
+        updateRemote(
+                requestId,
+                (work, remote) -> work.withReadme(
+                        work.readme().withReadme(readme, state.open().links("", Optional.empty()))));
     }
 
     public void onReadmeFailure(long requestId, String message) {
@@ -4848,11 +4851,29 @@ public final class AppModel {
 
     /** The README of the clone, read from its disk with its files, or empty when it has none. */
     public void onLocalReadme(long requestId, Optional<ContentClient.Readme> readme) {
-        updateLocalReadme(requestId, tile -> tile.withReadme(readme));
+        updateLocalReadme(
+                requestId, tile -> tile.withReadme(readme, state.open().links("", Optional.empty())));
     }
 
     public void onLocalReadmeFailure(long requestId, String message) {
         updateLocalReadme(requestId, tile -> tile.withFailure(message));
+    }
+
+    /**
+     * What the README's GitHub Actions badges say, read after the README with the same request id: from a clone or
+     * from GitHub, whichever read it.
+     */
+    public void onBadges(long requestId, Map<String, String> badges) {
+        OpenRepo open = state.open();
+        if (open == null) {
+            return;
+        }
+        boolean current = open.path().isPresent()
+                ? isCurrent(requestId)
+                : open.work().remote().requestId() == requestId;
+        if (current) {
+            setOpen(open.withWork(open.work().withReadme(open.work().readme().withBadges(badges))));
+        }
     }
 
     /** An answer for an older read of the clone, or one that comes after the screen left the clone, is dropped. */
@@ -6826,7 +6847,10 @@ public final class AppModel {
         }
         int visible = AppView.readerRows(height);
         int rows = file.laidOut()
-                ? CommentText.layout(file.text().orElse(""), AppView.readerTextWidth(width))
+                ? CommentText.layout(
+                                file.text().orElse(""),
+                                AppView.readerTextWidth(width),
+                                state.open().links(file.path(), file.commit()))
                         .size()
                 : file.lineCount();
         int last = rows - visible;

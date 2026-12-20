@@ -100,6 +100,39 @@ class ActionsClientTest {
     }
 
     @Test
+    void aBadgeSaysWhatTheLatestCompletedRunOnTheDefaultBranchDid() throws IOException {
+        reply("GET /repos/octocat/gh-luna", 200, "{\"default_branch\":\"main\"}");
+        reply(
+                "GET /repos/octocat/gh-luna/actions/workflows/ci.yml/runs?per_page=1&status=completed&branch=main",
+                200,
+                "{\"workflow_runs\":[{\"status\":\"completed\",\"conclusion\":\"success\"}]}");
+        reply(
+                "GET /repos/octocat/gh-luna/actions/workflows/ci.yml/runs?per_page=1&status=completed&branch=dev&event=push",
+                200,
+                "{\"workflow_runs\":[{\"status\":\"completed\",\"conclusion\":\"failure\"}]}");
+
+        assertEquals("passing", client().badge(badge("actions/workflows/ci.yml/badge.svg")));
+        assertEquals("failing", client().badge(badge("actions/workflows/ci.yml/badge.svg?branch=dev&event=push")));
+    }
+
+    @Test
+    void aBadgeByNameFindsItsWorkflowAndOneWithoutRunsHasNoStatus() throws IOException {
+        reply("GET /repos/octocat/gh-luna", 200, "{\"default_branch\":\"main\"}");
+        pages("/repos/octocat/gh-luna/actions/workflows", 1, page -> "{\"workflows\":[{\"id\":7,\"name\":\"Tests\"}]}");
+        reply(
+                "GET /repos/octocat/gh-luna/actions/workflows/7/runs?per_page=1&status=completed&branch=main",
+                200,
+                "{\"workflow_runs\":[]}");
+
+        assertEquals("no status", client().badge(badge("workflows/Tests/badge.svg")));
+        assertEquals("no status", client().badge(badge("workflows/Gone/badge.svg")));
+    }
+
+    private static WorkflowBadge badge(String rest) {
+        return WorkflowBadge.parse("https://github.com/octocat/gh-luna/" + rest).orElseThrow();
+    }
+
+    @Test
     void everyWorkflowIsReadPastTheFirstPage() throws IOException {
         pages("/repos/octocat/gh-luna/actions/workflows", 4, page -> {
             StringBuilder json = new StringBuilder("{\"total_count\":361,\"workflows\":[");

@@ -58,6 +58,7 @@ import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
+import io.github.jonesbusy.ghluna.github.WorkflowBadge;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.process.Editor;
@@ -80,6 +81,7 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -831,6 +833,31 @@ public final class GhLunaApp extends ToolkitApp {
         });
     }
 
+    /**
+     * What the GitHub Actions badges of a Markdown README say, read from GitHub after the README itself. A badge that
+     * cannot be read stays a chip with its label only.
+     */
+    private void readBadges(long requestId, ContentClient.Readme readme) {
+        if (!Readmes.markdown(readme.path())) {
+            return;
+        }
+        Map<String, String> said = new LinkedHashMap<>();
+        for (String image : CommentText.workflowBadges(readme.text())) {
+            Optional<WorkflowBadge> badge = WorkflowBadge.parse(image);
+            if (badge.isPresent()) {
+                try {
+                    said.put(image, actions.badge(badge.get()));
+                } catch (IOException | RuntimeException failure) {
+                    // The chip shows its label alone
+                }
+            }
+        }
+        if (!said.isEmpty()) {
+            Map<String, String> badges = Map.copyOf(said);
+            post(() -> model.onBadges(requestId, badges));
+        }
+    }
+
     /** The clone's README as it is on disk, chosen among its files as GitHub chooses it. */
     private void readLocalReadme(long requestId, Path clone, List<String> files) {
         Optional<String> chosen = Readmes.choose(files);
@@ -841,6 +868,7 @@ public final class GhLunaApp extends ToolkitApp {
         try {
             ContentClient.Readme readme = new ContentClient.Readme(chosen.get(), CloneFiles.read(clone, chosen.get()));
             post(() -> model.onLocalReadme(requestId, Optional.of(readme)));
+            readBadges(requestId, readme);
         } catch (IOException | RuntimeException failure) {
             String message = chosen.get() + ": " + messageOf(failure);
             post(() -> model.onLocalReadmeFailure(requestId, message));
@@ -1266,6 +1294,7 @@ public final class GhLunaApp extends ToolkitApp {
         try {
             Optional<ContentClient.Readme> readme = contents.readme(load.repo(), tree.commit());
             post(() -> model.onReadme(load.requestId(), readme));
+            readme.ifPresent(found -> readBadges(load.requestId(), found));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReadmeFailure(load.requestId(), message));

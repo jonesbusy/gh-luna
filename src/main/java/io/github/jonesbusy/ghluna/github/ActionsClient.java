@@ -89,6 +89,48 @@ public class ActionsClient {
         return runs;
     }
 
+    /**
+     * Blocking. What a GitHub Actions badge says, as GitHub draws it: {@code passing} or {@code failing} for the latest
+     * completed run of its workflow on its branch (the default branch unless the badge names one), or
+     * {@code no status} when there is none. A badge by name finds its workflow among the repository's.
+     */
+    public String badge(WorkflowBadge badge) throws IOException {
+        String workflow = badge.workflow();
+        if (badge.byName()) {
+            Optional<Workflow> named = workflows(badge.repo()).stream()
+                    .filter(found -> found.name().equals(badge.workflow()))
+                    .findFirst();
+            if (named.isEmpty()) {
+                return "no status";
+            }
+            workflow = String.valueOf(named.get().id());
+        }
+        String branch = badge.branch().isPresent()
+                ? badge.branch().get()
+                : text(http.send("GET", "/repos/" + badge.repo().fullName(), Optional.empty()), "default_branch");
+        StringBuilder query = new StringBuilder("?per_page=1&status=completed");
+        if (!branch.isEmpty()) {
+            query.append("&branch=").append(URLEncoder.encode(branch, StandardCharsets.UTF_8));
+        }
+        badge.event()
+                .ifPresent(event -> query.append("&event=").append(URLEncoder.encode(event, StandardCharsets.UTF_8)));
+        JsonNode answer = http.send(
+                "GET",
+                "/repos/" + badge.repo().fullName() + "/actions/workflows/"
+                        + URLEncoder.encode(workflow, StandardCharsets.UTF_8) + "/runs" + query,
+                Optional.empty());
+        JsonNode runs = answer.path("workflow_runs");
+        if (runs.isEmpty()) {
+            return "no status";
+        }
+        return switch (text(runs.get(0), "conclusion")) {
+            case "success" -> "passing";
+            case "failure", "timed_out", "startup_failure" -> "failing";
+            case "" -> "no status";
+            default -> text(runs.get(0), "conclusion").replace('_', ' ');
+        };
+    }
+
     static WorkflowRun run(JsonNode node) {
         String status = text(node, "status");
         String conclusion = text(node, "conclusion");

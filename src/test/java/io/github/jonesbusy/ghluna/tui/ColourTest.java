@@ -93,6 +93,24 @@ class ColourTest {
     }
 
     @Test
+    void aLinkIsUnderlinedInTheAccentAndABadgeSaysItsStatusInColour() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("NOTES.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        AppModel.Effect.ReadFile read = (AppModel.Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(
+                read.requestId(),
+                "See [linked](https://github.com/o/r) and ![license](https://img.shields.io/badge/license-MIT-blue)\n");
+        Buffer buffer = render(model);
+
+        Style link = styleOf(buffer, "linked");
+        assertEquals(Optional.of(THEME.accent()), link.fg());
+        assertTrue(link.addModifiers().contains(Modifier.UNDERLINED));
+        assertTrue(styleOf(buffer, "license").addModifiers().contains(Modifier.REVERSED));
+        assertEquals(Optional.of(THEME.accent()), styleOf(buffer, "MIT").fg());
+    }
+
+    @Test
     void branchesAreNamesToActOnAndNotAForkIsAPlainFact() {
         Buffer buffer = render(CloneFixtures.insideAClone(CloneFixtures.clean()));
         assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "main, up").fg());

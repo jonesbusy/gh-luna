@@ -75,6 +75,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -231,7 +232,8 @@ public final class AppView {
                     screen,
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches -> branchDialog(branches, width, height);
-                        case RepoPopup.File file -> fileDialog(file, width, height, now);
+                        case RepoPopup.File file ->
+                            fileDialog(file, state.open().links(file.path(), file.commit()), width, height, now);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.History history -> historyDialog(history, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
@@ -2845,9 +2847,16 @@ public final class AppView {
      * Without colour the heavy bar and the bold label still set it apart.
      */
     private List<Span> rowSpans(CommentText.Row row, String text) {
-        if (!row.runs().isEmpty()) {
+        if (row.runs().isEmpty()) {
+            return plainSpans(row, text);
+        }
+        if (row.kind() == CommentText.Kind.CODE) {
             return codeSpans(row, text);
         }
+        return markedSpans(plainSpans(row, text), row.runs());
+    }
+
+    private List<Span> plainSpans(CommentText.Row row, String text) {
         if (row.alert().isEmpty() || !text.startsWith(CommentText.ALERT_BAR.strip())) {
             return List.of(Span.styled(text, rowStyle(row.kind())));
         }
@@ -2881,6 +2890,46 @@ public final class AppView {
         return spans;
     }
 
+    /**
+     * A row's spans with its links and badges drawn over them: a link in the accent, underlined, a badge as a chip, its
+     * label reversed and what it says in its status's colour. Either opens its GitHub page on a click.
+     */
+    private List<Span> markedSpans(List<Span> plain, List<CommentText.Run> runs) {
+        List<Span> spans = new ArrayList<>();
+        Iterator<CommentText.Run> remaining = runs.iterator();
+        CommentText.Run run = remaining.hasNext() ? remaining.next() : null;
+        int left = run == null ? 0 : run.length();
+        for (Span span : plain) {
+            String content = span.content();
+            int at = 0;
+            while (at < content.length()) {
+                while (run != null && left == 0) {
+                    run = remaining.hasNext() ? remaining.next() : null;
+                    left = run == null ? 0 : run.length();
+                }
+                int end = run == null ? content.length() : Math.min(content.length(), at + left);
+                String piece = content.substring(at, end).replace('\u00A0', ' ');
+                spans.add(run == null ? Span.styled(piece, span.style()) : markedSpan(piece, span.style(), run));
+                left -= end - at;
+                at = end;
+            }
+        }
+        return spans;
+    }
+
+    private Span markedSpan(String piece, Style base, CommentText.Run run) {
+        Style style = switch (run.tone()) {
+            case LINK -> base.patch(Style.EMPTY.fg(theme.accent()).underlined());
+            case BADGE -> Style.EMPTY.reversed();
+            case BADGE_VALUE -> Style.EMPTY.fg(theme.accent()).reversed().bold();
+            case BADGE_PASSING -> Style.EMPTY.fg(theme.success()).reversed().bold();
+            case BADGE_FAILING -> Style.EMPTY.fg(theme.error()).reversed().bold();
+            default -> base;
+        };
+        return Span.styled(
+                piece, run.target().isEmpty() ? style : MouseMap.clicking(style, new Action.OpenLink(run.target())));
+    }
+
     private Style toneStyle(CommentText.Tone tone, SyntaxTheme syntax, Style plain) {
         return switch (tone) {
             case PLAIN -> plain;
@@ -2895,6 +2944,7 @@ public final class AppView {
             case REMOVED -> diffStyle(DiffText.Kind.REMOVED);
             case HUNK -> diffStyle(DiffText.Kind.HUNK);
             case META -> Style.EMPTY.bold();
+            case LINK, BADGE, BADGE_VALUE, BADGE_PASSING, BADGE_FAILING -> plain;
         };
     }
 
@@ -6099,7 +6149,7 @@ public final class AppView {
     }
 
     /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
-    private Element fileDialog(RepoPopup.File file, int width, int height, Instant now) {
+    private Element fileDialog(RepoPopup.File file, CommentText.Links links, int width, int height, Instant now) {
         Optional<PullPopup.Diff> commitDiff = file.blaming().flatMap(RepoPopup.Blaming::diff);
         if (commitDiff.isPresent()) {
             PullPopup.Diff diff = commitDiff.get();
@@ -6131,7 +6181,7 @@ public final class AppView {
             elements.add(lineElement(line(" " + file.path(), theme.label())));
             elements.add(lines(List.of(pending("Reading the file"))));
         } else if (file.laidOut()) {
-            List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width));
+            List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width), links);
             String where = file.commit().isPresent() ? " · on GitHub" : "";
             elements.add(lineElement(line(" " + file.path() + where + " · read-only", theme.label())));
             int start = Math.min(Math.max(0, file.scroll()), Math.max(0, rows.size() - visible));
