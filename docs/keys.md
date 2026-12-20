@@ -33,7 +33,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 
 | Key | Action |
 | --- | --- |
-| `/` | Filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing; `Esc` clears |
+| `/` | Filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing, except on a repository's pull requests or issues tab that holds only part of GitHub's list, where it ends typing and searches GitHub for the keyword (see [Searching GitHub](configuration.md#searching-github)); `Esc` clears |
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20 |
@@ -125,6 +125,9 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 `Enter` never starts an operation by itself; it only confirms one that is already proposed. It never opens the
 browser either: `o` does.
 
+- **Filter typed on a pull requests or issues tab that holds only part of GitHub's list:** search GitHub for the
+  keyword, which reads nothing it can change (see [Searching GitHub](configuration.md#searching-github)). `Enter`
+  again opens the item under the cursor.
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
   `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes).
 - **Commit history (`L`):** show the diff of the commit under the cursor (`Esc` goes back to the commits).

@@ -1232,6 +1232,17 @@ public final class KeyMap {
             new Hint("enter", "open"),
             new Hint("esc", "clear"));
 
+    /**
+     * While the keyword of a pull requests or issues tab is typed on a list that holds only the newest part of GitHub's:
+     * Enter asks GitHub's search instead of opening.
+     */
+    public static final List<Hint> SEARCH_HINTS = List.of(
+            new Hint("type", "to filter"),
+            new Hint("↑↓", "pick"),
+            new Hint("tab", "complete"),
+            new Hint("enter", "search GitHub"),
+            new Hint("esc", "clear"));
+
     public static final List<Hint> CONTEXT_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "load"), new Hint("esc", "close"));
 

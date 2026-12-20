@@ -43,6 +43,12 @@ public class WorkClient {
     /** Items per dashboard search: the first page of GitHub's order, not a full export. */
     public static final int LIMIT = 30;
 
+    /** Items per page of a search of one repository's list, the most GitHub gives. */
+    public static final int FOUND = 100;
+
+    /** The last page of a search GitHub gives: it finds no more than 1000 items. */
+    public static final int LAST_FOUND_PAGE = 10;
+
     /** Items per page of a repository's list, the most GitHub gives. */
     static final int PER_PAGE = 100;
 
@@ -424,6 +430,57 @@ public class WorkClient {
                 refresh ? Duration.ZERO : SEARCH_WINDOW,
                 !refresh,
                 reporter);
+    }
+
+    /** Blocking. The first page of what GitHub's search finds for {@code terms}: {@code find(terms, 1, 1)}. */
+    public Listed find(String terms) throws IOException {
+        return find(terms, 1, 1);
+    }
+
+    /**
+     * Blocking. Pages {@code from} to {@code from + count - 1} of what GitHub's search finds for {@code terms}, {@link
+     * #FOUND} items a page, the most recently updated first, with how many it found in all. The terms are sent as they
+     * are, so they name the repository and the kind of item. The pages are read one after the other, each a request
+     * against the search rate limit, and none past {@link #LAST_FOUND_PAGE}. Not saved: each search is asked of GitHub.
+     *
+     * @throws SearchLimited when the search rate limit is spent
+     */
+    public Listed find(String terms, int from, int count) throws IOException {
+        List<WorkItem> items = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        int total = 0;
+        int last = Math.min(LAST_FOUND_PAGE, from + Math.max(1, count) - 1);
+        int page = from;
+        for (; page <= last; page++) {
+            String path = "/search/issues?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8)
+                    + "&sort=updated&order=desc&per_page=" + FOUND + (page > 1 ? "&page=" + page : "");
+            GitHubHttp.Response response =
+                    http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+            if (!response.ok()) {
+                if ((response.status() == 403 || response.status() == 429)
+                        && response.limitResetAt().isPresent()) {
+                    throw new SearchLimited(response.limitResetAt().get());
+                }
+                throw GitHubHttp.listFailure(response, path);
+            }
+            JsonNode body = response.json();
+            total = body.path("total_count").asInt(0);
+            List<WorkItem> found = itemsOf(body, Optional.empty(), Listing.SEARCH);
+            // An item updated while the pages were read can show on two of them
+            found.stream().filter(item -> seen.add(item.number())).forEach(items::add);
+            if (found.size() < FOUND) {
+                break;
+            }
+        }
+        int read = Math.min(page, last);
+        return new Listed(
+                items,
+                Optional.empty(),
+                Optional.empty(),
+                read < LAST_FOUND_PAGE && read * FOUND < total,
+                read,
+                false,
+                OptionalInt.of(total));
     }
 
     /**

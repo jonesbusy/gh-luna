@@ -65,7 +65,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 
 | List | Qualifiers |
 | --- | --- |
-| Dashboard tiles, pull requests and issues tabs | `label:`, `author:`, `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stale` |
+| Dashboard tiles, pull requests and issues tabs | `label:` and `author:` (a whole name, as on GitHub), `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stale` |
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
@@ -87,6 +87,32 @@ stays on the item it was on. Each dashboard tile and repository tab keeps its ow
 
 In the default order, a repository's open pinned issues (GitHub allows three) come first in its issues tab, as on
 GitHub. Their status column reads `pinned`, so you can see why they break the order.
+
+## Searching GitHub
+
+A repository's pull requests and issues tabs hold the newest items first, and read older ones as you scroll. On a
+repository with thousands of them, the filter would only look at the ones read so far. There, while you type the
+filter, `Enter` asks GitHub's search for the same keyword instead of opening the item under the cursor, and the tab
+shows what GitHub found beside the items it holds, in the tab's order. The tile title counts them (`77 found on
+GitHub`). A tab that holds every item filters it here, with no search.
+
+The filter's language is GitHub's, so the keyword is sent as typed, in the repository and the kind of the tab, and
+for open items only unless `c` lists closed ones too. Some differences remain:
+
+- A word also matches the description and the comments on GitHub, so a result can show without the word in its title.
+- `branch:` is sent as `head:`. Qualifiers gh-luna does not know, such as `milestone:` or `assignee:`, are sent as
+  they are.
+- `is:stale`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking` and `repo:` are gh-luna's own:
+  they are left out of the search and checked on what GitHub found. A keyword made of these only is not searched.
+- Stale items are hidden only as the list opens: once GitHub answered, every match shows, stale or not.
+
+GitHub's search gives its results 100 at a time, the most recently updated first. As the cursor nears the end, the
+next 100 are read, as the list reads its own older pages, and the tile says how many are read of what GitHub found
+(`200 of 1271 found on GitHub`). GitHub's search lists no more than 1000: narrow the keyword to reach the others.
+Another keyword shows the list's own matches until `Enter` searches it, and `Esc` gives
+the list back as it was. `Enter` while typing always searches, a keyword already searched included, as far as you scrolled. `r` searches again as far as you scrolled, and `c` from the start, with the
+list. Search results are not saved. GitHub allows 30
+searches a minute: when they are spent, the tab says until when.
 
 ## Stale items
 

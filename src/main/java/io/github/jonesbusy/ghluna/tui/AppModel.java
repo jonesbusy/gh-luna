@@ -141,6 +141,15 @@ public final class AppModel {
                 implements Effect {}
 
         /**
+         * GitHub's search for the keyword of the pull requests or issues tab, {@code terms} as {@link RepoSearch#terms}
+         * makes them: {@code count} pages from page {@code from}, reported through {@link #onSearchWork}. From the first
+         * page it is a new search, which replaces what was found; from a later one, the pages after what was found.
+         * Read-only.
+         */
+        record SearchWork(long requestId, RepoRef repo, boolean pullRequests, String terms, int from, int count)
+                implements Effect {}
+
+        /**
          * The dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
          * saved searches are recent: set by {@code r}.
          */
@@ -3023,6 +3032,10 @@ public final class AppModel {
     }
 
     private Effect open() {
+        Optional<Effect> search = searchOnEnter();
+        if (search.isPresent()) {
+            return search.get();
+        }
         stopTyping();
         return switch (state.screen()) {
             case REPOSITORY -> openFromRepository();
@@ -3030,6 +3043,122 @@ public final class AppModel {
             case INBOX -> openFromInbox();
             case PICKER -> openFromPicker();
         };
+    }
+
+    /**
+     * Enter while the keyword of the pull requests or issues tab is typed, on a list that holds only the newest part of
+     * GitHub's: typing ends, and GitHub's search is asked for the keyword instead of opening the item under the cursor.
+     */
+    private Optional<Effect> searchOnEnter() {
+        if (state.screen() != Screen.REPOSITORY) {
+            return Optional.empty();
+        }
+        RepoWork work = state.open().work();
+        if (work.detailOpen() || !work.onItemList() || work.bulk().proposed().isPresent()) {
+            return Optional.empty();
+        }
+        boolean pullRequests = work.section() == Section.PULLS;
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        if (!pane.filter().typing() || !pane.wantsSearch()) {
+            return Optional.empty();
+        }
+        stopTyping();
+        // The same keyword again reads as far as was scrolled, so its rows stay where they were
+        int pages = pane.found().answers(pane.filter().keyword())
+                ? Math.max(1, pane.found().pages())
+                : 1;
+        return Optional.of(searchList(pullRequests, pages));
+    }
+
+    /** Asks GitHub's search for the first {@code pages} pages of what it finds for the keyword of a tab. */
+    private Effect searchList(boolean pullRequests, int pages) {
+        OpenRepo open = state.open();
+        RepoWork work = open.work();
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        long id = nextId();
+        Pane searching = pane.searching(id);
+        setOpen(open.withWork(
+                pullRequests ? work.withPanes(searching, work.issues()) : work.withPanes(work.pulls(), searching)));
+        return new Effect.SearchWork(id, open.repo(), pullRequests, searchTerms(pane, pullRequests), 1, pages);
+    }
+
+    /** The keyword of a tab as GitHub search terms, in the repository and the state the tab lists. */
+    private String searchTerms(Pane pane, boolean pullRequests) {
+        RepoWork work = state.open().work();
+        return RepoSearch.terms(
+                pane.filter().keyword(),
+                state.open().repo(),
+                pullRequests,
+                pullRequests ? work.closedPulls() : work.closedIssues());
+    }
+
+    /**
+     * The next page of what GitHub's search found for the keyword of the tab on screen, when its cursor nears the end
+     * of the rows and GitHub found more: while what it found shows, the list grows by it rather than by its own pages.
+     */
+    private Optional<Effect> growFound(boolean pullRequests) {
+        RepoWork work = state.open().work();
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        if (!pane.wantsMoreFound()) {
+            return Optional.empty();
+        }
+        long id = nextId();
+        Pane growing = pane.growingFound(id);
+        setOpen(state.open()
+                .withWork(
+                        pullRequests ? work.withPanes(growing, work.issues()) : work.withPanes(work.pulls(), growing)));
+        return Optional.of(new Effect.SearchWork(
+                id,
+                state.open().repo(),
+                pullRequests,
+                searchTerms(pane, pullRequests),
+                pane.found().pages() + 1,
+                1));
+    }
+
+    /**
+     * GitHub's search asked again for each tab that shows what it found for its keyword, as its list is read again: the
+     * found items stay until the answer replaces them.
+     */
+    private List<Effect> searchesAgain(boolean pulls, boolean issues, boolean sameDepth) {
+        List<Effect> effects = new ArrayList<>();
+        RepoWork work = state.open().work();
+        if (pulls && work.pulls().found().answers(work.pulls().filter().keyword())) {
+            effects.add(searchList(
+                    true, sameDepth ? Math.max(1, work.pulls().found().pages()) : 1));
+        }
+        if (issues && work.issues().found().answers(work.issues().filter().keyword())) {
+            effects.add(searchList(
+                    false, sameDepth ? Math.max(1, work.issues().found().pages()) : 1));
+        }
+        return effects;
+    }
+
+    /**
+     * What GitHub's search found for the keyword of a tab, unless a newer search replaced it: a new search from its
+     * first page, or the pages after what was found, added at the end. A failed search stays on the tab, where the list
+     * still shows the items it holds that match; a failed read of more pages says why on the status line, and the next
+     * move near the end asks again.
+     */
+    public void onSearchWork(long requestId, boolean pullRequests, int from, Items answer) {
+        OpenRepo open = state.open();
+        if (open == null) {
+            return;
+        }
+        RepoWork work = open.work();
+        Pane pane = pullRequests ? work.pulls() : work.issues();
+        boolean more = from > 1;
+        if (more && (pane.found().growing().isEmpty() || pane.found().growing().getAsLong() != requestId)) {
+            return;
+        }
+        Pane next = more ? pane.grownFound(requestId, answer) : pane.searched(requestId, answer);
+        OpenRepo changed =
+                open.withWork(pullRequests ? work.withPanes(next, work.issues()) : work.withPanes(work.pulls(), next));
+        if (more && answer instanceof Items.Failed failed) {
+            changed =
+                    changed.withNote(Optional.of(new Note(false, "Cannot search GitHub further: " + failed.message())));
+        }
+        setOpen(changed);
     }
 
     /** Enter on a repository tab: opens the selected pull request, or confirms what is proposed. Never starts a write. */
@@ -3288,10 +3417,13 @@ public final class AppModel {
                 issues ? work.withClosedIssues(!work.closedIssues()) : work.withClosedPulls(!work.closedPulls())));
         // The other list keeps the pages it holds; the one toggled is another list, read from its first pages. Nothing
         // changed on GitHub, so each list shows its saved copy and its pages as they arrive, not all at the end
-        return loadWork(
+        // What GitHub's search found was for the other state: it is asked again with the list
+        List<Effect> effects = new ArrayList<>(List.of(loadWork(
                 issues ? pagesRead(work.pulls()) : WorkClient.FIRST_PAGES,
                 issues ? WorkClient.FIRST_PAGES : pagesRead(work.issues()),
-                false);
+                false)));
+        effects.addAll(searchesAgain(!issues, issues, false));
+        return effects.size() == 1 ? effects.getFirst() : new Effect.Batch(effects);
     }
 
     private boolean repoIssueList() {
@@ -3785,12 +3917,15 @@ public final class AppModel {
         if (state.open() != null) {
             RepoWork work = state.open().work();
             setOpen(state.open()
-                    .withWork(work.withPulls(
-                                    Items.mapped(work.pulls().items(), change),
-                                    work.pulls().filter().asOf())
-                            .withIssues(
-                                    Items.mapped(work.issues().items(), change),
-                                    work.issues().filter().asOf())
+                    .withWork(work.withPanes(
+                                    work.pulls()
+                                            .mapped(
+                                                    change,
+                                                    work.pulls().filter().asOf()),
+                                    work.issues()
+                                            .mapped(
+                                                    change,
+                                                    work.issues().filter().asOf()))
                             .withBulk(work.bulk().relabelled(change))));
         }
     }
@@ -3828,8 +3963,8 @@ public final class AppModel {
         if (result.operation() == PullOperation.RELABEL) {
             UnaryOperator<WorkItem> change = relabelled(result, labels);
             Dashboard.Bulk changed = bulk.relabelled(change);
-            setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
-                    .withIssues(Items.mapped(work.issues().items(), change), now())
+            setOpen(open.withWork(work.withPanes(
+                            work.pulls().mapped(change, now()), work.issues().mapped(change, now()))
                     .withBulk(changed.finished(note))));
             return loadWork();
         }
@@ -3839,15 +3974,15 @@ public final class AppModel {
         }
         if (result.operation() == PullOperation.REASSIGN) {
             UnaryOperator<WorkItem> change = reassigned(result, labels);
-            setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
-                    .withIssues(Items.mapped(work.issues().items(), change), now())
+            setOpen(open.withWork(work.withPanes(
+                            work.pulls().mapped(change, now()), work.issues().mapped(change, now()))
                     .withBulk(bulk.relabelled(change).finished(note))));
             return loadWork();
         }
         if (isDraftChange(result.operation())) {
             UnaryOperator<WorkItem> change = redrafted(result);
             Dashboard.Bulk changed = bulk.relabelled(change);
-            setOpen(open.withWork(work.withPulls(Items.mapped(work.pulls().items(), change), now())
+            setOpen(open.withWork(work.withPanes(work.pulls().mapped(change, now()), work.issues())
                     .withBulk(changed.finished(note))));
             return loadWork();
         }
@@ -3864,16 +3999,13 @@ public final class AppModel {
                             : WorkItem.State.CLOSED;
             UnaryOperator<WorkItem> shut = item -> kept.test(item) ? item : item.withState(closed);
             Dashboard.Bulk retainedBulk = bulk.retaining(kept);
-            setOpen(open.withWork(work.withPulls(
+            setOpen(open.withWork(work.withPanes(
                             work.closedPulls()
-                                    ? Items.mapped(work.pulls().items(), shut)
-                                    : Items.filtered(work.pulls().items(), kept),
-                            now())
-                    .withIssues(
+                                    ? work.pulls().mapped(shut, now())
+                                    : work.pulls().filtered(kept, now()),
                             work.closedIssues()
-                                    ? Items.mapped(work.issues().items(), shut)
-                                    : Items.filtered(work.issues().items(), kept),
-                            now())
+                                    ? work.issues().mapped(shut, now())
+                                    : work.issues().filtered(kept, now()))
                     .withBulk(retainedBulk.finished(note))));
         } else {
             setOpen(open.withWork(work.withBulk(bulk.finished(note))));
@@ -4026,6 +4158,7 @@ public final class AppModel {
         if (open.path().isEmpty()) {
             effects.add(loadRemoteFiles(open.work().remote().branch()));
         }
+        effects.addAll(searchesAgain(true, true, true));
         return new Effect.Batch(effects);
     }
 
@@ -4127,6 +4260,10 @@ public final class AppModel {
             return Effect.NONE;
         }
         boolean pullRequests = work.section() == Section.PULLS;
+        Optional<Effect> found = growFound(pullRequests);
+        if (found.isPresent()) {
+            return found.get();
+        }
         Pane pane = pullRequests ? work.pulls() : work.issues();
         if (!pane.wantsMore() || !(pane.items() instanceof Items.Ready ready)) {
             return Effect.NONE;

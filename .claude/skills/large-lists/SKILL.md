@@ -25,6 +25,7 @@ the newest items at once and grows on its own.
 | GraphQL `totalCount` is one cheap request | Ask it beside the list, save it, and show the saved count at once |
 | Releases go past page 99 but stop at page 100: page 101 answers **422** ("Only the first 10000 results") | `ReleasesClient.LAST_PAGE` is 100; renovatebot/renovate has 12,703 |
 | `/orgs/{org}/repos` gives `rel="last"` and answers 304 to an ETag, but a 304 still takes ~1 s a page | The repository list reads `RepoLister.PARALLEL` (8) pages at once: jenkinsci (2,810) cold in ~9 s, was 48 s |
+| `/search/issues` gives 1000 results at most (10 pages of 100), each page a request against 30 a minute | The filter's search (`Pane.wantsMoreFound`, `WorkClient.find`) grows a page at a time on movement, up to `WorkClient.LAST_FOUND_PAGE` |
 | `/repos/{r}/issues/{n}/comments` pages all at once are fastest (25 pages: 0.9 s, against 2.1 s 8 at a time) | Comments stay whole and side by side, capped at `GitHubHttp.MAX_CONCURRENT` (20) |
 
 To measure again: `gh api -i "/repos/OWNER/NAME/issues?state=open&per_page=100&page=N"` (status, `Link`) and
@@ -72,4 +73,4 @@ To measure again: `gh api -i "/repos/OWNER/NAME/issues?state=open&per_page=100&p
 
 - GraphQL `repository.issues(orderBy: UPDATED_AT)` lists issues only (no pull requests wasting half of each page),
   but is read with cursors one page after another and has no free 304.
-- A GitHub search for a filter on a list past `LAST_PAGE` pages.
+- A search reaches no further than GitHub's 1000 results: the last row asks to narrow the keyword.
