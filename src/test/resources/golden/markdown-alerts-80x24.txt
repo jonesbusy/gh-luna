@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ GUIDE.MD ────────────────────────────────────────────────────────────────╮─╮
+│ │ GUIDE.MD · read-only                                                     │ │
+│ │ Guide                                                                    │ │
+│ │                                                                          │ │
+╰─│ ┃ Note                                                                   │─╯
+╭ │ ┃ Read this first.                                                       │─╮
+│ │                                                                          │ │
+│ │ ┃ Tip                                                                    │ │
+│ │ ┃ • Press R on the overview to read the README.                          │ │
+╰─│                                                                          │─╯
+╭ │ ┃ Important                                                              │─╮
+│ │ ┃ Nothing is written without a confirmation.                             │ │
+│ │                                                                          │ │
+│ │ ┃ Warning                                                                │ │
+│ │ ┃ A token is never shown.                                                │ │
+│ │                                                                          │ │
+│ │ ┃ Caution                                                                │ │
+│ │ ┃ Deleting a clone cannot be undone.                                     │ │
+│ │                                                                          │ │
+│ │ │ A plain quote.                                                         │ │
+╰─│ ↑↓ scroll · e edit · b blame · esc close                                 │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit     ✓ 13:00

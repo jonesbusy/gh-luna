@@ -111,7 +111,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the branch picked with `b`, as a tree read from GitHub: the arrows move and open folders as in a clone. The tile
   names the branch and says when GitHub cut a very large tree short. From 100 columns the README sits beside the
   files, as in a clone (see the README under [Local clones](#local-clones)). Enter on a file shows it, read-only, with syntax colours;
-  on the README, laid out from Markdown. Files over 1 MB, binary files and files that are not UTF-8 are not shown, as
+  on a Markdown file, laid out (see Markdown under [Local clones](#local-clones)). Files over 1 MB, binary files and files that are not UTF-8 are not shown, as
   in a clone. The tree, the files and the README are read at one commit, so a file opened later matches the tree. `o`
   in the viewer opens the file on GitHub; `r` reads the branch again.
 - **Blame:** `b` in the file viewer, of a clone or of a branch on GitHub, shows who last changed each line: the
@@ -162,6 +162,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   `PgUp` `PgDn`, `Home` `End` scroll it, Enter reads it whole in the file viewer, and `Esc` or `R` gives the keys back
   to the files. Below 100 columns, where there is no tile, `R` reads it whole straight away. Enter on the README in
   the tree shows it laid out too: `e` still opens it in your editor, and `b` blames its source lines.
+- **Markdown:** Enter on any Markdown file in the tree, in any folder (`.md`, `.MD`, `.markdown` and the other
+  Markdown extensions, in any case), shows it laid out as the README is, cloned or not. Headings, lists, task lists,
+  quotes, rules and fenced code keep their shape; links and images read as their text and address. GitHub's alerts
+  (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) read as a block behind a heavy bar `┃`
+  under their label, so they stand apart from a plain quote without colour; with colour, the bar and the label take
+  the alert's colour, as on GitHub. Alerts read the same way in comments, descriptions and release notes. HTML,
+  tables and in-page links are not laid out yet: they show as their text.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the

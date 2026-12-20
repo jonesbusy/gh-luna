@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.text.CharWidth;
+import io.github.jonesbusy.ghluna.tui.CommentText.Alert;
 import io.github.jonesbusy.ghluna.tui.CommentText.Kind;
 import io.github.jonesbusy.ghluna.tui.CommentText.Row;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class CommentTextTest {
@@ -89,5 +91,54 @@ class CommentTextTest {
     void codeLinesAreSplitNotCut() {
         List<Row> rows = CommentText.layout("```\n" + "x".repeat(25) + "\n```", 10);
         assertEquals("  " + "x".repeat(25), String.join("", texts(rows)));
+    }
+
+    @Test
+    void anAlertReadsAsItsLabelBehindAHeavyBar() {
+        List<Row> rows = CommentText.layout("> [!WARNING]\n> Back up your data\n> before you run it.\n\nAfter.", 40);
+
+        assertEquals(List.of("┃ Warning", "┃ Back up your data", "┃ before you run it.", "", "After."), texts(rows));
+        assertEquals(new Row("┃ Warning", Kind.ALERT_TITLE, Optional.of(Alert.WARNING)), rows.getFirst());
+        assertEquals(Kind.ALERT, rows.get(1).kind());
+        assertEquals(Optional.of(Alert.WARNING), rows.get(1).alert());
+        assertEquals(Kind.TEXT, rows.getLast().kind());
+    }
+
+    @Test
+    void everyAlertIsKnownWhateverItsCase() {
+        for (Alert alert : Alert.values()) {
+            String marker = "> [!" + alert.name().toLowerCase(java.util.Locale.ROOT) + "]\n> text";
+            Row title = CommentText.layout(marker, 40).getFirst();
+            assertEquals("┃ " + alert.label(), title.text());
+            assertEquals(Optional.of(alert), title.alert());
+        }
+    }
+
+    @Test
+    void anAlertKeepsItsBarOnWrappedRowsListsBlankLinesAndCode() {
+        List<Row> rows = CommentText.layout(
+                "> [!TIP]\n> one two three four five six\n>\n> - an item\n> ```\n> code here\n> ```", 16);
+
+        assertEquals(
+                List.of("┃ Tip", "┃ one two three", "┃ four five six", "┃", "┃ • an item", "┃   code here"),
+                texts(rows));
+        assertTrue(rows.stream().allMatch(row -> row.alert().equals(Optional.of(Alert.TIP))), rows.toString());
+        assertTrue(rows.stream().allMatch(row -> CharWidth.of(row.text()) <= 16), rows.toString());
+    }
+
+    @Test
+    void aPlainQuoteOrAnUnknownMarkerStaysAQuote() {
+        List<Row> rows = CommentText.layout("> [!TODO]\n> later", 40);
+
+        assertEquals(List.of("│ [!TODO]", "│ later"), texts(rows));
+        assertTrue(rows.stream()
+                .allMatch(row -> row.kind() == Kind.QUOTE && row.alert().isEmpty()));
+    }
+
+    @Test
+    void aMarkerInsideCodeIsCode() {
+        List<Row> rows = CommentText.layout("```\n> [!NOTE]\n```", 40);
+
+        assertEquals(List.of(new Row("  > [!NOTE]", Kind.CODE)), rows);
     }
 }

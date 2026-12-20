@@ -118,6 +118,22 @@ class CloneReadmeTest {
     }
 
     @Test
+    void anyMarkdownFileIsLaidOutWhateverTheCaseOfItsExtension() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        long id = model.state().open().requestId();
+        model.onFiles(id, List.of("src/App.java", "GUIDE.MD"));
+        model.onLocalReadme(id, Optional.empty());
+        model.update(Command.END);
+
+        Effect.ReadFile read = assertInstanceOf(Effect.ReadFile.class, model.update(Command.OPEN));
+
+        assertEquals("GUIDE.MD", read.path());
+        RepoPopup.File file =
+                (RepoPopup.File) model.state().open().work().popup().orElseThrow();
+        assertTrue(file.markdown());
+    }
+
+    @Test
     void aReadmeThatIsNotMarkdownIsShownAsItIs() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         long id = model.state().open().requestId();

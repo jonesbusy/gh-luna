@@ -30,7 +30,8 @@ confirm it.
   Read the commit history of any branch on GitHub (`L`, then `b` to pick the branch, with how far each is ahead of and
   behind the default branch), cloned or not. The overview shows the README beside the files, from the clone's disk or,
   without a clone, straight from GitHub, where you can also browse a branch's files; `R` moves the keys to it to scroll
-  it. Blame any file (`b` in the file viewer) and jump from a line to its commit.
+  it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest) included. Blame any file (`b` in
+  the file viewer) and jump from a line to its commit.
   Create a branch, commit the files you mark, push, and open a pull request from it. List the tags (`T`), create one
   on any commit and push it, so a release can follow. See the repository's description, licence, website (`o` opens
   it) and topics on the overview, with how you watch it, and add or remove a topic (`l`). Clean up branches, several at

@@ -1648,7 +1648,7 @@ public sealed interface RepoPopup {
      * @param scroll the first line shown
      * @param column the first column shown, for lines wider than the popup
      * @param commit the commit the file is read at on GitHub, or empty for a clone's file
-     * @param markdown whether the text is laid out as Markdown rather than shown line by line: the README
+     * @param markdown whether the text is laid out as Markdown rather than shown line by line: a Markdown file
      * @param blaming the blame shown beside the lines, once b asked for it
      */
     record File(
@@ -1667,7 +1667,7 @@ public sealed interface RepoPopup {
             return loading(requestId, path, false);
         }
 
-        /** A file of the clone, laid out from Markdown when {@code markdown}: its README. */
+        /** A file of the clone, laid out from Markdown when {@code markdown}. */
         static File loading(long requestId, String path, boolean markdown) {
             return new File(
                     requestId,

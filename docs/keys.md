@@ -134,10 +134,10 @@ browser either: `o` does.
 - **Topics (`l` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change
   waits for `Enter` in the confirmation (`Esc` clears the filter, then closes).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
-  opens it in your editor). The README shows laid out from Markdown, as on GitHub; `e` still edits it and `b` blames
-  its source lines.
-- **Overview of a repository that is not cloned:** the same on the files of the branch on GitHub. The README shows
-  laid out from Markdown; `o` opens the file on GitHub.
+  opens it in your editor). The README and any other Markdown file (`.md`, `.MD`, …) show laid out from Markdown, as
+  on GitHub; `e` still edits them and `b` blames their source lines.
+- **Overview of a repository that is not cloned:** the same on the files of the branch on GitHub. The README and any
+  other Markdown file show laid out from Markdown; `o` opens the file on GitHub.
 - **Blame (`b` in the file viewer):** show the diff of the commit that last changed the line under the cursor (`Esc`
   goes back to the blame).
 - **Actions tab:** list the jobs of the run; on a job, show its log.

@@ -61,6 +61,23 @@ class ColourTest {
     }
 
     @Test
+    void anAlertsBarAndLabelTakeItsColourAndItsTextStaysPlain() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("NOTES.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        AppModel.Effect.ReadFile read = (AppModel.Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), "> [!WARNING]\n> Back up first.\n\n> [!CAUTION]\n> No undo.\n");
+        Buffer buffer = render(model);
+
+        assertEquals(Optional.of(THEME.warning()), styleOf(buffer, "┃ Warning").fg());
+        Style label = styleOf(buffer, "Warning");
+        assertEquals(Optional.of(THEME.warning()), label.fg());
+        assertTrue(label.addModifiers().contains(Modifier.BOLD), "the label reads without colour too");
+        assertEquals(Optional.empty(), styleOf(buffer, "Back up first.").fg());
+        assertEquals(Optional.of(THEME.error()), styleOf(buffer, "┃ No undo.").fg());
+    }
+
+    @Test
     void branchesAreNamesToActOnAndNotAForkIsAPlainFact() {
         Buffer buffer = render(CloneFixtures.insideAClone(CloneFixtures.clean()));
         assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "main, up").fg());
