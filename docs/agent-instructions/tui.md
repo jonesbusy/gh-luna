@@ -149,9 +149,13 @@
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.
   Tab moves the arrows between the two; `AppView.releaseNotesRows` is the notes' height, shared by the view and the
-  model's scroll bound. `y` (`Command.COPY_LINK`) emits `Effect.Copy`; `GhLunaApp` tries `Clipboard.commands`, then
+  model's scroll bound.
+- `O` (`Command.COPY_LINK`) never reaches a screen: `AppModel.command` runs `o` (`OPEN_BROWSER`) instead and turns the
+  `Effect.OpenUrl` it gets into an `Effect.Copy`, so every screen where `o` opens a link copies it with no handler of
+  its own (`AppModel.copyLink` names a release and picks a release's file). `AppView.hintsFor` adds the `O` hint after
+  `o` through `KeyMap.withCopyLink`. `GhLunaApp` tries `Clipboard.commands`, then
   writes `Clipboard.osc52` through the TamboUI backend on the render thread, and reports a `Note` through
-  `AppModel.onCopied`. An OSC 52 copy cannot be confirmed, so its note is information, not a success.
+  `AppModel.onCopied`, which shows it where the screen on view shows notes. An OSC 52 copy cannot be confirmed, so its note is information, not a success.
 - On a header too narrow for the tabs and the repository's name, the tabs take their short labels
   (`Section.shortLabel()`): "Pulls" instead of "Pull requests". Narrower still, the brand drops its name, then only
   the tab on screen keeps its count, and last the repository's name goes: the tabs are never cut.

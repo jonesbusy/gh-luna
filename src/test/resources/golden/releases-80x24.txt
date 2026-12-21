@@ -21,4 +21,4 @@
 │ ✓ Latest · published 3d ago · by alice · 2 files · 1,514 downloads           │
 │ https://github.com/octocat/gh-luna/releases/tag/v1.2.0                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  overview  esc  back  enter  notes  y  copy  ?  help  q  quit     ✓ 13:00
+  tab  overview  esc  back  enter  notes  O  copy  ?  help  q  quit     ✓ 13:00

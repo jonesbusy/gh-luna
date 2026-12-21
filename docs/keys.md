@@ -24,6 +24,7 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
 | `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job; in the viewer of a file read from GitHub, the file). On the overview: the repository's website, when it names one |
+| `O` | Copy to the clipboard the link `o` would open, without opening it. The status line says it was copied. In a release, the download link of the chosen file instead |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
 | `?` | Show or hide help |
 | `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
@@ -120,7 +121,6 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `t` | Actions tab or workflow popup: run a workflow by hand. A form asks for the branch and the inputs, `Ctrl+S` proposes the run |
 | `a` | Actions tab: approve the run under the cursor when GitHub holds it for a maintainer (`action required`). Its pull request is read first, for the warning |
 | `←` `→` | In a job log: jump between groups |
-| `y` | Releases tab: copy the link of the release. In a release: copy the download link of the chosen file |
 
 ## Enter in detail
 
@@ -157,7 +157,7 @@ browser either: `o` does.
 - **Inbox:** open a pull request or an issue on its screen (`Esc` comes back), or a release over its repository's
   releases tab (`Esc` shows the list of releases, `Esc` again comes back). Any other thread opens with `o` only. The
   thread stays unread.
-- **Releases tab:** show the release's notes and files (`Tab` moves between them, `y` copies the chosen file's link,
+- **Releases tab:** show the release's notes and files (`Tab` moves between them, `O` copies the chosen file's link,
   `o` opens the release on GitHub).
 
 ## Mouse

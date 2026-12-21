@@ -202,13 +202,12 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * A release over the releases tab: the arrows scroll the notes or choose a file, as Tab switches them, and y copies
-     * the chosen file's link either way.
+     * A release over the releases tab: the arrows scroll the notes or choose a file, as Tab switches them. O copies the
+     * chosen file's link on the files, and the release's on the notes.
      */
     public static List<Hint> releaseHints(boolean onFiles) {
         return List.of(
                 new Hint("↑↓", onFiles ? "file" : "scroll"),
-                new Hint("y", "copy link"),
                 new Hint("tab", onFiles ? "notes" : "files"),
                 new Hint("o", "browser"),
                 new Hint("esc", "close"),
@@ -724,6 +723,20 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /** O after o, wherever o opens a link and the bar does not offer O already: O copies the link o opens. */
+    public static List<Hint> withCopyLink(List<Hint> hints) {
+        List<String> keys = hints.stream().map(Hint::key).toList();
+        int browser = keys.indexOf("o");
+        if (browser < 0 || keys.contains("O")) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(browser + 1, COPY_LINK_HINT);
+        return List.copyOf(next);
+    }
+
+    public static final Hint COPY_LINK_HINT = new Hint("O", "copy");
+
     /** The linked items popup: Enter opens one here, o on GitHub. */
     /** The relationships popup of an issue: a adds one, Delete proposes removing the one under the cursor. */
     public static final List<Hint> RELATIONS_HINTS = List.of(
@@ -1019,7 +1032,7 @@ public final class KeyMap {
         if (section == Section.RELEASES) {
             hints.add(new Hint("enter", "notes"));
             // Short, so it still fits a bar of 80 columns next to tab and esc
-            hints.add(new Hint("y", "copy"));
+            hints.add(new Hint("O", "copy"));
         }
         hints.add(new Hint("r", "refresh"));
         if (section == Section.ACTIONS || section == Section.RELEASES) {
@@ -1439,7 +1452,7 @@ public final class KeyMap {
             new Hint("d N p", "Dashboard, inbox, or the repository list"),
             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-            new Hint("o y L T V", "GitHub, copy a link, history, tags, select"),
+            new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
             new Hint("← →", "Fold or unfold a group or folder"),
             new Hint("/ S h", "Filter, sort, or show items idle a month"),
@@ -1619,8 +1632,11 @@ public final class KeyMap {
         if (event.isChar(' ')) {
             return Command.MARK;
         }
-        if (event.isChar('o') || event.isChar('O')) {
+        if (event.isChar('o')) {
             return Command.OPEN_BROWSER;
+        }
+        if (event.isChar('O')) {
+            return Command.COPY_LINK;
         }
         if (event.isChar('x') || event.isChar('X')) {
             return Command.CLOSE;
@@ -1700,9 +1716,6 @@ public final class KeyMap {
         // B pulls the checked-out branch on the overview, and opens the update popup on a pull request as b does
         if (event.isChar('B')) {
             return Command.PULL_BRANCH;
-        }
-        if (event.isChar('y') || event.isChar('Y')) {
-            return Command.COPY_LINK;
         }
         if (event.isChar('j')) {
             return Command.MOVE_DOWN;

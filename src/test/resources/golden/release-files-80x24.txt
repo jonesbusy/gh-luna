@@ -21,4 +21,4 @@
 │ │ https://github.com/octocat/gh-luna/releases/download/v1.2.0/gh-luna-ma...│ │
 │ │ ✓ Copied the link of gh-luna-macos-aarch64                               │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  file  y  copy link  tab  notes  o  browser  esc  close  q  quit   ✓ 13:00
+  ↑↓  file  tab  notes  o  browser  O  copy  esc  close  q  quit        ✓ 13:00

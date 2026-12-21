@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 │ │ ↑↓ scroll · ←→ shift · o github · b blame · esc close                    │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  o  github  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit   ✓ 13:00
+  o  github  O  copy  b  blame  ↑↓  scroll  esc  close  q  quit         ✓ 13:00

@@ -544,8 +544,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **From the inbox:** Enter on a release thread opens this tab on that release, its notes and files shown. One older
   than the ones listed is read by itself and added to the list. `Esc` closes the release onto the list, and `Esc` again
   goes back to the inbox.
-- **Copy a download link:** `y` copies the link of the chosen file, or on the tab the link of the release under the
-  cursor. gh-luna uses the system's clipboard command (`pbcopy`, `clip`, `clip.exe` under WSL, `wl-copy`, `xclip` or
+- **Copy a link:** `O` copies the link `o` would open, on this tab and on every other screen. In a release it copies
+  the download link of the chosen file instead. gh-luna uses the system's clipboard command (`pbcopy`, `clip`, `clip.exe` under WSL, `wl-copy`, `xclip` or
   `xsel`). Without one, or over SSH, it asks the terminal to copy the link (OSC 52): most terminals do, some only once
   allowed in their settings, and inside tmux `set-clipboard on` or `allow-passthrough on` is needed.
 

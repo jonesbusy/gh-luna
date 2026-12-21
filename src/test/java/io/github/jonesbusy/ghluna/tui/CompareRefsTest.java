@@ -150,7 +150,7 @@ class CompareRefsTest {
         model.onComparison(load.requestId(), comparison(commits(0, 2), 2));
         compare = (RepoPopup.Compare) popup(model);
         assertEquals(commits(0, 2), compare.read());
-        assertEquals(KeyMap.COMPARE_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withCopyLink(KeyMap.COMPARE_HINTS), AppView.hintsFor(model.state()));
     }
 
     @Test
@@ -204,10 +204,10 @@ class CompareRefsTest {
                 Optional.of(List.of(FILE)),
                 ((RepoPopup.Compare) popup(model)).commits().diff().flatMap(PullPopup.Diff::files));
         assertEquals(
-                KeyMap.diffHints(
+                KeyMap.withCopyLink(KeyMap.diffHints(
                         KeyMap.COMMIT_DIFF_HINTS,
                         ((RepoPopup.Compare) popup(model)).commits().diff(),
-                        false),
+                        false)),
                 AppView.hintsFor(model.state()));
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("c", "comment")));
     }
@@ -309,16 +309,16 @@ class CompareRefsTest {
     void escGoesBackStepByStepToTheOverview() {
         AppModel model = compared(2, 2);
         model.update(Command.VIEW_DIFF);
-        assertEquals(KeyMap.COMMIT_DIFF_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withCopyLink(KeyMap.COMMIT_DIFF_HINTS), AppView.hintsFor(model.state()));
 
         model.update(Command.CLOSE_OVERLAY);
         assertInstanceOf(RepoPopup.Compare.class, popup(model));
-        assertEquals(KeyMap.COMPARE_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withCopyLink(KeyMap.COMPARE_HINTS), AppView.hintsFor(model.state()));
 
         model.update(Command.CLOSE_OVERLAY);
         RepoPopup.History history = assertInstanceOf(RepoPopup.History.class, popup(model));
         assertEquals("feat/picker", history.branch());
-        assertEquals(KeyMap.HISTORY_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withCopyLink(KeyMap.HISTORY_HINTS), AppView.hintsFor(model.state()));
 
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().work().popup().isEmpty());

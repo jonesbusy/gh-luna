@@ -187,7 +187,7 @@ class ReleasesTest {
     }
 
     @Test
-    void yCopiesTheLinkOfTheReleaseUnderTheCursor() {
+    void capitalOCopiesTheLinkOfTheReleaseUnderTheCursor() {
         AppModel model = onReleases();
         Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_LINK));
         assertEquals(BASE + "/tag/v1.3.0", copy.text());
@@ -202,14 +202,17 @@ class ReleasesTest {
     }
 
     @Test
-    void yDoesNothingOnTheOtherTabs() {
+    void capitalOCopiesTheLinkOWouldOpenOnTheOtherTabs() {
         AppModel model = onReleases();
         model.update(Command.TAB_PULLS);
-        assertEquals(Effect.NONE, model.update(Command.COPY_LINK));
+        assertEquals(
+                new Effect.Copy(
+                        "https://github.com/octocat/gh-luna/pull/42", "https://github.com/octocat/gh-luna/pull/42"),
+                model.update(Command.COPY_LINK));
     }
 
     @Test
-    void enterOpensTheNotesAndYCopiesTheFirstFileAtOnce() {
+    void enterOpensTheNotesAndCapitalOCopiesTheFirstFileAtOnce() {
         AppModel model = onRelease();
         RepoPopup.ReleasePage page = page(model);
         assertEquals("v1.2.0", page.release().tag());
@@ -220,7 +223,7 @@ class ReleasesTest {
     }
 
     @Test
-    void tabMovesTheArrowsToTheFilesAndYCopiesTheChosenOne() {
+    void tabMovesTheArrowsToTheFilesAndCapitalOCopiesTheChosenOne() {
         AppModel model = onRelease();
         model.update(Command.NEXT_TAB);
         assertTrue(page(model).onFiles());
@@ -272,7 +275,10 @@ class ReleasesTest {
         RepoPopup.ReleasePage page = page(model);
         assertTrue(page.release().draft());
         assertTrue(page.release().downloads().isEmpty());
-        assertEquals(Effect.NONE, model.update(Command.COPY_LINK), "nothing to copy");
+        assertEquals(
+                new Effect.Copy(BASE + "/tag/v1.3.0", "the link of v1.3.0"),
+                model.update(Command.COPY_LINK),
+                "no file to copy: the release's own link");
         assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));
     }
 

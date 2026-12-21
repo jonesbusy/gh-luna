@@ -647,11 +647,23 @@ class KeyMapTest {
     }
 
     @Test
-    void fiveOpensTheReleasesAndYCopiesALink() {
+    void fiveOpensTheReleasesAndCapitalOCopiesALink() {
         assertEquals(Command.TAB_RELEASES, KeyMap.actionFor(KeyEvent.ofChar('5'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.COPY_LINK, KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.COPY_LINK, KeyMap.actionFor(KeyEvent.ofChar('Y'), KeyMap.Mode.BROWSE));
-        assertEquals(new Action.Type('y'), KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.FILTER));
+        assertEquals(Command.OPEN_BROWSER, KeyMap.actionFor(KeyEvent.ofChar('o'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.COPY_LINK, KeyMap.actionFor(KeyEvent.ofChar('O'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('O'), KeyMap.actionFor(KeyEvent.ofChar('O'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
+    void capitalOFollowsOWhereverOOpensALink() {
+        assertEquals(
+                List.of(new KeyMap.Hint("o", "browser"), KeyMap.COPY_LINK_HINT, new KeyMap.Hint("q", "quit")),
+                KeyMap.withCopyLink(List.of(new KeyMap.Hint("o", "browser"), new KeyMap.Hint("q", "quit"))));
+        List<KeyMap.Hint> none = List.of(new KeyMap.Hint("q", "quit"));
+        assertEquals(none, KeyMap.withCopyLink(none));
+        List<KeyMap.Hint> offered = List.of(new KeyMap.Hint("O", "copy"), new KeyMap.Hint("o", "browser"));
+        assertEquals(offered, KeyMap.withCopyLink(offered), "O is not offered twice");
     }
 
     @Test
@@ -659,10 +671,10 @@ class KeyMapTest {
         List<String> keys = KeyMap.repositoryTabHints(Section.RELEASES, Optional.empty(), false, false, "home").stream()
                 .map(KeyMap.Hint::key)
                 .toList();
-        assertTrue(keys.indexOf("y") < keys.indexOf("r"), keys.toString());
+        assertTrue(keys.indexOf("O") < keys.indexOf("r"), keys.toString());
         assertTrue(keys.contains("/") && keys.contains("S") && keys.contains("o"), keys.toString());
-        assertEquals("files", KeyMap.releaseHints(false).get(2).label());
-        assertEquals("notes", KeyMap.releaseHints(true).get(2).label());
+        assertEquals("files", KeyMap.releaseHints(false).get(1).label());
+        assertEquals("notes", KeyMap.releaseHints(true).get(1).label());
     }
 
     @Test

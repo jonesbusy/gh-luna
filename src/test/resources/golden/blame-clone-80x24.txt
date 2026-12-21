@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ ↑↓ line · enter commit · o commit on github · esc back                   │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  enter  commit  ↑↓  line  o  commit  b  code  esc  back  q  quit       ✓ 13:00
+  enter  commit  ↑↓  line  o  commit  O  copy  esc  back  q  quit       ✓ 13:00

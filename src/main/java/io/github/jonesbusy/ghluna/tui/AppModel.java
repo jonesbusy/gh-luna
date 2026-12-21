@@ -980,6 +980,13 @@ public final class AppModel {
         if (state.quitAsked()) {
             return quitCommand(command);
         }
+        // O copies the link o would open: every screen answers o, so O follows it rather than each screen answering
+        // twice
+        if (command == Command.COPY_LINK) {
+            return dispatch(Command.OPEN_BROWSER, pageRows) instanceof Effect.OpenUrl open
+                    ? copyLink(open.url())
+                    : Effect.NONE;
+        }
         Effect effect = dispatch(command, pageRows);
         // Every screen answers q with Quit: ask here once rather than in each of them
         if (effect instanceof Effect.Quit) {
@@ -1169,9 +1176,8 @@ public final class AppModel {
                 yield detailOpen() ? proposeDetail(PullOperation.ASSIGN) : Effect.NONE;
             }
             case OPEN_BROWSER -> openInBrowser();
-            case COPY_LINK -> onReleases() ? copyRelease() : Effect.NONE;
-            // command() answers V before any screen sees it
-            case SELECT_TEXT -> Effect.NONE;
+            // command() answers V and O before any screen sees them
+            case SELECT_TEXT, COPY_LINK -> Effect.NONE;
             case UPSTREAM -> upstream();
             case FORKS -> forks();
             case START_FILTER -> startFilter();
@@ -4815,7 +4821,11 @@ public final class AppModel {
 
     /** The browser could not be started: the link is shown, so the user can open it by hand. */
     public void onBrowserFailure(String message) {
-        Note note = new Note(false, message);
+        showNote(new Note(false, message));
+    }
+
+    /** Shows a note on the screen on view: in its status line, or on the pull request or issue open. */
+    private void showNote(Note note) {
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(note))));
@@ -8302,15 +8312,25 @@ public final class AppModel {
                 .orElse(Effect.NONE);
     }
 
-    /** The key y on the releases tab: the link of the release under the cursor. */
-    private Effect copyRelease() {
-        return state.open()
-                .work()
-                .releases()
-                .selected()
-                .filter(release -> !release.url().isBlank())
-                .<Effect>map(release -> new Effect.Copy(release.url(), "the link of " + release.tag()))
-                .orElse(Effect.NONE);
+    /**
+     * The key O: puts on the clipboard the link o opens. A release names its tag in the note, and in a release the
+     * download link of the chosen file goes instead, or of the first file while the notes have the arrows.
+     */
+    private Effect copyLink(String url) {
+        Optional<Release> release = state.screen() != Screen.REPOSITORY
+                ? Optional.empty()
+                : state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page
+                        ? Optional.of(page.release())
+                        : onReleases() ? state.open().work().releases().selected() : Optional.empty();
+        if (release.isEmpty() || !release.get().url().equals(url)) {
+            return new Effect.Copy(url, url);
+        }
+        if (state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page
+                && page.selected().isPresent()) {
+            Release.Asset asset = page.selected().get();
+            return new Effect.Copy(asset.url(), "the link of " + asset.name());
+        }
+        return new Effect.Copy(url, "the link of " + release.get().tag());
     }
 
     /** A release takes the keys while it is open: the arrows go to the notes or the files, as Tab chose. */
@@ -8329,10 +8349,6 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case NEXT_TAB, PREVIOUS_TAB ->
                 page.release().downloads().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(page.switched()));
-            case COPY_LINK ->
-                page.selected()
-                        .<Effect>map(asset -> new Effect.Copy(asset.url(), "the link of " + asset.name()))
-                        .orElse(Effect.NONE);
             case OPEN_BROWSER -> browse(page.release().url());
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
@@ -8418,15 +8434,18 @@ public final class AppModel {
         setReleases(change.apply(state.open().work().releases()));
     }
 
-    /** What a copy reported: the note goes on the release open over the tab, or else on the tab. */
+    /**
+     * What a copy reported: the note goes on the release open over the releases tab, on the tab, or else where a note
+     * of the screen on view shows.
+     */
     public void onCopied(Note note) {
-        if (state.screen() != Screen.REPOSITORY || state.open() == null) {
-            return;
-        }
-        if (state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
+        if (state.screen() == Screen.REPOSITORY
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
             setRepoPopup(Optional.of(page.withNote(Optional.of(note))));
-        } else {
+        } else if (onReleases()) {
             setReleases(state.open().work().releases().withNotice(Optional.of(note)));
+        } else {
+            showNote(note);
         }
     }
 

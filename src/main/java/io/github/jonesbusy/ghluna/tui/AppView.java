@@ -4089,6 +4089,10 @@ public final class AppView {
 
     /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
     static List<KeyMap.Hint> hintsFor(AppState state, int width) {
+        return KeyMap.withCopyLink(screenHints(state, width));
+    }
+
+    private static List<KeyMap.Hint> screenHints(AppState state, int width) {
         if (state.quitAsked()) {
             return KeyMap.QUIT_HINTS;
         }

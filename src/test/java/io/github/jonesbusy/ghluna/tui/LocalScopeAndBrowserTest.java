@@ -16,7 +16,10 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** The local scope of the repository picker, and the key o that opens a pull request or an issue in the browser. */
+/**
+ * The local scope of the repository picker, the key o that opens a pull request or an issue in the browser, and O that
+ * copies the same link.
+ */
 class LocalScopeAndBrowserTest {
 
     private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
@@ -57,6 +60,60 @@ class LocalScopeAndBrowserTest {
         Effect effect = model.update(Command.OPEN_BROWSER);
 
         assertEquals(new Effect.OpenUrl("https://github.com/octocat/gh-luna/pull/42"), effect);
+    }
+
+    @Test
+    void capitalOOnTheDashboardCopiesTheLinkOWouldOpen() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        long id = ((Effect.LoadDashboard) ((Effect.Batch) model.start())
+                        .effects().stream()
+                                .filter(Effect.LoadDashboard.class::isInstance)
+                                .findFirst()
+                                .orElseThrow())
+                .requestId();
+        WorkItem pull = WorkNavigationTest.pull(GH_LUNA, 42);
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(pull)));
+
+        Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_LINK));
+        assertEquals(pull.url(), copy.text());
+
+        model.onCopied(new AppState.OpenRepo.Note(true, "Copied " + copy.what()));
+        assertEquals(
+                "Copied " + pull.url(),
+                model.state().dashboard().bulk().note().orElseThrow().text());
+        assertTrue(AppView.hintsFor(model.state()).contains(KeyMap.COPY_LINK_HINT));
+    }
+
+    @Test
+    void capitalOOnAPullRequestScreenCopiesItsLinkAndSaysSo() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+
+        Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_LINK));
+        assertEquals("https://github.com/octocat/gh-luna/pull/42", copy.text());
+
+        model.onCopied(new AppState.OpenRepo.Note(true, "Copied " + copy.what()));
+        assertEquals(
+                "Copied https://github.com/octocat/gh-luna/pull/42",
+                model.state()
+                        .open()
+                        .work()
+                        .pull()
+                        .orElseThrow()
+                        .note()
+                        .orElseThrow()
+                        .text());
+        List<String> keys =
+                AppView.hintsFor(model.state()).stream().map(KeyMap.Hint::key).toList();
+        assertEquals(keys.indexOf("o") + 1, keys.indexOf("O"), keys.toString());
+    }
+
+    @Test
+    void capitalOWithNothingToOpenCopiesNothing() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        model.start();
+        assertEquals(Effect.NONE, model.update(Command.COPY_LINK));
     }
 
     @Test
