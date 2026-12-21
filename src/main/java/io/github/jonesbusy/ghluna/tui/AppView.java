@@ -3,7 +3,6 @@ package io.github.jonesbusy.ghluna.tui;
 import static dev.tamboui.toolkit.Toolkit.column;
 import static dev.tamboui.toolkit.Toolkit.dialog;
 import static dev.tamboui.toolkit.Toolkit.panel;
-import static dev.tamboui.toolkit.Toolkit.richText;
 import static dev.tamboui.toolkit.Toolkit.row;
 import static dev.tamboui.toolkit.Toolkit.spacer;
 import static dev.tamboui.toolkit.Toolkit.stack;
@@ -331,10 +330,7 @@ public final class AppView {
             }
         }
         spans.addAll(tabs);
-        Element left = richText(Text.from(Line.from(spans)))
-                .style(theme.band())
-                .ellipsis()
-                .fill();
+        Element left = cut(Text.from(Line.from(spans))).style(theme.band()).fill();
         return showVersion
                 ? row(left, text(right).style(theme.band().fg(theme.muted())).length(right.length()))
                         .length(1)
@@ -2150,7 +2146,7 @@ public final class AppView {
         }
         int free = bodyRows;
         if (!status.isEmpty()) {
-            parts.add(richText(Text.from(status)).ellipsis().length(1));
+            parts.add(cut(Text.from(status)).length(1));
             free -= 1;
         }
         Optional<Notification> selected = inbox.selected();
@@ -2367,7 +2363,7 @@ public final class AppView {
         List<Line> indented = activity.stream()
                 .map(line -> Line.from(Span.raw(" ")).append(line))
                 .toList();
-        return richText(Text.from(indented.toArray(Line[]::new))).ellipsis().length(indented.size());
+        return cut(Text.from(indented.toArray(Line[]::new))).length(indented.size());
     }
 
     /** A tile's note, with a mark while GitHub is read again: what shows meanwhile is the previous answer. */
@@ -3285,7 +3281,7 @@ public final class AppView {
         }
         int free = bodyRows;
         if (!status.isEmpty()) {
-            parts.add(richText(Text.from(status)).ellipsis().length(1));
+            parts.add(cut(Text.from(status)).length(1));
             free -= 1;
         }
         Dashboard.Group focus = dashboard.focus();
@@ -4059,8 +4055,7 @@ public final class AppView {
             spans.add(Span.styled(" " + hint.key() + " ", theme.keyChip()));
             spans.add(Span.styled(" " + hint.label() + " ", theme.keyLabel()));
         }
-        return row(richText(Text.from(Line.from(spans))).ellipsis().fill(), label)
-                .length(1);
+        return row(cut(Text.from(Line.from(spans))).fill(), label).length(1);
     }
 
     private static int chipsWidth(List<KeyMap.Hint> hints) {
@@ -7840,17 +7835,22 @@ public final class AppView {
         return Line.from(Span.styled(content, style));
     }
 
+    /** Text cut to its width with an ellipsis, each part keeping its colour. */
+    private static CutText cut(Text text) {
+        return new CutText(text);
+    }
+
     private static Element lineElement(Line line) {
-        return richText(Text.from(line)).ellipsis().length(1);
+        return cut(Text.from(line)).length(1);
     }
 
     private static Element lines(List<Line> lines) {
-        return richText(Text.from(lines.toArray(Line[]::new))).ellipsis().fill();
+        return cut(Text.from(lines.toArray(Line[]::new))).fill();
     }
 
     /** Lines in a block of exactly {@code rows} rows, where two blocks share a popup. */
     private static Element lines(List<Line> lines, int rows) {
-        return richText(Text.from(lines.toArray(Line[]::new))).ellipsis().length(rows);
+        return cut(Text.from(lines.toArray(Line[]::new))).length(rows);
     }
 
     /** Cut to the display width with an ellipsis, then padded: titles may hold wide characters or emoji. */

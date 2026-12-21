@@ -69,7 +69,7 @@ public record PullScreen(
     public PullScreen {
         reviews = reviews.map(List::copyOf);
         comments = comments.map(List::copyOf);
-        linked = linked.map(List::copyOf);
+        linked = linked.map(Linked::openFirst);
         pending = List.copyOf(pending);
         failures = Map.copyOf(failures);
         loading = Map.copyOf(loading);

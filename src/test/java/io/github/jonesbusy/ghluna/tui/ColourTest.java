@@ -8,6 +8,7 @@ import dev.tamboui.style.Color;
 import dev.tamboui.style.Modifier;
 import dev.tamboui.style.Style;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -272,5 +273,33 @@ class ColourTest {
         assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "fork ").fg());
         assertEquals(Optional.of(THEME.warning()), styleOf(buffer, "archived").fg());
         assertEquals(Optional.of(THEME.restricted()), styleOf(buffer, "private").fg());
+    }
+
+    /** A sub-issue of #7, the way GitHub links it. */
+    private static Linked subIssue(int number, String title, WorkItem.State state) {
+        Linked item = PullFixtures.linked(WorkItem.Kind.ISSUE, number, title, state);
+        return new Linked(item.kind(), item.repo(), number, title, state, item.url(), Linked.Relation.SUB_ISSUE);
+    }
+
+    @Test
+    void aLinkedRowCutForItsLongTitleKeepsTheColoursOfTheOthers() {
+        AppModel model = IssueFixtures.linkedIssue(List.of(
+                subIssue(9, "Under the cursor", WorkItem.State.OPEN),
+                subIssue(18, "Show a logo", WorkItem.State.OPEN),
+                subIssue(
+                        56,
+                        "Render the README closer to GitHub: HTML, alerts, tables and every badge",
+                        WorkItem.State.OPEN)));
+        model.update(Command.LINKED);
+
+        Buffer buffer = render(model);
+
+        assertTrue(Frames.toPlainText(buffer).contains("..."), "the long title is cut");
+        Style shortRow = styleOf(buffer, "#18");
+        Style cutRow = styleOf(buffer, "#56");
+        assertEquals(Optional.of(THEME.reference()), cutRow.fg(), "the reference keeps its colour");
+        assertEquals(shortRow, cutRow);
+        assertEquals(styleOf(buffer, "Show a logo"), styleOf(buffer, "Render the README"), "the title stays plain");
+        assertEquals(styleOf(buffer, "sub-issue  #18"), styleOf(buffer, "sub-issue  #56"));
     }
 }

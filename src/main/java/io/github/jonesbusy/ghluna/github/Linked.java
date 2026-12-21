@@ -1,6 +1,8 @@
 package io.github.jonesbusy.ghluna.github;
 
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -50,6 +52,19 @@ public record Linked(
     /** A closing link: an issue a pull request closes, or a pull request that closes an issue. */
     public Linked(WorkItem.Kind kind, RepoRef repo, int number, String title, WorkItem.State state, String url) {
         this(kind, repo, number, title, state, url, kind == WorkItem.Kind.ISSUE ? Relation.CLOSES : Relation.CLOSED_BY);
+    }
+
+    /**
+     * The open items before the closed and merged ones, each relation where it first comes and the order GitHub gave
+     * kept otherwise: the work still to do reads first.
+     */
+    public static List<Linked> openFirst(List<Linked> items) {
+        List<Relation> relations =
+                items.stream().map(Linked::relation).distinct().toList();
+        return items.stream()
+                .sorted(Comparator.comparingInt((Linked item) -> relations.indexOf(item.relation()))
+                        .thenComparing(item -> item.state() != WorkItem.State.OPEN))
+                .toList();
     }
 
     /** {@code #12} in its own repository, {@code owner/name#12} in another one. */
