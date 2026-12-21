@@ -393,15 +393,20 @@ public final class KeyMap {
             List.of(new Hint("ctrl+s", "done"), new Hint("tab", "message or details"), new Hint("esc", "back"));
 
     /**
-     * The tags: Enter creates the typed name ({@code create}), or pushes the tag under the cursor ({@code push}); Esc
-     * goes back to the history ({@code back}) or closes.
+     * The tags: Enter creates the typed name ({@code create}), or pushes the tag under the cursor ({@code push}); in a
+     * clone, space marks tags and Delete offers to delete them ({@code delete}); Esc goes back to the history ({@code
+     * back}) or closes.
      */
-    public static List<Hint> tagHints(boolean create, boolean push, boolean back) {
+    public static List<Hint> tagHints(boolean create, boolean push, boolean delete, boolean back) {
         List<Hint> hints = new ArrayList<>();
         if (create) {
             hints.add(new Hint("enter", "create"));
         } else if (push) {
             hints.add(new Hint("enter", "push"));
+        }
+        if (delete && !create) {
+            hints.add(new Hint("space", "mark"));
+            hints.add(new Hint("del", "delete"));
         }
         hints.add(new Hint("↑↓", "choose"));
         hints.add(new Hint("esc", back ? "back" : "close"));

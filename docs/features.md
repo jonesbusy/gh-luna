@@ -145,6 +145,14 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the cursor instead. Enter on a tag the remote does not have proposes to push it, that tag alone
   (`git push <remote> refs/tags/<tag>`), so a release or a workflow triggered by tags can follow; a push never forces
   a tag the remote has on another commit. `Esc` clears the filter, then closes, or goes back to the history.
+- **Delete a tag:** in the tags of a clone, `Delete` lists the ways to delete the tag under the cursor, or the tags
+  marked with `space`. A tag marked `! not pushed` (or `? unknown`) is deleted locally only (`git tag --delete`). For a
+  tag the remote has, the choices are locally, on the remote (`git push <remote> :refs/tags/<tag>`), or both. The
+  remote goes first: when it refuses, the local tag stays. `Enter` proposes one, `Enter` again confirms, `Esc` goes
+  back. Before a deletion on the remote, gh-luna asks GitHub which of the tags a release uses (`GET
+  /repos/{repo}/releases/tags/{tag}`, read-only), and the confirmation names them, since deleting such a tag on the
+  remote turns its release into a draft. With several tags, one that fails does not stop the others. GitHub's
+  read-only tags, without a clone, cannot be deleted.
 - **Topics:** the overview's GitHub tile lists the repository's topics, as its page on GitHub shows them (`none` when
   it has none). `l` on the overview opens them in a popup, read again from GitHub, with how many of GitHub's 20 the
   repository uses. Type to filter: a name the repository does not have is offered as a new topic, lowercased, and
@@ -561,7 +569,8 @@ The full list of writes:
 
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, commit the
   marked files or every change (git's hooks run), push the branch, create a tag (annotated or lightweight) and push
-  one tag to the remote (never forced), reset a clone to its upstream, fast-forward the
+  one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote
+  (`git push <remote> :refs/tags/<tag>`), or both, reset a clone to its upstream, fast-forward the
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote
   (`git push --delete`), or both,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link

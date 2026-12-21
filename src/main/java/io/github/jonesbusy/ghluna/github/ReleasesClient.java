@@ -235,6 +235,27 @@ public class ReleasesClient {
         return release(repo, answer, OptionalLong.empty());
     }
 
+    /**
+     * Blocking. The tags among {@code names} that a published release uses, in the order given. GitHub answers
+     * 404 for a tag no release has.
+     */
+    public List<String> releasedTags(RepoRef repo, List<String> names) throws IOException {
+        Token token = http.token();
+        List<String> released = new ArrayList<>();
+        for (String name : names) {
+            String path = "/repos/" + repo.fullName() + "/releases/tags/"
+                    + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+            GitHubHttp.Response response =
+                    http.exchange(token, "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+            if (response.ok()) {
+                released.add(name);
+            } else if (response.status() != 404) {
+                throw GitHubHttp.failure(response, path);
+            }
+        }
+        return released;
+    }
+
     static Release release(RepoRef repo, JsonNode node, OptionalLong latest) {
         long id = node.path("id").asLong();
         boolean draft = node.path("draft").asBoolean(false);

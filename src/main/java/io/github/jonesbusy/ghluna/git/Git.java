@@ -580,6 +580,49 @@ public class Git {
         return "Pushed the tag " + name + " to " + remote + ".";
     }
 
+    /**
+     * Deletes each tag in turn, as {@link #deleteTag} does: a tag that fails does not stop the others. Fails with what
+     * was deleted and why the first failure happened when any tag is left.
+     */
+    public String deleteTags(Path repository, List<TagDeletion> deletions) throws IOException {
+        if (deletions.size() == 1) {
+            return deleteTag(repository, deletions.getFirst());
+        }
+        int deleted = 0;
+        List<String> failed = new ArrayList<>();
+        String reason = "";
+        for (TagDeletion deletion : deletions) {
+            try {
+                deleteTag(repository, deletion);
+                deleted++;
+            } catch (IOException failure) {
+                failed.add(deletion.tag());
+                if (reason.isEmpty()) {
+                    reason = deletion.tag() + ": " + failure.getMessage();
+                }
+            }
+        }
+        if (!failed.isEmpty()) {
+            throw new IOException("deleted " + deleted + " of " + deletions.size() + " tags, "
+                    + String.join(", ", failed) + " left (" + reason + ")");
+        }
+        return "Deleted " + deleted + " tags.";
+    }
+
+    /** Deletes the tag on its remote first, then here: when the remote refuses, the clone keeps its tag. */
+    public String deleteTag(Path repository, TagDeletion deletion) throws IOException {
+        if (deletion.remote().isPresent()) {
+            run(
+                    repository,
+                    List.of("push", "--quiet", deletion.remote().get(), ":refs/tags/" + deletion.tag()),
+                    NETWORK_TIMEOUT);
+        }
+        if (deletion.local()) {
+            run(repository, List.of("tag", "--delete", "--", deletion.tag()));
+        }
+        return "Deleted the tag " + deletion.tag() + " " + deletion.where() + ".";
+    }
+
     /** The message of the checked-out commit, empty in a repository without a commit. */
     public Optional<String> lastMessage(Path repository) {
         try {

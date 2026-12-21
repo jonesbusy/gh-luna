@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Defa╭ Delete a tag ────────────────────────────────────────────────────╮     │
+│ Topi│ tag  v1.1.0                                                      │     │
+╰─────│› Delete locally                                                  │─────╯
+╭ File│  Delete on origin                                                │─────╮
+│ ▶ sr│  Delete locally and on origin                                    │     │
+│ READ│ enter delete, after a confirmation · esc back                    │     │
+│     ╰──────────────────────────────────────────────────────────────────╯     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  choose  enter  delete  esc  back                                  ✓ 13:00

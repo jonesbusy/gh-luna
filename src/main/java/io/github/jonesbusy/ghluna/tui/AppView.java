@@ -25,6 +25,7 @@ import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
@@ -4139,16 +4140,23 @@ public final class AppView {
                                     ? KeyMap.GITHUB_BRANCH_HINTS
                                     : KeyMap.GITHUB_BRANCH_CLOSE_HINTS;
                 case RepoPopup.Tags tags -> {
-                    if (tags.pushing().isPresent()) {
-                        yield KeyMap.CONFIRM_HINTS;
-                    }
                     if (tags.running().isPresent()) {
                         yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    if (tags.pushing().isPresent()
+                            || tags.deletion()
+                                    .filter(RepoPopup.Tags.Deletion::proposed)
+                                    .isPresent()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (tags.deletion().isPresent()) {
+                        yield KeyMap.BRANCH_DELETE_HINTS;
                     }
                     yield KeyMap.tagHints(
                             tags.onNew(),
                             tags.local()
                                     && tags.selected().filter(Tag::pushable).isPresent(),
+                            tags.local() && !tags.targets().isEmpty(),
                             tags.back().isPresent());
                 }
                 case RepoPopup.Topics topics -> {
@@ -5233,6 +5241,14 @@ public final class AppView {
                 question.add(line(
                         "\u201c" + first + (compose.text().orElse("").contains("\n") ? " …" : "") + "\u201d",
                         theme.label()));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Tags tags
+                    && tags.deletion().filter(RepoPopup.Tags.Deletion::proposed).isPresent()) {
+                RepoPopup.Tags.Deletion deletion = tags.deletion().get();
+                question.add(questionLine(tagDeletionQuestion(deletion)));
+                question.addAll(tagDeletionCautions(deletion));
+                danger = deletion.selected()
+                        .flatMap(RepoPopup.Tags.Choice::remote)
+                        .isPresent();
             } else if (work.popup().orElse(null) instanceof RepoPopup.Tags tags
                     && tags.pushing().isPresent()) {
                 question.add(questionLine("Push the tag " + tags.pushing().get().name() + " to " + tags.remote()
@@ -6332,7 +6348,105 @@ public final class AppView {
      * The tags, the newest first, each with its commit, its age and, in a clone, whether the remote has it. A typed name
      * no tag has is offered as a new tag in a clone.
      */
+    /** "Delete the tag v1.0 locally and on origin?", or the count of tags when there are several. */
+    private static String tagDeletionQuestion(RepoPopup.Tags.Deletion deletion) {
+        List<TagDeletion> deletions =
+                deletion.selected().map(RepoPopup.Tags.Choice::deletions).orElse(List.of());
+        String where = deletion.selected().map(RepoPopup.Tags.Choice::where).orElse("locally");
+        return deletions.size() == 1
+                ? "Delete the tag " + deletions.getFirst().tag() + " " + where + "?"
+                : "Delete " + deletions.size() + " tags " + where + "?";
+    }
+
+    /**
+     * Under the question to delete tags: each tag and where it goes when there are several, the releases a deletion on
+     * the remote turns into drafts, and what git cannot bring back.
+     */
+    private List<Line> tagDeletionCautions(RepoPopup.Tags.Deletion deletion) {
+        List<Line> lines = new ArrayList<>();
+        Optional<RepoPopup.Tags.Choice> choice = deletion.selected();
+        List<TagDeletion> deletions =
+                choice.map(RepoPopup.Tags.Choice::deletions).orElse(List.of());
+        if (deletions.size() > 1) {
+            int longest = deletions.stream()
+                    .limit(6)
+                    .mapToInt(each -> CharWidth.of(each.tag()))
+                    .max()
+                    .orElse(0);
+            deletions.stream()
+                    .limit(6)
+                    .forEach(each ->
+                            lines.add(line("  " + pad(each.tag(), longest + 1) + " " + each.where(), theme.label())));
+            if (deletions.size() > 6) {
+                lines.add(line("  … " + (deletions.size() - 6) + " more", theme.label()));
+            }
+        }
+        if (choice.flatMap(RepoPopup.Tags.Choice::remote).isEmpty()) {
+            lines.add(line("✓ Local only: the remote keeps its tags.", Style.EMPTY.fg(theme.success())));
+            return lines;
+        }
+        List<String> hit = deletion.releasesHit();
+        if (!hit.isEmpty()) {
+            lines.add(line(
+                    hit.size() == 1
+                            ? "✗ A release on GitHub uses " + hit.getFirst() + ": it turns into a draft."
+                            : "✗ Releases on GitHub use " + String.join(", ", hit) + ": they turn into drafts.",
+                    Style.EMPTY.fg(theme.error()).bold()));
+        } else if (deletion.unchecked().isPresent()) {
+            lines.add(line(
+                    "! Cannot ask GitHub for the releases: "
+                            + deletion.unchecked().get(),
+                    Style.EMPTY.fg(theme.warning())));
+        } else {
+            lines.add(line("✓ No release on GitHub uses them.", Style.EMPTY.fg(theme.success())));
+        }
+        lines.add(line(
+                "! A workflow or a release that follows the tag no longer finds it on the remote.",
+                Style.EMPTY.fg(theme.warning())));
+        return lines;
+    }
+
+    /** The ways to delete one or more tags of the clone, the remote's waiting for GitHub to say what releases use. */
+    private Element tagDeletionDialog(RepoPopup.Tags.Deletion deletion, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 64);
+        List<Element> rows = new ArrayList<>();
+        List<String> names = deletion.tags().stream().map(Tag::name).toList();
+        boolean several = names.size() > 1;
+        String label = several ? " " + names.size() + " tags  " : " tag  ";
+        rows.add(lineElement(Line.from(
+                Span.styled(label, theme.label()),
+                Span.styled(
+                        fit(String.join(", ", names), Math.max(4, inner - label.length() - 1)),
+                        Style.EMPTY.fg(theme.reference()).bold()))));
+        if (!deletion.checked()) {
+            rows.add(lineElement(pending("Asking GitHub which releases use them")));
+        }
+        List<Line> lines = new ArrayList<>();
+        int cursor = deletion.clampedCursor();
+        for (int index = 0; index < deletion.choices().size(); index++) {
+            RepoPopup.Tags.Choice choice = deletion.choices().get(index);
+            List<Span> spans = new ArrayList<>(List.of(marker(index == cursor), Span.raw("Delete " + choice.where())));
+            if (several) {
+                spans.add(Span.styled(" · " + choice.deletions().size() + " tags", theme.label()));
+            }
+            lines.add(selectable(spans, index == cursor, inner));
+        }
+        window(lines, cursor, Math.max(1, readerRows(height) - 2)).forEach(row -> rows.add(lineElement(row)));
+        if (deletion.choices().size() == 1) {
+            rows.add(lineElement(line(fit(" The remote has none of them: local only", inner), theme.label())));
+        }
+        rows.add(lineElement(line(" enter delete, after a confirmation · esc back", theme.label())));
+        return dialog(several ? " Delete tags " : " Delete a tag ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.error())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
     private Element tagsDialog(RepoPopup.Tags tags, int width, int height, Instant now) {
+        if (tags.deletion().isPresent() && tags.running().isEmpty()) {
+            return tagDeletionDialog(tags.deletion().get(), width, height);
+        }
         int inner = Math.min(readerTextWidth(width), 64);
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(Line.from(
@@ -6360,10 +6474,17 @@ public final class AppView {
                     .mapToInt(tag -> CharWidth.of(tag.name()))
                     .max()
                     .orElse(0);
-            int nameWidth = Math.max(4, Math.min(longest + 1, inner - (tags.local() ? 30 : 16)));
+            boolean marks = !tags.marked().isEmpty();
+            int nameWidth = Math.max(4, Math.min(longest + 1, inner - (tags.local() ? 30 : 16) - (marks ? 2 : 0)));
             for (int index = 0; index < shown.size(); index++) {
                 Tag tag = shown.get(index);
                 List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
+                // Once a tag is marked, every row keeps a column for the mark so the names stay aligned
+                if (marks) {
+                    spans.add(Span.styled(
+                            tags.marked().contains(tag.name()) ? "● " : "  ",
+                            Style.EMPTY.fg(theme.accent()).bold()));
+                }
                 spans.add(Span.raw(fit(tag.name(), nameWidth)));
                 spans.add(Span.styled(" " + tag.shortCommit(), Style.EMPTY.fg(theme.reference())));
                 spans.add(Span.styled(
@@ -6395,9 +6516,18 @@ public final class AppView {
         tags.unreachable()
                 .ifPresent(reason -> rows.add(
                         lineElement(line(fit(" Cannot read " + tags.remote() + ": " + reason, inner), theme.label()))));
+        if (!tags.marked().isEmpty()) {
+            rows.add(lineElement(line(" " + tags.marked().size() + " marked · del delete", theme.label())));
+        }
         if (tags.running().isPresent()) {
-            rows.add(lineElement(
-                    pending("Pushing " + tags.pushing().map(Tag::name).orElse("the tag"))));
+            rows.add(lineElement(pending(
+                    tags.deletion().isPresent()
+                            ? "Deleting "
+                                    + plural(
+                                            String.valueOf(
+                                                    tags.deletion().get().tags().size()),
+                                            "tag")
+                            : "Pushing " + tags.pushing().map(Tag::name).orElse("the tag"))));
         }
         tags.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
         return dialog(

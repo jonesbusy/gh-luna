@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Defa╭ Tags · push to origin ───────────────────────────────────────────╮     │
+│ Topi│ tag  ▏                                                           │     │
+╰─────│  ● v1.2.0  1111111 1d   ! not pushed                             │─────╯
+╭ File│    v1.1.0  2222222 1mo  ✓ pushed                                 │─────╮
+│ ▶ sr│› ● v1.0.0  3333333 3mo  ✗ moved on origin                        │     │
+│ READ│ New tags go on the checked-out commit                            │     │
+│     │ 2 marked · del delete                                            │     │
+│     ╰──────────────────────────────────────────────────────────────────╯     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  space  mark  del  delete  ↑↓  choose  esc  close                      ✓ 13:00

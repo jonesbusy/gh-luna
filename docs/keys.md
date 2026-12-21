@@ -90,8 +90,8 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `U` | Overview of a clone: update the default branch from its upstream without leaving the branch you are on (fast-forward only; on the default branch, as `u`). Elsewhere, as `u` |
 | `B` | Overview of a clone: pull the branch you are on from its upstream (fast-forward only), to bring in commits pushed there. On a pull request, as `b` |
 | `b` | File viewer: blame the file, who last changed each line (`↑` `↓` move along the lines, `Enter` shows the commit of the line, `o` opens it on GitHub, `b` or `Esc` goes back to the plain file). Overview of a clone: pick a branch to switch to and update (type to filter). Refused while a tracked file is changed. Type a name no branch has to create that branch from the current one, with your changes. Overview of a repository that is not cloned, or the commit history (`L`): list the branches on GitHub with how far each is ahead of and behind the default branch (type to filter). `Enter` shows the files of one on the overview, or lists its commits in the history |
-| `space` | Branch picker: mark the branch under the cursor for a deletion, or unmark it. Never the default branch |
-| `Delete` | Issue relationships (`K`): propose removing the one under the cursor. Topics (`l` on the overview): propose removing the topic under the cursor. Branch picker: the ways to delete the marked branches, or the one under the cursor (locally, on a remote, or both), each marked `merged` or `unmerged` (work lost). `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch, and a branch another worktree holds only on its remote |
+| `space` | Branch picker: mark the branch under the cursor for a deletion, or unmark it. Never the default branch. Tags (`T`) of a clone: mark the tag under the cursor for a deletion, or unmark it |
+| `Delete` | Issue relationships (`K`): propose removing the one under the cursor. Topics (`l` on the overview): propose removing the topic under the cursor. Branch picker: the ways to delete the marked branches, or the one under the cursor (locally, on a remote, or both), each marked `merged` or `unmerged` (work lost). `Enter` proposes one, `Enter` again confirms, `Esc` goes back. Never the default branch, and a branch another worktree holds only on its remote. Tags (`T`) of a clone: the ways to delete the marked tags, or the one under the cursor: locally, or, for a tag the remote has, on the remote or both (the remote first: when it refuses, the local tag stays). `Enter` proposes one, `Enter` again confirms and says when a release on GitHub uses the tag, `Esc` goes back |
 | `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
 | `C` | Overview of a clone: commit the marked files, or every change when none is marked. Write the message (`Tab` moves to the details), `Ctrl+S` proposes the commit, `Enter` confirms. Git's hooks run |
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
@@ -142,7 +142,8 @@ browser either: `o` does.
   name typed; in the comparison, show the diff of the commit under the cursor (`Esc` goes back to the commits, then to
   the history).
 - **Tags (`T`) of a clone:** on a typed name no tag has, open the new tag form; on a tag the remote lacks, propose its
-  push. Either waits for `Enter` in the confirmation (`Esc` clears the filter, then goes back).
+  push; among the ways to delete tags (`Delete`), propose the one under the cursor. Each waits for `Enter` in the
+  confirmation (`Esc` clears the filter, then goes back).
 - **Topics (`l` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change
   waits for `Enter` in the confirmation (`Esc` clears the filter, then closes).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
