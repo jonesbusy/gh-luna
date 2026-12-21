@@ -2331,7 +2331,8 @@ public final class AppView {
         }
         // The tiles above the comments, each with its border: the comments keep what is left, and at least one row
         int room = squeezed(summary, activity, bodyRows - checks.size() - (ownTile ? tiles : tiles - TILE_ROWS));
-        int count = pull.comments().map(List::size).orElse(0);
+        // The texts of the reviews count as comments, as they read as comments
+        int count = pull.conversation().size() - (pull.head().isPresent() ? 1 : 0);
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? comments(count) : "");
         List<Element> conversation = conversationTiles(

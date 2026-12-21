@@ -177,7 +177,12 @@ public record PullScreen(
     }
 
     private int rowCount() {
-        return (head.isPresent() ? 1 : 0) + comments.map(List::size).orElse(0);
+        return (head.isPresent() ? 1 : 0)
+                + comments.map(List::size).orElse(0)
+                + reviews.map(list -> (int) list.stream()
+                                .filter(review -> review.text().isPresent())
+                                .count())
+                        .orElse(0);
     }
 
     /** Asks for the parts again under {@code requestId}: only that request's answers are taken for them. */
@@ -553,15 +558,35 @@ public record PullScreen(
     }
 
     /**
-     * The rows of the comments tile: the description first, once the pull request has arrived, then the comments. The
-     * description reads as a comment by the author.
+     * The rows of the comments tile: the description first, once the pull request has arrived, then the comments and
+     * the texts of the reviews, newest first. The description reads as a comment by the author, and a review's text as
+     * a comment by its reviewer.
      */
     public List<Comment> conversation() {
         List<Comment> rows = new ArrayList<>();
         head.ifPresent(pull -> rows.add(
                 new Comment(pull.author(), Instant.EPOCH, pull.body(), false).withReactions(pull.reactions())));
-        comments.ifPresent(rows::addAll);
+        List<Comment> said = comments.orElse(List.of());
+        List<Comment> reviewed = reviewTexts();
+        // Both are newest first: merged in one pass, a comment before a review's text written at the same instant
+        int left = 0;
+        int right = 0;
+        while (left < said.size() || right < reviewed.size()) {
+            boolean comment = right == reviewed.size()
+                    || (left < said.size()
+                            && !said.get(left)
+                                    .createdAt()
+                                    .isBefore(reviewed.get(right).createdAt()));
+            rows.add(comment ? said.get(left++) : reviewed.get(right++));
+        }
         return rows;
+    }
+
+    /** The texts of the reviews, newest first: GitHub lists reviews oldest first. */
+    private List<Comment> reviewTexts() {
+        List<Comment> texts = new ArrayList<>();
+        reviews.orElse(List.of()).forEach(review -> review.text().ifPresent(text -> texts.add(0, text)));
+        return texts;
     }
 
     /** Whether the row is the description rather than a comment. */
