@@ -23,6 +23,7 @@ import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
@@ -531,6 +532,12 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-commits").start(() -> loadCommits(load));
             case AppModel.Effect.LoadCommitDiff load ->
                 Thread.ofVirtual().name("gh-luna-commit-diff").start(() -> loadCommitDiff(load));
+            case AppModel.Effect.LoadCommitComments load ->
+                Thread.ofVirtual().name("gh-luna-commit-comments").start(() -> loadCommitComments(load));
+            case AppModel.Effect.DeleteCommitComment delete ->
+                Thread.ofVirtual().name("gh-luna-commit-comment-delete").start(() -> deleteCommitComment(delete));
+            case AppModel.Effect.CommentOnCommit comment ->
+                Thread.ofVirtual().name("gh-luna-commit-comment").start(() -> commentOnCommit(comment));
             case AppModel.Effect.LoadHistory load ->
                 Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
             case AppModel.Effect.LoadGitHubBranches load ->
@@ -1475,6 +1482,36 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onDiffFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadCommitComments(AppModel.Effect.LoadCommitComments load) {
+        try {
+            List<CommitComment> comments = pulls.commitComments(load.repo(), load.sha());
+            post(() -> model.onCommitComments(load.requestId(), comments));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCommitCommentsFailure(load.requestId(), message));
+        }
+    }
+
+    private void deleteCommitComment(AppModel.Effect.DeleteCommitComment delete) {
+        try {
+            pulls.deleteCommitComment(delete.repo(), delete.commentId());
+            post(() -> run(model.onCommitCommentDeleted(delete.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCommitCommentDeleteRefused(delete.requestId(), message));
+        }
+    }
+
+    private void commentOnCommit(AppModel.Effect.CommentOnCommit comment) {
+        try {
+            pulls.commentOnCommit(comment.repo(), comment.sha(), comment.text(), comment.place());
+            post(() -> run(model.onCommitCommented(comment.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCommitCommentRefused(comment.requestId(), message));
         }
     }
 

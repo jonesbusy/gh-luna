@@ -40,6 +40,78 @@ import java.util.regex.Pattern;
 public sealed interface RepoPopup {
 
     /**
+     * A comment on a commit being written, over the diff it was opened from ({@code back}, kept as it was): on the line
+     * under the cursor, or on the whole commit. Ctrl+S proposes it, Enter in the confirmation posts it.
+     *
+     * @param line the line it goes on, empty for the whole commit
+     * @param fromRange whether a range was marked: a commit comment takes one line, the last of the range
+     * @param discarding whether Esc asked once before dropping the text
+     * @param proposed whether the confirmation waits for Enter
+     * @param running the id of the post, while GitHub is asked
+     * @param note why GitHub refused it, or why there is nothing to post
+     */
+    record CommitCompose(
+            RepoPopup back,
+            io.github.jonesbusy.ghluna.github.Commit commit,
+            Optional<DiffText.Anchor> line,
+            boolean fromRange,
+            TextEdit edit,
+            boolean discarding,
+            boolean proposed,
+            Optional<Long> running,
+            Optional<String> note)
+            implements RepoPopup {
+
+        static CommitCompose of(
+                RepoPopup back,
+                io.github.jonesbusy.ghluna.github.Commit commit,
+                Optional<DiffText.Anchor> line,
+                boolean fromRange) {
+            return new CommitCompose(
+                    back, commit, line, fromRange, TextEdit.of(""), false, false, Optional.empty(), Optional.empty());
+        }
+
+        /** Whether the editor takes the keys as text: not while the confirmation or GitHub waits. */
+        public boolean writing() {
+            return !proposed && running.isEmpty();
+        }
+
+        /** The text to post, empty when there is nothing but blanks. */
+        public Optional<String> text() {
+            String text = String.join("\n", edit.lines()).strip();
+            return text.isEmpty() ? Optional.empty() : Optional.of(text);
+        }
+
+        /** Where the comment goes, in words: {@code src/App.java line 12}, or {@code the whole commit}. */
+        public String where() {
+            return line.map(at -> at.path() + " " + at.words()).orElse("the whole commit");
+        }
+
+        CommitCompose with(TextEdit value) {
+            return new CommitCompose(
+                    back, commit, line, fromRange, value, false, false, Optional.empty(), Optional.empty());
+        }
+
+        CommitCompose askingToDiscard() {
+            return new CommitCompose(back, commit, line, fromRange, edit, true, false, running, note);
+        }
+
+        CommitCompose withProposed(boolean value) {
+            return new CommitCompose(back, commit, line, fromRange, edit, false, value, running, Optional.empty());
+        }
+
+        CommitCompose started(long id) {
+            return new CommitCompose(
+                    back, commit, line, fromRange, edit, false, false, Optional.of(id), Optional.empty());
+        }
+
+        CommitCompose withNote(String value) {
+            return new CommitCompose(
+                    back, commit, line, fromRange, edit, false, false, Optional.empty(), Optional.of(value));
+        }
+    }
+
+    /**
      * The re-run of a finished job of a run, proposed with R in the run popup and waiting for Enter. Esc goes back to the
      * run, as it was.
      *

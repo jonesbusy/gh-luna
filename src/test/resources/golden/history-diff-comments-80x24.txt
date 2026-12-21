@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Add the thing                                                        ────╮─╮
+│ │ main · 0123456 · 1 file · +2 -1 · 2 comments · App.java line 11          │ │
+│ │ ▌ 1 comment on the commit                                                │ │
+│ │   ● carol · 2026-12-12                                                   │ │
+╰─│   │ Nice work                                                            │─╯
+╭ │                                                                          │─╮
+│ │ M src/App.java +2 -1                                                     │ │
+│ │                                                                          │ │
+│ │ ▌ src/App.java  +2 -1                                                    │ │
+╰─│ @@ -10,3 +10,4 @@                                                        │─╯
+╭ │      void run() {                                                        │─╮
+│ │ -        old();                                                          │ │
+│ │ +        thing();                                                        │ │
+│ │   ● bob · 2026-12-12                                                     │ │
+│ │   │ Why this?                                                            │ │
+│ │ +        more();                                                         │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ line · space range · c comment · o browser · ←→ file · esc back       │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  line  space  range  c  comment  o  browser  esc  back  q  quit    ✓ 13:00

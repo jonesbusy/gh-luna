@@ -129,7 +129,7 @@ class BlameTest {
             model.update(Command.MOVE_DOWN);
         }
 
-        Effect.LoadCommitDiff load = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        Effect.LoadCommitDiff load = Effects.find(model.update(Command.OPEN), Effect.LoadCommitDiff.class);
 
         assertEquals(SECOND.sha(), load.sha());
         model.onDiff(load.requestId(), List.of());
@@ -232,7 +232,7 @@ class BlameTest {
     @Test
     void blameCommit80x24() throws IOException {
         AppModel model = blamed(onGitHub(), BLAME);
-        Effect.LoadCommitDiff load = (Effect.LoadCommitDiff) model.update(Command.OPEN);
+        Effect.LoadCommitDiff load = Effects.find(model.update(Command.OPEN), Effect.LoadCommitDiff.class);
         model.onDiff(
                 load.requestId(),
                 List.of(new FileDiff(

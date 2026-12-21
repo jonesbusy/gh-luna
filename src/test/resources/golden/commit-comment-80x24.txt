@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Comment on the commit ───────────────────────────────────────────────────╮─╮
+│ │ On 0123456 · src/App.java line 11 · line 1 of 1 · Markdown               │ │
+│ │ Rename this                                                              │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s done, then enter to post · enter new line · esc back              │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00

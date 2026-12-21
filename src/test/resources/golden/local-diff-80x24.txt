@@ -19,6 +19,6 @@
   │                                                                          │
   │                                                                          │
   │                                                                          │
-  │ ↑↓ line · ←→ file · esc close                                            │
+  │ ↑↓ line · space range · ←→ file · esc close                              │
   ╰──────────────────────────────────────────────────────────────────────────╯
   ↑↓  line  space  range  ←→  file  pgup/dn  page  esc  close  q  quit  ✓ 13:00

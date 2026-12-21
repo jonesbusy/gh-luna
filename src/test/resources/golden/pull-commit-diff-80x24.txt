@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ line · ←→ file · esc back                                             │ │
+│ │ ↑↓ line · space range · o browser · ←→ file · esc back                   │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  line  space  range  o  browser  ←→  file  esc  back  q  quit      ✓ 13:00
