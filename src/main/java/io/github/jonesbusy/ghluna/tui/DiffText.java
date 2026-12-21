@@ -3,9 +3,16 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The changed files of a pull request laid out for the terminal: an index of the files, then each file's patch. Every
@@ -35,12 +42,81 @@ public final class DiffText {
 
     public record Row(String text, Kind kind) {}
 
-    /** The rows, and the row each file's patch starts at: ← and → jump between them. */
-    public record Layout(List<Row> rows, List<Integer> fileStarts) {
+    /** GitHub's words for the two sides of a diff: the file before the change, and after it. */
+    public enum Side {
+        LEFT,
+        RIGHT
+    }
+
+    /**
+     * A line of a file's patch, as GitHub places a comment on it.
+     *
+     * @param side {@link Side#LEFT} for a removed line, {@link Side#RIGHT} for an added line or one left as it was
+     * @param line the line's number on its side
+     * @param position the line's place in the patch: 1 is the line under the first {@code @@} header, and the count goes
+     *     on through the next headers
+     * @param hunk which hunk of the file the line is in, from 0
+     */
+    public record Anchor(String path, Side side, int line, int position, int hunk) {
+
+        /** How GitHub names the line in a link: {@code R12} on the new side, {@code L12} on the old one. */
+        String tag() {
+            return (side == Side.LEFT ? "L" : "R") + line;
+        }
+
+        /** The line in words: {@code line 12}, or {@code old line 12} for a removed one. */
+        String words() {
+            return (side == Side.LEFT ? "old line " : "line ") + line;
+        }
+    }
+
+    /**
+     * The lines between a range's two ends, in the order of the diff. A single line has the same anchor at both ends.
+     */
+    public record Lines(Anchor start, Anchor end) {
+
+        public boolean single() {
+            return start.equals(end);
+        }
+
+        /** The lines in words, after the file's name: {@code App.java line 12}, {@code App.java lines 10–12}. */
+        public String words() {
+            String name = start.path().substring(start.path().lastIndexOf('/') + 1);
+            if (single()) {
+                return name + " " + start.words();
+            }
+            if (start.side() == end.side()) {
+                return name + " " + (start.side() == Side.LEFT ? "old lines " : "lines ") + start.line() + "–"
+                        + end.line();
+            }
+            return name + " " + start.words() + " to " + end.words();
+        }
+
+        /** The fragment of a GitHub diff page that shows these lines: {@code #diff-<sha256 of the path>R10-R12}. */
+        public String fragment() {
+            String lines = single() ? start.tag() : start.tag() + "-" + end.tag();
+            return "#diff-" + sha256(start.path()) + lines;
+        }
+    }
+
+    /**
+     * The rows, the row each file's patch starts at (← and → jump between them), and the line of a patch each row shows,
+     * for the rows that show one: a line split over several rows has the same anchor on each.
+     */
+    public record Layout(List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors) {
 
         public Layout {
             rows = List.copyOf(rows);
             fileStarts = List.copyOf(fileStarts);
+            anchors = List.copyOf(anchors);
+        }
+
+        /** A layout with no line of a patch in it. */
+        public Layout(List<Row> rows, List<Integer> fileStarts) {
+            this(
+                    rows,
+                    fileStarts,
+                    rows.stream().map(row -> Optional.<Anchor>empty()).toList());
         }
 
         /** The first file below {@code row}, or {@code row} when there is none. */
@@ -54,6 +130,35 @@ public final class DiffText {
                     .filter(start -> start < row)
                     .reduce((first, second) -> second)
                     .orElse(0);
+        }
+
+        /** The line of a patch row {@code row} shows, if it shows one. */
+        public Optional<Anchor> anchorAt(int row) {
+            return row >= 0 && row < anchors.size() ? anchors.get(row) : Optional.empty();
+        }
+
+        /**
+         * The lines from {@code mark} to {@code cursor}, or the line under the cursor without a mark. Empty when the
+         * cursor or the mark is not on a line of a patch, or when the range leaves its hunk: GitHub comments on the lines
+         * of one hunk only.
+         */
+        public Optional<Lines> lines(int cursor, OptionalInt mark) {
+            Optional<Anchor> at = anchorAt(cursor);
+            if (at.isEmpty()) {
+                return Optional.empty();
+            }
+            if (mark.isEmpty()) {
+                return Optional.of(new Lines(at.get(), at.get()));
+            }
+            Optional<Anchor> from = anchorAt(mark.getAsInt());
+            if (from.isEmpty()
+                    || !from.get().path().equals(at.get().path())
+                    || from.get().hunk() != at.get().hunk()) {
+                return Optional.empty();
+            }
+            return mark.getAsInt() <= cursor
+                    ? Optional.of(new Lines(from.get(), at.get()))
+                    : Optional.of(new Lines(at.get(), from.get()));
         }
     }
 
@@ -104,6 +209,7 @@ public final class DiffText {
         int room = Math.max(8, width);
         List<Row> rows = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
+        List<Optional<Anchor>> anchors = new ArrayList<>();
         conflicts.ifPresent(value -> conflictSummary(value, room, rows));
         if (files.isEmpty()) {
             rows.add(new Row("No files changed.", Kind.NOTE));
@@ -131,13 +237,84 @@ public final class DiffText {
                         .forEach(part -> rows.add(new Row(part, Kind.NOTE)));
                 continue;
             }
+            Counter numbers = new Counter(file.path());
             for (String raw : file.patch().get().replace("\r", "").split("\n", -1)) {
                 String line = raw.replace("\t", "    ");
                 Kind kind = kindOf(line);
-                CommentText.split(line.isEmpty() ? " " : line, room).forEach(part -> rows.add(new Row(part, kind)));
+                Optional<Anchor> anchor = numbers.next(raw, kind);
+                fill(anchors, rows.size());
+                CommentText.split(line.isEmpty() ? " " : line, room).forEach(part -> {
+                    rows.add(new Row(part, kind));
+                    anchors.add(anchor);
+                });
             }
         }
-        return new Layout(rows, starts);
+        fill(anchors, rows.size());
+        return new Layout(rows, starts, anchors);
+    }
+
+    /** Pads the anchors with empty ones up to {@code size}: the rows that show no line of a patch. */
+    private static void fill(List<Optional<Anchor>> anchors, int size) {
+        while (anchors.size() < size) {
+            anchors.add(Optional.empty());
+        }
+    }
+
+    private static final Pattern HUNK_HEADER = Pattern.compile("^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@");
+
+    /** Counts the lines of one file's patch as it is read: their numbers on each side, and their position. */
+    private static final class Counter {
+
+        private final String path;
+        private int position = -1;
+        private int hunk = -1;
+        private int left;
+        private int right;
+
+        Counter(String path) {
+            this.path = path;
+        }
+
+        /** The anchor of the next line of the patch, empty for a header, a note, or a line before any header. */
+        Optional<Anchor> next(String raw, Kind kind) {
+            if (kind == Kind.HUNK) {
+                Matcher header = HUNK_HEADER.matcher(raw);
+                if (position >= 0) {
+                    position++;
+                } else {
+                    position = 0;
+                }
+                if (header.find()) {
+                    hunk++;
+                    left = Integer.parseInt(header.group(1));
+                    right = Integer.parseInt(header.group(2));
+                }
+                return Optional.empty();
+            }
+            if (position < 0 || hunk < 0 || raw.isEmpty()) {
+                return Optional.empty();
+            }
+            position++;
+            return switch (kind) {
+                case REMOVED -> Optional.of(new Anchor(path, Side.LEFT, left++, position, hunk));
+                case ADDED -> Optional.of(new Anchor(path, Side.RIGHT, right++, position, hunk));
+                case CONTEXT -> {
+                    left++;
+                    yield Optional.of(new Anchor(path, Side.RIGHT, right++, position, hunk));
+                }
+                default -> Optional.empty();
+            };
+        }
+    }
+
+    /** The hex SHA-256 of {@code text}, which GitHub uses to name a file on its diff pages. */
+    static String sha256(String text) {
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("Every Java runtime has SHA-256", impossible);
+        }
     }
 
     /** Which files conflict with the base branch, above the index, or why that is not known yet. */

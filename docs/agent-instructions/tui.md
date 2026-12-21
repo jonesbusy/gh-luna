@@ -102,7 +102,10 @@
   it: it has no marks. It keeps its own filter (`RepoWork.filter()` reaches it, with `ActionsTab.QUALIFIERS`) and its
   own order (`RunSort`). Its read-only popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a run),
   which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). A log is laid out by `LogText`, as
-  `DiffText` lays out a diff, and opens at its first error. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
+  `DiffText` lays out a diff, and opens at its first error. A diff's `Layout.anchors` gives the line of a patch each
+  row shows (`DiffText.Anchor`: side, number, GitHub's `position`, hunk); `PullPopup.Diff.cursor` and `mark` choose
+  rows, and `Layout.lines` turns them into the lines a GitHub comment or link takes, or none when a range leaves its
+  hunk. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
   follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
   `RepoPopup.RerunJob` (`R` on a finished job in `RepoPopup.Run`) keeps the run popup in `back`: it is proposed until
   Enter, and Esc or GitHub's acceptance goes back to the run. `RepoPopup.ApproveRun` (`a` on a run that

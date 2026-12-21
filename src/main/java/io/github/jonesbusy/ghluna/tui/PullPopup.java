@@ -21,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -301,13 +302,16 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The changed files and their patches, scrolled by the arrows: of the whole pull request, or of one of its commits.
+     * The changed files and their patches, with a cursor on one row that the arrows move: of the whole pull request, or
+     * of one of its commits.
      *
      * @param requestId id of the read: an answer with another id is dropped
      * @param files empty while GitHub is asked
      * @param scroll the first row shown
      * @param commit the commit whose files these are, empty for the whole pull request
      * @param conflicts the files that conflict with the base branch, for a pull request GitHub says conflicts
+     * @param cursor the row under the cursor, always in view
+     * @param mark where a range of lines starts, set by space: the range runs from it to the cursor
      */
     record Diff(
             long requestId,
@@ -315,7 +319,9 @@ public sealed interface PullPopup {
             Optional<String> failure,
             int scroll,
             Optional<Commit> commit,
-            Optional<Conflicts> conflicts)
+            Optional<Conflicts> conflicts,
+            int cursor,
+            OptionalInt mark)
             implements PullPopup {
 
         public Diff {
@@ -323,7 +329,15 @@ public sealed interface PullPopup {
         }
 
         static Diff loading(long requestId) {
-            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty());
+            return new Diff(
+                    requestId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    OptionalInt.empty());
         }
 
         /** A pull request that conflicts with {@code base}: which files do is found once the files are read. */
@@ -334,28 +348,64 @@ public sealed interface PullPopup {
                     Optional.empty(),
                     0,
                     Optional.empty(),
-                    Optional.of(Conflicts.checking(base)));
+                    Optional.of(Conflicts.checking(base)),
+                    0,
+                    OptionalInt.empty());
         }
 
         static Diff loading(long requestId, Commit commit) {
-            return new Diff(requestId, Optional.empty(), Optional.empty(), 0, Optional.of(commit), Optional.empty());
+            return new Diff(
+                    requestId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    Optional.of(commit),
+                    Optional.empty(),
+                    0,
+                    OptionalInt.empty());
         }
 
         Diff withFiles(List<FileDiff> value) {
-            return new Diff(requestId, Optional.of(value), Optional.empty(), 0, commit, conflicts);
+            return new Diff(
+                    requestId, Optional.of(value), Optional.empty(), 0, commit, conflicts, 0, OptionalInt.empty());
         }
 
         Diff withFailure(String message) {
-            return new Diff(requestId, files, Optional.of(message), scroll, commit, conflicts);
+            return new Diff(requestId, files, Optional.of(message), scroll, commit, conflicts, cursor, mark);
         }
 
         Diff withConflicts(Conflicts value) {
-            return new Diff(requestId, files, failure, scroll, commit, Optional.of(value));
+            return new Diff(requestId, files, failure, scroll, commit, Optional.of(value), cursor, mark);
         }
 
-        Diff scrolledTo(int row, int last) {
+        /**
+         * The cursor moved to {@code row}, kept among the {@code total} rows, and the rows scrolled as little as keeps it
+         * among the {@code visible} ones.
+         */
+        Diff movedTo(int row, int visible, int total) {
+            int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
+            int top = Math.max(Math.min(scroll, at), at - Math.max(1, visible) + 1);
             return new Diff(
-                    requestId, files, failure, Math.min(Math.max(row, 0), Math.max(0, last)), commit, conflicts);
+                    requestId,
+                    files,
+                    failure,
+                    Math.min(top, Math.max(0, total - visible)),
+                    commit,
+                    conflicts,
+                    at,
+                    mark);
+        }
+
+        /** The cursor on {@code row}, shown at the top as far as the rows below it fill the popup: a file's header. */
+        Diff openedAt(int row, int visible, int total) {
+            int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
+            int top = Math.min(at, Math.max(0, total - visible));
+            return new Diff(requestId, files, failure, top, commit, conflicts, at, mark);
+        }
+
+        /** A range starting at the cursor, or none: space sets it, space again or Esc drops it. */
+        Diff marked(OptionalInt value) {
+            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, value);
         }
     }
 

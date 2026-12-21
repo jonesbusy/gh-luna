@@ -247,9 +247,10 @@ public final class KeyMap {
     public static List<Hint> blameHints(boolean onDiff) {
         return onDiff
                 ? List.of(
-                        new Hint("↑↓", "scroll"),
-                        new Hint("←→", "file"),
+                        new Hint("↑↓", "line"),
+                        new Hint("space", "range"),
                         new Hint("o", "browser"),
+                        new Hint("←→", "file"),
                         new Hint("esc", "back"),
                         new Hint("q", "quit"))
                 : List.of(
@@ -268,13 +269,24 @@ public final class KeyMap {
             new Hint("esc", "cancel"),
             new Hint("q", "quit"));
 
-    /** The diff of the pull request: Tab shows its commits. */
+    /** The hints of a diff: while a range is marked, Esc drops it before it closes anything. */
+    public static List<Hint> marking(List<Hint> hints, boolean marked) {
+        if (!marked) {
+            return hints;
+        }
+        return hints.stream()
+                .map(hint -> hint.key().equals("esc") ? new Hint("esc", "drop range") : hint)
+                .toList();
+    }
+
+    /** The diff of the pull request: Tab shows its commits, o opens the lines under the cursor on GitHub. */
     public static final List<Hint> DIFF_HINTS = List.of(
-            new Hint("↑↓", "scroll"),
+            new Hint("↑↓", "line"),
+            new Hint("space", "range"),
             new Hint("←→", "file"),
             new Hint("tab", "commits"),
-            new Hint("pgup/dn", "page"),
             new Hint("o", "browser"),
+            new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
@@ -326,7 +338,8 @@ public final class KeyMap {
 
     /** The diff of the clone against its last commit. */
     public static final List<Hint> LOCAL_DIFF_HINTS = List.of(
-            new Hint("↑↓", "scroll"),
+            new Hint("↑↓", "line"),
+            new Hint("space", "range"),
             new Hint("←→", "file"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
@@ -378,10 +391,11 @@ public final class KeyMap {
 
     /** The diff of one commit: Esc goes back to the commits. */
     public static final List<Hint> COMMIT_DIFF_HINTS = List.of(
-            new Hint("↑↓", "scroll"),
+            new Hint("↑↓", "line"),
+            new Hint("space", "range"),
+            new Hint("o", "browser"),
             new Hint("←→", "file"),
             new Hint("pgup/dn", "page"),
-            new Hint("o", "browser"),
             new Hint("esc", "back"),
             new Hint("q", "quit"));
 

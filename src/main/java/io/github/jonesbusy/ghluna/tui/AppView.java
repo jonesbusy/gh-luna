@@ -4092,15 +4092,32 @@ public final class AppView {
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
                     file.blaming().isPresent()
-                            ? KeyMap.blameHints(file.blaming().get().diff().isPresent())
+                            ? KeyMap.marking(
+                                    KeyMap.blameHints(
+                                            file.blaming().get().diff().isPresent()),
+                                    file.blaming()
+                                            .get()
+                                            .diff()
+                                            .filter(diff -> diff.mark().isPresent())
+                                            .isPresent())
                             : file.commit().isPresent()
                                     ? KeyMap.remoteFileHints(file.laidOut())
                                     : KeyMap.fileHints(file.laidOut());
-                case RepoPopup.Changes ignored -> KeyMap.LOCAL_DIFF_HINTS;
+                case RepoPopup.Changes changes ->
+                    KeyMap.marking(
+                            KeyMap.LOCAL_DIFF_HINTS, changes.diff().mark().isPresent());
                 case RepoPopup.History history ->
-                    history.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.HISTORY_HINTS;
+                    history.commits().diff().isPresent()
+                            ? KeyMap.marking(
+                                    KeyMap.COMMIT_DIFF_HINTS,
+                                    history.commits().diff().get().mark().isPresent())
+                            : KeyMap.HISTORY_HINTS;
                 case RepoPopup.Compare compare ->
-                    compare.commits().diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.COMPARE_HINTS;
+                    compare.commits().diff().isPresent()
+                            ? KeyMap.marking(
+                                    KeyMap.COMMIT_DIFF_HINTS,
+                                    compare.commits().diff().get().mark().isPresent())
+                            : KeyMap.COMPARE_HINTS;
                 case RepoPopup.GitHubBranches branches ->
                     branches.comparing().isPresent()
                             ? KeyMap.COMPARE_PICK_HINTS
@@ -4214,10 +4231,15 @@ public final class AppView {
                 case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
                 case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
-                case PullPopup.Diff ignored -> KeyMap.DIFF_HINTS;
+                case PullPopup.Diff diff ->
+                    KeyMap.marking(KeyMap.DIFF_HINTS, diff.mark().isPresent());
                 case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
                 case PullPopup.Commits commits ->
-                    commits.diff().isPresent() ? KeyMap.COMMIT_DIFF_HINTS : KeyMap.COMMITS_HINTS;
+                    commits.diff().isPresent()
+                            ? KeyMap.marking(
+                                    KeyMap.COMMIT_DIFF_HINTS,
+                                    commits.diff().get().mark().isPresent())
+                            : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
                 case PullPopup.React ignored -> KeyMap.REACT_HINTS;
@@ -6381,7 +6403,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    " ↑↓ scroll · ←→ file · o browser · esc back",
+                    " ↑↓ line · ←→ file · o browser · esc back",
                     file.commit().isPresent(),
                     file.commit().isPresent()
                             ? "Asking GitHub for the changed files"
@@ -6630,8 +6652,8 @@ public final class AppView {
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha() + signedWord(commit))
                 .orElse(" #" + pull.number());
         String keys = diff.commit().isPresent()
-                ? " ↑↓ scroll · ←→ file · esc back"
-                : " ↑↓ scroll · ←→ file · tab commits · esc close";
+                ? " ↑↓ line · ←→ file · esc back"
+                : " ↑↓ line · ←→ file · tab commits · esc close";
         String title = diff.commit()
                 .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
                 .orElse(" Diff ");
@@ -6644,7 +6666,7 @@ public final class AppView {
                 changes.diff(),
                 " Against the last commit",
                 " Local changes ",
-                " ↑↓ scroll · ←→ file · esc close",
+                " ↑↓ line · ←→ file · esc close",
                 false,
                 "Asking git for the changes",
                 width,
@@ -6673,17 +6695,24 @@ public final class AppView {
             int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
             String more =
                     onGitHub && diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
-            elements.add(lineElement(line(
-                    subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions + " -"
-                            + deletions,
-                    theme.label())));
-            List<DiffText.Row> rows =
-                    DiffText.layout(diff, readerTextWidth(width), onGitHub).rows();
+            DiffText.Layout layout = DiffText.layout(diff, readerTextWidth(width), onGitHub);
+            String heading = subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions
+                    + " -" + deletions;
+            elements.add(lineElement(Line.from(
+                    Span.styled(heading, theme.label()),
+                    diffPlace(layout, diff, readerTextWidth(width) - CharWidth.of(heading)))));
+            List<DiffText.Row> rows = layout.rows();
             int start = Math.min(Math.max(0, diff.scroll()), Math.max(0, rows.size() - visible));
             int end = Math.min(rows.size(), start + visible);
+            int from = Math.min(diff.cursor(), diff.mark().orElse(diff.cursor()));
+            int to = Math.max(diff.cursor(), diff.mark().orElse(diff.cursor()));
             List<Line> text = new ArrayList<>();
-            for (DiffText.Row row : rows.subList(start, end)) {
-                text.add(Line.from(Span.raw(" "), Span.styled(row.text(), diffStyle(row.kind()))));
+            for (int index = start; index < end; index++) {
+                DiffText.Row row = rows.get(index);
+                text.add(selectable(
+                        List.of(Span.raw(" "), Span.styled(row.text(), diffStyle(row.kind()))),
+                        index >= from && index <= to,
+                        readerTextWidth(width) + 1));
             }
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -6913,7 +6942,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    " ↑↓ scroll · ←→ file · o browser · esc back",
+                    " ↑↓ line · ←→ file · o browser · esc back",
                     true,
                     "Asking GitHub for the changed files",
                     width,
@@ -6959,7 +6988,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    " ↑↓ scroll · ←→ file · o browser · esc back",
+                    " ↑↓ line · ←→ file · o browser · esc back",
                     true,
                     "Asking GitHub for the changed files",
                     width,
@@ -7108,6 +7137,21 @@ public final class AppView {
                             case UNVERIFIED -> "unverified";
                         })
                 .orElse("");
+    }
+
+    /**
+     * The lines under the cursor of a diff, after its heading: {@code · App.java line 12}, the range from the mark, or why
+     * the range is not one GitHub takes. Nothing when the cursor is on no line of a patch, or when there is no room.
+     */
+    private Span diffPlace(DiffText.Layout layout, PullPopup.Diff diff, int room) {
+        Optional<DiffText.Lines> lines = layout.lines(diff.cursor(), diff.mark());
+        String place = lines.map(chosen -> " · " + chosen.words())
+                .orElse(diff.mark().isPresent() ? " · a range stays in one hunk of one file" : "");
+        if (place.isEmpty() || room < 12) {
+            return Span.raw("");
+        }
+        Style style = lines.isPresent() ? referenceStyle() : Style.EMPTY.fg(theme.warning());
+        return Span.styled(fit(place, room), style);
     }
 
     private Style diffStyle(DiffText.Kind kind) {
