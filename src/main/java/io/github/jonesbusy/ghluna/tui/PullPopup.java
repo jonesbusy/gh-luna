@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -393,6 +394,10 @@ public sealed interface PullPopup {
             return new Diff(requestId, files, failure, scroll, commit, Optional.of(value), cursor, mark, comments);
         }
 
+        Diff withCommit(Optional<Commit> value) {
+            return new Diff(requestId, files, failure, scroll, value, conflicts, cursor, mark, comments);
+        }
+
         Diff withComments(CommitComments value) {
             return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, mark, Optional.of(value));
         }
@@ -578,6 +583,17 @@ public sealed interface PullPopup {
 
         Commits withDiff(Optional<Diff> value) {
             return new Commits(requestId, commits, failure, cursor, value);
+        }
+
+        /** The commit {@code sha}, in the list and in the diff over it, with {@code count} comments. */
+        Commits counted(String sha, int count) {
+            UnaryOperator<Commit> recount = commit -> commit.sha().equals(sha) ? commit.withComments(count) : commit;
+            return new Commits(
+                    requestId,
+                    commits.map(list -> list.stream().map(recount).toList()),
+                    failure,
+                    cursor,
+                    diff.map(shown -> shown.withCommit(shown.commit().map(recount))));
         }
 
         /** The commit under the cursor, once the list arrived and is not empty. */

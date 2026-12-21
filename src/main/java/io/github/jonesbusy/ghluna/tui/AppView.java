@@ -5089,9 +5089,12 @@ public final class AppView {
                 deletion.failure().ifPresent(message -> question.add(failure("GitHub refused: " + message)));
                 danger = true;
             } else if (work.popup().orElse(null) instanceof RepoPopup.CommitCompose compose && compose.proposed()) {
-                question.add(questionLine("Comment on " + compose.where() + " of the commit "
-                        + compose.commit().shortSha() + " in " + open.repo().fullName() + "? Anyone who can read the"
-                        + " repository sees it on the commit's page."));
+                question.add(questionLine(
+                        (compose.editing().isPresent() ? "Save your edit of the comment on " : "Comment on ")
+                                + compose.where() + " of the commit "
+                                + compose.commit().shortSha() + " in "
+                                + open.repo().fullName() + "? Anyone who can read the"
+                                + " repository sees it on the commit's page."));
                 String first = compose.text().orElse("").lines().findFirst().orElse("");
                 question.add(line(
                         "\u201c" + first + (compose.text().orElse("").contains("\n") ? " …" : "") + "\u201d",
@@ -6397,8 +6400,16 @@ public final class AppView {
                         "Posting the comment",
                         compose.discarding(),
                         compose.note(),
-                        " ctrl+s done, then enter to post · enter new line · esc back");
-        return textDialog(" Comment on the commit ", header, edit, footer, width, height);
+                        compose.editing().isPresent()
+                                ? " ctrl+s done, then enter to save · enter new line · esc back"
+                                : " ctrl+s done, then enter to post · enter new line · esc back");
+        return textDialog(
+                compose.editing().isPresent() ? " Edit your comment " : " Comment on the commit ",
+                header,
+                edit,
+                footer,
+                width,
+                height);
     }
 
     /** The commit a new tag goes on, in words: the one chosen in the history, or the checked-out one. */
@@ -6817,7 +6828,12 @@ public final class AppView {
                 parts.add(key);
             }
             if (key.startsWith("space") && diff.commentable()) {
-                parts.add(onOwnComment ? "del delete" : "c comment");
+                if (onOwnComment) {
+                    parts.add("e edit");
+                    parts.add("del delete");
+                } else {
+                    parts.add("c comment");
+                }
             }
         }
         while (parts.size() > 2 && CharWidth.of(" " + String.join(" · ", parts)) > room) {
@@ -7159,7 +7175,10 @@ public final class AppView {
             boolean signatures =
                     commits.stream().anyMatch(commit -> commit.signature().isPresent());
             int signWidth = signatures ? 2 : 0;
-            int headlineWidth = Math.max(8, inner - 2 - 8 - signWidth - authorWidth - 1 - AGE_WIDTH - 1);
+            // A column only when some commit has comments: the way to find the ones to read, edit or delete
+            int mostComments = commits.stream().mapToInt(Commit::comments).max().orElse(0);
+            int commentWidth = mostComments > 0 ? String.valueOf(mostComments).length() + 3 : 0;
+            int headlineWidth = Math.max(8, inner - 2 - 8 - signWidth - commentWidth - authorWidth - 1 - AGE_WIDTH - 1);
             for (int index = 0; index < commits.size(); index++) {
                 Commit commit = commits.get(index);
                 boolean selected = index == popup.cursor();
@@ -7169,6 +7188,13 @@ public final class AppView {
                                 Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
                                 signatures ? signMark(commit) : Span.raw(""),
                                 Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
+                                commentWidth == 0
+                                        ? Span.raw("")
+                                        : Span.styled(
+                                                pad(
+                                                        commit.comments() > 0 ? "✎ " + commit.comments() : "",
+                                                        commentWidth),
+                                                Style.EMPTY.fg(theme.accent())),
                                 Span.styled(pad(fit(commit.author(), authorWidth), authorWidth + 1), theme.label()),
                                 Span.styled(
                                         padLeft(

@@ -29,8 +29,9 @@ confirm it.
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`L`, then `b` to pick the branch, with how far each is ahead of and
   behind the default branch), cloned or not, and compare two branches or tags there (`c`): the commits one has that the
-  other lacks, and the diff of the whole range. A commit's diff shows its comments, each under its line, and `c`
-  comments on the commit or on the line under the cursor. The overview shows the README beside the files, from the clone's disk or,
+  other lacks, and the diff of the whole range. The history counts each commit's comments; its diff shows them, each
+  under its line, `c` comments on the commit or on the line under the cursor, and `e` and `Delete` edit or delete your
+  own. The overview shows the README beside the files, from the clone's disk or,
   without a clone, straight from GitHub, where you can also browse a branch's files; `R` moves the keys to it to scroll
   it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest) included, its fenced code and
   `diff` blocks in colour, its badges as chips (a GitHub Actions one with its status) and its links a click away. Blame any file (`b` in
