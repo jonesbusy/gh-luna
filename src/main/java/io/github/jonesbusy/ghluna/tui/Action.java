@@ -26,7 +26,7 @@ public sealed interface Action {
         PULL_BRANCH,
         SYNC_FORK,
         APPROVE,
-        UNAPPROVE,
+        WITHDRAW_REVIEW,
         MERGE,
         MARK,
         CLOSE,

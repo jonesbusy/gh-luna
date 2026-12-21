@@ -298,7 +298,7 @@ class PullClientTest {
     }
 
     @Test
-    void unapproveDismissesTheLatestApprovalThenRequestsTheReviewAgain() throws IOException {
+    void withdrawReviewDismissesTheLatestApprovalThenRequestsTheReviewAgain() throws IOException {
         reply("GET", "/user", 200, "{\"login\":\"me\"}");
         reply("GET", PULL + "/reviews", 200, """
                 [{"id":1,"user":{"login":"me"},"state":"APPROVED"},
@@ -308,7 +308,7 @@ class PullClientTest {
         reply("PUT", PULL + "/reviews/3/dismissals", 200, "{\"state\":\"DISMISSED\"}");
         reply("POST", PULL + "/requested_reviewers", 201, "{}");
 
-        client(Optional.of(TOKEN)).unapprove(REPO, 42);
+        assertTrue(client(Optional.of(TOKEN)).withdrawReview(REPO, 42));
 
         assertEquals(
                 List.of(
@@ -348,7 +348,7 @@ class PullClientTest {
     }
 
     @Test
-    void unapproveFindsAnApprovalFarFromTheNewestReviews() throws IOException {
+    void withdrawReviewFindsAnApprovalFarFromTheNewestReviews() throws IOException {
         reply("GET", "/user", 200, "{\"login\":\"me\"}");
         replyWithThreePagesOfReviews(
                 "{\"id\":3,\"user\":{\"login\":\"me\"},\"state\":\"APPROVED\"}",
@@ -356,22 +356,39 @@ class PullClientTest {
         reply("PUT", PULL + "/reviews/3/dismissals", 200, "{\"state\":\"DISMISSED\"}");
         reply("POST", PULL + "/requested_reviewers", 201, "{}");
 
-        client(Optional.of(TOKEN)).unapprove(REPO, 42);
+        client(Optional.of(TOKEN)).withdrawReview(REPO, 42);
 
         assertTrue(requests.contains("PUT " + PULL + "/reviews/3/dismissals"), requests.toString());
     }
 
     @Test
-    void unapproveWithNoStandingApprovalChangesNothing() {
+    void withdrawReviewDismissesTheLatestChangeRequestWithoutRequestingTheReviewAgain() throws IOException {
         reply("GET", "/user", 200, "{\"login\":\"me\"}");
         reply("GET", PULL + "/reviews", 200, """
                 [{"id":1,"user":{"login":"me"},"state":"APPROVED"},
-                 {"id":2,"user":{"login":"me"},"state":"CHANGES_REQUESTED"}]""");
+                 {"id":2,"user":{"login":"me"},"state":"CHANGES_REQUESTED"},
+                 {"id":3,"user":{"login":"me"},"state":"COMMENTED"}]""");
+        reply("PUT", PULL + "/reviews/2/dismissals", 200, "{\"state\":\"DISMISSED\"}");
+
+        boolean requested = client(Optional.of(TOKEN)).withdrawReview(REPO, 42);
+
+        assertFalse(requested);
+        assertEquals(
+                List.of("GET /user", "GET " + PULL + "/reviews", "PUT " + PULL + "/reviews/2/dismissals"), requests);
+        assertEquals("{\"message\":\"Change request withdrawn.\",\"event\":\"DISMISS\"}", lastBody);
+    }
+
+    @Test
+    void withdrawReviewWithNoStandingDecisionChangesNothing() {
+        reply("GET", "/user", 200, "{\"login\":\"me\"}");
+        reply("GET", PULL + "/reviews", 200, """
+                [{"id":1,"user":{"login":"me"},"state":"APPROVED"},
+                 {"id":2,"user":{"login":"me"},"state":"DISMISSED"}]""");
 
         IOException failure =
-                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).unapprove(REPO, 42));
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).withdrawReview(REPO, 42));
 
-        assertEquals("You have no approval on #42 to withdraw", failure.getMessage());
+        assertEquals("You have no approval or change request on #42 to withdraw", failure.getMessage());
         assertEquals(List.of("GET /user", "GET " + PULL + "/reviews"), requests);
     }
 
@@ -387,7 +404,7 @@ class PullClientTest {
                 "{\"message\":\"Reviews may only be requested from collaborators\"}");
 
         IOException failure =
-                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).unapprove(REPO, 42));
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).withdrawReview(REPO, 42));
 
         assertEquals(
                 "Approval on #42 withdrawn, but GitHub did not ask for your review again: "

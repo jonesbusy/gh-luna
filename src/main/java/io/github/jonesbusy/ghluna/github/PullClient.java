@@ -514,14 +514,19 @@ public class PullClient {
     }
 
     /** The reason GitHub shows on a withdrawn approval: a dismissal must give one. */
-    static final String UNAPPROVE_MESSAGE = "Approval withdrawn: this needs another review.";
+    static final String WITHDRAW_APPROVAL_MESSAGE = "Approval withdrawn: this needs another review.";
+
+    /** The reason GitHub shows on a withdrawn change request. */
+    static final String WITHDRAW_CHANGES_MESSAGE = "Change request withdrawn.";
 
     /**
-     * Blocking. Withdraws the token's user's approval: dismisses their latest review when it approves, then asks for
-     * their review again, so the pull request is back among their review requests. Only the latest review counts, so
-     * an approval followed by another review of the user's has nothing to withdraw.
+     * Blocking. Withdraws the token's user's review decision: dismisses their latest review when it approves or asks
+     * for changes. A withdrawn approval also asks for their review again, so the pull request is back among their review
+     * requests, and answers {@code true}; a withdrawn change request no longer blocks the merge and asks for nothing, as
+     * on a stale draft the user will not review again. Only the latest decision counts, so a review after it that only
+     * comments leaves it standing.
      */
-    public void unapprove(RepoRef repo, int number) throws IOException {
+    public boolean withdrawReview(RepoRef repo, int number) throws IOException {
         String login = login();
         String path = "/repos/" + repo.fullName() + "/pulls/" + number;
         JsonNode latest = null;
@@ -532,13 +537,18 @@ public class PullClient {
                 latest = node;
             }
         }
-        if (latest == null || !"APPROVED".equals(latest.path("state").asText())) {
-            throw new IOException("You have no approval on #" + number + " to withdraw");
+        String state = latest == null ? "" : latest.path("state").asText();
+        boolean approval = "APPROVED".equals(state);
+        if (!approval && !"CHANGES_REQUESTED".equals(state)) {
+            throw new IOException("You have no approval or change request on #" + number + " to withdraw");
         }
         ObjectNode dismissal = JSON.createObjectNode();
-        dismissal.put("message", UNAPPROVE_MESSAGE);
+        dismissal.put("message", approval ? WITHDRAW_APPROVAL_MESSAGE : WITHDRAW_CHANGES_MESSAGE);
         dismissal.put("event", "DISMISS");
         send("PUT", path + "/reviews/" + latest.path("id").asLong() + "/dismissals", dismissal);
+        if (!approval) {
+            return false;
+        }
         ObjectNode request = JSON.createObjectNode();
         request.putArray("reviewers").add(login);
         try {
@@ -549,6 +559,7 @@ public class PullClient {
                             + failure.getMessage(),
                     failure);
         }
+        return true;
     }
 
     /** The API version that has the Copilot review endpoint: the other calls keep the version they were written for. */

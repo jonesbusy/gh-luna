@@ -1258,7 +1258,7 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
                 yield RelationText.done(run.number(), relate);
             }
-            case APPROVE, UNAPPROVE, MERGE, ADMIN_MERGE ->
+            case APPROVE, WITHDRAW_REVIEW, MERGE, ADMIN_MERGE ->
                 throw new IllegalStateException(run.operation().label() + " is for pull requests");
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
         });
@@ -2242,10 +2242,10 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.approve(run.repo(), run.number());
                 yield "Approved #" + run.number();
             }
-            case UNAPPROVE -> {
-                pulls.unapprove(run.repo(), run.number());
-                yield "Withdrew your approval of #" + run.number() + ": your review is requested again";
-            }
+            case WITHDRAW_REVIEW ->
+                pulls.withdrawReview(run.repo(), run.number())
+                        ? "Withdrew your approval of #" + run.number() + ": your review is requested again"
+                        : "Withdrew your change request on #" + run.number();
             case MERGE, ADMIN_MERGE -> pulls.merge(run.repo(), run.number(), run.headSha(), method(run.change()));
             case AUTO_MERGE -> {
                 MergeMethod method = method(run.change());
@@ -2481,7 +2481,7 @@ public final class GhLunaApp extends ToolkitApp {
                 };
             }
             case APPROVE,
-                    UNAPPROVE,
+                    WITHDRAW_REVIEW,
                     MERGE,
                     ADMIN_MERGE,
                     AUTO_MERGE,
@@ -2635,14 +2635,21 @@ public final class GhLunaApp extends ToolkitApp {
             if (refusal.isPresent()) {
                 return new BulkResult.Outcome(item.repo(), item.number(), false, refusal.get());
             }
+            if (change == PullOperation.WITHDRAW_REVIEW) {
+                boolean requested = pulls.withdrawReview(item.repo(), item.number());
+                return new BulkResult.Outcome(
+                        item.repo(),
+                        item.number(),
+                        true,
+                        requested
+                                ? "Withdrew your approval of #" + item.number()
+                                : "Withdrew your change request on #" + item.number(),
+                        requested);
+            }
             String message = switch (change) {
                 case APPROVE -> {
                     pulls.approve(item.repo(), item.number());
                     yield "Approved #" + item.number();
-                }
-                case UNAPPROVE -> {
-                    pulls.unapprove(item.repo(), item.number());
-                    yield "Withdrew your approval of #" + item.number();
                 }
                 // Each repository merges its own way: a merge commit where allowed, else squash or rebase
                 case MERGE, ADMIN_MERGE ->
@@ -2667,7 +2674,8 @@ public final class GhLunaApp extends ToolkitApp {
                     pulls.convertToDraft(item.repo(), item.number());
                     yield "Converted #" + item.number() + " to a draft";
                 }
-                case CLOSE_NOT_PLANNED,
+                case WITHDRAW_REVIEW,
+                        CLOSE_NOT_PLANNED,
                         AUTO_MERGE,
                         DISABLE_AUTO_MERGE,
                         UPDATE_BRANCH,

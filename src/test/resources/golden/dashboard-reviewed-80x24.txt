@@ -21,4 +21,4 @@
 │ open · pull request · octocat/dotfiles · by octocat · 3h ago                 │
 │ https://github.com/octocat/dotfiles/pull/100                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  A  unapprove  i  assign me  ?  help  q  quit   ✓ 13:00
+  ↑↓  move  space  mark  A  withdraw  i  assign me  ?  help  q  quit    ✓ 13:00

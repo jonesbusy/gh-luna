@@ -607,7 +607,7 @@ public final class KeyMap {
             hints.add(new Hint("m", "merge"));
         }
         if (reviewedTile) {
-            hints.add(new Hint("A", "unapprove"));
+            hints.add(new Hint("A", "withdraw"));
         }
         if (marked || !assignedTile) {
             hints.add(new Hint("i", "assign me"));
@@ -1085,9 +1085,9 @@ public final class KeyMap {
      * @param merge the first row of the merge popup, which names the m key; empty when m has nothing to offer
      */
     /**
-     * {@code unapprove} is whether the user's approval stands, so A may withdraw it; {@code reopen} is whether x would
-     * reopen a closed item; {@code pin} is what P would do to an issue, pin or unpin, when GitHub said which applies;
-     * {@code revert} is whether x would open a pull request that reverts a merged one.
+     * {@code withdrawReview} is whether the user's approval or change request stands, so A may withdraw it;
+     * {@code reopen} is whether x would reopen a closed item; {@code pin} is what P would do to an issue, pin or unpin,
+     * when GitHub said which applies; {@code revert} is whether x would open a pull request that reverts a merged one.
      */
     public record Offers(
             boolean approve,
@@ -1095,7 +1095,7 @@ public final class KeyMap {
             boolean close,
             boolean assign,
             boolean unassign,
-            boolean unapprove,
+            boolean withdrawReview,
             boolean reopen,
             Optional<PullOperation> pin,
             boolean revert) {
@@ -1112,9 +1112,9 @@ public final class KeyMap {
                 boolean close,
                 boolean assign,
                 boolean unassign,
-                boolean unapprove,
+                boolean withdrawReview,
                 boolean reopen) {
-            this(approve, merge, close, assign, unassign, unapprove, reopen, Optional.empty());
+            this(approve, merge, close, assign, unassign, withdrawReview, reopen, Optional.empty());
         }
 
         public Offers(
@@ -1123,10 +1123,10 @@ public final class KeyMap {
                 boolean close,
                 boolean assign,
                 boolean unassign,
-                boolean unapprove,
+                boolean withdrawReview,
                 boolean reopen,
                 Optional<PullOperation> pin) {
-            this(approve, merge, close, assign, unassign, unapprove, reopen, pin, false);
+            this(approve, merge, close, assign, unassign, withdrawReview, reopen, pin, false);
         }
     }
 
@@ -1212,8 +1212,8 @@ public final class KeyMap {
         if (offers.approve()) {
             hints.add(new Hint("a", "approve"));
         }
-        if (offers.unapprove()) {
-            hints.add(new Hint("A", "unapprove"));
+        if (offers.withdrawReview()) {
+            hints.add(new Hint("A", "withdraw"));
         }
         if (update) {
             hints.add(new Hint("b", "update branch"));
@@ -1255,7 +1255,7 @@ public final class KeyMap {
         if (edit && read) {
             hints.add(new Hint("+", "react"));
         }
-        if (offers.approve() || offers.unapprove()) {
+        if (offers.approve() || offers.withdrawReview()) {
             hints.add(new Hint("w", "review"));
         }
         if (edit) {
@@ -1618,7 +1618,7 @@ public final class KeyMap {
             return Command.APPROVE;
         }
         if (event.isChar('A')) {
-            return Command.UNAPPROVE;
+            return Command.WITHDRAW_REVIEW;
         }
         if (event.isChar('m') || event.isChar('M')) {
             return Command.MERGE;

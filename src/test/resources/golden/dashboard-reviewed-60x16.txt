@@ -13,4 +13,4 @@
 ╭ Reviewed by you 1 ───────────────────────────────────────╮
 │ › ● #100   Change 100                 octocat/do...   3h │
 ╰──────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  A  unapprove  ?  help  q  quit    ✓
+  ↑↓  move  space  mark  A  withdraw  ?  help  q  quit     ✓

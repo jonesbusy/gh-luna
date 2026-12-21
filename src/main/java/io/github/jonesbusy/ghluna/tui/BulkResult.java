@@ -19,8 +19,15 @@ public record BulkResult(long requestId, PullOperation operation, List<Outcome> 
                 operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN ? "items" : "pull requests");
     }
 
-    /** GitHub's message when the change was made, or the reason it was refused or failed. */
-    public record Outcome(RepoRef repo, int number, boolean ok, String message) {
+    /**
+     * GitHub's message when the change was made, or the reason it was refused or failed. {@code reviewRequested} is
+     * whether the change asked for the user's review again, as a withdrawn approval does.
+     */
+    public record Outcome(RepoRef repo, int number, boolean ok, String message, boolean reviewRequested) {
+
+        public Outcome(RepoRef repo, int number, boolean ok, String message) {
+            this(repo, number, ok, message, false);
+        }
 
         String reference() {
             return repo.fullName() + " #" + number;

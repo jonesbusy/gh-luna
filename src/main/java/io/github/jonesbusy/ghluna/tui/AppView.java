@@ -2703,7 +2703,7 @@ public final class AppView {
                         PullPlan.refusal(detail, PullOperation.CLOSE).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.ASSIGN, login).isEmpty(),
                         PullPlan.refusal(detail, PullOperation.UNASSIGN, login).isEmpty(),
-                        PullPlan.approvedBy(detail, login),
+                        PullPlan.decidedBy(detail, login),
                         PullPlan.refusal(detail, PullOperation.REOPEN).isEmpty(),
                         Optional.empty(),
                         PullPlan.refusal(detail, PullOperation.REVERT).isEmpty());
@@ -3452,7 +3452,9 @@ public final class AppView {
         String pulls = items(proposal.items());
         return switch (proposal.operation()) {
             case APPROVE -> "Approve " + pulls + " as your review?";
-            case UNAPPROVE -> "Withdraw your approval of " + pulls + " and ask for your review again?";
+            case WITHDRAW_REVIEW ->
+                "Withdraw your review of " + pulls + "? A withdrawn approval asks for your review again; a withdrawn"
+                        + " change request no longer blocks the merge.";
             case MERGE, ADMIN_MERGE ->
                 "Merge " + pulls + "? Each is checked first, and merges with a merge commit where its repository allows"
                         + " one, otherwise squashed or rebased.";
