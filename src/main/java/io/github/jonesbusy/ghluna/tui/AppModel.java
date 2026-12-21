@@ -8,6 +8,7 @@ import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
@@ -71,6 +72,7 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
@@ -252,6 +254,17 @@ public final class AppModel {
 
         /** The changed files of one commit, reported through {@link #onDiff}. Read-only. */
         record LoadCommitDiff(long requestId, RepoRef repo, String sha) implements Effect {}
+
+        /** The comments of a commit, read beside its diff and again after a new one. */
+        record LoadCommitComments(long requestId, RepoRef repo, String sha) implements Effect {}
+
+        /**
+         * Posts a comment on a commit, after Enter in its confirmation: on the line at {@code place}, or on the whole
+         * commit.
+         */
+        record CommentOnCommit(
+                long requestId, RepoRef repo, String sha, String text, Optional<CommitComment.Place> place)
+                implements Effect {}
 
         /** Page {@code page} (from 1) of the commits of {@code branch}, reported through {@link #onHistory}. Read-only. */
         record LoadHistory(long requestId, RepoRef repo, String branch, int page) implements Effect {}
@@ -1530,6 +1543,9 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
             return setRepoPopup(Optional.of(tag.withMessage(typed(tag.message(), tag.focus(), text))));
         }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.CommitCompose compose && compose.writing()) {
+            return setRepoPopup(Optional.of(compose.with(compose.edit().typed(text))));
+        }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
             return typeIntoPull(pull, text);
         }
@@ -1722,6 +1738,7 @@ public final class AppModel {
                         ? set.apply(diff.marked(OptionalInt.of(diff.cursor())))
                         : Effect.NONE;
             }
+            case CHANGE_SCOPE -> diff.commentable() ? composeOnCommit(diff, layout) : Effect.NONE;
             case NEXT_TAB, PREVIOUS_TAB -> diff.commit().isEmpty() ? openCommits() : Effect.NONE;
             case OPEN_BROWSER ->
                 pullUrl()
@@ -1736,6 +1753,203 @@ public final class AppModel {
             case OPEN -> close.get();
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The diff of a commit read from GitHub, outside a pull request, with the commit's comments read beside it: there
+     * {@code c} comments on the commit.
+     *
+     * @param show puts the diff, still empty, where it is shown
+     */
+    private Effect commitDiff(Commit commit, Consumer<PullPopup.Diff> show) {
+        long id = nextId();
+        long comments = nextId();
+        show.accept(PullPopup.Diff.loading(id, commit).withComments(PullPopup.CommitComments.reading(comments)));
+        RepoRef repo = state.open().repo();
+        return new Effect.Batch(List.of(
+                new Effect.LoadCommitDiff(id, repo, commit.sha()),
+                new Effect.LoadCommitComments(comments, repo, commit.sha())));
+    }
+
+    /**
+     * {@code c} in the diff of a commit: a comment on the line under the cursor, or, with a range marked, on its last
+     * line, since a commit comment takes one; on the whole commit when the cursor is on no line.
+     */
+    private Effect composeOnCommit(PullPopup.Diff diff, DiffText.Layout layout) {
+        Optional<DiffText.Lines> lines = layout.lines(diff.cursor(), diff.mark());
+        Optional<DiffText.Anchor> line = lines.map(DiffText.Lines::end)
+                .or(() -> diff.mark().isPresent() ? layout.anchorAt(diff.cursor()) : Optional.empty());
+        RepoPopup back = state.open().work().popup().orElseThrow();
+        return setRepoPopup(Optional.of(RepoPopup.CommitCompose.of(
+                back,
+                diff.commit().orElseThrow(),
+                line,
+                diff.mark().isPresent() && lines.filter(DiffText.Lines::single).isEmpty())));
+    }
+
+    /**
+     * The comment on a commit: the keys edit it, Ctrl+S proposes it, Enter in the confirmation posts it. Esc with text
+     * asks once, then goes back to the diff as it was.
+     */
+    private Effect commitComposeCommand(RepoPopup.CommitCompose compose, Command command) {
+        if (compose.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (compose.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> postCommitComment(compose);
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(compose.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        int width = AppView.bodyTextWidth(this.width);
+        int page = Math.max(1, AppView.readerRows(height) - 1);
+        TextEdit edit = compose.edit();
+        TextEdit next = switch (command) {
+            case MOVE_UP -> edit.up(width);
+            case MOVE_DOWN -> edit.down(width);
+            case PAGE_UP -> edit.up(width, page);
+            case PAGE_DOWN -> edit.down(width, page);
+            case FOLD -> edit.left();
+            case UNFOLD -> edit.right();
+            case HOME -> edit.home();
+            case END -> edit.end();
+            case BACKSPACE -> edit.backspace();
+            case DELETE -> edit.delete();
+            case OPEN -> edit.newline();
+            default -> null;
+        };
+        if (next != null) {
+            return setRepoPopup(Optional.of(compose.with(next)));
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case SAVE ->
+                compose.text().isPresent()
+                        ? setRepoPopup(Optional.of(compose.withProposed(true)))
+                        : setRepoPopup(Optional.of(compose.withNote("Nothing to post: the comment is empty")));
+            case CLOSE_OVERLAY ->
+                compose.text().isPresent() && !compose.discarding()
+                        ? setRepoPopup(Optional.of(compose.askingToDiscard()))
+                        : setRepoPopup(Optional.of(compose.back()));
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the confirmation of a comment on a commit: the only place one is posted. */
+    private Effect postCommitComment(RepoPopup.CommitCompose compose) {
+        long id = nextId();
+        setRepoPopup(Optional.of(compose.started(id)));
+        return new Effect.CommentOnCommit(
+                id,
+                state.open().repo(),
+                compose.commit().sha(),
+                compose.text().orElseThrow(),
+                compose.line().map(at -> new CommitComment.Place(at.path(), at.position(), at.line())));
+    }
+
+    /** GitHub made the comment: the diff comes back as it was, and its comments are read again to show it. */
+    public Effect onCommitCommented(long requestId) {
+        OpenRepo open = state.open();
+        if (open == null
+                || !(open.work().popup().orElse(null) instanceof RepoPopup.CommitCompose compose)
+                || compose.running().filter(id -> id == requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(compose.back()));
+        Optional<PullPopup.Diff> shown = commitDiffOf(compose.back());
+        if (shown.isEmpty() || shown.get().comments().isEmpty()) {
+            return Effect.NONE;
+        }
+        long reading = shown.get().comments().get().requestId();
+        updateDiff(
+                diff -> diff.comments()
+                        .filter(comments -> comments.requestId() == reading)
+                        .isPresent(),
+                diff -> diff.withComments(diff.comments().orElseThrow().rereading(id)));
+        return new Effect.LoadCommitComments(id, open.repo(), compose.commit().sha());
+    }
+
+    /** GitHub refused the comment: the composer stays, with the reason, so nothing typed is lost. */
+    public void onCommitCommentRefused(long requestId, String message) {
+        OpenRepo open = state.open();
+        if (open != null
+                && open.work().popup().orElse(null) instanceof RepoPopup.CommitCompose compose
+                && compose.running().filter(id -> id == requestId).isPresent()) {
+            setRepoPopup(Optional.of(compose.withNote(message)));
+        }
+    }
+
+    /** The diff of a commit a repository popup holds: in the history, a comparison or the blame. */
+    private static Optional<PullPopup.Diff> commitDiffOf(RepoPopup popup) {
+        return switch (popup) {
+            case RepoPopup.History history -> history.commits().diff();
+            case RepoPopup.Compare compare -> compare.commits().diff();
+            case RepoPopup.File file -> file.blaming().flatMap(RepoPopup.Blaming::diff);
+            default -> Optional.empty();
+        };
+    }
+
+    /** The comments of a commit, for the diff that asked for them, the cursor staying on its line. */
+    public void onCommitComments(long requestId, List<CommitComment> comments) {
+        updateDiff(
+                diff -> diff.comments()
+                        .filter(read -> read.requestId() == requestId)
+                        .isPresent(),
+                diff -> keepingCursor(
+                        diff, diff.withComments(diff.comments().orElseThrow().with(comments))));
+    }
+
+    public void onCommitCommentsFailure(long requestId, String message) {
+        updateDiff(
+                diff -> diff.comments()
+                        .filter(read -> read.requestId() == requestId)
+                        .isPresent(),
+                diff -> keepingCursor(
+                        diff, diff.withComments(diff.comments().orElseThrow().failed(message))));
+    }
+
+    /**
+     * {@code after} with its cursor and mark on the lines they were on in {@code before}: comments shown above them move
+     * their rows.
+     */
+    private PullPopup.Diff keepingCursor(PullPopup.Diff before, PullPopup.Diff after) {
+        if (before.files().isEmpty()) {
+            return after;
+        }
+        int textWidth = AppView.readerTextWidth(width);
+        DiffText.Layout old = DiffText.layout(before, textWidth, true);
+        DiffText.Layout now = DiffText.layout(after, textWidth, true);
+        int cursor = sameRow(old, now, before.cursor());
+        OptionalInt mark = before.mark().isPresent()
+                ? OptionalInt.of(sameRow(old, now, before.mark().getAsInt()))
+                : OptionalInt.empty();
+        return after.placed(
+                cursor, mark, AppView.diffRows(height, after), now.rows().size());
+    }
+
+    /**
+     * The row of {@code now} that shows what row {@code row} of {@code old} shows: the same line of a patch, the same
+     * file's header, or, for a row before the first file, the same distance from it.
+     */
+    private static int sameRow(DiffText.Layout old, DiffText.Layout now, int row) {
+        Optional<DiffText.Anchor> anchor = old.anchorAt(row);
+        if (anchor.isPresent()) {
+            int found = now.anchors().indexOf(anchor);
+            if (found >= 0) {
+                return found;
+            }
+        }
+        int file = old.fileStarts().indexOf(row);
+        if (file >= 0 && file < now.fileStarts().size()) {
+            return now.fileStarts().get(file);
+        }
+        int firstOld = old.fileStarts().isEmpty() ? 0 : old.fileStarts().getFirst();
+        int firstNow = now.fileStarts().isEmpty() ? 0 : now.fileStarts().getFirst();
+        int shifted = row + firstNow - firstOld;
+        return Math.max(0, shifted);
     }
 
     /**
@@ -2196,39 +2410,38 @@ public final class AppModel {
     }
 
     private void updateDiff(long requestId, UnaryOperator<PullPopup.Diff> change) {
+        updateDiff(diff -> diff.requestId() == requestId, change);
+    }
+
+    /** Changes the diff {@code which} picks, wherever it is shown. */
+    private void updateDiff(Predicate<PullPopup.Diff> which, UnaryOperator<PullPopup.Diff> change) {
         if (state.open() == null) {
             return;
         }
         switch (state.open().work().pull().flatMap(PullScreen::popup).orElse(null)) {
             case PullPopup.Diff diff
-            when diff.requestId() == requestId -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(diff))));
+            when which.test(diff) -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(diff))));
             case PullPopup.Commits commits
-            when commits.diff().filter(diff -> diff.requestId() == requestId).isPresent() ->
+            when commits.diff().filter(which).isPresent() ->
                 updatePull(pull -> pull.withPopup(
                         Optional.of(commits.withDiff(commits.diff().map(change)))));
             case null, default -> {
                 if (state.open().work().popup().orElse(null) instanceof RepoPopup.File file
                         && file.blaming()
                                 .flatMap(RepoPopup.Blaming::diff)
-                                .filter(diff -> diff.requestId() == requestId)
+                                .filter(which)
                                 .isPresent()) {
                     RepoPopup.Blaming blaming = file.blaming().get();
                     setRepoPopup(Optional.of(file.withBlaming(
                             Optional.of(blaming.withDiff(blaming.diff().map(change))))));
                 }
                 if (state.open().work().popup().orElse(null) instanceof RepoPopup.History history
-                        && history.commits()
-                                .diff()
-                                .filter(diff -> diff.requestId() == requestId)
-                                .isPresent()) {
+                        && history.commits().diff().filter(which).isPresent()) {
                     setRepoPopup(Optional.of(history.with(
                             history.commits().withDiff(history.commits().diff().map(change)))));
                 }
                 if (state.open().work().popup().orElse(null) instanceof RepoPopup.Compare compare
-                        && compare.commits()
-                                .diff()
-                                .filter(diff -> diff.requestId() == requestId)
-                                .isPresent()) {
+                        && compare.commits().diff().filter(which).isPresent()) {
                     setRepoPopup(Optional.of(compare.with(
                             compare.commits().withDiff(compare.commits().diff().map(change)))));
                 }
@@ -5175,6 +5388,7 @@ public final class AppModel {
                     case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
                     case RepoPopup.Tags tags -> tags.requestId() == requestId;
                     case RepoPopup.NewTag ignored -> false;
+                    case RepoPopup.CommitCompose ignored -> false;
                     case RepoPopup.Topics topics -> topics.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
@@ -5206,6 +5420,7 @@ public final class AppModel {
             case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
             case RepoPopup.Tags tags -> tagsCommand(tags, command);
             case RepoPopup.NewTag tag -> newTagCommand(tag, command);
+            case RepoPopup.CommitCompose compose -> commitComposeCommand(compose, command);
             case RepoPopup.Topics topics -> topicsCommand(topics, command);
         };
     }
@@ -5287,13 +5502,9 @@ public final class AppModel {
             case END -> moveHistory(history, FAR);
             case OPEN ->
                 commits.chosen()
-                        .map(commit -> {
-                            long id = nextId();
-                            setRepoPopup(Optional.of(
-                                    history.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit))))));
-                            return (Effect)
-                                    new Effect.LoadCommitDiff(id, state.open().repo(), commit.sha());
-                        })
+                        .map(commit -> commitDiff(
+                                commit,
+                                diff -> setRepoPopup(Optional.of(history.with(commits.withDiff(Optional.of(diff)))))))
                         .orElse(Effect.NONE);
             case OPEN_BROWSER ->
                 browse(commits.chosen()
@@ -5478,13 +5689,9 @@ public final class AppModel {
             case END -> moveCompare(compare, FAR);
             case OPEN ->
                 commits.chosen()
-                        .map(commit -> {
-                            long id = nextId();
-                            setRepoPopup(Optional.of(
-                                    compare.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit))))));
-                            return (Effect)
-                                    new Effect.LoadCommitDiff(id, state.open().repo(), commit.sha());
-                        })
+                        .map(commit -> commitDiff(
+                                commit,
+                                diff -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.of(diff)))))))
                         .orElse(Effect.NONE);
             // The files came with the comparison: the diff of the whole of it needs no read
             case VIEW_DIFF ->
@@ -7348,14 +7555,15 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             case OPEN ->
                 chosen.map(range -> {
-                            long id = nextId();
                             Commit commit = range.commit();
-                            set.apply(blaming.withDiff(Optional.of(PullPopup.Diff.loading(id, commit))));
                             OpenRepo open = state.open();
-                            return open.path().isPresent() && file.commit().isEmpty()
-                                    ? (Effect) new Effect.LoadLocalCommitDiff(
-                                            id, open.path().get(), commit.sha())
-                                    : new Effect.LoadCommitDiff(id, open.repo(), commit.sha());
+                            if (open.path().isPresent() && file.commit().isEmpty()) {
+                                long id = nextId();
+                                set.apply(blaming.withDiff(Optional.of(PullPopup.Diff.loading(id, commit))));
+                                return (Effect) new Effect.LoadLocalCommitDiff(
+                                        id, open.path().get(), commit.sha());
+                            }
+                            return commitDiff(commit, diff -> set.apply(blaming.withDiff(Optional.of(diff))));
                         })
                         .orElse(Effect.NONE);
             default -> Effect.NONE;

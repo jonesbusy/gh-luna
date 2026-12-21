@@ -196,14 +196,19 @@ class CompareRefsTest {
         AppModel model = compared(2, 2);
         model.update(Command.MOVE_DOWN);
 
-        Effect.LoadCommitDiff load = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        Effect.LoadCommitDiff load = Effects.find(model.update(Command.OPEN), Effect.LoadCommitDiff.class);
         assertEquals(commit(1).sha(), load.sha());
         model.onDiff(load.requestId(), List.of(FILE));
 
         assertEquals(
                 Optional.of(List.of(FILE)),
                 ((RepoPopup.Compare) popup(model)).commits().diff().flatMap(PullPopup.Diff::files));
-        assertEquals(KeyMap.COMMIT_DIFF_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(
+                KeyMap.diffHints(
+                        KeyMap.COMMIT_DIFF_HINTS,
+                        ((RepoPopup.Compare) popup(model)).commits().diff()),
+                AppView.hintsFor(model.state()));
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("c", "comment")));
     }
 
     @Test

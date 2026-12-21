@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
@@ -303,7 +304,7 @@ public sealed interface PullPopup {
 
     /**
      * The changed files and their patches, with a cursor on one row that the arrows move: of the whole pull request, or
-     * of one of its commits.
+     * of one commit.
      *
      * @param requestId id of the read: an answer with another id is dropped
      * @param files empty while GitHub is asked
@@ -312,6 +313,8 @@ public sealed interface PullPopup {
      * @param conflicts the files that conflict with the base branch, for a pull request GitHub says conflicts
      * @param cursor the row under the cursor, always in view
      * @param mark where a range of lines starts, set by space: the range runs from it to the cursor
+     * @param comments the commit's comments, for a commit read from GitHub outside a pull request: there {@code c}
+     *     comments on it. Empty for any other diff
      */
     record Diff(
             long requestId,
@@ -321,7 +324,8 @@ public sealed interface PullPopup {
             Optional<Commit> commit,
             Optional<Conflicts> conflicts,
             int cursor,
-            OptionalInt mark)
+            OptionalInt mark,
+            Optional<CommitComments> comments)
             implements PullPopup {
 
         public Diff {
@@ -337,7 +341,8 @@ public sealed interface PullPopup {
                     Optional.empty(),
                     Optional.empty(),
                     0,
-                    OptionalInt.empty());
+                    OptionalInt.empty(),
+                    Optional.empty());
         }
 
         /** A pull request that conflicts with {@code base}: which files do is found once the files are read. */
@@ -350,7 +355,8 @@ public sealed interface PullPopup {
                     Optional.empty(),
                     Optional.of(Conflicts.checking(base)),
                     0,
-                    OptionalInt.empty());
+                    OptionalInt.empty(),
+                    Optional.empty());
         }
 
         static Diff loading(long requestId, Commit commit) {
@@ -362,20 +368,38 @@ public sealed interface PullPopup {
                     Optional.of(commit),
                     Optional.empty(),
                     0,
-                    OptionalInt.empty());
+                    OptionalInt.empty(),
+                    Optional.empty());
         }
 
         Diff withFiles(List<FileDiff> value) {
             return new Diff(
-                    requestId, Optional.of(value), Optional.empty(), 0, commit, conflicts, 0, OptionalInt.empty());
+                    requestId,
+                    Optional.of(value),
+                    Optional.empty(),
+                    0,
+                    commit,
+                    conflicts,
+                    0,
+                    OptionalInt.empty(),
+                    comments);
         }
 
         Diff withFailure(String message) {
-            return new Diff(requestId, files, Optional.of(message), scroll, commit, conflicts, cursor, mark);
+            return new Diff(requestId, files, Optional.of(message), scroll, commit, conflicts, cursor, mark, comments);
         }
 
         Diff withConflicts(Conflicts value) {
-            return new Diff(requestId, files, failure, scroll, commit, Optional.of(value), cursor, mark);
+            return new Diff(requestId, files, failure, scroll, commit, Optional.of(value), cursor, mark, comments);
+        }
+
+        Diff withComments(CommitComments value) {
+            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, mark, Optional.of(value));
+        }
+
+        /** Whether {@code c} comments on this diff's commit. */
+        boolean commentable() {
+            return comments.isPresent() && commit.isPresent() && files.isPresent();
         }
 
         /**
@@ -393,19 +417,57 @@ public sealed interface PullPopup {
                     commit,
                     conflicts,
                     at,
-                    mark);
+                    mark,
+                    comments);
         }
 
         /** The cursor on {@code row}, shown at the top as far as the rows below it fill the popup: a file's header. */
         Diff openedAt(int row, int visible, int total) {
             int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
             int top = Math.min(at, Math.max(0, total - visible));
-            return new Diff(requestId, files, failure, top, commit, conflicts, at, mark);
+            return new Diff(requestId, files, failure, top, commit, conflicts, at, mark, comments);
         }
 
         /** A range starting at the cursor, or none: space sets it, space again or Esc drops it. */
         Diff marked(OptionalInt value) {
-            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, value);
+            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, value, comments);
+        }
+
+        /** The cursor and the mark on other rows, as after the rows moved: comments shown or hidden above them. */
+        Diff placed(int cursorRow, OptionalInt markRow, int visible, int total) {
+            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, markRow, comments)
+                    .movedTo(cursorRow, visible, total);
+        }
+    }
+
+    /**
+     * The comments of a commit, as GitHub's commit page shows them.
+     *
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param comments empty until the first answer; kept while they are read again
+     * @param failure why they could not be read
+     */
+    record CommitComments(long requestId, Optional<List<CommitComment>> comments, Optional<String> failure) {
+
+        public CommitComments {
+            comments = comments.map(List::copyOf);
+        }
+
+        static CommitComments reading(long requestId) {
+            return new CommitComments(requestId, Optional.empty(), Optional.empty());
+        }
+
+        /** Read again after a new comment, the old ones shown until the answer. */
+        CommitComments rereading(long id) {
+            return new CommitComments(id, comments, Optional.empty());
+        }
+
+        CommitComments with(List<CommitComment> value) {
+            return new CommitComments(requestId, Optional.of(value), Optional.empty());
+        }
+
+        CommitComments failed(String message) {
+            return new CommitComments(requestId, comments, Optional.of(message));
         }
     }
 

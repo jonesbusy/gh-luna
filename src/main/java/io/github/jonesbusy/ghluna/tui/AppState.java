@@ -448,6 +448,9 @@ public record AppState(
         if (repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
             return true;
         }
+        if (repoPopup().orElse(null) instanceof RepoPopup.CommitCompose compose && compose.writing()) {
+            return true;
+        }
         if (repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
             return true;
         }

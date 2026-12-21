@@ -1300,6 +1300,47 @@ class PullClientTest {
     }
 
     @Test
+    void commitCommentsListTheCommentsOfOneCommitOldestFirst() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/commits/0123456789abcdef/comments", 200, """
+                [{"id":2,"user":{"login":"bob"},"created_at":"2026-01-02T00:00:00Z","body":"Why?",
+                  "path":"src/App.java","position":3,"line":11},
+                 {"id":1,"user":{"login":"alice"},"created_at":"2026-01-01T00:00:00Z","body":"Nice",
+                  "path":null,"position":null,"line":null}]
+                """);
+        assertEquals(
+                List.of(
+                        new CommitComment(1, "alice", Instant.parse("2026-01-01T00:00:00Z"), "Nice", Optional.empty()),
+                        new CommitComment(
+                                2,
+                                "bob",
+                                Instant.parse("2026-01-02T00:00:00Z"),
+                                "Why?",
+                                Optional.of(new CommitComment.Place("src/App.java", 3, 11)))),
+                client(Optional.of(TOKEN)).commitComments(REPO, "0123456789abcdef"));
+    }
+
+    @Test
+    void commentOnCommitSendsThePositionOfTheLineOrNothingForTheWholeCommit() throws IOException {
+        String path = "/repos/octocat/gh-luna/commits/0123456789abcdef/comments";
+        reply("POST", path, 201, """
+                {"id":7,"user":{"login":"octocat"},"created_at":"2026-01-03T00:00:00Z","body":"Here",
+                 "path":"src/App.java","position":3,"line":11}
+                """);
+        CommitComment made = client(Optional.of(TOKEN))
+                .commentOnCommit(
+                        REPO, "0123456789abcdef", "Here", Optional.of(new CommitComment.Place("src/App.java", 3, 11)));
+        assertEquals(List.of("POST " + path), requests);
+        assertEquals("{\"body\":\"Here\",\"path\":\"src/App.java\",\"position\":3}", lastBody);
+        assertEquals(7, made.id());
+
+        client(Optional.of(TOKEN)).commentOnCommit(REPO, "0123456789abcdef", "All good", Optional.empty());
+        assertEquals("{\"body\":\"All good\"}", lastBody);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> client(Optional.of(TOKEN)).commentOnCommit(REPO, "0123456789abcdef", " ", Optional.empty()));
+    }
+
+    @Test
     void labelsListsTheRepositorysLabelNames() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/labels", 200, """
                 [{"name":"bug","color":"d73a4a"},{"name":"needs review","color":"ededed"}]

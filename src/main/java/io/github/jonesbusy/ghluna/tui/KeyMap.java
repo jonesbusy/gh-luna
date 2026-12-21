@@ -269,14 +269,21 @@ public final class KeyMap {
             new Hint("esc", "cancel"),
             new Hint("q", "quit"));
 
-    /** The hints of a diff: while a range is marked, Esc drops it before it closes anything. */
-    public static List<Hint> marking(List<Hint> hints, boolean marked) {
-        if (!marked) {
-            return hints;
+    /**
+     * The hints of a diff: {@code c comment} after the range where its commit takes comments, and while a range is
+     * marked, Esc drops it before it closes anything.
+     */
+    public static List<Hint> diffHints(List<Hint> hints, Optional<PullPopup.Diff> diff) {
+        boolean marked = diff.filter(shown -> shown.mark().isPresent()).isPresent();
+        boolean comments = diff.filter(PullPopup.Diff::commentable).isPresent();
+        List<Hint> result = new ArrayList<>();
+        for (Hint hint : hints) {
+            result.add(marked && hint.key().equals("esc") ? new Hint("esc", "drop range") : hint);
+            if (comments && hint.key().equals("space")) {
+                result.add(new Hint("c", "comment"));
+            }
         }
-        return hints.stream()
-                .map(hint -> hint.key().equals("esc") ? new Hint("esc", "drop range") : hint)
-                .toList();
+        return List.copyOf(result);
     }
 
     /** The diff of the pull request: Tab shows its commits, o opens the lines under the cursor on GitHub. */

@@ -2,10 +2,12 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -37,7 +39,11 @@ public final class DiffText {
         /** A line of the merge base in a conflict. */
         BASE,
         /** A line of the base branch's side of a conflict. */
-        THEIRS
+        THEIRS,
+        /** Who wrote a comment on the commit, and when. */
+        COMMENT_HEAD,
+        /** A line of a comment on the commit. */
+        COMMENT
     }
 
     public record Row(String text, Kind kind) {}
@@ -65,7 +71,7 @@ public final class DiffText {
         }
 
         /** The line in words: {@code line 12}, or {@code old line 12} for a removed one. */
-        String words() {
+        public String words() {
             return (side == Side.LEFT ? "old line " : "line ") + line;
         }
     }
@@ -174,15 +180,19 @@ public final class DiffText {
         return layout(files, Optional.empty(), width, onGitHub);
     }
 
-    /** The files of a diff popup, with the conflicts of its pull request first. */
+    /**
+     * The files of a diff popup: the conflicts of its pull request first, or the comments of its commit, with each
+     * comment on a line under that line.
+     */
     public static Layout layout(PullPopup.Diff diff, int width, boolean onGitHub) {
-        return layout(diff.files().orElse(List.of()), diff.conflicts(), width, onGitHub);
+        return layout(diff.files().orElse(List.of()), diff.conflicts(), diff.comments(), width, onGitHub);
     }
 
     /** The last diff laid out, by its files and settings: each key press draws the screen again, the diff has not changed. */
     private record Laid(
             List<FileDiff> files,
             Optional<PullPopup.Conflicts> conflicts,
+            Optional<PullPopup.CommitComments> comments,
             int width,
             boolean onGitHub,
             Layout layout) {}
@@ -190,27 +200,72 @@ public final class DiffText {
     private static volatile Laid last;
 
     private static Layout layout(
-            List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, int width, boolean onGitHub) {
+            List<FileDiff> files,
+            Optional<PullPopup.Conflicts> conflicts,
+            Optional<PullPopup.CommitComments> comments,
+            int width,
+            boolean onGitHub) {
         Laid cached = last;
         if (cached != null
                 && cached.files() == files
                 && cached.conflicts() == conflicts
+                && cached.comments() == comments
                 && cached.width() == width
                 && cached.onGitHub() == onGitHub) {
             return cached.layout();
         }
-        Layout layout = laidOut(files, conflicts, width, onGitHub);
-        last = new Laid(files, conflicts, width, onGitHub, layout);
+        Layout layout = laidOut(files, conflicts, comments, width, onGitHub);
+        last = new Laid(files, conflicts, comments, width, onGitHub, layout);
         return layout;
     }
 
-    private static Layout laidOut(
+    private static Layout layout(
             List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, int width, boolean onGitHub) {
+        return layout(files, conflicts, Optional.empty(), width, onGitHub);
+    }
+
+    /**
+     * The diff in two parts: what goes above the index (the conflicts, the commit's comments that are on no line shown),
+     * then the index and the patches, with each line comment under its line.
+     */
+    private static Layout laidOut(
+            List<FileDiff> files,
+            Optional<PullPopup.Conflicts> conflicts,
+            Optional<PullPopup.CommitComments> comments,
+            int width,
+            boolean onGitHub) {
         int room = Math.max(8, width);
+        List<CommitComment> all =
+                comments.flatMap(PullPopup.CommitComments::comments).orElse(List.of());
+        List<CommitComment> placed = new ArrayList<>();
+        Layout body = patches(files, conflicts, all, placed, room, onGitHub);
+        List<Row> rows = new ArrayList<>();
+        conflicts.ifPresent(value -> conflictSummary(value, room, rows));
+        comments.ifPresent(value -> commitComments(
+                value, all.stream().filter(comment -> !placed.contains(comment)).toList(), room, rows));
+        int head = rows.size();
+        List<Optional<Anchor>> anchors = new ArrayList<>();
+        fill(anchors, head);
+        rows.addAll(body.rows());
+        anchors.addAll(body.anchors());
+        return new Layout(
+                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors);
+    }
+
+    /**
+     * The index and the patches, each line comment of {@code comments} under its line; the ones placed are added to
+     * {@code placed}.
+     */
+    private static Layout patches(
+            List<FileDiff> files,
+            Optional<PullPopup.Conflicts> conflicts,
+            List<CommitComment> comments,
+            List<CommitComment> placed,
+            int room,
+            boolean onGitHub) {
         List<Row> rows = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
         List<Optional<Anchor>> anchors = new ArrayList<>();
-        conflicts.ifPresent(value -> conflictSummary(value, room, rows));
         if (files.isEmpty()) {
             rows.add(new Row("No files changed.", Kind.NOTE));
             return new Layout(rows, starts);
@@ -247,10 +302,62 @@ public final class DiffText {
                     rows.add(new Row(part, kind));
                     anchors.add(anchor);
                 });
+                anchor.ifPresent(at -> comments.stream()
+                        .filter(comment -> comment.place()
+                                .filter(place -> place.path().equals(at.path()) && place.position() == at.position())
+                                .isPresent())
+                        .forEach(comment -> {
+                            placed.add(comment);
+                            comment(comment, false, room, rows);
+                        }));
             }
         }
         fill(anchors, rows.size());
         return new Layout(rows, starts, anchors);
+    }
+
+    /**
+     * The comments of the commit that are on no line shown: on the whole commit, or on a line out of the patches; or
+     * why there are none yet.
+     */
+    private static void commitComments(
+            PullPopup.CommitComments comments, List<CommitComment> unplaced, int room, List<Row> rows) {
+        int before = rows.size();
+        if (comments.comments().isEmpty() && comments.failure().isEmpty()) {
+            note("⋯ Reading the commit's comments", room, rows);
+        }
+        comments.failure().ifPresent(message -> note("Cannot read the commit's comments: " + message, room, rows));
+        if (!unplaced.isEmpty()) {
+            String count = unplaced.size() == 1 ? "1 comment" : unplaced.size() + " comments";
+            CommentText.split("▌ " + count + " on the commit", room)
+                    .forEach(part -> rows.add(new Row(part, Kind.FILE)));
+            unplaced.forEach(comment -> comment(comment, true, room, rows));
+        }
+        if (rows.size() > before) {
+            rows.add(new Row("", Kind.CONTEXT));
+        }
+    }
+
+    /**
+     * One comment: who wrote it and on which day, then its text as written, each line marked so it never reads as code.
+     *
+     * @param where whether to name the line it is on: a line comment shown with the comments on the whole commit
+     */
+    private static void comment(CommitComment comment, boolean where, int room, List<Row> rows) {
+        String day = comment.createdAt().atZone(ZoneOffset.UTC).toLocalDate().toString();
+        String on = where
+                ? comment.place()
+                        .map(place -> " · on " + place.path() + (place.line() > 0 ? " line " + place.line() : ""))
+                        .orElse("")
+                : "";
+        String author = comment.author().isBlank() ? "ghost" : comment.author();
+        CommentText.split("  ● " + author + " · " + day + on, room)
+                .forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD)));
+        String body = comment.body().replace("\r", "").strip();
+        for (String line : (body.isEmpty() ? "(no text)" : body).split("\n", -1)) {
+            CommentText.wrap(line.replace("\t", "    "), "  │ ", "  │ ", room)
+                    .forEach(part -> rows.add(new Row(part, Kind.COMMENT)));
+        }
     }
 
     /** Pads the anchors with empty ones up to {@code size}: the rows that show no line of a patch. */

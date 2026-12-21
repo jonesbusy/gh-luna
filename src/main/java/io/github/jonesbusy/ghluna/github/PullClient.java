@@ -1067,6 +1067,49 @@ public class PullClient {
         return list;
     }
 
+    /** Blocking. Every comment on a commit, on the whole commit or on a line of its diff, oldest first. */
+    public List<CommitComment> commitComments(RepoRef repo, String sha) throws IOException {
+        JsonNode nodes = http.every(commitCommentsPath(repo, sha), COMMENTS_LIMIT, COMMENTS_PAGES);
+        List<CommitComment> comments = new ArrayList<>();
+        nodes.forEach(node -> comments.add(commitComment(node)));
+        comments.sort(Comparator.comparing(CommitComment::createdAt));
+        return comments;
+    }
+
+    /**
+     * Blocking. Adds a comment to a commit: on the whole commit when {@code place} is empty, otherwise on the line at
+     * that {@code position} of the file's patch, the only way GitHub places a new commit comment. Nothing else changes.
+     *
+     * @return the comment as GitHub made it
+     */
+    public CommitComment commentOnCommit(RepoRef repo, String sha, String text, Optional<CommitComment.Place> place)
+            throws IOException {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        place.ifPresent(line -> {
+            body.put("path", line.path());
+            body.put("position", line.position());
+        });
+        return commitComment(send("POST", commitCommentsPath(repo, sha), body));
+    }
+
+    private static String commitCommentsPath(RepoRef repo, String sha) {
+        return "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8) + "/comments";
+    }
+
+    private static CommitComment commitComment(JsonNode node) {
+        String path = text(node, "path");
+        Optional<CommitComment.Place> place = path.isEmpty()
+                ? Optional.empty()
+                : Optional.of(new CommitComment.Place(
+                        path, node.path("position").asInt(0), node.path("line").asInt(0)));
+        return new CommitComment(
+                node.path("id").asLong(0), author(node), instant(node, "created_at"), text(node, "body"), place);
+    }
+
     /** The repository's labels in GitHub's order, and GitHub's colour of each, as {@code 0xRRGGBB}. */
     public record RepoLabels(List<String> names, Map<String, Integer> colors) {
 

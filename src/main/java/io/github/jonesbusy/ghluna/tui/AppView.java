@@ -246,6 +246,7 @@ public final class AppView {
                         case RepoPopup.Topics topics ->
                             topicsDialog(topics, state.open().repo(), width, height);
                         case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
+                        case RepoPopup.CommitCompose compose -> commitComposeDialog(compose, width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
                         case RepoPopup.NewPull pull -> newPullDialog(pull, width, height);
                         case RepoPopup.NewIssue issue ->
@@ -4092,31 +4093,24 @@ public final class AppView {
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
                     file.blaming().isPresent()
-                            ? KeyMap.marking(
+                            ? KeyMap.diffHints(
                                     KeyMap.blameHints(
                                             file.blaming().get().diff().isPresent()),
-                                    file.blaming()
-                                            .get()
-                                            .diff()
-                                            .filter(diff -> diff.mark().isPresent())
-                                            .isPresent())
+                                    file.blaming().get().diff())
                             : file.commit().isPresent()
                                     ? KeyMap.remoteFileHints(file.laidOut())
                                     : KeyMap.fileHints(file.laidOut());
                 case RepoPopup.Changes changes ->
-                    KeyMap.marking(
-                            KeyMap.LOCAL_DIFF_HINTS, changes.diff().mark().isPresent());
+                    KeyMap.diffHints(KeyMap.LOCAL_DIFF_HINTS, Optional.of(changes.diff()));
                 case RepoPopup.History history ->
                     history.commits().diff().isPresent()
-                            ? KeyMap.marking(
-                                    KeyMap.COMMIT_DIFF_HINTS,
-                                    history.commits().diff().get().mark().isPresent())
+                            ? KeyMap.diffHints(
+                                    KeyMap.COMMIT_DIFF_HINTS, history.commits().diff())
                             : KeyMap.HISTORY_HINTS;
                 case RepoPopup.Compare compare ->
                     compare.commits().diff().isPresent()
-                            ? KeyMap.marking(
-                                    KeyMap.COMMIT_DIFF_HINTS,
-                                    compare.commits().diff().get().mark().isPresent())
+                            ? KeyMap.diffHints(
+                                    KeyMap.COMMIT_DIFF_HINTS, compare.commits().diff())
                             : KeyMap.COMPARE_HINTS;
                 case RepoPopup.GitHubBranches branches ->
                     branches.comparing().isPresent()
@@ -4145,6 +4139,12 @@ public final class AppView {
                         yield List.of(new KeyMap.Hint("q", "quit"));
                     }
                     yield KeyMap.topicHints(topics.onNew(), topics.selected().isPresent());
+                }
+                case RepoPopup.CommitCompose compose -> {
+                    if (compose.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    yield compose.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.COMPOSE_HINTS;
                 }
                 case RepoPopup.NewTag tag -> {
                     if (tag.proposed()) {
@@ -4231,14 +4231,11 @@ public final class AppView {
                 case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
                 case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
-                case PullPopup.Diff diff ->
-                    KeyMap.marking(KeyMap.DIFF_HINTS, diff.mark().isPresent());
+                case PullPopup.Diff diff -> KeyMap.diffHints(KeyMap.DIFF_HINTS, Optional.of(diff));
                 case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
                 case PullPopup.Commits commits ->
                     commits.diff().isPresent()
-                            ? KeyMap.marking(
-                                    KeyMap.COMMIT_DIFF_HINTS,
-                                    commits.diff().get().mark().isPresent())
+                            ? KeyMap.diffHints(KeyMap.COMMIT_DIFF_HINTS, commits.diff())
                             : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
@@ -5063,6 +5060,14 @@ public final class AppView {
                 danger = approval.changesWorkflows();
             } else if (work.popup().orElse(null) instanceof RepoPopup.NewTag tag && tag.proposed()) {
                 question.add(questionLine(newTagQuestion(tag, open)));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.CommitCompose compose && compose.proposed()) {
+                question.add(questionLine("Comment on " + compose.where() + " of the commit "
+                        + compose.commit().shortSha() + " in " + open.repo().fullName() + "? Anyone who can read the"
+                        + " repository sees it on the commit's page."));
+                String first = compose.text().orElse("").lines().findFirst().orElse("");
+                question.add(line(
+                        "\u201c" + first + (compose.text().orElse("").contains("\n") ? " …" : "") + "\u201d",
+                        theme.label()));
             } else if (work.popup().orElse(null) instanceof RepoPopup.Tags tags
                     && tags.pushing().isPresent()) {
                 question.add(questionLine("Push the tag " + tags.pushing().get().name() + " to " + tags.remote()
@@ -6349,6 +6354,25 @@ public final class AppView {
                 .length(Math.min(height - 2, bodyRows + 7));
     }
 
+    /** A comment on a commit being written: where it goes, then the text as typed. */
+    private Element commitComposeDialog(RepoPopup.CommitCompose compose, int width, int height) {
+        TextEdit edit = compose.edit();
+        String header = " On " + compose.commit().shortSha() + " · " + compose.where() + " · line " + (edit.row() + 1)
+                + " of " + edit.lines().size() + " · Markdown";
+        Line footer = compose.fromRange()
+                        && compose.note().isEmpty()
+                        && !compose.discarding()
+                        && compose.running().isEmpty()
+                ? warningLine("A commit comment takes one line: this goes on the range's last")
+                : formFooter(
+                        compose.running().isPresent(),
+                        "Posting the comment",
+                        compose.discarding(),
+                        compose.note(),
+                        " ctrl+s done, then enter to post · enter new line · esc back");
+        return textDialog(" Comment on the commit ", header, edit, footer, width, height);
+    }
+
     /** The commit a new tag goes on, in words: the one chosen in the history, or the checked-out one. */
     private static String tagTarget(RepoPopup.NewTag tag, AppState.OpenRepo open) {
         return tag.target()
@@ -6403,7 +6427,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    " ↑↓ line · ←→ file · o browser · esc back",
+                    List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back"),
                     file.commit().isPresent(),
                     file.commit().isPresent()
                             ? "Asking GitHub for the changed files"
@@ -6651,9 +6675,9 @@ public final class AppView {
         String subject = diff.commit()
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha() + signedWord(commit))
                 .orElse(" #" + pull.number());
-        String keys = diff.commit().isPresent()
-                ? " ↑↓ line · ←→ file · esc back"
-                : " ↑↓ line · ←→ file · tab commits · esc close";
+        List<String> keys = diff.commit().isPresent()
+                ? List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back")
+                : List.of("↑↓ line", "space range", "tab commits", "o browser", "←→ file", "esc close");
         String title = diff.commit()
                 .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
                 .orElse(" Diff ");
@@ -6666,7 +6690,7 @@ public final class AppView {
                 changes.diff(),
                 " Against the last commit",
                 " Local changes ",
-                " ↑↓ line · ←→ file · esc close",
+                List.of("↑↓ line", "space range", "←→ file", "esc close"),
                 false,
                 "Asking git for the changes",
                 width,
@@ -6681,7 +6705,7 @@ public final class AppView {
             PullPopup.Diff diff,
             String subject,
             String title,
-            String keys,
+            List<String> keys,
             boolean onGitHub,
             String asking,
             int width,
@@ -6697,7 +6721,12 @@ public final class AppView {
                     onGitHub && diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
             DiffText.Layout layout = DiffText.layout(diff, readerTextWidth(width), onGitHub);
             String heading = subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions
-                    + " -" + deletions;
+                    + " -" + deletions
+                    + diff.comments()
+                            .flatMap(PullPopup.CommitComments::comments)
+                            .filter(list -> !list.isEmpty())
+                            .map(list -> " · " + plural(String.valueOf(list.size()), "comment"))
+                            .orElse("");
             elements.add(lineElement(Line.from(
                     Span.styled(heading, theme.label()),
                     diffPlace(layout, diff, readerTextWidth(width) - CharWidth.of(heading)))));
@@ -6725,12 +6754,36 @@ public final class AppView {
         diff.failure()
                 .filter(ignored -> diff.files().isPresent())
                 .ifPresent(message -> elements.add(lineElement(failure(message))));
-        elements.add(lineElement(line(keys + position, theme.label())));
+        elements.add(lineElement(
+                line(diffKeys(keys, diff, readerTextWidth(width) - CharWidth.of(position)) + position, theme.label())));
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /**
+     * The key line of a diff, from its keys, most useful first and Esc last: {@code c comment} after the range where
+     * the commit takes comments, Esc dropping the range while one is marked. The least useful go first when the line
+     * is wider than {@code room}; the first key and Esc always stay.
+     */
+    static String diffKeys(List<String> keys, PullPopup.Diff diff, int room) {
+        List<String> parts = new ArrayList<>();
+        for (String key : keys) {
+            if (key.startsWith("esc") && diff.mark().isPresent()) {
+                parts.add("esc drop range");
+            } else {
+                parts.add(key);
+            }
+            if (key.startsWith("space") && diff.commentable()) {
+                parts.add("c comment");
+            }
+        }
+        while (parts.size() > 2 && CharWidth.of(" " + String.join(" · ", parts)) > room) {
+            parts.remove(parts.size() - 2);
+        }
+        return " " + String.join(" · ", parts);
     }
 
     /**
@@ -6942,7 +6995,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    " ↑↓ line · ←→ file · o browser · esc back",
+                    List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back"),
                     true,
                     "Asking GitHub for the changed files",
                     width,
@@ -6988,7 +7041,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    " ↑↓ line · ←→ file · o browser · esc back",
+                    List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back"),
                     true,
                     "Asking GitHub for the changed files",
                     width,
@@ -7167,6 +7220,8 @@ public final class AppView {
             case OURS -> Style.EMPTY.fg(theme.success());
             case BASE -> theme.label();
             case THEIRS -> Style.EMPTY.fg(theme.warning());
+            case COMMENT_HEAD -> Style.EMPTY.fg(theme.accent()).bold();
+            case COMMENT -> Style.EMPTY;
         };
     }
 

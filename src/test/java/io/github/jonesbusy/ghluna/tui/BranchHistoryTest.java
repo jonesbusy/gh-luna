@@ -146,7 +146,7 @@ class BranchHistoryTest {
         AppModel model = withHistory(commits(0, 3), false);
         model.update(Command.MOVE_DOWN);
 
-        Effect.LoadCommitDiff load = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        Effect.LoadCommitDiff load = Effects.find(model.update(Command.OPEN), Effect.LoadCommitDiff.class);
         assertEquals(commit(1).sha(), load.sha());
         model.onDiff(
                 load.requestId(), List.of(new FileDiff("a.txt", "", "modified", 1, 0, Optional.of("@@ -1 +1 @@"))));
@@ -201,7 +201,7 @@ class BranchHistoryTest {
     @Test
     void historyCommitDiff80x24() throws IOException {
         AppModel model = withHistory(commits(0, 3), false);
-        Effect.LoadCommitDiff load = (Effect.LoadCommitDiff) model.update(Command.OPEN);
+        Effect.LoadCommitDiff load = Effects.find(model.update(Command.OPEN), Effect.LoadCommitDiff.class);
         model.onDiff(
                 load.requestId(),
                 List.of(new FileDiff("README.md", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-old\n+new"))));

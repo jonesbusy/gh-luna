@@ -108,6 +108,14 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   hash, signature (as in a pull request's commits), headline, author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
   `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
+- **Commit comments:** the diff of a commit read from GitHub (from the history, a comparison, or blame without a
+  clone) shows the commit's comments as its page on GitHub does: a comment on a line under that line, and the
+  comments on the whole commit, or on a line the diff does not show, above the files. The heading counts them. `c`
+  writes a new one (Markdown): on the line under the cursor, on the whole commit when the cursor is on no line, or,
+  with a range marked, on its last line, since a commit comment takes one line. `Ctrl+S` proposes it, `Enter` in the
+  confirmation posts it, and the comments are read again with the cursor still on its line. `Esc` asks once before
+  dropping your text. A pull request's diff, and its commits', take review comments instead, which gh-luna does not
+  write yet; a commit read with git in a clone takes none, as GitHub may not have it.
 - **Compare two refs:** `c` in the commit history picks a base, a branch or a tag, to compare the history's branch
   with, as a pull request from it into that base would show it (`base...head`). The picker lists GitHub's branches,
   then its tags, the 100 latest of each; type to filter, and a full name none of them has (another branch, a tag, a
@@ -522,6 +530,9 @@ The full list of writes:
   (`git push --delete`), or both,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted).
+- **Commits:** post a comment on a commit, on the whole commit or on one line of its diff (`POST
+  /repos/{repo}/commits/{sha}/comments`, with `path` and `position` for a line). Comments are never edited or deleted
+  yet.
 - **Repositories:** sync forks, fork a repository, delete your own forks (never a repository that is not a fork, and
   only once you type its name or the count; a fork with open pull requests only when you include it), archive or
   unarchive, make public or private (once you type the name or the count). Up to 20 at once. Star or unstar the

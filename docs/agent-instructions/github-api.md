@@ -54,7 +54,10 @@
   locking the conversation (`PUT .../issues/{n}/lock`, with `lock_reason` only when one was chosen, in
   `PullClient.lock`) and unlocking it (`DELETE .../issues/{n}/lock`, `PullClient.unlock`), each after it reads the
   issue's `locked` again,
-  and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A comment
+  and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A
+  commit's comments are read whole beside its diff (`GET .../commits/{sha}/comments`, `PullClient.commitComments`), and
+  a new one is `POST` on the same path (`PullClient.commentOnCommit`): with `path` and `position`, the line's place in
+  the file's patch, for a line comment, since GitHub has deprecated `line` there. A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
   a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL
@@ -69,7 +72,7 @@
   the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
   Whether Copilot has reviewed before comes from the reviews already read (`Review.copilot`). Whether a comment is hidden, and whether the user may hide or delete it, comes from a GraphQL
   `nodes` query per hundred comments after they are read (`PullClient.moderated`); when it fails the comments still show. Comments
-  are never edited, and none is posted on the diff. A new issue is `POST /repos/{repo}/issues` (`PullClient.createIssue`)
+  are never edited, and none is posted on a pull request's diff. A new issue is `POST /repos/{repo}/issues` (`PullClient.createIssue`)
   with the title, the description and what its template sets (labels, assignees, type); a type GitHub refuses with 422
   is dropped and the issue sent once more without it. The templates are read with the contents API from
   `.github/ISSUE_TEMPLATE` (`PullClient.issueTemplates`), then from the owner's `.github` repository when the
