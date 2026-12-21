@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -170,5 +173,37 @@ class RepoLabelTest {
         assertFalse(model.state().filtering());
         assertEquals(Effect.NONE, model.update(Command.DELETE));
         assertEquals(KeyMap.LABEL_HINTS, AppView.hintsFor(model.state()));
+    }
+
+    @Test
+    void aDeletedLabelLeavesTheDashboardRowsOfItsRepository() {
+        AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
+        WorkItem other = new WorkItem(
+                WorkItem.Kind.ISSUE,
+                new RepoRef("octocat", "elsewhere"),
+                3,
+                "Elsewhere",
+                "bob",
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                List.of("bug"),
+                Instant.parse("2026-12-01T10:00:00Z"),
+                "https://github.com/octocat/elsewhere/issues/3");
+        long id = model.state().dashboard().requestId();
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(IssueFixtures.item(), other)));
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboardDone(id, group);
+        }
+        Effect.LoadLabels load = assertInstanceOf(Effect.LoadLabels.class, model.update(Command.EDIT_LABELS));
+        model.onLabels(load.requestId(), List.of("bug", "crash"));
+        model.update(Command.DELETE);
+        Effect.DeleteLabel delete = assertInstanceOf(Effect.DeleteLabel.class, model.update(Command.OPEN));
+
+        model.onLabelDeleted(delete.requestId());
+
+        List<WorkItem> rows = model.state().dashboard().allRows(Dashboard.Group.ASSIGNED);
+        assertEquals(List.of(), rows.get(0).labels(), "GitHub took it off every item of the repository");
+        assertEquals(List.of("bug"), rows.get(1).labels(), "another repository has its own labels");
     }
 }

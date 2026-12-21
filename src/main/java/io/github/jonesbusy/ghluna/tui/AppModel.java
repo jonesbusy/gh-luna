@@ -1993,6 +1993,19 @@ public final class AppModel {
                         name,
                         "Deleted the label " + name + " from "
                                 + state.open().repo().fullName())));
+        // GitHub took it off every item: the dashboard, read once, would show it until a refresh
+        RepoRef repo = state.open().repo();
+        setDashboard(state.dashboard()
+                .withRelabelled(item ->
+                        item.repo().equals(repo) && item.labels().stream().anyMatch(name::equalsIgnoreCase)
+                                ? item.withShown(
+                                        item.title(),
+                                        item.draft(),
+                                        item.labels().stream()
+                                                .filter(label -> !label.equalsIgnoreCase(name))
+                                                .toList(),
+                                        item.labelColors())
+                                : item));
         Effect item = !onItem
                 ? Effect.NONE
                 : issueOpen()
