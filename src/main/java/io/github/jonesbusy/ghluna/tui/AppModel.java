@@ -9267,15 +9267,17 @@ public final class AppModel {
                 .withPath(result.path().isPresent() ? result.path() : open.path())
                 .withNote(Optional.of(new Note(result.ok(), result.message()))));
         result.path().ifPresent(path -> rememberClone(open.repo(), path));
-        // A star changes nothing else: the overview counts it without reading the repository again
+        // A star changes nothing else: the overview counts it without reading the repository again. Only a list of
+        // starred repositories, kept behind the overview, depends on it
         if (result.operation() == RepoOperation.STAR || result.operation() == RepoOperation.UNSTAR) {
-            if (result.ok()) {
-                boolean starred = result.operation() == RepoOperation.STAR;
-                updateDetails(details -> details.stars()
-                        .map(stars -> details.withStars(stars.starred(starred)))
-                        .orElse(details));
+            if (!result.ok()) {
+                return Effect.NONE;
             }
-            return Effect.NONE;
+            boolean starred = result.operation() == RepoOperation.STAR;
+            updateDetails(details -> details.stars()
+                    .map(stars -> details.withStars(stars.starred(starred)))
+                    .orElse(details));
+            return state.picker().scope() instanceof RepoScope.Starred ? reloadList() : Effect.NONE;
         }
         Effect reload = reloadRepo();
         // A cleanup deletes one branch after another: the picker comes back with what is left
