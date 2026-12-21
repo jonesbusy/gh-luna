@@ -275,8 +275,14 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   The tile is only as tall as the conversation, and a long one scrolls with the cursor. Enter on an entry shows it in
   full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
-  `←` `→` jump between files, and `o` opens the files tab on GitHub. It shows the first 100 files; a binary file, or
-  one too large for GitHub to send, says so.
+  It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
+- **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
+  The line above the diff names the line under the cursor, with its number in the new file, or in the old one for a
+  removed line (`App.java old line 11`). `space` starts a range there: move to its other end, and `space` again or
+  `Esc` drops it. A range stays in one hunk of one file, as GitHub's comments on several lines do, and the line above
+  the diff says so when it leaves it. `o` opens the files tab on GitHub at the line or the range, highlighted, or at
+  the top when the cursor is on no line of a patch. The same cursor works in the diff of a commit, of a comparison,
+  of blame and of a clone's changes (where `o` does nothing).
 - **Conflicts in the diff:** GitHub says that a pull request conflicts with its base branch, not where. When it does,
   the diff starts with the files that conflict, then shows each conflicting region as git writes it in a merge with
   `--diff3`: the pull request's lines, the merge base's, then the base branch's, a few lines around them, between

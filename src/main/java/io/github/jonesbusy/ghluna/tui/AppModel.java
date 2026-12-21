@@ -1705,25 +1705,49 @@ public final class AppModel {
             Supplier<Effect> close) {
         DiffText.Layout layout = DiffText.layout(diff, AppView.readerTextWidth(width), onGitHub);
         int visible = AppView.diffRows(height, diff);
-        int last = layout.rows().size() - visible;
+        int total = layout.rows().size();
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
-            return set.apply(diff.scrolledTo(diff.scroll() + step.getAsInt(), last));
+            return set.apply(diff.movedTo(diff.cursor() + step.getAsInt(), visible, total));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case FOLD -> set.apply(diff.scrolledTo(layout.previousFile(diff.scroll()), last));
-            case UNFOLD -> set.apply(diff.scrolledTo(layout.nextFile(diff.scroll()), last));
+            case FOLD -> set.apply(diff.openedAt(layout.previousFile(diff.cursor()), visible, total));
+            case UNFOLD -> set.apply(diff.openedAt(layout.nextFile(diff.cursor()), visible, total));
+            case MARK -> {
+                if (diff.mark().isPresent()) {
+                    yield set.apply(diff.marked(OptionalInt.empty()));
+                }
+                yield layout.anchorAt(diff.cursor()).isPresent()
+                        ? set.apply(diff.marked(OptionalInt.of(diff.cursor())))
+                        : Effect.NONE;
+            }
             case NEXT_TAB, PREVIOUS_TAB -> diff.commit().isEmpty() ? openCommits() : Effect.NONE;
             case OPEN_BROWSER ->
                 pullUrl()
-                        .<Effect>map(url -> new Effect.OpenUrl(diff.commit()
-                                .map(commit -> url + "/commits/" + commit.sha())
-                                .orElse(url + "/files")))
+                        .<Effect>map(url -> new Effect.OpenUrl(atLines(
+                                diff.commit()
+                                        .map(commit -> url + "/commits/" + commit.sha())
+                                        .orElse(url + "/files"),
+                                diff,
+                                onGitHub)))
                         .orElse(Effect.NONE);
-            case CLOSE_OVERLAY, OPEN -> close.get();
+            case CLOSE_OVERLAY -> diff.mark().isPresent() ? set.apply(diff.marked(OptionalInt.empty())) : close.get();
+            case OPEN -> close.get();
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * {@code url}, pointed at the lines under the cursor of {@code diff}, or at its range: GitHub's diff pages scroll to
+     * them and highlight them. Left as it is when the cursor is on no line of a patch.
+     */
+    private String atLines(String url, PullPopup.Diff diff, boolean onGitHub) {
+        return url
+                + DiffText.layout(diff, AppView.readerTextWidth(width), onGitHub)
+                        .lines(diff.cursor(), diff.mark())
+                        .map(DiffText.Lines::fragment)
+                        .orElse("");
     }
 
     /** The commits popup: Enter opens the diff of the commit under the cursor, Tab goes back to the whole diff. */
@@ -4602,8 +4626,10 @@ public final class AppModel {
                 return new RepoPopup.Changes(diff);
             }
             DiffText.Layout layout = DiffText.layout(files, AppView.readerTextWidth(width), false);
-            int last = layout.rows().size() - AppView.diffRows(height, diff);
-            return new RepoPopup.Changes(diff.scrolledTo(layout.fileStarts().get(index), last));
+            return new RepoPopup.Changes(diff.openedAt(
+                    layout.fileStarts().get(index),
+                    AppView.diffRows(height, diff),
+                    layout.rows().size()));
         });
     }
 
@@ -5235,7 +5261,7 @@ public final class AppModel {
                 case NEXT_TAB, PREVIOUS_TAB -> Effect.NONE;
                 case OPEN_BROWSER ->
                     shown.commit()
-                            .map(commit -> browse(repoUrl + "/commit/" + commit.sha()))
+                            .map(commit -> browse(atLines(repoUrl + "/commit/" + commit.sha(), shown, true)))
                             .orElse(Effect.NONE);
                 default ->
                     diffCommand(
@@ -5422,9 +5448,12 @@ public final class AppModel {
             return switch (command) {
                 case NEXT_TAB, PREVIOUS_TAB -> Effect.NONE;
                 case OPEN_BROWSER ->
-                    browse(shown.commit()
-                            .map(commit -> repoUrl + "/commit/" + commit.sha())
-                            .orElse(compareUrl));
+                    browse(atLines(
+                            shown.commit()
+                                    .map(commit -> repoUrl + "/commit/" + commit.sha())
+                                    .orElse(compareUrl),
+                            shown,
+                            true));
                 default ->
                     diffCommand(
                             shown,
@@ -7284,7 +7313,10 @@ public final class AppModel {
                 case NEXT_TAB, PREVIOUS_TAB -> Effect.NONE;
                 case OPEN_BROWSER ->
                     shown.commit()
-                            .map(commit -> browse(repoUrl + "/commit/" + commit.sha()))
+                            .map(commit -> browse(atLines(
+                                    repoUrl + "/commit/" + commit.sha(),
+                                    shown,
+                                    file.commit().isPresent())))
                             .orElse(Effect.NONE);
                 default ->
                     diffCommand(

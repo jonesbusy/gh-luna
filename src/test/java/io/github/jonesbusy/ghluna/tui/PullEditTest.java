@@ -286,30 +286,43 @@ class PullEditTest {
     }
 
     @Test
-    void theArrowsScrollTheDiffAndLeftAndRightJumpBetweenFiles() {
+    void theArrowsMoveACursorThatTheDiffScrollsToAndLeftAndRightJumpBetweenFiles() {
         AppModel model = open();
         Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
         model.onDiff(load.requestId(), files());
         model.update(Command.MOVE_DOWN, 10, 80, 24);
-        assertEquals(1, ((PullPopup.Diff) pull(model).shownPopup().orElseThrow()).scroll());
+        PullPopup.Diff diff = (PullPopup.Diff) pull(model).shownPopup().orElseThrow();
+        assertEquals(1, diff.cursor());
+        assertEquals(0, diff.scroll(), "the cursor is still in view");
 
         DiffText.Layout layout = DiffText.layout(files(), AppView.readerTextWidth(80));
+        int visible = AppView.readerRows(24);
         model.update(Command.UNFOLD, 10, 80, 24);
-        assertEquals(
-                layout.fileStarts().get(0),
-                ((PullPopup.Diff) pull(model).shownPopup().orElseThrow()).scroll());
+        diff = (PullPopup.Diff) pull(model).shownPopup().orElseThrow();
+        assertEquals(layout.fileStarts().get(0), diff.cursor());
+        assertEquals(layout.fileStarts().get(0), diff.scroll(), "the file's header at the top");
         model.update(Command.UNFOLD, 10, 80, 24);
-        assertEquals(
-                layout.fileStarts().get(1),
-                ((PullPopup.Diff) pull(model).shownPopup().orElseThrow()).scroll());
+        diff = (PullPopup.Diff) pull(model).shownPopup().orElseThrow();
+        assertEquals(layout.fileStarts().get(1), diff.cursor());
         model.update(Command.FOLD, 10, 80, 24);
-        assertEquals(
-                layout.fileStarts().get(0),
-                ((PullPopup.Diff) pull(model).shownPopup().orElseThrow()).scroll());
+        diff = (PullPopup.Diff) pull(model).shownPopup().orElseThrow();
+        assertEquals(layout.fileStarts().get(0), diff.cursor());
+
+        for (int step = 0; step < visible + 3; step++) {
+            model.update(Command.MOVE_DOWN, 10, 80, 24);
+        }
+        diff = (PullPopup.Diff) pull(model).shownPopup().orElseThrow();
+        assertEquals(layout.fileStarts().get(0) + visible + 3, diff.cursor());
+        assertEquals(diff.cursor() - visible + 1, diff.scroll(), "the cursor stays on the last row in view");
 
         model.update(Command.END, 10, 80, 24);
-        int last = layout.rows().size() - AppView.readerRows(24);
-        assertEquals(last, ((PullPopup.Diff) pull(model).shownPopup().orElseThrow()).scroll());
+        diff = (PullPopup.Diff) pull(model).shownPopup().orElseThrow();
+        assertEquals(layout.rows().size() - 1, diff.cursor());
+        assertEquals(layout.rows().size() - visible, diff.scroll());
+        model.update(Command.HOME, 10, 80, 24);
+        diff = (PullPopup.Diff) pull(model).shownPopup().orElseThrow();
+        assertEquals(0, diff.cursor());
+        assertEquals(0, diff.scroll());
     }
 
     @Test
@@ -383,7 +396,7 @@ class PullEditTest {
 
         model.update(Command.MOVE_DOWN, 10, 80, 24);
         commits = (PullPopup.Commits) pull(model).shownPopup().orElseThrow();
-        assertEquals(1, commits.diff().orElseThrow().scroll());
+        assertEquals(1, commits.diff().orElseThrow().cursor());
         Effect.OpenUrl url = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
         assertEquals("https://github.com/octocat/gh-luna/pull/42/commits/bbbbbbb222", url.url());
         assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));

@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ scroll · ←→ file · tab commits · esc close                            │ │
+│ │ ↑↓ line · ←→ file · tab commits · esc close                              │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  scroll  ←→  file  tab  commits  esc  close  q  quit               ✓ 13:00
+  ↑↓  line  space  range  ←→  file  tab  commits  esc  close  q  quit   ✓ 13:00
