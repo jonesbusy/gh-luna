@@ -952,16 +952,17 @@ public final class GhLunaApp extends ToolkitApp {
         if (!Readmes.markdown(readme.path())) {
             return;
         }
-        Map<String, String> said = new LinkedHashMap<>();
+        Map<String, WorkflowBadge> found = new LinkedHashMap<>();
         for (String image : CommentText.workflowBadges(readme.text())) {
-            Optional<WorkflowBadge> badge = WorkflowBadge.parse(image);
-            if (badge.isPresent()) {
-                try {
-                    said.put(image, actions.badge(badge.get()));
-                } catch (IOException | RuntimeException failure) {
-                    // The chip shows its label alone
-                }
-            }
+            WorkflowBadge.parse(image).ifPresent(badge -> found.put(image, badge));
+        }
+        List<String> images = List.copyOf(found.keySet());
+        List<Optional<String>> read = actions.badges(List.copyOf(found.values()));
+        Map<String, String> said = new LinkedHashMap<>();
+        // A badge that could not be read is left out: its chip shows its label alone
+        for (int index = 0; index < images.size(); index++) {
+            String image = images.get(index);
+            read.get(index).ifPresent(text -> said.put(image, text));
         }
         if (!said.isEmpty()) {
             Map<String, String> badges = Map.copyOf(said);
