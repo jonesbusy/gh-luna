@@ -576,7 +576,7 @@ public final class AppView {
 
     /** How many repositories GitHub's search found for the filter, after the count of the list. */
     private static String foundNote(PickerState picker) {
-        if (!picker.search().shownFor(picker.filter())) {
+        if (!picker.search().keptFor(picker.filter())) {
             return "";
         }
         return " · " + picker.search().found().orElseThrow().total() + " found on GitHub";

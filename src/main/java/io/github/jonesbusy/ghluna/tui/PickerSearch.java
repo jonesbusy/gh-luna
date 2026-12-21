@@ -47,18 +47,26 @@ public record PickerSearch(
         return answers(value) && searching.isEmpty() && failure.isEmpty() && found.isPresent();
     }
 
+    /**
+     * Whether what GitHub found for {@code value} is on screen: once it answered, and while the same keyword is searched
+     * again, until the new answer replaces it. A failed search hides it.
+     */
+    public boolean keptFor(String value) {
+        return answers(value) && failure.isEmpty() && found.isPresent();
+    }
+
     public boolean isSearching() {
         return searching.isPresent();
     }
 
     /** The repositories found for {@code value}, in GitHub's order: none for another keyword. */
     public List<RepoRef> reposFor(String value) {
-        return shownFor(value) ? found.get().repos() : List.of();
+        return keptFor(value) ? found.get().repos() : List.of();
     }
 
     /** The stars of a repository GitHub found for {@code value}, when it found it. */
     public Optional<Integer> starsFor(String value, RepoRef repo) {
-        return shownFor(value) ? Optional.ofNullable(found.get().stars().get(repo)) : Optional.empty();
+        return keptFor(value) ? Optional.ofNullable(found.get().stars().get(repo)) : Optional.empty();
     }
 
     /**
