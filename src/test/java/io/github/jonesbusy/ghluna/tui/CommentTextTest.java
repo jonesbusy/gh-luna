@@ -402,4 +402,112 @@ class CommentTextTest {
                         "https://github.com/o/r/workflows/Tests/badge.svg"),
                 CommentText.workflowBadges(body));
     }
+
+    @Test
+    void aDetailsBlockReadsOpenWithItsSummaryAboveItsTextAndNoTags() {
+        List<Row> rows = CommentText.layout("""
+                <details>
+                <summary>Logs of the **failed** run</summary>
+
+                Step 3 failed.
+
+                </details>
+
+                After.""", 40);
+
+        assertEquals(List.of("▾ Logs of the failed run", "  Step 3 failed.", "", "After."), texts(rows));
+        assertEquals(Kind.SUMMARY, rows.getFirst().kind());
+        assertEquals(2, rows.get(1).margin());
+        assertEquals(0, rows.getLast().margin());
+    }
+
+    @Test
+    void aRenovateDashboardReadsAsATreeOfItsDetailsAndQuotes() {
+        String body = """
+                ## Detected Dependencies
+
+                <details><summary>maven (1)</summary>
+                <blockquote>
+
+                <details><summary>pom.xml (2)</summary>
+
+                 - `io.quarkus.platform:quarkus-bom 4.0.2`
+                 - `dev.tamboui:tamboui-bom 0.7.0`
+
+                </details>
+
+                </blockquote>
+                </details>
+
+                <details><summary>npm (1)</summary>
+                </details>
+                """;
+
+        assertEquals(
+                List.of(
+                        "Detected Dependencies",
+                        "",
+                        "▾ maven (1)",
+                        "  │ ▾ pom.xml (2)",
+                        "  │   • io.quarkus.platform:quarkus-bom 4.0.2",
+                        "  │   • dev.tamboui:tamboui-bom 0.7.0",
+                        "  │",
+                        "▾ npm (1)"),
+                texts(CommentText.layout(body, 60)));
+    }
+
+    @Test
+    void aDetailsBlockWithoutASummaryIsNamedAsOnGitHub() {
+        assertEquals(
+                List.of("▾ Details", "  hidden text"),
+                texts(CommentText.layout("<details open>\nhidden text\n</details>", 40)));
+    }
+
+    @Test
+    void aSummaryOverSeveralLinesReadsAsOne() {
+        assertEquals(
+                List.of("▾ Build output for main", "  ok"),
+                texts(CommentText.layout(
+                        "<details>\n<summary>\n<b>Build output</b>\nfor main\n</summary>\nok\n</details>", 40)));
+    }
+
+    @Test
+    void tagsInsideCodeAreKept() {
+        assertEquals(
+                List.of("  <details><summary>x</summary>", "  a<br>b"),
+                texts(CommentText.layout("```html\n<details><summary>x</summary>\na<br>b\n```", 40)));
+    }
+
+    @Test
+    void aLineBreakStartsANewRowThatStaysUnderItsItem() {
+        assertEquals(
+                List.of("Read the docs.", "Then ask.", "• first", "  second"),
+                texts(CommentText.layout("Read the docs.<br>Then ask.\n- first<br/>second", 40)));
+    }
+
+    @Test
+    void aLinkInsideDetailsKeepsItsRunAfterTheMargin() {
+        Row row = CommentText.layout(
+                        "<details><summary>s</summary>\n\n[the pull](https://github.com/o/r/pull/1)\n</details>", 40)
+                .get(1);
+
+        assertEquals("  the pull", row.text());
+        assertEquals(2, row.margin());
+        assertEquals(List.of(new Run(8, Tone.LINK, "https://github.com/o/r/pull/1")), row.runs());
+    }
+
+    @Test
+    void deepDetailsNeverPushTheTextPastTheWidth() {
+        String body = "<details><summary>level</summary>\n".repeat(30) + "word ".repeat(40) + "\n</details>".repeat(30);
+        List<Row> rows = CommentText.layout(body, 30);
+
+        assertTrue(
+                rows.stream().allMatch(row -> CharWidth.of(row.text()) <= 30),
+                texts(rows).toString());
+        assertEquals(
+                40,
+                rows.stream()
+                        .mapToLong(row -> row.text().split("word", -1).length - 1)
+                        .sum());
+    }
 }

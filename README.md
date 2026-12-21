@@ -33,7 +33,7 @@ confirm it.
   under its line, `c` comments on the commit or on the line under the cursor, and `e` and `Delete` edit or delete your
   own. The overview shows the README beside the files, from the clone's disk or,
   without a clone, straight from GitHub, where you can also browse a branch's files; `R` moves the keys to it to scroll
-  it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest) included, its fenced code and
+  it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest) and `<details>` blocks included, its fenced code and
   `diff` blocks in colour, its badges as chips (a GitHub Actions one with its status) and its links a click away. Blame any file (`b` in
   the file viewer) and jump from a line to its commit.
   Create a branch, commit the files you mark, push, and open a pull request from it. List the tags (`T`), create one

@@ -1026,6 +1026,46 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void markdownFileWithDetails80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("DASHBOARD.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                This issue lists Renovate updates.<br>Read the docs to learn more.
+
+                ## Detected Dependencies
+
+                <details><summary>github-actions (1)</summary>
+                <blockquote>
+
+                <details><summary>.github/workflows/ci.yml (2)</summary>
+
+                 - `actions/checkout v7.0.1`
+                 - `actions/setup-java v6.3.0`
+
+                </details>
+
+                </blockquote>
+                </details>
+
+                <details><summary>maven (1)</summary>
+                <blockquote>
+
+                <details><summary>pom.xml (2)</summary>
+
+                 - `io.quarkus.platform:quarkus-bom 4.0.2`
+                 - `dev.tamboui:tamboui-bom 0.7.0`
+
+                </details>
+
+                </blockquote>
+                </details>
+                """);
+        assertGolden("markdown-details-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void theNewPopupsStayReadableAtTheMinimumSize() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);

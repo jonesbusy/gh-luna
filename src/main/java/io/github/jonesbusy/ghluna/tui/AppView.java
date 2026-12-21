@@ -3020,15 +3020,25 @@ public final class AppView {
             case HEADING -> Style.EMPTY.bold().fg(theme.accent());
             case CODE -> theme.label();
             case QUOTE -> Style.EMPTY.italic();
+            case SUMMARY -> Style.EMPTY.bold();
             case TEXT, ALERT_TITLE, ALERT -> Style.EMPTY;
         };
     }
 
     /**
      * A row of laid out Markdown, as spans. An alert's bar and label take its colour, as on GitHub; its text stays plain.
-     * Without colour the heavy bar and the bold label still set it apart.
+     * Without colour the heavy bar and the bold label still set it apart. The margin of the blocks that hold the row
+     * reads as secondary text, so its bars stay apart from the text.
      */
     private List<Span> rowSpans(CommentText.Row row, String text) {
+        if (row.margin() > 0) {
+            int cut = Math.min(row.margin(), text.length());
+            List<Span> spans = new ArrayList<>();
+            spans.add(Span.styled(text.substring(0, cut), theme.label()));
+            spans.addAll(rowSpans(
+                    new CommentText.Row(row.text(), row.kind(), row.alert(), row.runs()), text.substring(cut)));
+            return spans;
+        }
         if (row.runs().isEmpty()) {
             return plainSpans(row, text);
         }

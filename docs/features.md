@@ -236,8 +236,11 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   The same holds in comments, descriptions and release notes. GitHub's alerts
   (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) read as a block behind a heavy bar `┃`
   under their label, so they stand apart from a plain quote without colour; with colour, the bar and the label take
-  the alert's colour, as on GitHub. Alerts read the same way in comments, descriptions and release notes. HTML other
-  than images, and tables, are not laid out yet: they show as their text.
+  the alert's colour, as on GitHub. Alerts read the same way in comments, descriptions and release notes. A
+  `<details>` block, as a Renovate dependency dashboard or a pasted log uses it, reads open, since a terminal cannot
+  fold it: its `<summary>` in bold behind `▾`, then its text indented under it. A `<blockquote>` reads behind a quote's
+  bar `│`, so nested blocks read as a tree. `<br>` starts a new row. HTML other than these and images, and tables, are
+  not laid out yet: they show as their text.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the
