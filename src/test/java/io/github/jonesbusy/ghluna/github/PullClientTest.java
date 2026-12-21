@@ -1977,6 +1977,52 @@ class PullClientTest {
     }
 
     @Test
+    void aReviewCarriesTheTextItsReviewerWroteAndWhetherGitHubHidesIt() throws IOException {
+        reply("GET", PULL + "/reviews", 200, """
+                [{"id":1,"node_id":"PRR_a","user":{"login":"copilot-pull-request-reviewer[bot]"},"state":"COMMENTED",
+                  "submitted_at":"2026-12-01T10:00:00Z","body":"<!-- ccr-overview-v2 -->\\n\\n### Approval recommended"},
+                 {"id":2,"node_id":"PRR_b","user":{"login":"bob"},"state":"APPROVED",
+                  "submitted_at":"2026-12-02T10:00:00Z","body":""},
+                 {"id":3,"node_id":"PRR_c","user":{"login":"octocat"},"state":"PENDING","body":"My draft"},
+                 {"id":4,"node_id":"PRR_d","user":{"login":"carol"},"state":"CHANGES_REQUESTED",
+                  "submitted_at":"2026-12-03T10:00:00Z","body":"Please rename"}]""");
+        reply("POST", "/graphql", 200, """
+                {"data":{"nodes":[
+                  {"id":"PRR_a","isMinimized":false,"viewerCanMinimize":false,"viewerCanDelete":false,
+                   "reactionGroups":[{"content":"THUMBS_UP","viewerHasReacted":true,"reactors":{"totalCount":2}}]},
+                  {"id":"PRR_d","isMinimized":true,"minimizedReason":"resolved","viewerCanMinimize":true,
+                   "viewerCanDelete":false}]}}""");
+
+        List<Review> reviews = client(Optional.of(TOKEN)).reviews(REPO, 42);
+
+        assertEquals(4, reviews.size());
+        Comment copilot = reviews.get(0).text().orElseThrow();
+        assertEquals("copilot-pull-request-reviewer[bot]", copilot.author());
+        assertEquals("<!-- ccr-overview-v2 -->\n\n### Approval recommended", copilot.body());
+        assertEquals(Instant.parse("2026-12-01T10:00:00Z"), copilot.createdAt());
+        assertFalse(copilot.inline());
+        assertEquals(2, copilot.reactions().count(Reaction.THUMBS_UP));
+        // No REST id: a review is not deleted as a comment is, so neither hide nor delete is offered
+        assertEquals(0, copilot.id());
+        assertFalse(copilot.identified());
+        assertEquals(Optional.empty(), reviews.get(1).text(), "an approval without words adds no row");
+        assertEquals(Optional.empty(), reviews.get(2).text(), "a pending review is the user's draft");
+        assertTrue(reviews.get(3).text().orElseThrow().moderation().hidden());
+        assertTrue(lastBody.contains("\"ids\":[\"PRR_a\",\"PRR_d\"]"), lastBody);
+    }
+
+    @Test
+    void reviewsWithoutTextAskNothingMore() throws IOException {
+        reply("GET", PULL + "/reviews", 200, """
+                [{"id":2,"node_id":"PRR_b","user":{"login":"bob"},"state":"APPROVED",
+                  "submitted_at":"2026-12-02T10:00:00Z","body":""}]""");
+
+        client(Optional.of(TOKEN)).reviews(REPO, 42);
+
+        assertEquals(List.of("GET " + PULL + "/reviews"), requests);
+    }
+
+    @Test
     void everyCommentIsReadAndAHundredAreModeratedPerQuery() throws IOException {
         StringBuilder page = new StringBuilder("[");
         for (int i = 0; i < 150; i++) {

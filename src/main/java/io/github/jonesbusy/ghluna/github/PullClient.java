@@ -110,13 +110,31 @@ public class PullClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
     }
 
-    /** Blocking. Every review of a pull request, oldest first, as GitHub lists them. */
+    /**
+     * Blocking. Every review of a pull request, oldest first, as GitHub lists them, each with the text its reviewer
+     * wrote. Those texts are asked whether they are hidden and how they were reacted to, as comments are.
+     */
     public List<Review> reviews(RepoRef repo, int number) throws IOException {
         JsonNode reviews =
                 http.newest("/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", LIMIT, REVIEW_PAGES);
         List<Review> list = new ArrayList<>();
-        reviews.forEach(node -> list.add(review(node)));
-        return list;
+        List<Comment> texts = new ArrayList<>();
+        reviews.forEach(node -> {
+            Review review = review(node);
+            Optional<Comment> text = reviewText(node);
+            text.ifPresent(texts::add);
+            list.add(text.map(review::withText).orElse(review));
+        });
+        if (texts.isEmpty()) {
+            return list;
+        }
+        Map<String, Comment> moderated = new LinkedHashMap<>();
+        moderated(texts).forEach(text -> moderated.put(text.nodeId(), text));
+        return list.stream()
+                .map(review -> review.text()
+                        .map(text -> review.withText(moderated.getOrDefault(text.nodeId(), text)))
+                        .orElse(review))
+                .toList();
     }
 
     /** Blocking. Every conversation and inline comment, newest first. The two lists are read side by side. */
@@ -2403,6 +2421,29 @@ public class PullClient {
 
     private static Review review(JsonNode node) {
         return new Review(author(node), node.path("state").asText(""), instant(node, "submitted_at"));
+    }
+
+    /**
+     * What a reviewer wrote with their review, as a conversation comment. A pending review is the user's draft, not yet
+     * seen by anyone. The REST id is left out: a review is not deleted as a comment is, so it is never offered.
+     */
+    private static Optional<Comment> reviewText(JsonNode node) {
+        String body = text(node, "body");
+        String nodeId = text(node, "node_id");
+        if (body.isBlank()
+                || nodeId.isBlank()
+                || "PENDING".equals(node.path("state").asText(""))) {
+            return Optional.empty();
+        }
+        return Optional.of(new Comment(
+                author(node),
+                instant(node, "submitted_at"),
+                body,
+                false,
+                0,
+                nodeId,
+                Comment.Moderation.UNKNOWN,
+                ReactionTally.NONE));
     }
 
     private static Comment comment(JsonNode node, boolean inline) {

@@ -1332,9 +1332,11 @@ public final class AppModel {
             return Effect.NONE;
         }
         Comment target = comment.orElseGet(() -> rows.get(row));
-        Optional<String> refusal = !target.identified()
-                ? Optional.of("GitHub gave no id for this comment: refresh with r")
-                : Optional.empty();
+        Optional<String> refusal = target.identified()
+                ? Optional.<String>empty()
+                : target.nodeId().isBlank()
+                        ? Optional.of("GitHub gave no id for this comment: refresh with r")
+                        : Optional.of("A review's text is not hidden or deleted as a comment: do it on GitHub");
         Optional<PullPopup.Moderate> popup = refusal.isPresent() ? Optional.empty() : PullPopup.Moderate.of(target);
         setReader(Optional.empty());
         if (popup.isEmpty()) {
@@ -9461,7 +9463,8 @@ public final class AppModel {
     }
 
     public void onPullReviews(long requestId, int number, List<Review> reviews) {
-        updatePullPart(number, pull -> pull.withReviews(requestId, reviews));
+        updatePullPart(
+                number, pull -> (PullScreen) onSameComment(requestId, pull, pull.withReviews(requestId, reviews)));
     }
 
     public void onPullComments(long requestId, int number, List<Comment> comments) {
@@ -9479,14 +9482,22 @@ public final class AppModel {
         if (after == before || requestId == postedCommentRead || shown.isEmpty() || before.isDescription(row)) {
             return after;
         }
-        long id = shown.get(row).id();
+        Comment chosen = shown.get(row);
         List<Comment> rows = after.conversation();
         for (int index = 0; index < rows.size(); index++) {
-            if (id != 0 && rows.get(index).id() == id && !after.isDescription(index)) {
+            if (sameComment(chosen, rows.get(index)) && !after.isDescription(index)) {
                 return index == after.clampedCursor() ? after : after.withCursor(index);
             }
         }
         return after;
+    }
+
+    /** Whether two rows are one comment: by REST id, or by GraphQL id for a review's text, which has no REST id. */
+    private static boolean sameComment(Comment chosen, Comment row) {
+        if (chosen.id() != 0) {
+            return row.id() == chosen.id();
+        }
+        return !chosen.nodeId().isBlank() && row.nodeId().equals(chosen.nodeId());
     }
 
     public void onPullLinked(long requestId, int number, List<Linked> linked) {

@@ -296,9 +296,10 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   author GitHub knows no relationship for. It comes with the pull request, without another call.
 - **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes, the checks of its head
   commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
-  description, and every conversation comment and diff comment, so the tile counts them all. The description and
-  the comments read as one conversation: the description on top, then the comments newest first, as on GitHub, so the
-  latest is in view without scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙`
+  description, and every conversation comment, diff comment and review text (what a reviewer wrote with a review,
+  such as Copilot's overview), so the tile counts them all. The description and the comments read as one
+  conversation: the description on top, then the comments newest first, as on GitHub, so the latest is in view without
+  scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙`
   before a bot) and age (a diff comment says "on the diff", a hidden one says why and folds its text), with its first
   lines laid out from Markdown.
   The tile is only as tall as the conversation, and a long one scrolls with the cursor. Enter on an entry shows it in
@@ -489,7 +490,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   GitHub, in their thread; gh-luna never edits a comment.
 - **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
   outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
-  and Enter still reads it in full.
+  and Enter still reads it in full. A review's text is not hidden or deleted with `H`: do it on GitHub.
 - **Lock and unlock:** a locked conversation shows `Locked` under the title of the pull request or the issue, with
   GitHub's reason (off-topic, too heated, resolved, spam) or `without a reason`. Only collaborators may comment or
   react then. `z` opens the lock popup: lock without a reason, or as one of GitHub's; Enter proposes it, and a second
