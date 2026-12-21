@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.FileDiff;
@@ -49,6 +50,21 @@ class LocalChangesTest {
                 .get(1);
         assertTrue(changes.diff().scroll() > 0, "scrolled down");
         assertTrue(changes.diff().scroll() <= start, "no further than README.md");
+    }
+
+    @Test
+    void theHintsKeepTheLayoutTheLocalDiffDraws() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadLocalDiff load = (Effect.LoadLocalDiff) model.update(Command.VIEW_DIFF);
+        model.onLocalDiff(load.requestId(), List.of(APP, README));
+        PullPopup.Diff diff =
+                ((RepoPopup.Changes) model.state().open().work().popup().orElseThrow()).diff();
+        DiffText.Layout drawn = DiffText.layout(diff, AppView.readerTextWidth(80), false);
+        AppView.hintsFor(model.state(), 80);
+        assertSame(
+                drawn,
+                DiffText.layout(diff, AppView.readerTextWidth(80), false),
+                "the next frame does not lay the diff out again");
     }
 
     @Test

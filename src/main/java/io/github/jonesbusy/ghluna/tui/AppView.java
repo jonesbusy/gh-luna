@@ -7328,12 +7328,15 @@ public final class AppView {
 
     /** The hints of a diff in the status bar, knowing whether the cursor is on the user's own comment. */
     private static List<KeyMap.Hint> diffHints(int width, List<KeyMap.Hint> hints, Optional<PullPopup.Diff> diff) {
-        Optional<PullPopup.Diff> read = diff.filter(shown -> shown.files().isPresent());
-        boolean own = read.filter(
-                        shown -> AppModel.onOwnComment(shown, DiffText.layout(shown, readerTextWidth(width), true)))
+        // without comments or threads, nothing under the cursor changes the hints: the layout is not needed, and laying
+        // it out here as a pull request's would evict the local diff's layout the dialog draws
+        Optional<PullPopup.Diff> read = diff.filter(shown -> shown.files().isPresent())
+                .filter(shown -> shown.comments().isPresent() || shown.threads().isPresent());
+        Optional<DiffText.Layout> layout = read.map(shown -> DiffText.layout(shown, readerTextWidth(width), true));
+        boolean own = read.filter(shown -> AppModel.onOwnComment(shown, layout.orElseThrow()))
                 .isPresent();
-        KeyMap.DiffSpot spot = read.map(shown -> diffSpot(shown, DiffText.layout(shown, readerTextWidth(width), true)))
-                .orElse(KeyMap.DiffSpot.NONE);
+        KeyMap.DiffSpot spot =
+                read.map(shown -> diffSpot(shown, layout.orElseThrow())).orElse(KeyMap.DiffSpot.NONE);
         return KeyMap.diffHints(hints, diff, own, spot);
     }
 
