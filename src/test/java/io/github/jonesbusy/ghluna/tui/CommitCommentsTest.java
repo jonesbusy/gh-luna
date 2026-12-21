@@ -241,6 +241,12 @@ class CommitCommentsTest {
         assertEquals("src/App.java line 12", compose(model).where());
         assertTrue(compose(model).fromRange());
         assertTrue(frame(model).contains("goes on the range's last"), frame(model));
+
+        type(model, "Here");
+        model.update(Command.SAVE);
+        Effect.CommentOnCommit post = (Effect.CommentOnCommit) model.update(Command.OPEN);
+        model.onCommitCommented(post.requestId());
+        assertTrue(diff(model).mark().isEmpty(), "the range is dropped once the comment is posted");
     }
 
     @Test
@@ -455,18 +461,6 @@ class CommitCommentsTest {
                         .map(Commit::comments)
                         .toList());
         assertTrue(frame(model).contains("✎ 3"), frame(model));
-    }
-
-    @Test
-    void aPullRequestsDiffTakesNoCommitComment() {
-        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
-        Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
-        model.onDiff(load.requestId(), List.of(FILE));
-        assertEquals(Effect.NONE, model.update(Command.CHANGE_SCOPE, 10, 80, 24));
-        assertInstanceOf(
-                PullPopup.Diff.class,
-                model.state().open().work().pull().orElseThrow().shownPopup().orElseThrow());
-        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("c", "comment")));
     }
 
     @Test

@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ line · space range · o browser · ←→ file · esc back                   │ │
+│ │ ↑↓ line · space range · c comment · o browser · ←→ file · esc back       │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  line  space  range  o  browser  ←→  file  esc  back  q  quit      ✓ 13:00
+  ↑↓  line  space  range  c  comment  o  browser  esc  back  q  quit    ✓ 13:00

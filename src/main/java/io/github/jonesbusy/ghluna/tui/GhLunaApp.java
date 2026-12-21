@@ -53,6 +53,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SearchLimited;
@@ -526,8 +527,20 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-assignees").start(() -> loadAssignees(load));
             case AppModel.Effect.LoadReactions load ->
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
-            case AppModel.Effect.LoadDiff load ->
+            case AppModel.Effect.LoadDiff load -> {
                 Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
+                AppModel.Effect.LoadReviewThreads threads =
+                        new AppModel.Effect.LoadReviewThreads(load.threadsId(), load.repo(), load.number());
+                Thread.ofVirtual().name("gh-luna-review-threads").start(() -> loadReviewThreads(threads));
+            }
+            case AppModel.Effect.LoadReviewThreads load ->
+                Thread.ofVirtual().name("gh-luna-review-threads").start(() -> loadReviewThreads(load));
+            case AppModel.Effect.EditReviewComment edit ->
+                Thread.ofVirtual().name("gh-luna-review-comment-edit").start(() -> editReviewComment(edit));
+            case AppModel.Effect.DeleteReviewComment delete ->
+                Thread.ofVirtual().name("gh-luna-review-comment-delete").start(() -> deleteReviewComment(delete));
+            case AppModel.Effect.CommentOnPullDiff comment ->
+                Thread.ofVirtual().name("gh-luna-review-comment").start(() -> commentOnPullDiff(comment));
             case AppModel.Effect.LoadCommits load ->
                 Thread.ofVirtual().name("gh-luna-commits").start(() -> loadCommits(load));
             case AppModel.Effect.LoadCommitDiff load ->
@@ -1514,6 +1527,46 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onCommitCommentDeleteRefused(delete.requestId(), message));
+        }
+    }
+
+    private void loadReviewThreads(AppModel.Effect.LoadReviewThreads load) {
+        try {
+            List<ReviewThread> threads = pulls.reviewThreads(load.repo(), load.number());
+            post(() -> model.onReviewThreads(load.requestId(), threads));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewThreadsFailure(load.requestId(), message));
+        }
+    }
+
+    private void editReviewComment(AppModel.Effect.EditReviewComment edit) {
+        try {
+            pulls.editReviewComment(edit.repo(), edit.commentId(), edit.text());
+            post(() -> run(model.onReviewCommented(edit.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewCommentRefused(edit.requestId(), message));
+        }
+    }
+
+    private void deleteReviewComment(AppModel.Effect.DeleteReviewComment delete) {
+        try {
+            pulls.deleteReviewComment(delete.repo(), delete.commentId());
+            post(() -> run(model.onReviewCommentDeleted(delete.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewCommentDeleteRefused(delete.requestId(), message));
+        }
+    }
+
+    private void commentOnPullDiff(AppModel.Effect.CommentOnPullDiff comment) {
+        try {
+            pulls.reviewComment(comment.repo(), comment.number(), comment.commitId(), comment.at(), comment.text());
+            post(() -> run(model.onReviewCommented(comment.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewCommentRefused(comment.requestId(), message));
         }
     }
 

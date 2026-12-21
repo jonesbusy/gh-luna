@@ -117,8 +117,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   confirmation posts it, and the comments are read again with the cursor still on its line. `Esc` asks once before
   dropping your text. With the cursor on one of your own comments, `e` edits its text (`Ctrl+S`, then `Enter` saves
   it) and `Delete` proposes deleting it, which `Enter` in the confirmation does; another person's comment offers
-  neither. After each change the comments are read again, and the commit's count in the list follows. A pull request's diff, and its commits', take review comments instead, which gh-luna does not
-  write yet; a commit read with git in a clone takes none, as GitHub may not have it.
+  neither. After each change the comments are read again, and the commit's count in the list follows. A pull request's diff, and its commits', take
+  [review comments](#pull-requests) instead; a commit read with git in a clone takes none, as GitHub may not have it.
 - **Compare two refs:** `c` in the commit history picks a base, a branch or a tag, to compare the history's branch
   with, as a pull request from it into that base would show it (`base...head`). The picker lists GitHub's branches,
   then its tags, the 100 latest of each; type to filter, and a full name none of them has (another branch, a tag, a
@@ -295,6 +295,21 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   the diff says so when it leaves it. `o` opens the files tab on GitHub at the line or the range, highlighted, or at
   the top when the cursor is on no line of a patch. The same cursor works in the diff of a commit, of a comparison,
   of blame and of a clone's changes (where `o` does nothing).
+- **Review threads in the diff:** the diff reads the pull request's review threads beside its files, and shows each
+  under the line it is on, as GitHub's files tab does: the first comment with who wrote it, when, its lines and
+  whether it is resolved, then each reply. A thread whose line the pull request no longer has (outdated), or on a
+  line the diff does not show, goes above the files, with its file and line. The heading counts the threads and how
+  many are resolved. The diff of one of the pull request's commits shows the threads started on that commit, at the
+  lines they were written on.
+- **Review comments:** `c` in the diff of a pull request, or of one of its commits, writes a review comment
+  (Markdown) on the line under the cursor or on the range marked with `space`. It goes on the diff at the head of the
+  pull request, or at the commit shown. `Ctrl+S` proposes it, `Enter` in the confirmation posts it at once, on its own
+  rather than as part of a review. The range is dropped, the threads are read again with the cursor still on its line,
+  and so is the conversation behind the diff, where GitHub lists the comment too. `Esc` asks once before dropping your
+  text, and a comment GitHub refuses stays in the composer with GitHub's reason. With the cursor on one of your own
+  review comments, `e` edits its text (`Ctrl+S`, then `Enter` saves it) and `Delete` proposes deleting it, which
+  `Enter` in the confirmation does; another person's comment offers neither. Replies, resolving a thread and writing a
+  whole review come later.
 - **Conflicts in the diff:** GitHub says that a pull request conflicts with its base branch, not where. When it does,
   the diff starts with the files that conflict, then shows each conflicting region as git writes it in a merge with
   `--diff3`: the pull request's lines, the merge base's, then the base branch's, a few lines around them, between
@@ -309,7 +324,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   choose from (`o` there opens one on GitHub). `Esc` comes back to the pull request. An issue in another repository
   opens on GitHub only.
 - **Commits:** `Tab` in the diff lists the commits of the pull request, oldest first (the first 100), with their short
-  hash, signature, headline, author and age. Enter on a commit shows its own diff, laid out as the whole diff is;
+  hash, signature, headline, how many review comments the threads started on it hold (`✎ 2`, a column shown only
+  when some commit has any), author and age. Enter on a commit shows its own diff, laid out as the whole diff is;
   `Esc` goes back to the commits, and `Tab` back to the whole diff. `o` opens the commit on GitHub.
 - **Signatures:** each commit, in a pull request's commits and in a branch's history, is marked as GitHub marks it:
   `✓` verified, `!` unverified, nothing when it is not signed. The line under the list says it in words for the commit
@@ -549,7 +565,10 @@ The full list of writes:
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, open a pull request
   that reverts a merged one (GraphQL `revertPullRequest`: a new branch and pull request on GitHub), ask Copilot
-  for a review (it uses your Copilot credits), re-run a check of the head commit.
+  for a review (it uses your Copilot credits), re-run a check of the head commit, post a review comment on a line or
+  a range of its diff, or of one of its commits' (`POST /repos/{repo}/pulls/{number}/comments` with `commit_id`,
+  `path`, `line` and `side`, and `start_line` and `start_side` for a range: a single comment, not a review), and edit
+  or delete one of your own review comments (`PATCH` or `DELETE /repos/{repo}/pulls/comments/{id}`).
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
   reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).

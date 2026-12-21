@@ -373,7 +373,7 @@ class PullEditTest {
     void tabInTheDiffShowsTheCommitsAndTabAgainGoesBack() {
         AppModel model = open();
         model.update(Command.VIEW_DIFF);
-        Effect.LoadCommits load = assertInstanceOf(Effect.LoadCommits.class, model.update(Command.NEXT_TAB));
+        Effect.LoadCommits load = Effects.find(model.update(Command.NEXT_TAB), Effect.LoadCommits.class);
         assertEquals(42, load.number());
         assertInstanceOf(PullPopup.Commits.class, pull(model).shownPopup().orElseThrow());
         assertInstanceOf(Effect.LoadDiff.class, model.update(Command.NEXT_TAB));
@@ -384,10 +384,10 @@ class PullEditTest {
     void enterOnACommitOpensItsDiffAndEscGoesBackToTheCommits() {
         AppModel model = open();
         model.update(Command.VIEW_DIFF);
-        Effect.LoadCommits load = (Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        Effect.LoadCommits load = Effects.find(model.update(Command.NEXT_TAB), Effect.LoadCommits.class);
         model.onCommits(load.requestId(), commits());
         model.update(Command.MOVE_DOWN);
-        Effect.LoadCommitDiff diff = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        Effect.LoadCommitDiff diff = Effects.find(model.update(Command.OPEN), Effect.LoadCommitDiff.class);
         assertEquals("bbbbbbb222", diff.sha());
         model.onDiff(diff.requestId(), files());
         PullPopup.Commits commits = assertInstanceOf(
@@ -413,7 +413,7 @@ class PullEditTest {
     void anOlderCommitsAnswerIsDropped() {
         AppModel model = open();
         model.update(Command.VIEW_DIFF);
-        Effect.LoadCommits first = (Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        Effect.LoadCommits first = Effects.find(model.update(Command.NEXT_TAB), Effect.LoadCommits.class);
         model.update(Command.NEXT_TAB);
         model.update(Command.NEXT_TAB);
         model.onCommits(first.requestId(), commits());

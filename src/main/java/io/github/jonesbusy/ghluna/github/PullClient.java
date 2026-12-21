@@ -1068,6 +1068,109 @@ public class PullClient {
         return list;
     }
 
+    /** Pages of review threads read at most: ten thousand threads, so in practice all of them. */
+    static final int THREAD_PAGES = 100;
+
+    private static final String REVIEW_THREADS =
+            "query($owner: String!, $name: String!, $number: Int!, $after: String) {"
+                    + " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
+                    + " reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes {"
+                    + " id path isResolved isOutdated diffSide line startLine originalLine"
+                    + " comments(first: 100) { nodes { databaseId author { login } body createdAt"
+                    + " originalCommit { oid } } } } } } } }";
+
+    /**
+     * Blocking. Every review thread of a pull request, with its comments: only GraphQL says whether a thread is resolved
+     * or outdated. A thread's first hundred comments are read.
+     */
+    public List<ReviewThread> reviewThreads(RepoRef repo, int number) throws IOException {
+        List<ReviewThread> threads = new ArrayList<>();
+        String cursor = null;
+        for (int page = 0; page < THREAD_PAGES; page++) {
+            ObjectNode variables = JSON.createObjectNode();
+            variables.put("owner", repo.owner());
+            variables.put("name", repo.name());
+            variables.put("number", number);
+            if (cursor == null) {
+                variables.putNull("after");
+            } else {
+                variables.put("after", cursor);
+            }
+            JsonNode connection = graphql(REVIEW_THREADS, variables)
+                    .path("data")
+                    .path("repository")
+                    .path("pullRequest")
+                    .path("reviewThreads");
+            connection.path("nodes").forEach(node -> threads.add(reviewThread(node)));
+            JsonNode info = connection.path("pageInfo");
+            String next = info.path("endCursor").asText("");
+            if (!info.path("hasNextPage").asBoolean(false) || next.isEmpty()) {
+                break;
+            }
+            cursor = next;
+        }
+        return threads;
+    }
+
+    private static ReviewThread reviewThread(JsonNode node) {
+        List<ReviewThread.Note> notes = new ArrayList<>();
+        node.path("comments")
+                .path("nodes")
+                .forEach(comment -> notes.add(new ReviewThread.Note(
+                        comment.path("databaseId").asLong(0),
+                        text(comment.path("author"), "login"),
+                        instant(comment, "createdAt"),
+                        text(comment, "body"))));
+        String commit = node.path("comments")
+                .path("nodes")
+                .path(0)
+                .path("originalCommit")
+                .path("oid")
+                .asText("");
+        return new ReviewThread(
+                text(node, "id"),
+                text(node, "path"),
+                node.path("isResolved").asBoolean(false),
+                node.path("isOutdated").asBoolean(false),
+                "LEFT".equals(text(node, "diffSide")),
+                node.path("line").asInt(0),
+                node.path("startLine").asInt(0),
+                node.path("originalLine").asInt(0),
+                commit.isEmpty() ? Optional.empty() : Optional.of(commit),
+                notes);
+    }
+
+    /**
+     * Where a new review comment goes: the last line of the range on its side, and its first line when the range has
+     * more than one.
+     *
+     * @param left whether {@code line} is on the old side of the diff
+     * @param startLine 0 for a comment on one line
+     */
+    public record DiffLines(String path, boolean left, int line, boolean startLeft, int startLine) {}
+
+    /**
+     * Blocking. Posts a review comment at once, outside any pending review: on the lines of {@code at} in the diff of
+     * the pull request at {@code commitId}, its head or one of its commits. GitHub refuses lines that are not in that
+     * diff. Nothing else changes.
+     */
+    public void reviewComment(RepoRef repo, int number, String commitId, DiffLines at, String text) throws IOException {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        body.put("commit_id", commitId);
+        body.put("path", at.path());
+        body.put("line", at.line());
+        body.put("side", at.left() ? "LEFT" : "RIGHT");
+        if (at.startLine() > 0) {
+            body.put("start_line", at.startLine());
+            body.put("start_side", at.startLeft() ? "LEFT" : "RIGHT");
+        }
+        send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/comments", body);
+    }
+
     /** Blocking. Every comment on a commit, on the whole commit or on a line of its diff, oldest first. */
     public List<CommitComment> commitComments(RepoRef repo, String sha) throws IOException {
         JsonNode nodes = http.every(commitCommentsPath(repo, sha), COMMENTS_LIMIT, COMMENTS_PAGES);
@@ -1110,6 +1213,24 @@ public class PullClient {
     /** Blocking. Deletes one comment on a commit: GitHub lets its author, and the repository's admins, do so. */
     public void deleteCommitComment(RepoRef repo, long id) throws IOException {
         send("DELETE", "/repos/" + repo.fullName() + "/comments/" + id, null);
+    }
+
+    /** Blocking. Changes the text of one review comment: GitHub lets only its author do so. */
+    public void editReviewComment(RepoRef repo, long id, String text) throws IOException {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        send("PATCH", "/repos/" + repo.fullName() + "/pulls/comments/" + id, body);
+    }
+
+    /**
+     * Blocking. Deletes one review comment: GitHub lets its author, and the repository's admins, do so. A thread whose
+     * last comment goes is gone.
+     */
+    public void deleteReviewComment(RepoRef repo, long id) throws IOException {
+        send("DELETE", "/repos/" + repo.fullName() + "/pulls/comments/" + id, null);
     }
 
     private static String commitCommentsPath(RepoRef repo, String sha) {
