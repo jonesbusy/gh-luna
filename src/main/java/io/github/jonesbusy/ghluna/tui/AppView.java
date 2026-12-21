@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
+import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -2522,11 +2523,14 @@ public final class AppView {
         PullRequest request = pull.head().get();
         List<Line> lines = new ArrayList<>();
         lines.add(line("#" + request.number() + "  " + request.title(), Style.EMPTY.bold()));
-        lines.add(Line.from(
-                quiet(request.repo().fullName() + " · by " + request.author() + " · "),
+        List<Span> byline = new ArrayList<>(List.of(quiet(request.repo().fullName() + " · by " + request.author())));
+        byline.addAll(associationSpans(request.association()));
+        byline.addAll(List.of(
+                quiet(" · "),
                 Span.styled(request.head(), referenceStyle()),
                 quiet(" into "),
                 Span.styled(request.base(), referenceStyle())));
+        lines.add(Line.from(byline));
         // Labels only when there are some: a line saying "none" would push the comments down for nothing
         if (!request.labels().isEmpty()) {
             lines.add(field("Labels", labelSpans(request.labels(), request.labelColors())));
@@ -2538,6 +2542,21 @@ public final class AppView {
         // A failed refresh keeps the last answer on screen, and says why it is not newer
         pull.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
+    }
+
+    /**
+     * The author's association with the repository, as GitHub's badge words it, in brackets so it reads without colour:
+     * a first-time contributor stands out in the warning colour, since their pull request needs a closer look.
+     */
+    private List<Span> associationSpans(Association association) {
+        return association
+                .label()
+                .map(label -> List.of(
+                        quiet(" "),
+                        Span.styled(
+                                "(" + label + ")",
+                                association.firstTime() ? Style.EMPTY.fg(theme.warning()) : theme.label())))
+                .orElse(List.of());
     }
 
     /** A locked conversation, with its reason: nothing while anyone may comment, so the comments are not pushed down. */

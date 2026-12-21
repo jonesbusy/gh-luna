@@ -2209,7 +2209,7 @@ public class PullClient {
                 colors(node.path("labels")),
                 MergeMethod.ofApi(node.path("auto_merge").path("merge_method").asText("")),
                 MergeSettings.UNKNOWN);
-        return pull.withLock(lock(node));
+        return pull.withLock(lock(node)).withAssociation(Association.of(text(node, "author_association")));
     }
 
     /** GitHub's colour of each label, by name: six hex digits without a hash. A label without one is left out. */
