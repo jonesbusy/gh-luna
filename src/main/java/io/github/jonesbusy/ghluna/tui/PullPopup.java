@@ -9,8 +9,10 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.LockReason;
+import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.Reactions;
+import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.UpdateMethod;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -326,7 +328,8 @@ public sealed interface PullPopup {
             Optional<Conflicts> conflicts,
             int cursor,
             OptionalInt mark,
-            Optional<CommitComments> comments)
+            Optional<CommitComments> comments,
+            Optional<ReviewThreads> threads)
             implements PullPopup {
 
         public Diff {
@@ -343,6 +346,7 @@ public sealed interface PullPopup {
                     Optional.empty(),
                     0,
                     OptionalInt.empty(),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -357,6 +361,7 @@ public sealed interface PullPopup {
                     Optional.of(Conflicts.checking(base)),
                     0,
                     OptionalInt.empty(),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -370,6 +375,7 @@ public sealed interface PullPopup {
                     Optional.empty(),
                     0,
                     OptionalInt.empty(),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -383,23 +389,37 @@ public sealed interface PullPopup {
                     conflicts,
                     0,
                     OptionalInt.empty(),
-                    comments);
+                    comments,
+                    threads);
         }
 
         Diff withFailure(String message) {
-            return new Diff(requestId, files, Optional.of(message), scroll, commit, conflicts, cursor, mark, comments);
+            return new Diff(
+                    requestId, files, Optional.of(message), scroll, commit, conflicts, cursor, mark, comments, threads);
         }
 
         Diff withConflicts(Conflicts value) {
-            return new Diff(requestId, files, failure, scroll, commit, Optional.of(value), cursor, mark, comments);
+            return new Diff(
+                    requestId, files, failure, scroll, commit, Optional.of(value), cursor, mark, comments, threads);
         }
 
         Diff withCommit(Optional<Commit> value) {
-            return new Diff(requestId, files, failure, scroll, value, conflicts, cursor, mark, comments);
+            return new Diff(requestId, files, failure, scroll, value, conflicts, cursor, mark, comments, threads);
         }
 
         Diff withComments(CommitComments value) {
-            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, mark, Optional.of(value));
+            return new Diff(
+                    requestId, files, failure, scroll, commit, conflicts, cursor, mark, Optional.of(value), threads);
+        }
+
+        Diff withThreads(ReviewThreads value) {
+            return new Diff(
+                    requestId, files, failure, scroll, commit, conflicts, cursor, mark, comments, Optional.of(value));
+        }
+
+        /** Whether {@code c} starts a review thread: the diff of a pull request, or of one of its commits. */
+        boolean reviewable() {
+            return threads.isPresent() && files.isPresent();
         }
 
         /** Whether {@code c} comments on this diff's commit. */
@@ -423,25 +443,126 @@ public sealed interface PullPopup {
                     conflicts,
                     at,
                     mark,
-                    comments);
+                    comments,
+                    threads);
         }
 
         /** The cursor on {@code row}, shown at the top as far as the rows below it fill the popup: a file's header. */
         Diff openedAt(int row, int visible, int total) {
             int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
             int top = Math.min(at, Math.max(0, total - visible));
-            return new Diff(requestId, files, failure, top, commit, conflicts, at, mark, comments);
+            return new Diff(requestId, files, failure, top, commit, conflicts, at, mark, comments, threads);
         }
 
         /** A range starting at the cursor, or none: space sets it, space again or Esc drops it. */
         Diff marked(OptionalInt value) {
-            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, value, comments);
+            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, value, comments, threads);
         }
 
         /** The cursor and the mark on other rows, as after the rows moved: comments shown or hidden above them. */
         Diff placed(int cursorRow, OptionalInt markRow, int visible, int total) {
-            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, markRow, comments)
+            return new Diff(requestId, files, failure, scroll, commit, conflicts, cursor, markRow, comments, threads)
                     .movedTo(cursorRow, visible, total);
+        }
+    }
+
+    /**
+     * The review threads of a pull request, for its diff.
+     *
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param threads empty until the first answer; kept while they are read again
+     * @param failure why they could not be read
+     */
+    /**
+     * A review comment being written on lines of the pull request's diff: Ctrl+S proposes it, Enter in the
+     * confirmation posts it at once, alone, not as part of a review.
+     *
+     * @param back the diff to go back to, as it was: alone, or over the commits
+     * @param commitId the commit whose diff shows the lines: the head of the pull request, or one of its commits
+     * @param running the request posting it, while GitHub has not answered
+     */
+    record ReviewCompose(
+            PullPopup back,
+            String commitId,
+            DiffText.Lines lines,
+            TextEdit edit,
+            boolean discarding,
+            boolean proposed,
+            Optional<Long> running,
+            Optional<String> note)
+            implements PullPopup {
+
+        static ReviewCompose of(PullPopup back, String commitId, DiffText.Lines lines) {
+            return new ReviewCompose(
+                    back, commitId, lines, TextEdit.of(""), false, false, Optional.empty(), Optional.empty());
+        }
+
+        /** Whether the editor takes the keys as text: not while the confirmation or GitHub waits. */
+        public boolean writing() {
+            return !proposed && running.isEmpty();
+        }
+
+        /** The text to post, empty when there is nothing but blanks. */
+        public Optional<String> text() {
+            String text = edit.text().strip();
+            return text.isEmpty() ? Optional.empty() : Optional.of(text);
+        }
+
+        /** The lines as GitHub takes them: the last line and its side, and for a range the first one. */
+        PullClient.DiffLines at() {
+            DiffText.Anchor end = lines.end();
+            DiffText.Anchor start = lines.start();
+            return new PullClient.DiffLines(
+                    end.path(),
+                    end.side() == DiffText.Side.LEFT,
+                    end.line(),
+                    start.side() == DiffText.Side.LEFT,
+                    lines.single() ? 0 : start.line());
+        }
+
+        ReviewCompose with(TextEdit value) {
+            return new ReviewCompose(back, commitId, lines, value, false, false, running, Optional.empty());
+        }
+
+        ReviewCompose askingToDiscard() {
+            return new ReviewCompose(back, commitId, lines, edit, true, proposed, running, note);
+        }
+
+        ReviewCompose withProposed(boolean value) {
+            return new ReviewCompose(back, commitId, lines, edit, false, value, running, Optional.empty());
+        }
+
+        ReviewCompose started(long id) {
+            return new ReviewCompose(back, commitId, lines, edit, false, false, Optional.of(id), Optional.empty());
+        }
+
+        /** Why nothing was posted: the composer takes the keys again, its text kept. */
+        ReviewCompose withNote(String value) {
+            return new ReviewCompose(back, commitId, lines, edit, false, false, Optional.empty(), Optional.of(value));
+        }
+    }
+
+    record ReviewThreads(long requestId, Optional<List<ReviewThread>> threads, Optional<String> failure) {
+
+        public ReviewThreads {
+            threads = threads.map(List::copyOf);
+        }
+
+        static ReviewThreads reading(long requestId) {
+            return new ReviewThreads(requestId, Optional.empty(), Optional.empty());
+        }
+
+        /** Read again after a new comment, the old ones shown until the answer. */
+        ReviewThreads rereading(long id) {
+            return new ReviewThreads(id, threads, Optional.empty());
+        }
+
+        ReviewThreads with(List<ReviewThread> value) {
+            return new ReviewThreads(requestId, Optional.of(value), Optional.empty());
+        }
+
+        ReviewThreads failed(String message) {
+            return new ReviewThreads(requestId, threads, Optional.of(message));
         }
     }
 

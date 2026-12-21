@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Diff ────────────────────────────────────────────────────────────────────╮─╮
+│ │ #42 · 1 file · +3 -2 · 2 threads, 1 resolved · App.java line 11          │ │
+│ │ ▌ 1 thread on lines not shown                                            │ │
+│ │   ● bob · 2026-05-04 · resolved · outdated                               │ │
+│ │     on src/main/java/App.java line 5                                     │ │
+│ │   │ Rename this                                                          │ │
+╰─│                                                                          │─╯
+╭ │ M src/main/java/App.java +3 -2                                           │─╮
+│ │                                                                          │ │
+╰─│ ▌ src/main/java/App.java  +3 -2                                          │─╯
+╭ │ @@ -10,4 +10,5 @@ class App {                                            │─╮
+│ │      void run() {                                                        │ │
+│ │ -        old();                                                          │ │
+│ │ +        thing();                                                        │ │
+│ │ +        more();                                                         │ │
+│ │   ● bob · 2026-05-04                                                     │ │
+╰─│   │ Why more()?                                                          │─╯
+  │   ↳ alice · 2026-05-04                                                   │
+  │   │ It counts twice                                                      │
+  │      }                                                                   │
+  │ ↑↓ line · space range · c comment · tab commits · o browser · esc close  │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  line  space  range  c  comment  tab  commits  esc  close  q  quit ✓ 13:00

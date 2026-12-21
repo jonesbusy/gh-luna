@@ -34,6 +34,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
@@ -246,7 +247,21 @@ public final class AppModel {
          * @param conflicting the pull request when GitHub says it conflicts: the files that do are then found and
          *     reported through {@link #onConflicts}
          */
-        record LoadDiff(long requestId, RepoRef repo, int number, Optional<PullRequest> conflicting)
+        /**
+         * The changed files of a pull request, and beside them its review threads, answered with {@code threadsId}.
+         */
+        record LoadDiff(long requestId, RepoRef repo, int number, Optional<PullRequest> conflicting, long threadsId)
+                implements Effect {}
+
+        /** The review threads of a pull request, for one of its commits' diff or after a new comment. */
+        record LoadReviewThreads(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /**
+         * Posts a review comment at once, after Enter in its confirmation: on the lines of {@code at} in the diff at
+         * {@code commitId}.
+         */
+        record CommentOnPullDiff(
+                long requestId, RepoRef repo, int number, String commitId, PullClient.DiffLines at, String text)
                 implements Effect {}
 
         /** The commits of a pull request, reported through {@link #onCommits}. Read-only. */
@@ -1560,6 +1575,9 @@ public final class AppModel {
             case PullPopup.Body body ->
                 setPopup(Optional.of(body.with(body.edit().typed(text))));
             case PullPopup.Compose compose -> typing(compose.with(compose.edit().typed(text)));
+            case PullPopup.ReviewCompose compose
+            when compose.writing() ->
+                setPopup(Optional.of(compose.with(compose.edit().typed(text))));
             case PullPopup.Relations relations
             when relations.add().isPresent() -> {
                 PullPopup.Relations.Add add = relations.add().get();
@@ -1575,6 +1593,7 @@ public final class AppModel {
             case PullPopup.Title title -> titleCommand(title, command);
             case PullPopup.Body body -> bodyCommand(body, command);
             case PullPopup.Compose compose -> composeCommand(compose, command);
+            case PullPopup.ReviewCompose compose -> reviewComposeCommand(compose, command);
             case PullPopup.Labels labels -> labelsCommand(labels, command);
             case PullPopup.Diff diff ->
                 diffCommand(diff, command, true, this::setDiff, () -> setPopup(Optional.empty()));
@@ -1749,7 +1768,10 @@ public final class AppModel {
                         ? set.apply(diff.marked(OptionalInt.of(diff.cursor())))
                         : Effect.NONE;
             }
-            case CHANGE_SCOPE -> diff.commentable() ? composeOnCommit(diff, layout) : Effect.NONE;
+            case CHANGE_SCOPE ->
+                diff.commentable()
+                        ? composeOnCommit(diff, layout)
+                        : diff.reviewable() ? composeReview(diff, layout) : Effect.NONE;
             case EDIT_TITLE ->
                 ownNoteAt(diff, layout)
                         .map(comment -> setRepoPopup(Optional.of(RepoPopup.CommitCompose.editing(
@@ -1892,6 +1914,126 @@ public final class AppModel {
     }
 
     /**
+     * {@code c} in the diff of a pull request: a review comment on the line under the cursor, or on the range marked.
+     * It goes on the diff at the head of the pull request, or at the commit shown.
+     */
+    private Effect composeReview(PullPopup.Diff diff, DiffText.Layout layout) {
+        Optional<DiffText.Lines> lines = layout.lines(diff.cursor(), diff.mark());
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        Optional<String> commitId =
+                diff.commit().map(Commit::sha).or(() -> pull.head().map(PullRequest::headSha));
+        if (lines.isEmpty() || commitId.isEmpty()) {
+            return Effect.NONE;
+        }
+        return setPopup(
+                Optional.of(PullPopup.ReviewCompose.of(pull.popup().orElseThrow(), commitId.get(), lines.get())));
+    }
+
+    /**
+     * A review comment on lines of the diff: the keys edit it, Ctrl+S proposes it, Enter in the confirmation posts it.
+     * Esc with text asks once, then goes back to the diff as it was.
+     */
+    private Effect reviewComposeCommand(PullPopup.ReviewCompose compose, Command command) {
+        if (compose.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (compose.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> postReviewComment(compose);
+                case CLOSE_OVERLAY -> setPopup(Optional.of(compose.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        int width = AppView.bodyTextWidth(this.width);
+        int page = Math.max(1, AppView.readerRows(height) - 1);
+        TextEdit edit = compose.edit();
+        TextEdit next = switch (command) {
+            case MOVE_UP -> edit.up(width);
+            case MOVE_DOWN -> edit.down(width);
+            case PAGE_UP -> edit.up(width, page);
+            case PAGE_DOWN -> edit.down(width, page);
+            case FOLD -> edit.left();
+            case UNFOLD -> edit.right();
+            case HOME -> edit.home();
+            case END -> edit.end();
+            case BACKSPACE -> edit.backspace();
+            case DELETE -> edit.delete();
+            case OPEN -> edit.newline();
+            default -> null;
+        };
+        if (next != null) {
+            return setPopup(Optional.of(compose.with(next)));
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case SAVE ->
+                compose.text().isEmpty()
+                        ? setPopup(Optional.of(compose.withNote("Nothing to post: the comment is empty")))
+                        : setPopup(Optional.of(compose.withProposed(true)));
+            case CLOSE_OVERLAY ->
+                compose.text().isPresent() && !compose.discarding()
+                        ? setPopup(Optional.of(compose.askingToDiscard()))
+                        : setPopup(Optional.of(compose.back()));
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the confirmation of a review comment: the only place one is posted. */
+    private Effect postReviewComment(PullPopup.ReviewCompose compose) {
+        long id = nextId();
+        setPopup(Optional.of(compose.started(id)));
+        return new Effect.CommentOnPullDiff(
+                id,
+                state.open().repo(),
+                state.open().work().pull().orElseThrow().number(),
+                compose.commitId(),
+                compose.at(),
+                compose.text().orElseThrow());
+    }
+
+    /**
+     * GitHub made the review comment: the diff comes back as it was, and the review threads are read again to show it.
+     */
+    public Effect onReviewCommented(long requestId) {
+        OpenRepo open = state.open();
+        if (open == null
+                || !(open.work().pull().flatMap(PullScreen::popup).orElse(null)
+                        instanceof PullPopup.ReviewCompose compose)
+                || compose.running().filter(id -> id == requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setPopup(Optional.of(compose.back()));
+        Optional<PullPopup.Diff> shown = switch (compose.back()) {
+            case PullPopup.Diff diff -> Optional.of(diff);
+            case PullPopup.Commits commits -> commits.diff();
+            default -> Optional.empty();
+        };
+        Optional<Long> reading = shown.flatMap(PullPopup.Diff::threads).map(PullPopup.ReviewThreads::requestId);
+        if (reading.isEmpty()) {
+            return Effect.NONE;
+        }
+        updateDiff(
+                diff -> diff.threads()
+                        .filter(threads -> threads.requestId() == reading.get())
+                        .isPresent(),
+                diff -> diff.withThreads(diff.threads().orElseThrow().rereading(id)));
+        return new Effect.LoadReviewThreads(
+                id, open.repo(), open.work().pull().orElseThrow().number());
+    }
+
+    /** GitHub refused the review comment: the composer stays, with the reason, so nothing typed is lost. */
+    public void onReviewCommentRefused(long requestId, String message) {
+        OpenRepo open = state.open();
+        if (open != null
+                && open.work().pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.ReviewCompose compose
+                && compose.running().filter(id -> id == requestId).isPresent()) {
+            setPopup(Optional.of(compose.withNote(message)));
+        }
+    }
+
+    /**
      * The comment on a commit: the keys edit it, Ctrl+S proposes it, Enter in the confirmation posts it. Esc with text
      * asks once, then goes back to the diff as it was.
      */
@@ -2009,6 +2151,25 @@ public final class AppModel {
             case RepoPopup.File file -> file.blaming().flatMap(RepoPopup.Blaming::diff);
             default -> Optional.empty();
         };
+    }
+
+    /** The review threads of a pull request, for the diff that asked for them, the cursor staying on its line. */
+    public void onReviewThreads(long requestId, List<ReviewThread> threads) {
+        updateDiff(
+                diff -> diff.threads()
+                        .filter(read -> read.requestId() == requestId)
+                        .isPresent(),
+                diff -> keepingCursor(
+                        diff, diff.withThreads(diff.threads().orElseThrow().with(threads))));
+    }
+
+    public void onReviewThreadsFailure(long requestId, String message) {
+        updateDiff(
+                diff -> diff.threads()
+                        .filter(read -> read.requestId() == requestId)
+                        .isPresent(),
+                diff -> keepingCursor(
+                        diff, diff.withThreads(diff.threads().orElseThrow().failed(message))));
     }
 
     /**
@@ -2129,9 +2290,20 @@ public final class AppModel {
                 commits.chosen()
                         .map(commit -> {
                             long id = nextId();
-                            setPopup(Optional.of(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit)))));
-                            return (Effect)
-                                    new Effect.LoadCommitDiff(id, state.open().repo(), commit.sha());
+                            long threads = nextId();
+                            setPopup(Optional.of(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit)
+                                    .withThreads(PullPopup.ReviewThreads.reading(threads))))));
+                            RepoRef repo = state.open().repo();
+                            return (Effect) new Effect.Batch(List.of(
+                                    new Effect.LoadCommitDiff(id, repo, commit.sha()),
+                                    new Effect.LoadReviewThreads(
+                                            threads,
+                                            repo,
+                                            state.open()
+                                                    .work()
+                                                    .pull()
+                                                    .orElseThrow()
+                                                    .number())));
                         })
                         .orElse(Effect.NONE);
             case OPEN_BROWSER ->
@@ -2442,15 +2614,17 @@ public final class AppModel {
     /** The key v: the changed files, read from GitHub each time the diff opens. Nothing changes on GitHub. */
     private Effect openDiff() {
         long id = nextId();
+        long threads = nextId();
         PullScreen pull = state.open().work().pull().orElseThrow();
         Optional<PullRequest> conflicting = pull.head().filter(PullPlan::conflicts);
         PullPopup.Diff diff = conflicting
                 .map(head -> PullPopup.Diff.loading(id, head.base()))
-                .orElseGet(() -> PullPopup.Diff.loading(id));
+                .orElseGet(() -> PullPopup.Diff.loading(id))
+                .withThreads(PullPopup.ReviewThreads.reading(threads));
         updatePull(current -> current.withProposed(Optional.empty())
                 .withNote(Optional.empty())
                 .withPopup(Optional.of(diff)));
-        return new Effect.LoadDiff(id, state.open().repo(), pull.number(), conflicting);
+        return new Effect.LoadDiff(id, state.open().repo(), pull.number(), conflicting, threads);
     }
 
     /** Tab in the diff: the commits of the pull request, read from GitHub each time they open. */

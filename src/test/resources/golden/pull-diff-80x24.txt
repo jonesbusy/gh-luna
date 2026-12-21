@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ line · space range · tab commits · o browser · ←→ file · esc close    │ │
+│ │ ↑↓ line · space range · c comment · tab commits · o browser · esc close  │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  line  space  range  ←→  file  tab  commits  esc  close  q  quit   ✓ 13:00
+  ↑↓  line  space  range  c  comment  tab  commits  esc  close  q  quit ✓ 13:00

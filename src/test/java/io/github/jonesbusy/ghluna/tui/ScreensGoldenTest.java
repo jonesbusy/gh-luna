@@ -397,7 +397,8 @@ class ScreensGoldenTest {
         model.update(Command.MOVE_DOWN);
         assertGolden("pull-commits-80x24.txt", model, 80, 24);
 
-        AppModel.Effect.LoadCommitDiff diff = (AppModel.Effect.LoadCommitDiff) model.update(Command.OPEN);
+        AppModel.Effect.LoadCommitDiff diff =
+                Effects.find(model.update(Command.OPEN), AppModel.Effect.LoadCommitDiff.class);
         model.onDiff(
                 diff.requestId(),
                 List.of(new FileDiff("src/App.java", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-old\n+new"))));

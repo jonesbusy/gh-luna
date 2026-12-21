@@ -458,18 +458,6 @@ class CommitCommentsTest {
     }
 
     @Test
-    void aPullRequestsDiffTakesNoCommitComment() {
-        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
-        Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
-        model.onDiff(load.requestId(), List.of(FILE));
-        assertEquals(Effect.NONE, model.update(Command.CHANGE_SCOPE, 10, 80, 24));
-        assertInstanceOf(
-                PullPopup.Diff.class,
-                model.state().open().work().pull().orElseThrow().shownPopup().orElseThrow());
-        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("c", "comment")));
-    }
-
-    @Test
     void historyWithComments80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);

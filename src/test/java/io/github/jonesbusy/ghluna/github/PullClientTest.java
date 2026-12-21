@@ -1371,6 +1371,66 @@ class PullClientTest {
     }
 
     @Test
+    void reviewThreadsReadEachThreadWithItsCommentsAndState() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"pullRequest":{"reviewThreads":{
+                  "pageInfo":{"hasNextPage":false,"endCursor":null},
+                  "nodes":[
+                    {"id":"T1","path":"src/App.java","isResolved":true,"isOutdated":false,"diffSide":"RIGHT",
+                     "line":12,"startLine":10,"originalLine":12,
+                     "comments":{"nodes":[
+                       {"databaseId":5,"author":{"login":"bob"},"body":"Why?","createdAt":"2026-01-01T00:00:00Z",
+                        "originalCommit":{"oid":"abc123"}},
+                       {"databaseId":6,"author":null,"body":"Because","createdAt":"2026-01-02T00:00:00Z",
+                        "originalCommit":{"oid":"abc123"}}]}},
+                    {"id":"T2","path":"old.md","isResolved":false,"isOutdated":true,"diffSide":"LEFT",
+                     "line":null,"startLine":null,"originalLine":4,"comments":{"nodes":[]}}]}}}}}
+                """);
+        List<ReviewThread> threads = client(Optional.of(TOKEN)).reviewThreads(REPO, 42);
+        assertEquals(
+                new ReviewThread(
+                        "T1",
+                        "src/App.java",
+                        true,
+                        false,
+                        false,
+                        12,
+                        10,
+                        12,
+                        Optional.of("abc123"),
+                        List.of(
+                                new ReviewThread.Note(5, "bob", Instant.parse("2026-01-01T00:00:00Z"), "Why?"),
+                                new ReviewThread.Note(6, "", Instant.parse("2026-01-02T00:00:00Z"), "Because"))),
+                threads.get(0));
+        ReviewThread outdated = threads.get(1);
+        assertTrue(outdated.outdated());
+        assertTrue(outdated.left());
+        assertEquals(0, outdated.line());
+        assertEquals(4, outdated.originalLine());
+        assertTrue(outdated.commit().isEmpty());
+        assertTrue(lastBody.contains("\"number\":42"), lastBody);
+    }
+
+    @Test
+    void reviewCommentSendsTheLinesAndTheirSides() throws IOException {
+        String path = "/repos/octocat/gh-luna/pulls/42/comments";
+        reply("POST", path, 201, "{}");
+        client(Optional.of(TOKEN))
+                .reviewComment(REPO, 42, "abc123", new PullClient.DiffLines("src/App.java", false, 12, true, 10), "Hm");
+        assertEquals(List.of("POST " + path), requests);
+        assertEquals(
+                "{\"body\":\"Hm\",\"commit_id\":\"abc123\",\"path\":\"src/App.java\",\"line\":12,"
+                        + "\"side\":\"RIGHT\",\"start_line\":10,\"start_side\":\"LEFT\"}",
+                lastBody);
+
+        client(Optional.of(TOKEN))
+                .reviewComment(REPO, 42, "abc123", new PullClient.DiffLines("a.txt", true, 3, true, 0), "One");
+        assertEquals(
+                "{\"body\":\"One\",\"commit_id\":\"abc123\",\"path\":\"a.txt\",\"line\":3,\"side\":\"LEFT\"}",
+                lastBody);
+    }
+
+    @Test
     void labelsListsTheRepositorysLabelNames() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/labels", 200, """
                 [{"name":"bug","color":"d73a4a"},{"name":"needs review","color":"ededed"}]

@@ -284,7 +284,8 @@ public final class KeyMap {
             return deletion.get().proposed() ? CONFIRM_HINTS : List.of(new Hint("esc", "back"), new Hint("q", "quit"));
         }
         boolean marked = diff.filter(shown -> shown.mark().isPresent()).isPresent();
-        boolean comments = diff.filter(PullPopup.Diff::commentable).isPresent();
+        boolean comments =
+                diff.filter(shown -> shown.commentable() || shown.reviewable()).isPresent();
         List<Hint> result = new ArrayList<>();
         for (Hint hint : hints) {
             result.add(marked && hint.key().equals("esc") ? new Hint("esc", "drop range") : hint);
@@ -303,8 +304,8 @@ public final class KeyMap {
     public static final List<Hint> DIFF_HINTS = List.of(
             new Hint("↑↓", "line"),
             new Hint("space", "range"),
-            new Hint("←→", "file"),
             new Hint("tab", "commits"),
+            new Hint("←→", "file"),
             new Hint("o", "browser"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),

@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.ReviewThread;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -211,7 +212,14 @@ public final class DiffText {
      * comment on a line under that line.
      */
     public static Layout layout(PullPopup.Diff diff, int width, boolean onGitHub) {
-        return layout(diff.files().orElse(List.of()), diff.conflicts(), diff.comments(), width, onGitHub);
+        return layout(
+                diff.files().orElse(List.of()),
+                diff.conflicts(),
+                diff.comments(),
+                diff.threads(),
+                diff.commit().map(io.github.jonesbusy.ghluna.github.Commit::sha),
+                width,
+                onGitHub);
     }
 
     /** The last diff laid out, by its files and settings: each key press draws the screen again, the diff has not changed. */
@@ -219,6 +227,8 @@ public final class DiffText {
             List<FileDiff> files,
             Optional<PullPopup.Conflicts> conflicts,
             Optional<PullPopup.CommitComments> comments,
+            Optional<PullPopup.ReviewThreads> threads,
+            Optional<String> sha,
             int width,
             boolean onGitHub,
             Layout layout) {}
@@ -229,6 +239,8 @@ public final class DiffText {
             List<FileDiff> files,
             Optional<PullPopup.Conflicts> conflicts,
             Optional<PullPopup.CommitComments> comments,
+            Optional<PullPopup.ReviewThreads> threads,
+            Optional<String> sha,
             int width,
             boolean onGitHub) {
         Laid cached = last;
@@ -236,18 +248,20 @@ public final class DiffText {
                 && cached.files() == files
                 && cached.conflicts() == conflicts
                 && cached.comments() == comments
+                && cached.threads() == threads
+                && cached.sha().equals(sha)
                 && cached.width() == width
                 && cached.onGitHub() == onGitHub) {
             return cached.layout();
         }
-        Layout layout = laidOut(files, conflicts, comments, width, onGitHub);
-        last = new Laid(files, conflicts, comments, width, onGitHub, layout);
+        Layout layout = laidOut(files, conflicts, comments, threads, sha, width, onGitHub);
+        last = new Laid(files, conflicts, comments, threads, sha, width, onGitHub, layout);
         return layout;
     }
 
     private static Layout layout(
             List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, int width, boolean onGitHub) {
-        return layout(files, conflicts, Optional.empty(), width, onGitHub);
+        return layout(files, conflicts, Optional.empty(), Optional.empty(), Optional.empty(), width, onGitHub);
     }
 
     /**
@@ -258,18 +272,27 @@ public final class DiffText {
             List<FileDiff> files,
             Optional<PullPopup.Conflicts> conflicts,
             Optional<PullPopup.CommitComments> comments,
+            Optional<PullPopup.ReviewThreads> threads,
+            Optional<String> sha,
             int width,
             boolean onGitHub) {
         int room = Math.max(8, width);
         List<CommitComment> all =
                 comments.flatMap(PullPopup.CommitComments::comments).orElse(List.of());
         List<CommitComment> placed = new ArrayList<>();
-        Layout body = patches(files, conflicts, all, placed, room, onGitHub);
+        // The diff of one commit shows the threads started on it, at their lines as they were then
+        List<ReviewThread> talks = threads.flatMap(PullPopup.ReviewThreads::threads).orElse(List.of()).stream()
+                .filter(thread -> sha.isEmpty() || thread.commit().equals(sha))
+                .toList();
+        List<ReviewThread> talked = new ArrayList<>();
+        Layout body = patches(files, conflicts, new Talk(all, placed, talks, talked, sha.isPresent()), room, onGitHub);
         List<Row> rows = new ArrayList<>();
         Map<Integer, CommitComment> notes = new HashMap<>();
         conflicts.ifPresent(value -> conflictSummary(value, room, rows));
         comments.ifPresent(value -> commitComments(
                 value, all.stream().filter(comment -> !placed.contains(comment)).toList(), room, rows, notes));
+        threads.ifPresent(value -> reviewThreads(
+                value, talks.stream().filter(thread -> !talked.contains(thread)).toList(), room, rows));
         int head = rows.size();
         List<Optional<Anchor>> anchors = new ArrayList<>();
         fill(anchors, head);
@@ -286,13 +309,42 @@ public final class DiffText {
      * The index and the patches, each line comment of {@code comments} under its line; the ones placed are added to
      * {@code placed}.
      */
-    private static Layout patches(
-            List<FileDiff> files,
-            Optional<PullPopup.Conflicts> conflicts,
+    /**
+     * What is said on the lines of a diff, and what of it the patches placed under its line.
+     *
+     * @param original whether threads go at the line they started on, in the diff of one commit, rather than where
+     *     their line is in the pull request's diff now
+     */
+    private record Talk(
             List<CommitComment> comments,
             List<CommitComment> placed,
-            int room,
-            boolean onGitHub) {
+            List<ReviewThread> threads,
+            List<ReviewThread> talked,
+            boolean original) {
+
+        /** The comments and threads on {@code at}, shown under it. */
+        void under(Anchor at, int room, List<Row> rows, Map<Integer, CommitComment> notes) {
+            comments.stream()
+                    .filter(comment -> comment.place()
+                            .filter(place -> place.path().equals(at.path()) && place.position() == at.position())
+                            .isPresent())
+                    .forEach(comment -> {
+                        placed.add(comment);
+                        comment(comment, false, room, rows, notes);
+                    });
+            threads.stream()
+                    .filter(thread -> thread.path().equals(at.path())
+                            && thread.left() == (at.side() == Side.LEFT)
+                            && (original ? thread.originalLine() : thread.outdated() ? -1 : thread.line()) == at.line())
+                    .forEach(thread -> {
+                        talked.add(thread);
+                        thread(thread, false, room, rows);
+                    });
+        }
+    }
+
+    private static Layout patches(
+            List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, Talk talk, int room, boolean onGitHub) {
         List<Row> rows = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
         List<Optional<Anchor>> anchors = new ArrayList<>();
@@ -339,14 +391,7 @@ public final class DiffText {
                     rows.add(new Row(part, kind));
                     anchors.add(anchor);
                 });
-                anchor.ifPresent(at -> comments.stream()
-                        .filter(comment -> comment.place()
-                                .filter(place -> place.path().equals(at.path()) && place.position() == at.position())
-                                .isPresent())
-                        .forEach(comment -> {
-                            placed.add(comment);
-                            comment(comment, false, room, rows, notes);
-                        }));
+                anchor.ifPresent(at -> talk.under(at, room, rows, notes));
             }
         }
         fill(anchors, rows.size());
@@ -410,6 +455,88 @@ public final class DiffText {
         }
         for (int row = first; row < rows.size(); row++) {
             notes.put(row, comment);
+        }
+    }
+
+    /**
+     * The review threads that are on no line shown: outdated ones, or ones on a line out of the patches; or why GitHub
+     * did not give them. Nothing while they are read, so that the lines do not move twice.
+     */
+    private static void reviewThreads(
+            PullPopup.ReviewThreads threads, List<ReviewThread> unplaced, int room, List<Row> rows) {
+        int before = rows.size();
+        threads.failure().ifPresent(message -> note("Cannot read the review threads: " + message, room, rows));
+        if (!unplaced.isEmpty()) {
+            String count = unplaced.size() == 1 ? "1 thread" : unplaced.size() + " threads";
+            CommentText.split("▌ " + count + " on lines not shown", room)
+                    .forEach(part -> rows.add(new Row(part, Kind.FILE)));
+            unplaced.forEach(thread -> thread(thread, true, room, rows));
+        }
+        if (rows.size() > before) {
+            rows.add(new Row("", Kind.CONTEXT));
+        }
+    }
+
+    /**
+     * One review thread: its first comment under who wrote it, the lines it is on and whether it is resolved or
+     * outdated, then each reply.
+     *
+     * @param where whether to name its file and line: a thread shown above the files
+     */
+    private static void thread(ReviewThread thread, boolean where, int room, List<Row> rows) {
+        String lines = thread.startLine() > 0 && thread.startLine() != thread.line()
+                ? " · lines " + thread.startLine() + "–" + thread.line()
+                : "";
+        String state = (thread.resolved() ? " · resolved" : "") + (thread.outdated() ? " · outdated" : "");
+        int line = thread.line() > 0 ? thread.line() : thread.originalLine();
+        Optional<String> on = where
+                ? Optional.of(
+                        "    on " + thread.path() + (line > 0 ? (thread.left() ? " old line " : " line ") + line : ""))
+                : Optional.empty();
+        if (thread.comments().isEmpty()) {
+            CommentText.split("  ● (no comment)" + lines + state, room)
+                    .forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD)));
+            on.ifPresent(text ->
+                    CommentText.split(text, room).forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD))));
+            return;
+        }
+        for (int index = 0; index < thread.comments().size(); index++) {
+            ReviewThread.Note note = thread.comments().get(index);
+            boolean first = index == 0;
+            noteRows(
+                    first ? "  ● " : "  ↳ ",
+                    note.author(),
+                    note.createdAt(),
+                    first ? lines + state : "",
+                    first ? on : Optional.empty(),
+                    note.body(),
+                    room,
+                    rows);
+        }
+    }
+
+    /**
+     * One comment's rows: who wrote it, on which day and {@code tail}, then where it is when {@code on} says, then its
+     * text, each line marked.
+     */
+    private static void noteRows(
+            String head,
+            String author,
+            java.time.Instant at,
+            String tail,
+            Optional<String> on,
+            String text,
+            int room,
+            List<Row> rows) {
+        String day = at.atZone(ZoneOffset.UTC).toLocalDate().toString();
+        CommentText.split(head + (author.isBlank() ? "ghost" : author) + " · " + day + tail, room)
+                .forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD)));
+        on.ifPresent(where ->
+                CommentText.split(where, room).forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD))));
+        String body = text.replace("\r", "").strip();
+        for (String line : (body.isEmpty() ? "(no text)" : body).split("\n", -1)) {
+            CommentText.wrap(line.replace("\t", "    "), "  │ ", "  │ ", room)
+                    .forEach(part -> rows.add(new Row(part, Kind.COMMENT)));
         }
     }
 

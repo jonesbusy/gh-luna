@@ -387,7 +387,7 @@ class PullEditTest {
         Effect.LoadCommits load = (Effect.LoadCommits) model.update(Command.NEXT_TAB);
         model.onCommits(load.requestId(), commits());
         model.update(Command.MOVE_DOWN);
-        Effect.LoadCommitDiff diff = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        Effect.LoadCommitDiff diff = Effects.find(model.update(Command.OPEN), Effect.LoadCommitDiff.class);
         assertEquals("bbbbbbb222", diff.sha());
         model.onDiff(diff.requestId(), files());
         PullPopup.Commits commits = assertInstanceOf(
