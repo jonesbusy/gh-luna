@@ -692,6 +692,48 @@ public record PickerState(
      * keep the order of {@link #visible()}, so local clones come first.
      */
     public List<Row> rows() {
+        return Rows.of(this);
+    }
+
+    /**
+     * The last rows worked out, by what they depend on: the view, the hints and the keys offered each ask for them
+     * several times while one frame is drawn, and a move of the cursor or a mark changes none of it.
+     */
+    private static final class Rows {
+
+        private record Laid(PickerState state, List<Row> rows) {}
+
+        private static Laid last;
+
+        static synchronized List<Row> of(PickerState state) {
+            Laid laid = last;
+            if (laid != null && laid.state().sameRows(state)) {
+                return laid.rows();
+            }
+            List<Row> rows = state.laidOutRows();
+            last = new Laid(state, rows);
+            return rows;
+        }
+    }
+
+    /**
+     * Whether {@code other} has the same rows: the immutable lists and answers are compared by identity, the rest by
+     * value.
+     */
+    private boolean sameRows(PickerState other) {
+        return locals == other.locals
+                && remote.orElse(null) == other.remote.orElse(null)
+                && search == other.search
+                && current.equals(other.current)
+                && scope.equals(other.scope)
+                && owners.equals(other.owners)
+                && gone.equals(other.gone)
+                && filter.equals(other.filter)
+                && folded.equals(other.folded)
+                && sort == other.sort;
+    }
+
+    private List<Row> laidOutRows() {
         Map<String, List<Entry>> groups = new LinkedHashMap<>();
         for (Entry entry : visible()) {
             groups.computeIfAbsent(entry.group(), group -> new ArrayList<>()).add(entry);
