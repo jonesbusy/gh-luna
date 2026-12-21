@@ -2832,12 +2832,19 @@ public final class AppView {
         // A short terminal drops the blank lines first, so the text of the cursor's entry keeps its rows
         boolean airy = room >= AIRY_ROWS;
         int bodyLimit = Math.min(ENTRY_ROWS, room - (airy ? 2 : 1));
+        int rows = Math.max(1, room);
+        // Each entry takes a line at least, so one further than the tile's height from the cursor's cannot show: the
+        // lines laid out are a slice of the whole conversation's, and the window over them is the same
+        int first = Math.max(0, cursor - rows);
+        int last = Math.min(conversation.size(), cursor + rows + 1);
         List<Line> lines = new ArrayList<>();
-        failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+        if (first == 0) {
+            failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+        }
         int start = 0;
         int end = lines.size();
         List<Integer> heads = new ArrayList<>();
-        for (int index = 0; index < conversation.size(); index++) {
+        for (int index = first; index < last; index++) {
             if (airy && index > 0) {
                 lines.add(Line.from(Span.raw("")));
             }
@@ -2860,13 +2867,14 @@ public final class AppView {
         } else if (comments.get().isEmpty()) {
             after = Optional.of(line("No comments yet.", theme.label()));
         }
-        after.ifPresent(value -> {
-            if (airy && !conversation.isEmpty()) {
-                lines.add(Line.from(Span.raw("")));
-            }
-            lines.add(value);
-        });
-        int rows = Math.max(1, room);
+        if (last == conversation.size()) {
+            after.ifPresent(value -> {
+                if (airy && !conversation.isEmpty()) {
+                    lines.add(Line.from(Span.raw("")));
+                }
+                lines.add(value);
+            });
+        }
         List<Line> shown = lines.size() <= rows ? lines : entryWindow(lines, heads, start, end, rows);
         return List.of(fitted("Conversation", note, true, shown));
     }
