@@ -23,6 +23,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -216,7 +221,7 @@ class ReleasesClientTest {
     }
 
     @Test
-    void theTagsAReleaseUsesAreFoundOneByOneAndANotFoundMeansNone() throws IOException {
+    void theTagsAReleaseUsesAreFoundWithOneQuestionEachAndANotFoundMeansNone() throws IOException {
         replies.put("GET /repos/octocat/gh-luna/releases/tags/v1.1.0", new Reply(200, "{\"id\":7}"));
         replies.put("GET /repos/octocat/gh-luna/releases/tags/release%2F2.0", new Reply(200, "{\"id\":8}"));
 
@@ -233,6 +238,36 @@ class ReleasesClientTest {
 
         IOException failure = assertThrows(IOException.class, () -> client().releasedTags(REPO, List.of("v1.1.0")));
         assertTrue(failure.getMessage().contains("Server Error"), failure.getMessage());
+    }
+
+    @Test
+    void theTagsAreAskedSideBySideAndTheFirstFailureInTheirOrderIsTheOneSaid() throws Exception {
+        // Each answer waits for the other question: asked one after the other, both would fail with a time out
+        CyclicBarrier both = new CyclicBarrier(2);
+        server.stop(0);
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/", exchange -> {
+            boolean met;
+            try {
+                both.await(5, TimeUnit.SECONDS);
+                met = true;
+            } catch (InterruptedException | BrokenBarrierException | TimeoutException alone) {
+                met = false;
+            }
+            String tag = exchange.getRequestURI().getPath().replaceAll(".*/", "");
+            byte[] bytes = ("{\"message\":\"" + (met ? "Failed " + tag : "Asked alone") + "\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(500, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client().releasedTags(REPO, List.of("v2.0.0", "v1.0.0")));
+        assertTrue(failure.getMessage().contains("Failed v2.0.0"), failure.getMessage());
     }
 
     @Test

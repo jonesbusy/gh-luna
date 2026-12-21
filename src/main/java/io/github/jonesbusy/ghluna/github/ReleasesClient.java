@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -236,23 +237,39 @@ public class ReleasesClient {
     }
 
     /**
-     * Blocking. The tags among {@code names} that a published release uses, in the order given. GitHub answers
-     * 404 for a tag no release has.
+     * Blocking. The tags among {@code names} that a published release uses, in the order given, asked side by side,
+     * {@link GitHubHttp#MAX_CONCURRENT} at most at once. GitHub answers 404 for a tag no release has.
      */
     public List<String> releasedTags(RepoRef repo, List<String> names) throws IOException {
         Token token = http.token();
+        Semaphore slots = new Semaphore(GitHubHttp.MAX_CONCURRENT);
         List<String> released = new ArrayList<>();
-        for (String name : names) {
-            String path = "/repos/" + repo.fullName() + "/releases/tags/" + GitHubHttp.segment(name);
-            GitHubHttp.Response response =
-                    http.exchange(token, "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
-            if (response.ok()) {
-                released.add(name);
-            } else if (response.status() != 404) {
-                throw GitHubHttp.failure(response, path);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<GitHubHttp.Response>> answers = names.stream()
+                    .map(name -> pool.submit(() -> GitHubHttp.limited(
+                            slots,
+                            () -> http.exchange(
+                                    token,
+                                    "GET",
+                                    tagPath(repo, name),
+                                    Optional.empty(),
+                                    Map.of(),
+                                    GitHubHttp.TIMEOUT))))
+                    .toList();
+            for (int index = 0; index < names.size(); index++) {
+                GitHubHttp.Response response = GitHubHttp.join(answers.get(index));
+                if (response.ok()) {
+                    released.add(names.get(index));
+                } else if (response.status() != 404) {
+                    throw GitHubHttp.failure(response, tagPath(repo, names.get(index)));
+                }
             }
         }
         return released;
+    }
+
+    private static String tagPath(RepoRef repo, String name) {
+        return "/repos/" + repo.fullName() + "/releases/tags/" + GitHubHttp.segment(name);
     }
 
     static Release release(RepoRef repo, JsonNode node, OptionalLong latest) {
