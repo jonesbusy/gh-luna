@@ -103,6 +103,7 @@ class PullClientTest {
         reply("GET", PULL, 200, """
                 {"number":42,"title":"Add the thing","state":"open","merged_at":null,"draft":false,
                  "mergeable":true,"mergeable_state":"blocked","user":{"login":"alice"},
+                 "author_association":"FIRST_TIME_CONTRIBUTOR",
                  "head":{"ref":"feature","sha":"abc123"},"base":{"ref":"main","repo":{"permissions":{"admin":true}}},
                  "html_url":"https://github.com/octocat/gh-luna/pull/42",
                  "labels":[{"name":"bug"},{"name":"performance"}]}""");
@@ -125,6 +126,7 @@ class PullClientTest {
         assertEquals(42, pull.number());
         assertEquals("Add the thing", pull.title());
         assertEquals("alice", pull.author());
+        assertEquals(Association.FIRST_TIME_CONTRIBUTOR, pull.association());
         assertEquals(WorkItem.State.OPEN, pull.state());
         assertEquals("feature", pull.head());
         assertEquals("abc123", pull.headSha());

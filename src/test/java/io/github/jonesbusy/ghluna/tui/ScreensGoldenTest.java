@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -191,6 +192,28 @@ class ScreensGoldenTest {
     @Test
     void pullRequest80x24() throws IOException {
         assertGolden("pull-80x24.txt", PullFixtures.openPull(readyPull()), 80, 24);
+    }
+
+    /** The author's badge follows their login, in brackets so it reads without colour. */
+    @Test
+    void pullRequestFromAFirstTimeContributor80x24() throws IOException {
+        assertGolden(
+                "pull-first-time-contributor-80x24.txt",
+                PullFixtures.openPull(fromAn(Association.FIRST_TIME_CONTRIBUTOR)),
+                80,
+                24);
+    }
+
+    @Test
+    void pullRequestFromAMember80x24() throws IOException {
+        assertGolden("pull-member-80x24.txt", PullFixtures.openPull(fromAn(Association.MEMBER)), 80, 24);
+    }
+
+    private static PullDetail fromAn(Association association) {
+        return PullFixtures.withComments(
+                PullFixtures.clean().withAssociation(association),
+                List.of(PullFixtures.comment("dave", "Looks good to me\nthanks", "2026-12-12T09:00:00Z")),
+                List.of());
     }
 
     /** The pull request has arrived with its labels; reviews, checks and comments each say they are on their way. */

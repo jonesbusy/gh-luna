@@ -276,6 +276,11 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 
 ## Pull requests
 
+- **Author's association:** the pull request screen follows the author's login with their relationship to the
+  repository, as GitHub's badge words it: `(First-time contributor)`, `(First-time GitHub contributor)`,
+  `(Contributor)`, `(Collaborator)`, `(Member)` or `(Owner)`. A first-time contributor stands out in the warning
+  colour, so their change gets a closer look; the brackets keep it readable without colour. Nothing shows for an
+  author GitHub knows no relationship for. It comes with the pull request, without another call.
 - **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes, the checks of its head
   commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
   description, and every conversation comment and diff comment, so the tile counts them all. The description and
