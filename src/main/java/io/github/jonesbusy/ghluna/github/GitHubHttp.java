@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +33,7 @@ import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The REST calls the GitHub client library does not make well: one place builds the request, maps a 401 to {@link
@@ -206,7 +209,7 @@ final class GitHubHttp {
      */
     JsonNode newest(String path, int perPage, int maxPages) throws IOException {
         String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
-        Response answer = exchange(token(), "GET", first, Optional.empty(), Map.of(), TIMEOUT);
+        Response answer = get(first);
         if (!answer.ok()) {
             throw failure(answer, first);
         }
@@ -235,7 +238,7 @@ final class GitHubHttp {
      */
     JsonNode every(String path, String field, int perPage, int maxPages) throws IOException {
         String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
-        Response answer = exchange(token(), "GET", first, Optional.empty(), Map.of(), TIMEOUT);
+        Response answer = get(first);
         if (!answer.ok()) {
             throw failure(answer, first);
         }
@@ -283,8 +286,23 @@ final class GitHubHttp {
         }
     }
 
+    /** A name as one path segment: a space, a slash or a colon would otherwise change the path. */
+    static String segment(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    /** A path whose parts are each encoded, the slashes between them kept. Empty trailing parts are dropped. */
+    static String segments(String path) {
+        return Arrays.stream(path.split("/")).map(GitHubHttp::segment).collect(Collectors.joining("/"));
+    }
+
+    /** Blocking. A plain GET of {@code path} with the current token, whatever its status. */
+    Response get(String path) throws IOException {
+        return exchange(token(), "GET", path, Optional.empty(), Map.of(), TIMEOUT);
+    }
+
     /** The answer of a call run on another thread, with its own exception, so callers see what a direct call throws. */
-    private static <T> T join(Future<T> future) throws IOException {
+    static <T> T join(Future<T> future) throws IOException {
         try {
             return future.get();
         } catch (InterruptedException e) {
@@ -340,7 +358,7 @@ final class GitHubHttp {
      * nothing at {@code path} (404 or 410).
      */
     Optional<Tail> download(String path, int maxLines) throws IOException {
-        Response answer = exchange(token(), "GET", path, Optional.empty(), Map.of(), TIMEOUT);
+        Response answer = get(path);
         if (answer.status() == 404 || answer.status() == 410) {
             return Optional.empty();
         }
@@ -403,6 +421,15 @@ final class GitHubHttp {
     static IOException failure(Response response, String path) {
         String message = response.message();
         return new IOException(message.isEmpty() ? statusOf(response, path) : message);
+    }
+
+    /** A search GitHub refused: {@link SearchLimited} when its rate limit ran out, else {@link #listFailure}. */
+    static IOException searchFailure(Response response, String path) {
+        if ((response.status() == 403 || response.status() == 429)
+                && response.limitResetAt().isPresent()) {
+            return new SearchLimited(response.limitResetAt().get());
+        }
+        return listFailure(response, path);
     }
 
     /** GitHub's reason with the status and the path: for a list that could not be read, where a bare reason is vague. */

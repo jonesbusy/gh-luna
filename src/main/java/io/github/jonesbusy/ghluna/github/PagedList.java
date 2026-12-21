@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -193,7 +192,7 @@ final class PagedList {
             for (Future<JsonNode> page : asked) {
                 JsonNode body;
                 try {
-                    body = answer(page);
+                    body = GitHubHttp.join(page);
                 } catch (IOException | RuntimeException failure) {
                     if (bodies.isEmpty()) {
                         throw failure;
@@ -216,24 +215,6 @@ final class PagedList {
     /** The saved copy of a page, when there is one. */
     private static Optional<ListCache.Entry> savedPage(List<ListCache.Entry> saved, int page) {
         return page <= saved.size() ? Optional.ofNullable(saved.get(page - 1)) : Optional.empty();
-    }
-
-    /** A page read on another thread, with the exception a direct read throws. */
-    private static JsonNode answer(Future<JsonNode> page) throws IOException {
-        try {
-            return page.get();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException("The request to GitHub was interrupted", interrupted);
-        } catch (ExecutionException failure) {
-            if (failure.getCause() instanceof IOException io) {
-                throw io;
-            }
-            if (failure.getCause() instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IOException(failure.getCause());
-        }
     }
 
     /**

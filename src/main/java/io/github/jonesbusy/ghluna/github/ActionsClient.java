@@ -15,7 +15,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
@@ -23,7 +22,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /**
  * GitHub Actions of one repository: its workflows, their recent runs, the jobs and steps of a run, and the log of a
@@ -328,9 +326,7 @@ public class ActionsClient {
         if (workflow.path().isBlank()) {
             return Optional.empty();
         }
-        String path = Arrays.stream(workflow.path().split("/"))
-                .map(part -> URLEncoder.encode(part, StandardCharsets.UTF_8).replace("+", "%20"))
-                .collect(Collectors.joining("/"));
+        String path = GitHubHttp.segments(workflow.path());
         JsonNode file = http.send("GET", base + "/contents/" + path, Optional.empty());
         String content =
                 new String(Base64.getMimeDecoder().decode(file.path("content").asText("")), StandardCharsets.UTF_8);

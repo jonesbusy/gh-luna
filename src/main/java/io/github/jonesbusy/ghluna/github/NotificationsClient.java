@@ -14,7 +14,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -63,8 +62,7 @@ public class NotificationsClient {
      */
     public List<Notification> list(boolean all) throws IOException {
         String path = "/notifications?all=" + all + "&per_page=" + LIMIT;
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response = http.get(path);
         if (response.status() == 403 || response.status() == 404) {
             throw new InboxRefused(refusal(response.message()));
         }

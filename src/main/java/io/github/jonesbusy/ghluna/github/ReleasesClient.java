@@ -243,8 +243,7 @@ public class ReleasesClient {
         Token token = http.token();
         List<String> released = new ArrayList<>();
         for (String name : names) {
-            String path = "/repos/" + repo.fullName() + "/releases/tags/"
-                    + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+            String path = "/repos/" + repo.fullName() + "/releases/tags/" + GitHubHttp.segment(name);
             GitHubHttp.Response response =
                     http.exchange(token, "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
             if (response.ok()) {
