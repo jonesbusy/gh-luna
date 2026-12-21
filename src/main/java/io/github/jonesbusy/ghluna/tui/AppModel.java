@@ -9534,6 +9534,7 @@ public final class AppModel {
     }
 
     public void onPullHead(long requestId, PullRequest head) {
+        Optional<PullRequest> before = state.open().work().pull().flatMap(PullScreen::head);
         updatePullPart(head.number(), pull -> pull.withHead(requestId, head));
         if (state.open()
                 .work()
@@ -9543,8 +9544,49 @@ public final class AppModel {
                 .isPresent()) {
             showOnDashboard(
                     head.number(),
-                    item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors()));
+                    item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors())
+                            .withAssignees(head.assignees()));
+            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
+                movedOnDashboard(head.number(), old.assignees(), head.assignees());
+                askedOnDashboard(head.number(), old.reviewRequests(), head.reviewRequests());
+            });
         }
+    }
+
+    /**
+     * The user's place in the assigned tile follows a fresh read of the item on screen, as i and u move it: I changes
+     * the assignees, and GitHub's search behind the dashboard takes a while to see it.
+     */
+    private void movedOnDashboard(int number, List<String> before, List<String> now) {
+        state.picker().login().ifPresent(login -> {
+            boolean assigned = now.stream().anyMatch(login::equalsIgnoreCase);
+            if (assigned != before.stream().anyMatch(login::equalsIgnoreCase)) {
+                setDashboard(changedOnDashboard(
+                        state.dashboard(),
+                        state.open().repo(),
+                        number,
+                        assigned ? PullOperation.ASSIGN : PullOperation.UNASSIGN));
+            }
+        });
+    }
+
+    /** The review tile follows a fresh read of the pull request on screen, once Q asked the user or stopped asking. */
+    private void askedOnDashboard(int number, List<String> before, List<String> now) {
+        state.picker().login().ifPresent(login -> {
+            boolean asked = now.stream().anyMatch(login::equalsIgnoreCase);
+            if (asked == before.stream().anyMatch(login::equalsIgnoreCase)) {
+                return;
+            }
+            // A pull request no tile shows yet joins with its row of the repository's list
+            RepoRef repo = state.open().repo();
+            Stream.concat(
+                            Arrays.stream(Dashboard.Group.values())
+                                    .flatMap(group -> state.dashboard().allRows(group).stream()),
+                            state.open().work().pulls().allRows().stream())
+                    .filter(item -> item.number() == number && item.repo().equals(repo))
+                    .findFirst()
+                    .ifPresent(item -> setDashboard(state.dashboard().withRequested(item, asked)));
+        });
     }
 
     /**
@@ -9878,6 +9920,7 @@ public final class AppModel {
     }
 
     public void onIssueHead(long requestId, Issue head) {
+        Optional<Issue> before = state.open().work().issue().flatMap(IssueScreen::head);
         updateIssuePart(head.number(), issue -> issue.withHead(requestId, head));
         if (state.open()
                 .work()
@@ -9887,7 +9930,10 @@ public final class AppModel {
                 .isPresent()) {
             showOnDashboard(
                     head.number(),
-                    item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors()));
+                    item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors())
+                            .withAssignees(head.assignees()));
+            before.filter(old -> old.number() == head.number())
+                    .ifPresent(old -> movedOnDashboard(head.number(), old.assignees(), head.assignees()));
         }
     }
 
