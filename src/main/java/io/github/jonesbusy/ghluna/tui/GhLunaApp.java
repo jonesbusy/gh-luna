@@ -889,59 +889,68 @@ public final class GhLunaApp extends ToolkitApp {
                 return;
             }
         }
-        RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
-        post(() -> model.onRepoInfo(load.requestId(), info));
-        if (info instanceof RepoInfo.Details) {
-            // After the facts, so a fork shows at once; the topics read apart, and their failure only leaves them
-            // unread
-            try {
-                List<String> topics = infos.topics(load.repo());
-                post(() -> model.onRepoTopics(load.requestId(), topics));
-            } catch (IOException | RuntimeException ignored) {
-                // The overview keeps saying the topics are unread
-            }
-            try {
-                RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
-                post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
-            } catch (IOException | RuntimeException ignored) {
-                post(() -> model.onRepoWatchUnknown(load.requestId()));
+        // The clone is read beside GitHub's facts: its answers do not depend on them
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            load.path().ifPresent(path -> pool.submit(() -> readClone(load.requestId(), path)));
+            RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
+            post(() -> model.onRepoInfo(load.requestId(), info));
+            if (info instanceof RepoInfo.Details) {
+                // After the facts, so a fork shows at once; the topics and the licence read side by side, and their
+                // failure only leaves them unread
+                pool.submit(() -> {
+                    try {
+                        List<String> topics = infos.topics(load.repo());
+                        post(() -> model.onRepoTopics(load.requestId(), topics));
+                    } catch (IOException | RuntimeException ignored) {
+                        // The overview keeps saying the topics are unread
+                    }
+                });
+                pool.submit(() -> {
+                    try {
+                        RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
+                        post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
+                    } catch (IOException | RuntimeException ignored) {
+                        post(() -> model.onRepoWatchUnknown(load.requestId()));
+                    }
+                });
             }
         }
-        load.path().ifPresent(path -> {
-            // Fetch first so ahead and behind count against GitHub now
-            // A failed fetch is shown, and the local state is still read
-            try {
-                git.fetch(path);
-            } catch (IOException | RuntimeException failure) {
-                String message = "Could not fetch from GitHub: " + messageOf(failure);
-                post(() -> model.onRepoFailure(load.requestId(), message));
-            }
-            Set<String> deleted = Set.of();
-            try {
-                GitStatus status = git.status(path);
-                deleted = Set.copyOf(status.deleted());
-                post(() -> model.onGitStatus(load.requestId(), status));
-            } catch (IOException | RuntimeException failure) {
-                String message = "Could not read the clone: " + messageOf(failure);
-                post(() -> model.onRepoFailure(load.requestId(), message));
-            }
-            List<String> files;
-            try {
-                files = git.files(path);
-                List<String> listed = files;
-                post(() -> model.onFiles(load.requestId(), listed));
-            } catch (IOException | RuntimeException failure) {
-                String message = "Could not list the files: " + messageOf(failure);
-                post(() -> model.onRepoFailure(load.requestId(), message));
-                post(() -> model.onLocalReadmeFailure(load.requestId(), message));
-                return;
-            }
-            Set<String> gone = deleted;
-            readLocalReadme(
-                    load.requestId(),
-                    path,
-                    files.stream().filter(file -> !gone.contains(file)).toList());
-        });
+    }
+
+    /** The clone's git status, files and README, after a fetch so ahead and behind count against GitHub now. */
+    private void readClone(long requestId, Path path) {
+        // A failed fetch is shown, and the local state is still read
+        try {
+            git.fetch(path);
+        } catch (IOException | RuntimeException failure) {
+            String message = "Could not fetch from GitHub: " + messageOf(failure);
+            post(() -> model.onRepoFailure(requestId, message));
+        }
+        Set<String> deleted = Set.of();
+        try {
+            GitStatus status = git.status(path);
+            deleted = Set.copyOf(status.deleted());
+            post(() -> model.onGitStatus(requestId, status));
+        } catch (IOException | RuntimeException failure) {
+            String message = "Could not read the clone: " + messageOf(failure);
+            post(() -> model.onRepoFailure(requestId, message));
+        }
+        List<String> files;
+        try {
+            files = git.files(path);
+            List<String> listed = files;
+            post(() -> model.onFiles(requestId, listed));
+        } catch (IOException | RuntimeException failure) {
+            String message = "Could not list the files: " + messageOf(failure);
+            post(() -> model.onRepoFailure(requestId, message));
+            post(() -> model.onLocalReadmeFailure(requestId, message));
+            return;
+        }
+        Set<String> gone = deleted;
+        readLocalReadme(
+                requestId,
+                path,
+                files.stream().filter(file -> !gone.contains(file)).toList());
     }
 
     /**
