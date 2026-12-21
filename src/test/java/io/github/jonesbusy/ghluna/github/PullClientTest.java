@@ -609,6 +609,22 @@ class PullClientTest {
     }
 
     @Test
+    void theTeamsAreReadPastTheFirstPageWhichIsAskedOnce() throws IOException {
+        String teams = "/repos/octocat/gh-luna/teams";
+        reply("GET", teams + "?per_page=100", 200, "[{\"slug\":\"core\"}]");
+        reply("GET", teams + "?per_page=100&page=2", 200, "[{\"slug\":\"docs\"}]");
+        links.put(
+                "GET " + teams,
+                "<http://127.0.0.1" + teams + "?per_page=100&page=2>; rel=\"next\", <http://127.0.0.1" + teams
+                        + "?per_page=100&page=2>; rel=\"last\"");
+
+        assertEquals(
+                List.of("octocat/core", "octocat/docs"),
+                client(Optional.of(TOKEN)).reviewerTeams(REPO));
+        assertEquals(List.of("GET " + teams, "GET " + teams), requests);
+    }
+
+    @Test
     void aRepositoryWhoseTeamsGitHubDoesNotListHasNone() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/teams", 403, "{\"message\":\"Must have admin rights\"}");
 

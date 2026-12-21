@@ -651,19 +651,16 @@ public class PullClient {
      */
     public List<String> reviewerTeams(RepoRef repo) throws IOException {
         String path = "/repos/" + repo.fullName() + "/teams";
-        // One team tells whether GitHub lists them to this user at all, before every page is asked
-        GitHubHttp.Response probe = http.exchange(
-                http.token(), "GET", path + "?per_page=1", Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
-        if (probe.status() == 403 || probe.status() == 404) {
+        // The first page tells whether GitHub lists them to this user at all, before the others are asked
+        String first = GitHubHttp.firstPage(path, PAGE_LIMIT);
+        GitHubHttp.Response answer = http.get(first);
+        if (answer.status() == 403 || answer.status() == 404) {
             return List.of();
         }
-        if (!probe.ok()) {
-            throw GitHubHttp.failure(probe, path);
+        if (!answer.ok()) {
+            throw GitHubHttp.failure(answer, path);
         }
-        if (probe.json().isEmpty()) {
-            return List.of();
-        }
-        JsonNode teams = http.every(path, PAGE_LIMIT, ASSIGNEE_PAGES);
+        JsonNode teams = http.every(first, answer, "", ASSIGNEE_PAGES);
         List<String> names = new ArrayList<>();
         teams.forEach(team -> {
             String slug = text(team, "slug");

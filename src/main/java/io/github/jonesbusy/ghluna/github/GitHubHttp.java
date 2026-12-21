@@ -208,7 +208,7 @@ final class GitHubHttp {
      * that the newest are never the ones left out.
      */
     JsonNode newest(String path, int perPage, int maxPages) throws IOException {
-        String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
+        String first = firstPage(path, perPage);
         Response answer = get(first);
         if (!answer.ok()) {
             throw failure(answer, first);
@@ -237,11 +237,24 @@ final class GitHubHttp {
      * its {@code field} ({@code workflows}, {@code jobs}), or the page itself when {@code field} is empty.
      */
     JsonNode every(String path, String field, int perPage, int maxPages) throws IOException {
-        String first = path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
+        String first = firstPage(path, perPage);
         Response answer = get(first);
         if (!answer.ok()) {
             throw failure(answer, first);
         }
+        return every(first, answer, field, maxPages);
+    }
+
+    /** The address of the first page of {@code path}, {@code perPage} entries a page. */
+    static String firstPage(String path, int perPage) {
+        return path + (path.contains("?") ? "&" : "?") + "per_page=" + perPage;
+    }
+
+    /**
+     * Blocking. As {@link #every(String, String, int, int)}, from the successful {@code answer} already read for
+     * {@code first}: only the pages after it are asked.
+     */
+    JsonNode every(String first, Response answer, String field, int maxPages) throws IOException {
         int last = Math.min(answer.link().map(GitHubHttp::lastPage).orElse(1), maxPages);
         ArrayNode all = JSON.createArrayNode();
         entries(answer.json(), field).forEach(all::add);
