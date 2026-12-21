@@ -2437,20 +2437,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = review.edit();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         if (next != null) {
             return setPopup(Optional.of(review.with(next)));
         }
@@ -2787,20 +2774,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         if (next != null) {
             return setPopup(Optional.of(compose.with(next)));
         }
@@ -2950,20 +2924,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         if (next != null) {
             return setRepoPopup(Optional.of(compose.with(next)));
         }
@@ -6583,20 +6544,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.newIssueRows(height));
         TextEdit edit = message.body();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         return Optional.ofNullable(next).map(message::withBody);
     }
 
@@ -10125,6 +10073,24 @@ public final class AppModel {
 
     private void setInbox(Inbox inbox) {
         state = state.withInbox(inbox);
+    }
+
+    /** A key that edits a text of several lines, or null for another key. Enter starts a new line. */
+    private static TextEdit edited(TextEdit edit, Command command, int width, int page) {
+        return switch (command) {
+            case MOVE_UP -> edit.up(width);
+            case MOVE_DOWN -> edit.down(width);
+            case PAGE_UP -> edit.up(width, page);
+            case PAGE_DOWN -> edit.down(width, page);
+            case FOLD -> edit.left();
+            case UNFOLD -> edit.right();
+            case HOME -> edit.home();
+            case END -> edit.end();
+            case BACKSPACE -> edit.backspace();
+            case DELETE -> edit.delete();
+            case OPEN -> edit.newline();
+            default -> null;
+        };
     }
 
     /** The text without its last character, a whole code point so an emoji goes at once. Not empty. */

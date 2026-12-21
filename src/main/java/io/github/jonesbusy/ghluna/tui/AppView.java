@@ -5464,13 +5464,7 @@ public final class AppView {
                 .flatMap(choice -> pull.detail().map(detail -> PullPlan.question(detail, choice)))
                 .ifPresent(question ->
                         wrap(questionLine(question), inner - 1).forEach(row -> rows.add(lineElement(padded(row)))));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" choose   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" confirm   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("choose", "confirm")));
         String title = pull.head()
                 .map(request -> " Merge #" + request.number() + " into " + request.base() + " ")
                 .orElse(" Merge ");
@@ -5485,6 +5479,17 @@ public final class AppView {
      * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
      * Enter proposes the row under the cursor, and the confirmation names it.
      */
+    /** The keys of a dialog that picks one of its rows: move, take it, or cancel. */
+    private Line chooseKeys(String move, String enter) {
+        return padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" " + move + "   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" " + enter + "   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())));
+    }
+
     private Element moderateDialog(PullPopup.Moderate moderate, DetailScreen detail, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
@@ -5511,13 +5516,7 @@ public final class AppView {
                     selectable(List.of(marker(selected), Span.styled(choice.label(), style)), selected, inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" choose   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("choose", "select")));
         String what = comment.inline() ? " Diff comment" : " Comment";
         return dialog(what + " on #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
@@ -5621,13 +5620,7 @@ public final class AppView {
                     inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" effort   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("effort", "select")));
         return dialog(" Copilot review of #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -5649,13 +5642,7 @@ public final class AppView {
                     List.of(marker(selected), Span.raw(PullPopup.Lock.label(choices.get(index)))), selected, inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" reason   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("reason", "select")));
         return dialog(" Lock the conversation of #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -5690,13 +5677,7 @@ public final class AppView {
                     inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" method   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("method", "select")));
         return dialog(" Update the branch of #" + pull.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -5917,13 +5898,7 @@ public final class AppView {
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" template   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("template", "select")));
         return dialog(" " + newIssueTitle(issue, repo) + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
