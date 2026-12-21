@@ -459,6 +459,7 @@ public record AppState(
                         || popup instanceof PullPopup.Body
                         || popup instanceof PullPopup.Compose
                         || popup instanceof PullPopup.ReviewCompose compose && compose.writing()
+                        || popup instanceof PullPopup.Review review && review.writing()
                         || popup instanceof PullPopup.Relations relations && relations.writing())
                 .isPresent();
     }

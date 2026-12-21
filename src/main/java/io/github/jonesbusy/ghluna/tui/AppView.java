@@ -52,12 +52,14 @@ import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
@@ -4240,7 +4242,16 @@ public final class AppView {
                     if (compose.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
                     }
-                    yield compose.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.COMPOSE_HINTS;
+                    if (compose.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield compose.reviewable() ? KeyMap.REVIEW_COMPOSE_HINTS : KeyMap.COMPOSE_HINTS;
+                }
+                case PullPopup.Review review -> {
+                    if (review.proposed()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    yield review.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.REVIEW_HINTS;
                 }
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
                 case PullPopup.Diff diff -> diffHints(width, KeyMap.DIFF_HINTS, Optional.of(diff));
@@ -4950,6 +4961,7 @@ public final class AppView {
             case PullPopup.Compose compose -> composeDialog(compose, detail, width, height);
             // Only a pull request has a diff to comment on
             case PullPopup.ReviewCompose compose -> reviewComposeDialog(compose, (PullScreen) detail, width, height);
+            case PullPopup.Review review -> reviewDialog(review, (PullScreen) detail, width, height);
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
@@ -5025,15 +5037,34 @@ public final class AppView {
                 if (!draft.extras().isEmpty()) {
                     question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
                 }
+            } else if (work.pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.Review review
+                    && review.proposed()) {
+                PullScreen pull = work.pull().get();
+                int count = pull.pending().size();
+                question.add(questionLine("Send your review of pull request #" + pull.number() + ": "
+                        + review.event().words()
+                        + (count == 0 ? "" : ", with " + plural(String.valueOf(count), "line comment"))
+                        + "? Everyone who can read the pull request sees it."));
+                review.text()
+                        .ifPresent(text -> question.add(line(
+                                "\u201c" + text.lines().findFirst().orElse("") + (text.contains("\n") ? " …" : "")
+                                        + "\u201d",
+                                theme.label())));
+                danger = review.event() == ReviewEvent.REQUEST_CHANGES;
             } else if (work.pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.ReviewCompose compose
                     && compose.proposed()) {
                 PullScreen pull = work.pull().get();
                 question.add(questionLine(
                         compose.editing().isPresent()
                                 ? "Save your edit of the review comment in pull request #" + pull.number() + "?"
-                                : "Comment on " + compose.lines().orElseThrow().words()
-                                        + reviewedCommit(compose, pull) + " in pull request #" + pull.number()
-                                        + "? It is posted at once, on its own, not as part of a review."));
+                                : compose.replying().isPresent()
+                                        ? "Reply in the thread on "
+                                                + threadPlace(compose.replying().get()) + " in pull request #"
+                                                + pull.number() + "? It is posted at once."
+                                        : "Comment on "
+                                                + compose.lines().orElseThrow().words()
+                                                + reviewedCommit(compose, pull) + " in pull request #" + pull.number()
+                                                + "? It is posted at once, on its own, not as part of a review."));
                 String first = compose.text().orElse("").lines().findFirst().orElse("");
                 question.add(line(
                         "\u201c" + first + (compose.text().orElse("").contains("\n") ? " …" : "") + "\u201d",
@@ -5060,6 +5091,53 @@ public final class AppView {
                 }
                 deletion.failure().ifPresent(message -> question.add(failure("GitHub refused: " + message)));
                 danger = true;
+            } else if (work.pull()
+                    .flatMap(PullScreen::popup)
+                    .flatMap(AppModel::pullDiffOf)
+                    .flatMap(PullPopup.Diff::threads)
+                    .flatMap(PullPopup.ReviewThreads::resolution)
+                    .isPresent()) {
+                PullScreen pull = work.pull().get();
+                PullPopup.ReviewThreads.Resolution resolution = pull.popup()
+                        .flatMap(AppModel::pullDiffOf)
+                        .flatMap(PullPopup.Diff::threads)
+                        .flatMap(PullPopup.ReviewThreads::resolution)
+                        .orElseThrow();
+                question.add(questionLine((resolution.resolves() ? "Resolve" : "Unresolve") + " the thread on "
+                        + threadPlace(resolution.thread()) + " in pull request #" + pull.number() + "?"));
+                resolution.thread().comments().stream()
+                        .findFirst()
+                        .ifPresent(note -> question.add(line(
+                                "\u201c"
+                                        + note.body()
+                                                .strip()
+                                                .lines()
+                                                .findFirst()
+                                                .orElse("") + "\u201d",
+                                theme.label())));
+                if (resolution.running().isPresent()) {
+                    question.add(pending(resolution.resolves() ? "Resolving the thread" : "Unresolving the thread"));
+                }
+                resolution.failure().ifPresent(message -> question.add(failure("GitHub refused: " + message)));
+            } else if (work.pull()
+                    .flatMap(PullScreen::popup)
+                    .flatMap(AppModel::pullDiffOf)
+                    .flatMap(PullPopup.Diff::viewed)
+                    .flatMap(PullPopup.Viewed::toggle)
+                    .isPresent()) {
+                PullScreen pull = work.pull().get();
+                PullPopup.Viewed.Toggle toggle = pull.popup()
+                        .flatMap(AppModel::pullDiffOf)
+                        .flatMap(PullPopup.Diff::viewed)
+                        .flatMap(PullPopup.Viewed::toggle)
+                        .orElseThrow();
+                question.add(questionLine((toggle.viewed() ? "Mark " : "Unmark ") + toggle.path()
+                        + " as viewed in pull request #" + pull.number()
+                        + "? Only you see it."));
+                if (toggle.running().isPresent()) {
+                    question.add(pending("Telling GitHub"));
+                }
+                toggle.failure().ifPresent(message -> question.add(failure("GitHub refused: " + message)));
             } else if (work.pull().isPresent()) {
                 PullScreen pull = work.pull().get();
                 if (pull.proposed().isEmpty() || pull.detail().isEmpty()) {
@@ -6458,27 +6536,58 @@ public final class AppView {
 
     private Element reviewComposeDialog(PullPopup.ReviewCompose compose, PullScreen pull, int width, int height) {
         TextEdit edit = compose.edit();
+        String where = compose.replying()
+                .map(thread -> "Reply on " + threadPlace(thread))
+                .or(() -> compose.lines().map(lines -> "On " + lines.words() + reviewedCommit(compose, pull)))
+                .orElse("Your review comment");
+        String goes = compose.amending().isPresent()
+                ? " · in your review"
+                : compose.reviewable()
+                        ? compose.toReview()
+                                ? " · goes to your review (tab: post now)"
+                                : " · posted now (tab: to your review)"
+                        : "";
+        String header = " " + where + goes + " · line " + (edit.row() + 1) + " of "
+                + edit.lines().size() + " · Markdown";
+        String keys = compose.editing().isPresent()
+                ? " ctrl+s done, then enter to save · enter new line · esc back"
+                : compose.toReview()
+                        ? " ctrl+s keeps it for your review · enter new line · esc back"
+                        : " ctrl+s done, then enter to post · enter new line · esc back";
+        Line footer = formFooter(
+                compose.running().isPresent(), "Posting the comment", compose.discarding(), compose.note(), keys);
+        String title = compose.editing().isPresent() || compose.amending().isPresent()
+                ? " Edit your review comment "
+                : compose.replying().isPresent() ? " Reply " : " Review comment ";
+        return textDialog(title, header, edit, footer, width, height);
+    }
+
+    /** The review popup: the event Tab picks, the comments it sends, then the summary being written. */
+    private Element reviewDialog(PullPopup.Review review, PullScreen pull, int width, int height) {
+        TextEdit edit = review.edit();
+        int count = pull.pending().size();
         String header = " "
-                + compose.lines()
-                        .map(lines -> "On " + lines.words() + reviewedCommit(compose, pull))
-                        .orElse("Your review comment")
-                + " · line " + (edit.row() + 1) + " of " + edit.lines().size()
+                + switch (review.event()) {
+                    case COMMENT -> "[comment] approve  request changes";
+                    case APPROVE -> " comment [approve] request changes";
+                    case REQUEST_CHANGES -> " comment  approve [request changes]";
+                }
+                + " · " + (count == 0 ? "no line comments" : plural(String.valueOf(count), "line comment"))
                 + " · Markdown";
         Line footer = formFooter(
-                compose.running().isPresent(),
-                "Posting the comment",
-                compose.discarding(),
-                compose.note(),
-                compose.editing().isPresent()
-                        ? " ctrl+s done, then enter to save · enter new line · esc back"
-                        : " ctrl+s done, then enter to post · enter new line · esc back");
-        return textDialog(
-                compose.editing().isPresent() ? " Edit your review comment " : " Review comment ",
-                header,
-                edit,
-                footer,
-                width,
-                height);
+                review.running().isPresent(),
+                "Sending the review",
+                review.discarding(),
+                review.note(),
+                " tab event · ctrl+s done, then enter to send · enter new line · esc back");
+        return textDialog(" Review #" + pull.number() + " ", header, edit, footer, width, height);
+    }
+
+    /** Where a review thread is, in words: its file's name and its line. */
+    private static String threadPlace(ReviewThread thread) {
+        String name = thread.path().substring(thread.path().lastIndexOf('/') + 1);
+        int line = thread.line() > 0 ? thread.line() : thread.originalLine();
+        return name + (line > 0 ? (thread.left() ? " old line " : " line ") + line : "");
     }
 
     /** The commit a review comment goes on, in words, when it is not the head of the pull request. */
@@ -6848,7 +6957,13 @@ public final class AppView {
                             .filter(list -> !list.isEmpty())
                             .map(list -> " · " + plural(String.valueOf(list.size()), "comment"))
                             .orElse("")
-                    + threadCount(diff);
+                    + threadCount(diff)
+                    + viewedCount(diff, files)
+                    + diff.threads()
+                            .map(PullPopup.ReviewThreads::pending)
+                            .filter(list -> !list.isEmpty())
+                            .map(list -> " · " + list.size() + " in your review")
+                            .orElse("");
             elements.add(lineElement(Line.from(
                     Span.styled(heading, theme.label()),
                     diffPlace(layout, diff, readerTextWidth(width) - CharWidth.of(heading)))));
@@ -6878,8 +6993,12 @@ public final class AppView {
                 .ifPresent(message -> elements.add(lineElement(failure(message))));
         boolean own = diff.files().isPresent()
                 && AppModel.onOwnComment(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub));
+        KeyMap.DiffSpot spot = diff.files().isPresent() && onGitHub
+                ? diffSpot(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub))
+                : KeyMap.DiffSpot.NONE;
         elements.add(lineElement(line(
-                diffKeys(keys, diff, own, readerTextWidth(width) - CharWidth.of(position)) + position, theme.label())));
+                diffKeys(keys, diff, own, spot, readerTextWidth(width) - CharWidth.of(position)) + position,
+                theme.label())));
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -6906,12 +7025,38 @@ public final class AppView {
                 + (resolved > 0 ? ", " + resolved + " resolved" : "");
     }
 
+    /** How many files of the whole diff the user marked as viewed, once GitHub said: {@code · 2/5 viewed}. */
+    private static String viewedCount(PullPopup.Diff diff, List<FileDiff> files) {
+        return diff.viewed()
+                .flatMap(PullPopup.Viewed::files)
+                .map(read -> " · "
+                        + files.stream()
+                                .filter(file -> read.of(file.path()) == ViewedFiles.State.VIEWED)
+                                .count()
+                        + "/" + files.size() + " viewed")
+                .orElse("");
+    }
+
     /** The hints of a diff in the status bar, knowing whether the cursor is on the user's own comment. */
     private static List<KeyMap.Hint> diffHints(int width, List<KeyMap.Hint> hints, Optional<PullPopup.Diff> diff) {
-        boolean own = diff.filter(shown -> shown.files().isPresent())
-                .filter(shown -> AppModel.onOwnComment(shown, DiffText.layout(shown, readerTextWidth(width), true)))
+        Optional<PullPopup.Diff> read = diff.filter(shown -> shown.files().isPresent());
+        boolean own = read.filter(
+                        shown -> AppModel.onOwnComment(shown, DiffText.layout(shown, readerTextWidth(width), true)))
                 .isPresent();
-        return KeyMap.diffHints(hints, diff, own);
+        KeyMap.DiffSpot spot = read.map(shown -> diffSpot(shown, DiffText.layout(shown, readerTextWidth(width), true)))
+                .orElse(KeyMap.DiffSpot.NONE);
+        return KeyMap.diffHints(hints, diff, own, spot);
+    }
+
+    /** What the cursor of a pull request's diff is on, for its keys: a thread, a file, and whether w writes a review. */
+    static KeyMap.DiffSpot diffSpot(PullPopup.Diff diff, DiffText.Layout layout) {
+        if (diff.threads().isEmpty()) {
+            return KeyMap.DiffSpot.NONE;
+        }
+        Optional<Boolean> thread = AppModel.threadAt(diff, layout).map(ReviewThread::resolved);
+        Optional<Boolean> viewed = AppModel.viewedFileAt(diff, layout)
+                .map(path -> diff.viewed().orElseThrow().of(path) == ViewedFiles.State.VIEWED);
+        return new KeyMap.DiffSpot(thread, viewed, true);
     }
 
     /**
@@ -6920,8 +7065,16 @@ public final class AppView {
      * is wider than {@code room}; the first key and Esc always stay.
      */
     static String diffKeys(List<String> keys, PullPopup.Diff diff, boolean onOwnComment, int room) {
+        return diffKeys(keys, diff, onOwnComment, KeyMap.DiffSpot.NONE, room);
+    }
+
+    static String diffKeys(
+            List<String> keys, PullPopup.Diff diff, boolean onOwnComment, KeyMap.DiffSpot spot, int room) {
         List<String> parts = new ArrayList<>();
         for (String key : keys) {
+            if (key.startsWith("esc") && spot.review()) {
+                parts.add("w review");
+            }
             if (key.startsWith("esc") && diff.mark().isPresent()) {
                 parts.add("esc drop range");
             } else {
@@ -6934,6 +7087,7 @@ public final class AppView {
                 } else {
                     parts.add("c comment");
                 }
+                spot.hints().forEach(hint -> parts.add(hint.key() + " " + hint.label()));
             }
         }
         while (parts.size() > 2 && CharWidth.of(" " + String.join(" · ", parts)) > room) {

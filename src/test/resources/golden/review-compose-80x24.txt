@@ -1,6 +1,6 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
 ╭ ╭ Review comment ──────────────────────────────────────────────────────────╮─╮
-│ │ On App.java lines 11–12 · line 1 of 1 · Markdown                         │ │
+│ │ On App.java lines 11–12 · posted now (tab: to your review) · line 1 of...│ │
 │ │ Could these two be one call?                                             │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -21,4 +21,4 @@
   │                                                                          │
   │ ctrl+s done, then enter to post · enter new line · esc back              │
   ╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00
+  ctrl+s  done  tab  review or now  ↑↓←→  move  esc  cancel             ✓ 13:00

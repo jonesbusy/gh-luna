@@ -149,6 +149,7 @@ public record IssueScreen(
             case PullPopup.Compose compose -> compose.change();
             case PullPopup.Diff ignored -> Optional.<PullChange>empty();
             case PullPopup.ReviewCompose ignored -> Optional.<PullChange>empty();
+            case PullPopup.Review ignored -> Optional.<PullChange>empty();
             case PullPopup.Commits ignored -> Optional.<PullChange>empty();
             case PullPopup.Links ignored -> Optional.<PullChange>empty();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();

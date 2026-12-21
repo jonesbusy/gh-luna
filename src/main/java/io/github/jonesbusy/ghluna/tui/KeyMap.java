@@ -100,6 +100,22 @@ public final class KeyMap {
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
 
+    /** The review comment composer where Tab sends the comment to the review, or back to posting it on its own. */
+    public static final List<Hint> REVIEW_COMPOSE_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("tab", "review or now"),
+            new Hint("enter", "new line"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "cancel"));
+
+    /** The review popup: Tab picks comment, approve or request changes. */
+    public static final List<Hint> REVIEW_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("tab", "event"),
+            new Hint("enter", "new line"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "cancel"));
+
     public static final List<Hint> COMPOSE_HINTS = List.of(
             new Hint("ctrl+s", "done"),
             new Hint("enter", "new line"),
@@ -275,6 +291,33 @@ public final class KeyMap {
      * for deletion takes the keys: Enter or Esc.
      */
     public static List<Hint> diffHints(List<Hint> hints, Optional<PullPopup.Diff> diff, boolean onOwnComment) {
+        return diffHints(hints, diff, onOwnComment, DiffSpot.NONE);
+    }
+
+    /**
+     * What the cursor of a pull request's diff is on, beyond a line: a review thread ({@code R} replies, {@code x}
+     * resolves or unresolves), a file GitHub said is viewed or not ({@code v}), and whether {@code w} writes a review.
+     *
+     * @param thread whether the thread is resolved, when the cursor is on one
+     * @param viewed whether the file is viewed, when the cursor is on one
+     */
+    public record DiffSpot(Optional<Boolean> thread, Optional<Boolean> viewed, boolean review) {
+        public static final DiffSpot NONE = new DiffSpot(Optional.empty(), Optional.empty(), false);
+
+        /** The keys of the spot, in words: reply and resolve on a thread, viewed on a file, review anywhere. */
+        public List<Hint> hints() {
+            List<Hint> result = new ArrayList<>();
+            thread.ifPresent(resolved -> {
+                result.add(new Hint("R", "reply"));
+                result.add(new Hint("x", resolved ? "unresolve" : "resolve"));
+            });
+            viewed.ifPresent(seen -> result.add(new Hint("v", seen ? "unview" : "viewed")));
+            return result;
+        }
+    }
+
+    public static List<Hint> diffHints(
+            List<Hint> hints, Optional<PullPopup.Diff> diff, boolean onOwnComment, DiffSpot spot) {
         Optional<PullPopup.CommitComments.Deletion> deletion =
                 diff.flatMap(PullPopup.Diff::comments).flatMap(PullPopup.CommitComments::deletion);
         if (deletion.isPresent()) {
@@ -291,11 +334,32 @@ public final class KeyMap {
             }
             return removal.get().proposed() ? CONFIRM_HINTS : List.of(new Hint("esc", "back"), new Hint("q", "quit"));
         }
+        Optional<PullPopup.ReviewThreads.Resolution> resolution =
+                diff.flatMap(PullPopup.Diff::threads).flatMap(PullPopup.ReviewThreads::resolution);
+        if (resolution.isPresent()) {
+            if (resolution.get().running().isPresent()) {
+                return List.of(new Hint("q", "quit"));
+            }
+            return resolution.get().proposed()
+                    ? CONFIRM_HINTS
+                    : List.of(new Hint("esc", "back"), new Hint("q", "quit"));
+        }
+        Optional<PullPopup.Viewed.Toggle> toggle =
+                diff.flatMap(PullPopup.Diff::viewed).flatMap(PullPopup.Viewed::toggle);
+        if (toggle.isPresent()) {
+            if (toggle.get().running().isPresent()) {
+                return List.of(new Hint("q", "quit"));
+            }
+            return toggle.get().proposed() ? CONFIRM_HINTS : List.of(new Hint("esc", "back"), new Hint("q", "quit"));
+        }
         boolean marked = diff.filter(shown -> shown.mark().isPresent()).isPresent();
         boolean comments =
                 diff.filter(shown -> shown.commentable() || shown.reviewable()).isPresent();
         List<Hint> result = new ArrayList<>();
         for (Hint hint : hints) {
+            if (spot.review() && hint.key().equals("esc")) {
+                result.add(new Hint("w", "review"));
+            }
             result.add(marked && hint.key().equals("esc") ? new Hint("esc", "drop range") : hint);
             if (comments && hint.key().equals("space")) {
                 result.add(new Hint("c", "comment"));
@@ -303,6 +367,7 @@ public final class KeyMap {
                     result.add(new Hint("e", "edit"));
                     result.add(new Hint("del", "delete"));
                 }
+                result.addAll(spot.hints());
             }
         }
         return List.copyOf(result);
@@ -1145,6 +1210,9 @@ public final class KeyMap {
         if (edit && read) {
             hints.add(new Hint("+", "react"));
         }
+        if (offers.approve() || offers.unapprove()) {
+            hints.add(new Hint("w", "review"));
+        }
         if (edit) {
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("C", "checks"));
@@ -1349,7 +1417,7 @@ public final class KeyMap {
             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
             new Hint("a v", "List: archive, or change visibility"),
             new Hint("space C", "Mark for a bulk change or a commit; commit"),
-            new Hint("a m x t", "Approve, merge, close, draft; run a workflow"),
+            new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
             new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
             new Hint("v e l g C b", "Diff, title, labels or topics, Copilot, checks"),

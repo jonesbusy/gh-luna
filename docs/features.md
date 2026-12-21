@@ -308,8 +308,24 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   and so is the conversation behind the diff, where GitHub lists the comment too. `Esc` asks once before dropping your
   text, and a comment GitHub refuses stays in the composer with GitHub's reason. With the cursor on one of your own
   review comments, `e` edits its text (`Ctrl+S`, then `Enter` saves it) and `Delete` proposes deleting it, which
-  `Enter` in the confirmation does; another person's comment offers neither. Replies, resolving a thread and writing a
-  whole review come later.
+  `Enter` in the confirmation does; another person's comment offers neither.
+- **Replies and resolving:** with the cursor on a review thread, its heading or any of its comments, `R` writes a reply
+  (Markdown; `Ctrl+S` proposes it, `Enter` posts it at once in the thread), and `x` proposes resolving the thread, or
+  unresolving a resolved one, which `Enter` does. The threads are read again after each, the cursor on its line.
+- **Viewed files:** the whole diff reads which files you marked as viewed, as GitHub's files tab ticks them: the index
+  and each file's header say `✓ viewed`, or `viewed, changed since` when a later commit changed a file you had
+  marked, and the heading counts them (`2/5 viewed`). `v` on a file, in the index or anywhere in its patch, proposes
+  marking it as viewed, or unmarking it, and `Enter` does it. Only you see the mark.
+- **Write a review:** `w`, on the pull request or in its diff, opens the review: a summary in Markdown, and `Tab`
+  picks *comment*, *approve* or *request changes*. In the whole diff, `Tab` in the composer of a new review comment
+  keeps it for the review instead of posting it at once (once a review has a comment, the next ones start kept for
+  it): `Ctrl+S` then keeps it, nothing is sent, and the diff shows it under its line as `◌ your review · pending`,
+  the heading counting them. `e` edits a pending comment and `Delete` drops it at once, since GitHub never had it. In
+  the review, `Ctrl+S` proposes it and `Enter` in the confirmation sends the summary, the event and every pending
+  comment in one call, on the head the comments were written on. Requesting changes needs a summary, and a comment
+  needs a summary or a pending comment. A refused review stays in its popup with GitHub's reason, its text and its
+  comments kept. Once sent, the reviews, the conversation and the threads are read again, and on the dashboard the
+  pull request leaves *Review requested*. Pending comments live on the pull request's screen: leaving it drops them.
 - **Conflicts in the diff:** GitHub says that a pull request conflicts with its base branch, not where. When it does,
   the diff starts with the files that conflict, then shows each conflicting region as git writes it in a merge with
   `--diff3`: the pull request's lines, the merge base's, then the base branch's, a few lines around them, between
@@ -568,7 +584,12 @@ The full list of writes:
   for a review (it uses your Copilot credits), re-run a check of the head commit, post a review comment on a line or
   a range of its diff, or of one of its commits' (`POST /repos/{repo}/pulls/{number}/comments` with `commit_id`,
   `path`, `line` and `side`, and `start_line` and `start_side` for a range: a single comment, not a review), and edit
-  or delete one of your own review comments (`PATCH` or `DELETE /repos/{repo}/pulls/comments/{id}`).
+  or delete one of your own review comments (`PATCH` or `DELETE /repos/{repo}/pulls/comments/{id}`). Reply in a
+  review thread (`POST /repos/{repo}/pulls/{number}/comments/{id}/replies`), resolve or unresolve one (GraphQL
+  `resolveReviewThread` and `unresolveReviewThread`), mark a file as viewed or unmark it (GraphQL `markFileAsViewed`
+  and `unmarkFileAsViewed`, seen by you only), and submit a review with a summary, an event (comment, approve, request
+  changes) and its pending line comments (`POST /repos/{repo}/pulls/{number}/reviews` with `commit_id`, `event`,
+  `body` and `comments`).
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
   reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
