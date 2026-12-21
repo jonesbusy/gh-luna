@@ -823,7 +823,7 @@ class PullClientTest {
         reply("PUT", PULL + "/merge", 500, "");
         IOException failure = assertThrows(
                 IOException.class, () -> client(Optional.of(TOKEN)).merge(REPO, 42, "abc123", MergeMethod.MERGE));
-        assertFalse(failure.getMessage().contains(TOKEN.value()), failure.getMessage());
+        assertFalse(failure.getMessage().contains("fake-test-token"), failure.getMessage());
         assertEquals("GitHub answered HTTP 500 for /repos/octocat/gh-luna/pulls/42/merge", failure.getMessage());
     }
 
@@ -1363,6 +1363,65 @@ class PullClientTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> client(Optional.of(TOKEN)).commentOnCommit(REPO, "0123456789abcdef", " ", Optional.empty()));
+    }
+
+    @Test
+    void tagExistsAsksForThatRefOnlyAndAFreeNameIsA404() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/git/ref/tags/release/v1.0", 200, "{\"ref\":\"refs/tags/release/v1.0\"}");
+
+        assertTrue(client(Optional.of(TOKEN)).tagExists(REPO, "release/v1.0"));
+        assertFalse(client(Optional.of(TOKEN)).tagExists(REPO, "v2+rc"));
+        assertEquals(
+                List.of(
+                        "GET /repos/octocat/gh-luna/git/ref/tags/release/v1.0",
+                        "GET /repos/octocat/gh-luna/git/ref/tags/v2%2Brc"),
+                requests);
+    }
+
+    @Test
+    void aLightweightTagOnGitHubIsTheRefAlone() throws IOException {
+        reply("POST", "/repos/octocat/gh-luna/git/refs", 201, "{\"ref\":\"refs/tags/v1\"}");
+
+        client(Optional.of(TOKEN)).createTag(REPO, "v1", "0123456789abcdef", Optional.empty());
+
+        assertEquals(List.of("POST /repos/octocat/gh-luna/git/refs"), requests);
+        assertEquals("{\"ref\":\"refs/tags/v1\",\"sha\":\"0123456789abcdef\"}", lastBody);
+    }
+
+    @Test
+    void anAnnotatedTagOnGitHubIsATagObjectThenARefToIt() throws IOException {
+        reply("POST", "/repos/octocat/gh-luna/git/tags", 201, "{\"sha\":\"feedface\"}");
+        reply("POST", "/repos/octocat/gh-luna/git/refs", 201, "{\"ref\":\"refs/tags/v1\"}");
+
+        client(Optional.of(TOKEN)).createTag(REPO, "v1", "0123456789abcdef", Optional.of("Release 1"));
+
+        assertEquals(List.of("POST /repos/octocat/gh-luna/git/tags", "POST /repos/octocat/gh-luna/git/refs"), requests);
+        assertEquals("{\"ref\":\"refs/tags/v1\",\"sha\":\"feedface\"}", lastBody, "the ref points at the tag object");
+    }
+
+    @Test
+    void aRefusedTagCarriesGitHubsReasonAndNoToken() {
+        reply("POST", "/repos/octocat/gh-luna/git/refs", 422, """
+                {"message":"Validation Failed","errors":[{"message":"Reference already exists"}]}""");
+
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).createTag(REPO, "v1", "0123456789abcdef", Optional.empty()));
+
+        assertTrue(failure.getMessage().contains("Reference already exists"), failure.getMessage());
+        assertFalse(failure.getMessage().contains("fake-test-token"), failure.getMessage());
+    }
+
+    @Test
+    void headCommitReadsTheBranchsHead() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/commits/main", 200, """
+                {"sha":"0123456789abcdef","commit":{"message":"Ship it\\n\\nDetails",
+                 "author":{"name":"Mona","date":"2026-01-03T00:00:00Z"}}}""");
+
+        Commit head = client(Optional.of(TOKEN)).headCommit(REPO, "main");
+
+        assertEquals("0123456789abcdef", head.sha());
+        assertEquals("Ship it", head.headline());
     }
 
     @Test

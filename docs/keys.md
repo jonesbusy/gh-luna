@@ -95,7 +95,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `space` | Overview of a clone: mark the changed file under the cursor for the next commit; on a folder, every changed file in it |
 | `C` | Overview of a clone: commit the marked files, or every change when none is marked. Write the message (`Tab` moves to the details), `Ctrl+S` proposes the commit, `Enter` confirms. Git's hooks run |
 | `P` | Overview of a clone: push the branch, to its upstream, or as a new branch on the repository's remote, which it then tracks |
-| `T` | Overview: list the tags, newest first (type to filter): a clone's own, with whether the remote has each, or GitHub's without a clone. In a clone, type a name no tag has and press `Enter` to create it on the checked-out commit (a message makes it annotated, none lightweight; `Ctrl+S` proposes it), or press `Enter` on a tag the remote lacks to push it. In the commit history (`L`) of a clone, a new tag goes on the commit under the cursor. Elsewhere, as `t` |
+| `T` | Overview: list the tags, newest first (type to filter): a clone's own, with whether the remote has each, or GitHub's without a clone. Type a name no tag has and press `Enter` to create it (a message makes it annotated, none lightweight; `Ctrl+S` proposes it): on the checked-out commit of a clone, or without a clone on GitHub, on the head of the default branch, once GitHub says the name is free. In a clone, press `Enter` on a tag the remote lacks to push it. In the commit history (`L`), a new tag goes on the commit under the cursor. Elsewhere, as `t` |
 | `n` | Overview of a clone, or the pull requests tab: open a pull request from the pushed branch. A fork's goes to its parent by default (`←` `→` on *Into* switches). The title is the last commit's, the description the pull request template's. `Ctrl+S` proposes it, `Enter` confirms |
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
 | `*` | Overview: star the repository on GitHub, or unstar it when you starred it. `Enter` confirms. Offered once GitHub said whether you starred it. Repository list: unstar the marked repositories (or the one under the cursor) in the `starred` scope, star them in any other, up to 20 at once. `Enter` confirms |
@@ -141,8 +141,8 @@ browser either: `o` does.
 - **Compare (`c` in the commit history):** in the picker, compare with the branch or tag under the cursor, or the full
   name typed; in the comparison, show the diff of the commit under the cursor (`Esc` goes back to the commits, then to
   the history).
-- **Tags (`T`) of a clone:** on a typed name no tag has, open the new tag form; on a tag the remote lacks, propose its
-  push; among the ways to delete tags (`Delete`), propose the one under the cursor. Each waits for `Enter` in the
+- **Tags (`T`):** on a typed name no tag has, open the new tag form, in a clone or on GitHub. In a clone, on a tag the
+  remote lacks, propose its push; among the ways to delete tags (`Delete`), propose the one under the cursor. Each waits for `Enter` in the
   confirmation (`Esc` clears the filter, then goes back).
 - **Topics (`l` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change
   waits for `Enter` in the confirmation (`Esc` clears the filter, then closes).

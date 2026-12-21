@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls …   Issues …   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Topics│ ? Create the tag v1.3.0 in octocat/gh-luna on GitHub, on     │       │
+╰───────│ 3333333 Ship it, the head of main? It is an annotated tag:   │───────╯
+╭ Files │ “Release 1.3.0”. Anyone who can read the repository sees     │───────╮
+│ ⋯ Read│ it, and a workflow triggered by tags may start.              │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                ⋯ loading

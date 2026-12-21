@@ -18,6 +18,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
@@ -36,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * One pull request with its reviews, comments, commits and changed files, or one issue with its comments, and the writes their
@@ -899,6 +901,66 @@ public class PullClient {
             tags.add(Tag.onGitHub(name, commit, date, annotated));
         });
         return new Tag.Page(tags, refs.path("pageInfo").path("hasNextPage").asBoolean(false));
+    }
+
+    /** Blocking. Whether GitHub has a tag named exactly {@code name}: its ref answers 404 when the name is free. */
+    public boolean tagExists(RepoRef repo, String name) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/git/ref/tags/" + refPath(name);
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.status() == 404) {
+            return false;
+        }
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, path);
+        }
+        return true;
+    }
+
+    /** Blocking. The commit at the head of {@code branch}. */
+    public Commit headCommit(RepoRef repo, String branch) throws IOException {
+        return commit(send("GET", "/repos/" + repo.fullName() + "/commits/" + ref(branch), null));
+    }
+
+    /**
+     * Blocking. Creates the tag {@code name} on GitHub, on {@code sha}: an annotated tag when {@code message} is given
+     * (a tag object, signed by the token's user, then the ref to it), otherwise a lightweight one (the ref alone).
+     * GitHub refuses a name it has, a token that cannot write the contents, or a rule that protects the tag.
+     */
+    public void createTag(RepoRef repo, String name, String sha, Optional<String> message) throws IOException {
+        String base = "/repos/" + repo.fullName() + "/git";
+        String target = sha;
+        if (message.isPresent()) {
+            ObjectNode tag = JSON.createObjectNode();
+            tag.put("tag", name);
+            tag.put("message", message.get());
+            tag.put("object", sha);
+            tag.put("type", "commit");
+            target = text(posted(base + "/tags", tag), "sha");
+        }
+        ObjectNode ref = JSON.createObjectNode();
+        ref.put("ref", "refs/tags/" + name);
+        ref.put("sha", target);
+        posted(base + "/refs", ref);
+    }
+
+    /** A POST whose answer is read; a refusal carries GitHub's first reason. */
+    private JsonNode posted(String path, ObjectNode body) throws IOException {
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            String detail = validationDetail(response);
+            IOException failure = GitHubHttp.failure(response, path);
+            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
+        }
+        return response.json();
+    }
+
+    /** A ref name in a path: each part encoded, the slashes between them kept. */
+    private static String refPath(String name) {
+        return Arrays.stream(name.split("/", -1))
+                .map(part -> URLEncoder.encode(part, StandardCharsets.UTF_8).replace("+", "%20"))
+                .collect(Collectors.joining("/"));
     }
 
     private static Commit commit(JsonNode node) {

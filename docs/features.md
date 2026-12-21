@@ -138,11 +138,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Tags:** `T` on the overview lists the repository's tags, newest first, each with the commit it points to and its
   age. Type to filter. In a clone they are the clone's own tags, each marked `✓ pushed`, `! not pushed`, or
   `✗ moved on` the remote when the remote has that name on another commit (the remote is the one that names the
-  repository, else `origin`; when git cannot read it, each tag says `? unknown`). Without a clone they are GitHub's,
-  read-only: the 100 newest. In a clone, a name no tag has is offered as a new tag: Enter opens a form for its message,
-  where a subject makes it an annotated tag and none leaves it lightweight. `Ctrl+S`, then `Enter` in the
-  confirmation, creates it on the checked-out commit. `T` in the commit history puts the new tag on the commit under
-  the cursor instead. Enter on a tag the remote does not have proposes to push it, that tag alone
+  repository, else `origin`; when git cannot read it, each tag says `? unknown`). Without a clone they are GitHub's:
+  the 100 newest. A name no tag has is offered as a new tag: Enter opens a form for its message, where a subject makes
+  it an annotated tag and none leaves it lightweight. `Ctrl+S`, then `Enter` in the confirmation, creates it on the
+  checked-out commit of a clone. Without a clone the tag is made on GitHub, on the head of the default branch:
+  `Ctrl+S` first asks GitHub whether a tag has that name (beyond the 100 listed), then the confirmation names the
+  repository, the tag and the commit, and the note that follows links to GitHub's page to draft a release from it.
+  `T` in the commit history puts the new tag on the commit under the cursor instead. Enter on a tag the remote does not have proposes to push it, that tag alone
   (`git push <remote> refs/tags/<tag>`), so a release or a workflow triggered by tags can follow; a push never forces
   a tag the remote has on another commit. `Esc` clears the filter, then closes, or goes back to the history.
 - **Delete a tag:** in the tags of a clone, `Delete` lists the ways to delete the tag under the cursor, or the tags
@@ -580,6 +582,9 @@ The full list of writes:
   (`git push --delete`), or both,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted).
+- **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
+  lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once
+  GitHub said no tag has the name.
 - **Commits:** post a comment on a commit, on the whole commit or on one line of its diff (`POST
   /repos/{repo}/commits/{sha}/comments`, with `path` and `position` for a line), and edit or delete one of your own
   comments on a commit (`PATCH` or `DELETE /repos/{repo}/comments/{id}`).

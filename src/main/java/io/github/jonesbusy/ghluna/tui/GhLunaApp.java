@@ -80,6 +80,8 @@ import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -581,6 +583,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-new-tag").start(() -> createTag(create));
             case AppModel.Effect.PushTag push ->
                 Thread.ofVirtual().name("gh-luna-push-tag").start(() -> pushTag(push));
+            case AppModel.Effect.CheckGitHubTag check ->
+                Thread.ofVirtual().name("gh-luna-check-tag").start(() -> checkGitHubTag(check));
+            case AppModel.Effect.CreateGitHubTag create ->
+                Thread.ofVirtual().name("gh-luna-github-tag").start(() -> createGitHubTag(create));
             case AppModel.Effect.FindTagReleases find ->
                 Thread.ofVirtual().name("gh-luna-tag-releases").start(() -> findTagReleases(find));
             case AppModel.Effect.DeleteTags delete ->
@@ -1717,6 +1723,36 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onTagRefused(create.requestId(), message));
+        }
+    }
+
+    private void checkGitHubTag(AppModel.Effect.CheckGitHubTag check) {
+        try {
+            if (pulls.tagExists(check.repo(), check.name())) {
+                post(() -> model.onGitHubTagTaken(check.requestId()));
+                return;
+            }
+            Commit commit =
+                    check.target().isPresent() ? check.target().get() : pulls.headCommit(check.repo(), check.branch());
+            post(() -> model.onGitHubTagFree(check.requestId(), commit));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTagRefused(check.requestId(), message));
+        }
+    }
+
+    private void createGitHubTag(AppModel.Effect.CreateGitHubTag create) {
+        try {
+            pulls.createTag(create.repo(), create.name(), create.sha(), create.message());
+            String text = "Created the tag " + create.name() + " on "
+                    + create.sha().substring(0, Math.min(7, create.sha().length())) + " in "
+                    + create.repo().fullName() + ". Draft a release from it: https://github.com/"
+                    + create.repo().fullName() + "/releases/new?tag="
+                    + URLEncoder.encode(create.name(), StandardCharsets.UTF_8);
+            post(() -> run(model.onTagCreated(create.requestId(), text)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTagRefused(create.requestId(), "GitHub refused the tag: " + message));
         }
     }
 

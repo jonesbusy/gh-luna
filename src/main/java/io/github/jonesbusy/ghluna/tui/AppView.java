@@ -6481,9 +6481,7 @@ public final class AppView {
             }
         } else if (tags.rows() == 0) {
             rows.add(lineElement(line(
-                    tags.filter().isEmpty()
-                            ? tags.local() ? " No tag yet: type a name to create one." : " No tag."
-                            : " No tag matches.",
+                    tags.filter().isEmpty() ? " No tag yet: type a name to create one." : " No tag matches.",
                     theme.label())));
         } else {
             List<Line> lines = new ArrayList<>();
@@ -6525,13 +6523,10 @@ public final class AppView {
                         line(" The " + PullClient.PAGE_LIMIT + " newest only: type to narrow them", theme.label())));
             }
         }
-        if (tags.local()) {
-            String on = tags.target()
-                    .map(commit ->
-                            commit.sha().substring(0, Math.min(7, commit.sha().length())) + " " + commit.headline())
-                    .orElse("the checked-out commit");
-            rows.add(lineElement(line(fit(" New tags go on " + on, inner), theme.label())));
-        }
+        String on = tags.target()
+                .map(commit -> commit.shortSha() + " " + commit.headline())
+                .orElse(tags.local() ? "the checked-out commit" : "the head of the default branch");
+        rows.add(lineElement(line(fit(" New tags go on " + on, inner), theme.label())));
         tags.unreachable()
                 .ifPresent(reason -> rows.add(
                         lineElement(line(fit(" Cannot read " + tags.remote() + ": " + reason, inner), theme.label()))));
@@ -6657,7 +6652,7 @@ public final class AppView {
         elements.add(lines(window(body.rows(), body.cursorRow(), bodyRows)));
         elements.add(lineElement(formFooter(
                 tag.running().isPresent(),
-                "Creating the tag",
+                tag.checking() ? "Asking GitHub whether " + tag.name() + " is free" : "Creating the tag",
                 message.discarding(),
                 tag.note(),
                 " ctrl+s done, then enter to create · tab message or details · esc back")));
@@ -6764,23 +6759,37 @@ public final class AppView {
                                 .substring(0, Math.min(7, compose.commitId().length()));
     }
 
-    /** The commit a new tag goes on, in words: the one chosen in the history, or the checked-out one. */
+    /**
+     * The commit a new tag goes on, in words: the one chosen in the history, the checked-out one, or on GitHub the head
+     * of the default branch, named once GitHub said which commit it is.
+     */
     private static String tagTarget(RepoPopup.NewTag tag, AppState.OpenRepo open) {
-        return tag.target()
-                .map(commit ->
-                        commit.sha().substring(0, Math.min(7, commit.sha().length())) + " " + commit.headline())
-                .orElseGet(() -> open.git()
-                        .filter(git -> !git.detached())
-                        .map(git -> "the checked-out commit of " + git.branch())
-                        .orElse("the checked-out commit"));
+        if (tag.target().isPresent()) {
+            return tag.target().get().shortSha() + " " + tag.target().get().headline();
+        }
+        if (tag.onGitHub()) {
+            String branch = RepoPlan.defaultBranch(open).orElse("the default branch");
+            return tag.commit()
+                    .map(commit -> commit.shortSha() + " " + commit.headline() + ", the head of " + branch)
+                    .orElse("the head of " + branch);
+        }
+        return open.git()
+                .filter(git -> !git.detached())
+                .map(git -> "the checked-out commit of " + git.branch())
+                .orElse("the checked-out commit");
     }
 
-    /** The new tag's question: its name, its commit, and whether it carries a message. */
+    /** The new tag's question: its name, its repository on GitHub, its commit, and whether it carries a message. */
     private static String newTagQuestion(RepoPopup.NewTag tag, AppState.OpenRepo open) {
         String kind = tag.annotation()
                 .map(text ->
                         "an annotated tag: \u201c" + text.lines().findFirst().orElse("") + "\u201d")
                 .orElse("a lightweight tag, with no message");
+        if (tag.onGitHub()) {
+            return "Create the tag " + tag.name() + " in " + open.repo().fullName() + " on GitHub, on "
+                    + tagTarget(tag, open) + "? It is " + kind
+                    + ". Anyone who can read the repository sees it, and a workflow triggered by tags may start.";
+        }
         return "Create the tag " + tag.name() + " on " + tagTarget(tag, open) + "? It is " + kind
                 + ". Nothing is pushed.";
     }

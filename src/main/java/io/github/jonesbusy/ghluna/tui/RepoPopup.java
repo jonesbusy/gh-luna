@@ -753,13 +753,14 @@ public sealed interface RepoPopup {
 
     /**
      * The tags of the repository, the newest first, filtered by what the user types: a clone's own tags, with whether the
-     * remote has each, or GitHub's for a repository that is not cloned. In a clone, Enter on a typed name no tag has
-     * opens {@link NewTag}, and Enter on a tag the remote lacks proposes its push, which waits for Enter in the
-     * confirmation.
+     * remote has each, or GitHub's for a repository that is not cloned. Enter on a typed name no tag has opens
+     * {@link NewTag}, made in the clone or on GitHub. In a clone, Enter on a tag the remote lacks proposes its push,
+     * which waits for Enter in the confirmation.
      *
      * @param requestId id of the tag read: an answer with another id is dropped
      * @param local whether the tags are the clone's, which may be created and pushed
-     * @param target the commit a new tag goes on, chosen in the history; empty for the checked-out commit
+     * @param target the commit a new tag goes on, chosen in the history; empty for the checked-out commit, or the head
+     *     of the default branch on GitHub
      * @param tags the tags read; empty while they are asked
      * @param more whether GitHub has tags after the ones read
      * @param remote the remote a push goes to, once the clone's tags are read
@@ -835,10 +836,13 @@ public sealed interface RepoPopup {
                     .toList();
         }
 
-        /** In a clone, the typed name once the tags are read, when no tag has it and it holds no space. */
+        /**
+         * The typed name once the tags are read, when no tag read has it and it holds no space. On GitHub, where only
+         * the newest are read, GitHub is asked before the tag is proposed.
+         */
         public Optional<String> newName() {
             String name = filter.strip();
-            if (!local || tags.isEmpty() || name.isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
+            if (tags.isEmpty() || name.isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
                 return Optional.empty();
             }
             return tags.get().stream().anyMatch(tag -> tag.name().equals(name)) ? Optional.empty() : Optional.of(name);
@@ -1415,12 +1419,15 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * A new tag of the clone, named in {@link Tags}: a message makes it annotated, none leaves it lightweight. Ctrl+S
-     * proposes it, Enter in the confirmation creates it, and Esc goes back to the tags.
+     * A new tag, of the clone or on GitHub, named in {@link Tags}: a message makes it annotated, none leaves it
+     * lightweight. Ctrl+S proposes it, after GitHub said the name is free and which commit the tag goes on when there is
+     * no clone; Enter in the confirmation creates it, and Esc goes back to the tags.
      *
      * @param back the tags it was named in, shown again by Esc or once the tag is made
      * @param focus {@link Field#TITLE} or {@link Field#BODY}
-     * @param note why the last Ctrl+S or git refused it
+     * @param running the request of the check on GitHub, or of the creation once Enter confirmed it
+     * @param note why the last Ctrl+S, git or GitHub refused it
+     * @param commit on GitHub, the commit the tag goes on, once the check found the name free
      */
     record NewTag(
             Tags back,
@@ -1429,16 +1436,38 @@ public sealed interface RepoPopup {
             Field focus,
             boolean proposed,
             Optional<Long> running,
-            Optional<String> note)
+            Optional<String> note,
+            Optional<io.github.jonesbusy.ghluna.github.Commit> commit)
             implements RepoPopup {
 
         static NewTag of(Tags back, String name) {
-            return new NewTag(back, name, Message.of("", ""), Field.TITLE, false, Optional.empty(), Optional.empty());
+            return new NewTag(
+                    back,
+                    name,
+                    Message.of("", ""),
+                    Field.TITLE,
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
         }
 
-        /** The commit the tag goes on, chosen in the history; empty for the checked-out commit. */
+        /**
+         * The commit the tag goes on, chosen in the history; empty for the checked-out commit, or on GitHub for the head
+         * of the default branch.
+         */
         public Optional<io.github.jonesbusy.ghluna.github.Commit> target() {
             return back.target();
+        }
+
+        /** Whether the tag is made on GitHub, for a repository that is not cloned. */
+        public boolean onGitHub() {
+            return !back.local();
+        }
+
+        /** Whether GitHub is being asked whether the name is free: Ctrl+S waits for it before the confirmation. */
+        public boolean checking() {
+            return onGitHub() && running.isPresent() && !proposed && commit.isEmpty();
         }
 
         /** The tag's message, when it has one: then the tag is annotated. */
@@ -1453,23 +1482,33 @@ public sealed interface RepoPopup {
         }
 
         NewTag withMessage(Message value) {
-            return new NewTag(back, name, value, focus, false, running, Optional.empty());
+            return new NewTag(back, name, value, focus, false, running, Optional.empty(), commit);
         }
 
         NewTag focused(Field value) {
-            return new NewTag(back, name, message, value, false, running, Optional.empty());
+            return new NewTag(back, name, message, value, false, running, Optional.empty(), commit);
         }
 
         NewTag withProposed(boolean value) {
-            return new NewTag(back, name, message, focus, value, running, Optional.empty());
+            return new NewTag(back, name, message, focus, value, running, Optional.empty(), commit);
+        }
+
+        /** GitHub is asked, as {@code id}, whether the name is free and which commit the tag goes on. */
+        NewTag checking(long id) {
+            return new NewTag(back, name, message, focus, false, Optional.of(id), Optional.empty(), Optional.empty());
+        }
+
+        /** The name is free on GitHub: the tag is proposed on {@code on}. */
+        NewTag checked(io.github.jonesbusy.ghluna.github.Commit on) {
+            return new NewTag(back, name, message, focus, true, Optional.empty(), Optional.empty(), Optional.of(on));
         }
 
         NewTag started(long id) {
-            return new NewTag(back, name, message, focus, false, Optional.of(id), Optional.empty());
+            return new NewTag(back, name, message, focus, false, Optional.of(id), Optional.empty(), commit);
         }
 
         NewTag withNote(String value) {
-            return new NewTag(back, name, message, focus, false, Optional.empty(), Optional.of(value));
+            return new NewTag(back, name, message, focus, false, Optional.empty(), Optional.of(value), commit);
         }
     }
 
