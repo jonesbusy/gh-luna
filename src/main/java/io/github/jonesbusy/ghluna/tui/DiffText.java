@@ -1,10 +1,12 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import dev.tamboui.text.CharWidth;
 import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
+import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -120,7 +122,10 @@ public final class DiffText {
             List<Optional<Anchor>> anchors,
             Map<Integer, Integer> jumps,
             Map<Integer, CommitComment> notes,
-            Map<Integer, ReviewThread.Note> remarks) {
+            Map<Integer, ReviewThread.Note> remarks,
+            Map<Integer, ReviewThread> talks,
+            Map<Integer, PendingComment> drafts,
+            Map<Integer, String> paths) {
 
         public Layout {
             rows = List.copyOf(rows);
@@ -129,15 +134,48 @@ public final class DiffText {
             jumps = Map.copyOf(jumps);
             notes = Map.copyOf(notes);
             remarks = Map.copyOf(remarks);
+            talks = Map.copyOf(talks);
+            drafts = Map.copyOf(drafts);
+            paths = Map.copyOf(paths);
         }
 
         public Layout(List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors) {
-            this(rows, fileStarts, anchors, Map.of(), Map.of(), Map.of());
+            this(rows, fileStarts, anchors, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         /** The review comment shown on {@code row}, if one is. */
         public Optional<ReviewThread.Note> remarkAt(int row) {
             return Optional.ofNullable(remarks.get(row));
+        }
+
+        /** The review thread shown on {@code row}, if one is: its heading or any of its comments. */
+        public Optional<ReviewThread> threadAt(int row) {
+            return Optional.ofNullable(talks.get(row));
+        }
+
+        /** The comment of the user's review, not sent yet, shown on {@code row}, if one is. */
+        public Optional<PendingComment> draftAt(int row) {
+            return Optional.ofNullable(drafts.get(row));
+        }
+
+        /**
+         * The file whose index row or patch {@code row} is in, if any: a patch runs from its header to the row before
+         * the next one.
+         *
+         * <p>{@code paths} names each index row's file, and each patch's header row with its file.
+         */
+        public Optional<String> pathAt(int row) {
+            Optional<String> index = Optional.ofNullable(paths.get(row));
+            if (index.isPresent() || jumps.containsKey(row)) {
+                return index;
+            }
+            int best = -1;
+            for (int start : fileStarts) {
+                if (start <= row && start > best && paths.containsKey(start)) {
+                    best = start;
+                }
+            }
+            return best < 0 ? Optional.empty() : Optional.of(paths.get(best));
         }
 
         /** The comment of the commit shown on {@code row}, if one is. */
@@ -224,6 +262,7 @@ public final class DiffText {
                 diff.conflicts(),
                 diff.comments(),
                 diff.threads(),
+                diff.viewed(),
                 diff.commit().map(io.github.jonesbusy.ghluna.github.Commit::sha),
                 width,
                 onGitHub);
@@ -235,6 +274,7 @@ public final class DiffText {
             Optional<PullPopup.Conflicts> conflicts,
             Optional<PullPopup.CommitComments> comments,
             Optional<PullPopup.ReviewThreads> threads,
+            Optional<PullPopup.Viewed> viewed,
             Optional<String> sha,
             int width,
             boolean onGitHub,
@@ -247,6 +287,7 @@ public final class DiffText {
             Optional<PullPopup.Conflicts> conflicts,
             Optional<PullPopup.CommitComments> comments,
             Optional<PullPopup.ReviewThreads> threads,
+            Optional<PullPopup.Viewed> viewed,
             Optional<String> sha,
             int width,
             boolean onGitHub) {
@@ -256,19 +297,36 @@ public final class DiffText {
                 && cached.conflicts() == conflicts
                 && cached.comments() == comments
                 && cached.threads() == threads
+                && sameFiles(cached.viewed(), viewed)
                 && cached.sha().equals(sha)
                 && cached.width() == width
                 && cached.onGitHub() == onGitHub) {
             return cached.layout();
         }
-        Layout layout = laidOut(files, conflicts, comments, threads, sha, width, onGitHub);
-        last = new Laid(files, conflicts, comments, threads, sha, width, onGitHub, layout);
+        Layout layout = laidOut(files, conflicts, comments, threads, viewed, sha, width, onGitHub);
+        last = new Laid(files, conflicts, comments, threads, viewed, sha, width, onGitHub, layout);
         return layout;
+    }
+
+    /** Whether two reads of the viewed files are the same, so a proposal to mark one does not lay the diff out again. */
+    private static boolean sameFiles(Optional<PullPopup.Viewed> one, Optional<PullPopup.Viewed> other) {
+        return one == other
+                || one.isPresent()
+                        && other.isPresent()
+                        && one.get().files() == other.get().files();
     }
 
     private static Layout layout(
             List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, int width, boolean onGitHub) {
-        return layout(files, conflicts, Optional.empty(), Optional.empty(), Optional.empty(), width, onGitHub);
+        return layout(
+                files,
+                conflicts,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                width,
+                onGitHub);
     }
 
     /**
@@ -280,6 +338,7 @@ public final class DiffText {
             Optional<PullPopup.Conflicts> conflicts,
             Optional<PullPopup.CommitComments> comments,
             Optional<PullPopup.ReviewThreads> threads,
+            Optional<PullPopup.Viewed> viewed,
             Optional<String> sha,
             int width,
             boolean onGitHub) {
@@ -292,15 +351,24 @@ public final class DiffText {
                 .filter(thread -> sha.isEmpty() || thread.commit().equals(sha))
                 .toList();
         List<ReviewThread> talked = new ArrayList<>();
-        Layout body = patches(files, conflicts, new Talk(all, placed, talks, talked, sha.isPresent()), room, onGitHub);
+        List<PendingComment> drafts =
+                threads.map(PullPopup.ReviewThreads::pending).orElse(List.of());
+        List<PendingComment> drafted = new ArrayList<>();
+        Talk talk = new Talk(all, placed, talks, talked, drafts, drafted, sha.isPresent());
+        Layout body = patches(files, conflicts, talk, viewed.flatMap(PullPopup.Viewed::files), room, onGitHub);
         List<Row> rows = new ArrayList<>();
         Map<Integer, CommitComment> notes = new HashMap<>();
-        Map<Integer, ReviewThread.Note> remarks = new HashMap<>();
+        Spoken spoken = new Spoken();
         conflicts.ifPresent(value -> conflictSummary(value, room, rows));
         comments.ifPresent(value -> commitComments(
                 value, all.stream().filter(comment -> !placed.contains(comment)).toList(), room, rows, notes));
         threads.ifPresent(value -> reviewThreads(
-                value, talks.stream().filter(thread -> !talked.contains(thread)).toList(), room, rows, remarks));
+                value,
+                talks.stream().filter(thread -> !talked.contains(thread)).toList(),
+                drafts.stream().filter(draft -> !drafted.contains(draft)).toList(),
+                room,
+                rows,
+                spoken));
         int head = rows.size();
         List<Optional<Anchor>> anchors = new ArrayList<>();
         fill(anchors, head);
@@ -309,9 +377,28 @@ public final class DiffText {
         Map<Integer, Integer> jumps = new HashMap<>();
         body.jumps().forEach((row, target) -> jumps.put(row + head, target + head));
         body.notes().forEach((row, comment) -> notes.put(row + head, comment));
-        body.remarks().forEach((row, note) -> remarks.put(row + head, note));
+        body.remarks().forEach((row, note) -> spoken.remarks.put(row + head, note));
+        body.talks().forEach((row, thread) -> spoken.talks.put(row + head, thread));
+        body.drafts().forEach((row, draft) -> spoken.drafts.put(row + head, draft));
+        Map<Integer, String> paths = new HashMap<>();
+        body.paths().forEach((row, path) -> paths.put(row + head, path));
         return new Layout(
-                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors, jumps, notes, remarks);
+                rows,
+                body.fileStarts().stream().map(start -> start + head).toList(),
+                anchors,
+                jumps,
+                notes,
+                spoken.remarks,
+                spoken.talks,
+                spoken.drafts,
+                paths);
+    }
+
+    /** What the review threads and the pending comments put on rows: which comment, thread or draft each shows. */
+    private static final class Spoken {
+        final Map<Integer, ReviewThread.Note> remarks = new HashMap<>();
+        final Map<Integer, ReviewThread> talks = new HashMap<>();
+        final Map<Integer, PendingComment> drafts = new HashMap<>();
     }
 
     /**
@@ -329,15 +416,12 @@ public final class DiffText {
             List<CommitComment> placed,
             List<ReviewThread> threads,
             List<ReviewThread> talked,
+            List<PendingComment> drafts,
+            List<PendingComment> drafted,
             boolean original) {
 
-        /** The comments and threads on {@code at}, shown under it. */
-        void under(
-                Anchor at,
-                int room,
-                List<Row> rows,
-                Map<Integer, CommitComment> notes,
-                Map<Integer, ReviewThread.Note> remarks) {
+        /** The comments, threads and pending comments on {@code at}, shown under it. */
+        void under(Anchor at, int room, List<Row> rows, Map<Integer, CommitComment> notes, Spoken spoken) {
             comments.stream()
                     .filter(comment -> comment.place()
                             .filter(place -> place.path().equals(at.path()) && place.position() == at.position())
@@ -352,18 +436,32 @@ public final class DiffText {
                             && (original ? thread.originalLine() : thread.outdated() ? -1 : thread.line()) == at.line())
                     .forEach(thread -> {
                         talked.add(thread);
-                        thread(thread, false, room, rows, remarks);
+                        thread(thread, false, room, rows, spoken);
+                    });
+            drafts.stream()
+                    .filter(draft -> draft.lines().end().path().equals(at.path())
+                            && draft.lines().end().side() == at.side()
+                            && draft.lines().end().line() == at.line())
+                    .forEach(draft -> {
+                        drafted.add(draft);
+                        draft(draft, false, room, rows, spoken);
                     });
         }
     }
 
     private static Layout patches(
-            List<FileDiff> files, Optional<PullPopup.Conflicts> conflicts, Talk talk, int room, boolean onGitHub) {
+            List<FileDiff> files,
+            Optional<PullPopup.Conflicts> conflicts,
+            Talk talk,
+            Optional<ViewedFiles> viewed,
+            int room,
+            boolean onGitHub) {
         List<Row> rows = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
         List<Optional<Anchor>> anchors = new ArrayList<>();
         Map<Integer, CommitComment> notes = new HashMap<>();
-        Map<Integer, ReviewThread.Note> remarks = new HashMap<>();
+        Spoken spoken = new Spoken();
+        Map<Integer, String> paths = new HashMap<>();
         if (files.isEmpty()) {
             rows.add(new Row("No files changed.", Kind.NOTE));
             return new Layout(rows, starts);
@@ -372,9 +470,11 @@ public final class DiffText {
         for (FileDiff file : files) {
             String counts = " +" + file.additions() + " -" + file.deletions();
             String name = symbol(file.status()) + " " + file.path();
+            String seen = viewed.map(read -> viewedWords(read.of(file.path()))).orElse("");
             List<Integer> mine = new ArrayList<>();
-            CommentText.split(name + counts, room).forEach(part -> {
+            marked(name + counts, seen, room).forEach(part -> {
                 mine.add(rows.size());
+                paths.put(rows.size(), file.path());
                 rows.add(new Row(part, Kind.INDEX));
             });
             indexRows.add(mine);
@@ -388,9 +488,11 @@ public final class DiffText {
         for (FileDiff file : files) {
             rows.add(new Row("", Kind.CONTEXT));
             starts.add(rows.size());
+            paths.put(rows.size(), file.path());
             String renamed = file.previousPath().isEmpty() ? "" : " (from " + file.previousPath() + ")";
             String header = "▌ " + file.path() + renamed + "  +" + file.additions() + " -" + file.deletions();
-            CommentText.split(header, room).forEach(part -> rows.add(new Row(part, Kind.FILE)));
+            marked(header, viewed.map(read -> viewedWords(read.of(file.path()))).orElse(""), room)
+                    .forEach(part -> rows.add(new Row(part, Kind.FILE)));
             if (file.patch().isEmpty() || file.patch().get().isEmpty()) {
                 CommentText.wrap(noPatch(file, onGitHub), "", "", room)
                         .forEach(part -> rows.add(new Row(part, Kind.NOTE)));
@@ -406,7 +508,7 @@ public final class DiffText {
                     rows.add(new Row(part, kind));
                     anchors.add(anchor);
                 });
-                anchor.ifPresent(at -> talk.under(at, room, rows, notes, remarks));
+                anchor.ifPresent(at -> talk.under(at, room, rows, notes, spoken));
             }
         }
         fill(anchors, rows.size());
@@ -417,7 +519,40 @@ public final class DiffText {
             int target = patchStarts.get(file);
             indexRows.get(file).forEach(row -> jumps.put(row, target));
         }
-        return new Layout(rows, starts, anchors, jumps, notes, remarks);
+        return new Layout(rows, starts, anchors, jumps, notes, spoken.remarks, spoken.talks, spoken.drafts, paths);
+    }
+
+    /**
+     * {@code text} split to fit {@code room}, then {@code mark} whole at the end of its last row, or on a row of its
+     * own when it does not fit there: the view finds it at the end of a row to colour it.
+     */
+    private static List<String> marked(String text, String mark, int room) {
+        List<String> parts = new ArrayList<>(CommentText.split(text, room));
+        if (mark.isEmpty()) {
+            return parts;
+        }
+        String last = parts.getLast();
+        if (CharWidth.of(last + mark) <= room) {
+            parts.set(parts.size() - 1, last + mark);
+        } else {
+            parts.add(mark);
+        }
+        return parts;
+    }
+
+    /** After the name of a file the user marked as viewed: the view colours it apart from the name. */
+    static final String VIEWED = " · ✓ viewed";
+
+    /** After the name of a file marked as viewed that a later commit changed. */
+    static final String CHANGED_SINCE = " · viewed, changed since";
+
+    /** Whether the user marked a file as viewed, in words after its name: nothing when they did not. */
+    static String viewedWords(ViewedFiles.State state) {
+        return switch (state) {
+            case VIEWED -> VIEWED;
+            case DISMISSED -> CHANGED_SINCE;
+            case UNVIEWED -> "";
+        };
     }
 
     /**
@@ -480,16 +615,23 @@ public final class DiffText {
     private static void reviewThreads(
             PullPopup.ReviewThreads threads,
             List<ReviewThread> unplaced,
+            List<PendingComment> undrafted,
             int room,
             List<Row> rows,
-            Map<Integer, ReviewThread.Note> remarks) {
+            Spoken spoken) {
         int before = rows.size();
         threads.failure().ifPresent(message -> note("Cannot read the review threads: " + message, room, rows));
         if (!unplaced.isEmpty()) {
             String count = unplaced.size() == 1 ? "1 thread" : unplaced.size() + " threads";
             CommentText.split("▌ " + count + " on lines not shown", room)
                     .forEach(part -> rows.add(new Row(part, Kind.FILE)));
-            unplaced.forEach(thread -> thread(thread, true, room, rows, remarks));
+            unplaced.forEach(thread -> thread(thread, true, room, rows, spoken));
+        }
+        if (!undrafted.isEmpty()) {
+            String count = undrafted.size() == 1 ? "1 comment" : undrafted.size() + " comments";
+            CommentText.split("▌ " + count + " of your review on lines not shown", room)
+                    .forEach(part -> rows.add(new Row(part, Kind.FILE)));
+            undrafted.forEach(draft -> draft(draft, true, room, rows, spoken));
         }
         if (rows.size() > before) {
             rows.add(new Row("", Kind.CONTEXT));
@@ -502,8 +644,8 @@ public final class DiffText {
      *
      * @param where whether to name its file and line: a thread shown above the files
      */
-    private static void thread(
-            ReviewThread thread, boolean where, int room, List<Row> rows, Map<Integer, ReviewThread.Note> remarks) {
+    private static void thread(ReviewThread thread, boolean where, int room, List<Row> rows, Spoken spoken) {
+        int top = rows.size();
         String lines = thread.startLine() > 0 && thread.startLine() != thread.line()
                 ? " · lines " + thread.startLine() + "–" + thread.line()
                 : "";
@@ -518,6 +660,9 @@ public final class DiffText {
                     .forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD)));
             on.ifPresent(text ->
                     CommentText.split(text, room).forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD))));
+            for (int row = top; row < rows.size(); row++) {
+                spoken.talks.put(row, thread);
+            }
             return;
         }
         for (int index = 0; index < thread.comments().size(); index++) {
@@ -534,8 +679,36 @@ public final class DiffText {
                     room,
                     rows);
             for (int row = start; row < rows.size(); row++) {
-                remarks.put(row, note);
+                spoken.remarks.put(row, note);
+                spoken.talks.put(row, thread);
             }
+        }
+    }
+
+    /**
+     * One comment of the user's review, not sent yet: marked pending, with the lines it is on, then its text.
+     *
+     * @param where whether to name its file: a comment shown above the files
+     */
+    private static void draft(PendingComment draft, boolean where, int room, List<Row> rows, Spoken spoken) {
+        int start = rows.size();
+        Lines lines = draft.lines();
+        String range = lines.single()
+                ? ""
+                : " · lines " + lines.start().line() + "–" + lines.end().line();
+        CommentText.split("  ◌ your review · pending" + range, room)
+                .forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD)));
+        if (where) {
+            CommentText.split("    on " + lines.end().path() + " " + lines.end().words(), room)
+                    .forEach(part -> rows.add(new Row(part, Kind.COMMENT_HEAD)));
+        }
+        String body = draft.body().replace("\r", "").strip();
+        for (String line : (body.isEmpty() ? "(no text)" : body).split("\n", -1)) {
+            CommentText.wrap(line.replace("\t", "    "), "  │ ", "  │ ", room)
+                    .forEach(part -> rows.add(new Row(part, Kind.COMMENT)));
+        }
+        for (int row = start; row < rows.size(); row++) {
+            spoken.drafts.put(row, draft);
         }
     }
 

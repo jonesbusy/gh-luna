@@ -67,7 +67,15 @@
   range: a single comment, never a pending review. The user's own is edited with `PATCH .../pulls/comments/{id}`
   (`PullClient.editReviewComment`) and deleted with `DELETE .../pulls/comments/{id}`
   (`PullClient.deleteReviewComment`), the author compared with the signed-in login as for commit comments. After each
-  change the threads are read again, and the conversation's comments and reviews too. A comment
+  change the threads are read again, and the conversation's comments and reviews too. A reply in a thread is `POST
+  .../pulls/{n}/comments/{id}/replies` on its first comment (`PullClient.replyToReviewComment`); a thread is resolved
+  or unresolved with GraphQL `resolveReviewThread` and `unresolveReviewThread` (`PullClient.resolveReviewThread`), and
+  only the threads are read again. Which files the user marked as viewed is GraphQL `files { viewerViewedState }`
+  with the pull request's node id (`PullClient.viewedFiles`, 100 a page, read beside the whole diff); a file is marked
+  with `markFileAsViewed` or `unmarkFileAsViewed` (`PullClient.markFileViewed`), and the diff updates locally, since
+  nothing else changes. A review is one `POST .../pulls/{n}/reviews` (`PullClient.submitReview`) with `commit_id`,
+  `event`, `body` and the pending line comments in `comments`: those wait in `PullScreen.pending`, never on GitHub, so
+  no pending review is ever left behind. A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
   a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL

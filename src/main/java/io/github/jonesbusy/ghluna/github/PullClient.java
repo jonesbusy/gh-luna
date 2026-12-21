@@ -1233,6 +1233,116 @@ public class PullClient {
         send("DELETE", "/repos/" + repo.fullName() + "/pulls/comments/" + id, null);
     }
 
+    /**
+     * Blocking. Replies in a review thread at once, outside any pending review: {@code commentId} is the thread's first
+     * comment, as GitHub wants it.
+     */
+    public void replyToReviewComment(RepoRef repo, int number, long commentId, String text) throws IOException {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A reply cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/comments/" + commentId + "/replies", body);
+    }
+
+    /** Blocking. Resolves a review thread, or unresolves it: REST has no call for either. */
+    public void resolveReviewThread(String threadId, boolean resolve) throws IOException {
+        String mutation = resolve ? "resolveReviewThread" : "unresolveReviewThread";
+        graphql(
+                "mutation($id: ID!) { " + mutation + "(input: {threadId: $id}) { thread { isResolved } } }",
+                Map.of("id", threadId));
+    }
+
+    /** Pages of a pull request's files read for their viewed state: GitHub lists 3000 files at most. */
+    static final int VIEWED_PAGES = 30;
+
+    private static final String VIEWED_FILES = "query($owner: String!, $name: String!, $number: Int!, $after: String) {"
+            + " repository(owner: $owner, name: $name) { pullRequest(number: $number) { id"
+            + " files(first: 100, after: $after) { pageInfo { hasNextPage endCursor }"
+            + " nodes { path viewerViewedState } } } } }";
+
+    /** Blocking. Which files of a pull request the signed-in user marked as viewed: only GraphQL says. */
+    public ViewedFiles viewedFiles(RepoRef repo, int number) throws IOException {
+        Map<String, ViewedFiles.State> files = new LinkedHashMap<>();
+        String pullId = "";
+        String cursor = null;
+        for (int page = 0; page < VIEWED_PAGES; page++) {
+            ObjectNode variables = JSON.createObjectNode();
+            variables.put("owner", repo.owner());
+            variables.put("name", repo.name());
+            variables.put("number", number);
+            if (cursor == null) {
+                variables.putNull("after");
+            } else {
+                variables.put("after", cursor);
+            }
+            JsonNode pull = graphql(VIEWED_FILES, variables)
+                    .path("data")
+                    .path("repository")
+                    .path("pullRequest");
+            pullId = text(pull, "id");
+            JsonNode connection = pull.path("files");
+            connection
+                    .path("nodes")
+                    .forEach(node ->
+                            files.put(text(node, "path"), ViewedFiles.State.of(text(node, "viewerViewedState"))));
+            JsonNode info = connection.path("pageInfo");
+            String next = info.path("endCursor").asText("");
+            if (!info.path("hasNextPage").asBoolean(false) || next.isEmpty()) {
+                break;
+            }
+            cursor = next;
+        }
+        if (pullId.isEmpty()) {
+            throw new IOException("GitHub did not give the pull request #" + number);
+        }
+        return new ViewedFiles(pullId, files);
+    }
+
+    /** Blocking. Marks a file of a pull request as viewed by the signed-in user, or unmarks it: only they see it. */
+    public void markFileViewed(String pullId, String path, boolean viewed) throws IOException {
+        String mutation = viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
+        graphql(
+                "mutation($id: ID!, $path: String!) { " + mutation
+                        + "(input: {pullRequestId: $id, path: $path}) { clientMutationId } }",
+                Map.of("id", pullId, "path", path));
+    }
+
+    /** A line comment sent with a review: where it goes, and its text. */
+    public record DraftComment(DiffLines at, String body) {}
+
+    /**
+     * Blocking. Submits a review of the pull request at {@code commitId}, with its summary and its line comments, in
+     * one call: GitHub makes the review and its threads together, or none of them.
+     */
+    public void submitReview(
+            RepoRef repo, int number, String commitId, ReviewEvent event, String text, List<DraftComment> comments)
+            throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("commit_id", commitId);
+        body.put("event", event.name());
+        if (text != null && !text.isBlank()) {
+            body.put("body", text);
+        }
+        if (!comments.isEmpty()) {
+            var list = body.putArray("comments");
+            for (DraftComment comment : comments) {
+                ObjectNode node = list.addObject();
+                DiffLines at = comment.at();
+                node.put("path", at.path());
+                node.put("body", comment.body());
+                node.put("line", at.line());
+                node.put("side", at.left() ? "LEFT" : "RIGHT");
+                if (at.startLine() > 0) {
+                    node.put("start_line", at.startLine());
+                    node.put("start_side", at.startLeft() ? "LEFT" : "RIGHT");
+                }
+            }
+        }
+        send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", body);
+    }
+
     private static String commitCommentsPath(RepoRef repo, String sha) {
         return "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8) + "/comments";
     }

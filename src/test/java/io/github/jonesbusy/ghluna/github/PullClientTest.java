@@ -1447,6 +1447,93 @@ class PullClientTest {
     }
 
     @Test
+    void replyToReviewCommentPostsInTheThreadOfItsFirstComment() throws IOException {
+        String path = "/repos/octocat/gh-luna/pulls/42/comments/5/replies";
+        reply("POST", path, 201, "{}");
+        client(Optional.of(TOKEN)).replyToReviewComment(REPO, 42, 5, "Done");
+        assertEquals(List.of("POST " + path), requests);
+        assertEquals("{\"body\":\"Done\"}", lastBody);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> client(Optional.of(TOKEN)).replyToReviewComment(REPO, 42, 5, " "));
+    }
+
+    @Test
+    void resolveAndUnresolveAThreadNameIt() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{}}");
+        client(Optional.of(TOKEN)).resolveReviewThread("T1", true);
+        assertTrue(lastBody.contains("resolveReviewThread(input: {threadId: $id})"), lastBody);
+        assertTrue(lastBody.contains("\"id\":\"T1\""), lastBody);
+        client(Optional.of(TOKEN)).resolveReviewThread("T1", false);
+        assertTrue(lastBody.contains("unresolveReviewThread"), lastBody);
+    }
+
+    @Test
+    void aRefusedResolutionGivesGitHubsReason() {
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Resource not accessible by integration\"}]}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).resolveReviewThread("T1", true));
+        assertEquals("Resource not accessible by integration", failure.getMessage());
+    }
+
+    @Test
+    void viewedFilesReadEachFilesStateAndThePullRequestsId() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"pullRequest":{"id":"PR_1","files":{
+                  "pageInfo":{"hasNextPage":false,"endCursor":null},
+                  "nodes":[
+                    {"path":"a.txt","viewerViewedState":"VIEWED"},
+                    {"path":"b.txt","viewerViewedState":"DISMISSED"},
+                    {"path":"c.txt","viewerViewedState":"UNVIEWED"}]}}}}}
+                """);
+        ViewedFiles files = client(Optional.of(TOKEN)).viewedFiles(REPO, 42);
+        assertEquals("PR_1", files.pullId());
+        assertEquals(ViewedFiles.State.VIEWED, files.of("a.txt"));
+        assertEquals(ViewedFiles.State.DISMISSED, files.of("b.txt"));
+        assertEquals(ViewedFiles.State.UNVIEWED, files.of("c.txt"));
+        assertEquals(ViewedFiles.State.UNVIEWED, files.of("missing.txt"));
+        assertEquals(1, requests.size(), "one page");
+    }
+
+    @Test
+    void markFileViewedNamesThePullRequestAndThePath() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{}}");
+        client(Optional.of(TOKEN)).markFileViewed("PR_1", "src/App.java", true);
+        assertTrue(lastBody.contains("markFileAsViewed(input: {pullRequestId: $id, path: $path})"), lastBody);
+        assertTrue(lastBody.contains("\"path\":\"src/App.java\""), lastBody);
+        client(Optional.of(TOKEN)).markFileViewed("PR_1", "src/App.java", false);
+        assertTrue(lastBody.contains("unmarkFileAsViewed"), lastBody);
+    }
+
+    @Test
+    void submitReviewSendsTheEventTheSummaryAndTheLineComments() throws IOException {
+        String path = "/repos/octocat/gh-luna/pulls/42/reviews";
+        reply("POST", path, 200, "{}");
+        client(Optional.of(TOKEN))
+                .submitReview(
+                        REPO,
+                        42,
+                        "abc123",
+                        ReviewEvent.REQUEST_CHANGES,
+                        "Split it",
+                        List.of(
+                                new PullClient.DraftComment(
+                                        new PullClient.DiffLines("src/App.java", false, 12, false, 10), "Here"),
+                                new PullClient.DraftComment(
+                                        new PullClient.DiffLines("a.txt", true, 3, true, 0), "There")));
+        assertEquals(List.of("POST " + path), requests);
+        assertEquals(
+                "{\"commit_id\":\"abc123\",\"event\":\"REQUEST_CHANGES\",\"body\":\"Split it\",\"comments\":["
+                        + "{\"path\":\"src/App.java\",\"body\":\"Here\",\"line\":12,\"side\":\"RIGHT\","
+                        + "\"start_line\":10,\"start_side\":\"RIGHT\"},"
+                        + "{\"path\":\"a.txt\",\"body\":\"There\",\"line\":3,\"side\":\"LEFT\"}]}",
+                lastBody);
+
+        client(Optional.of(TOKEN)).submitReview(REPO, 42, "abc123", ReviewEvent.APPROVE, "", List.of());
+        assertEquals("{\"commit_id\":\"abc123\",\"event\":\"APPROVE\"}", lastBody, "no empty summary, no comments");
+    }
+
+    @Test
     void labelsListsTheRepositorysLabelNames() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/labels", 200, """
                 [{"name":"bug","color":"d73a4a"},{"name":"needs review","color":"ededed"}]

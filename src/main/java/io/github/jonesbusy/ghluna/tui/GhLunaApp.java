@@ -60,6 +60,7 @@ import io.github.jonesbusy.ghluna.github.SearchLimited;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
@@ -532,7 +533,20 @@ public final class GhLunaApp extends ToolkitApp {
                 AppModel.Effect.LoadReviewThreads threads =
                         new AppModel.Effect.LoadReviewThreads(load.threadsId(), load.repo(), load.number());
                 Thread.ofVirtual().name("gh-luna-review-threads").start(() -> loadReviewThreads(threads));
+                AppModel.Effect.LoadViewedFiles viewed =
+                        new AppModel.Effect.LoadViewedFiles(load.viewedId(), load.repo(), load.number());
+                Thread.ofVirtual().name("gh-luna-viewed-files").start(() -> loadViewedFiles(viewed));
             }
+            case AppModel.Effect.LoadViewedFiles load ->
+                Thread.ofVirtual().name("gh-luna-viewed-files").start(() -> loadViewedFiles(load));
+            case AppModel.Effect.MarkFileViewed mark ->
+                Thread.ofVirtual().name("gh-luna-mark-viewed").start(() -> markFileViewed(mark));
+            case AppModel.Effect.ResolveThread resolve ->
+                Thread.ofVirtual().name("gh-luna-resolve-thread").start(() -> resolveThread(resolve));
+            case AppModel.Effect.ReplyToReview reply ->
+                Thread.ofVirtual().name("gh-luna-review-reply").start(() -> replyToReview(reply));
+            case AppModel.Effect.SubmitReview review ->
+                Thread.ofVirtual().name("gh-luna-submit-review").start(() -> submitReview(review));
             case AppModel.Effect.LoadReviewThreads load ->
                 Thread.ofVirtual().name("gh-luna-review-threads").start(() -> loadReviewThreads(load));
             case AppModel.Effect.EditReviewComment edit ->
@@ -1537,6 +1551,62 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReviewThreadsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadViewedFiles(AppModel.Effect.LoadViewedFiles load) {
+        try {
+            ViewedFiles files = pulls.viewedFiles(load.repo(), load.number());
+            post(() -> model.onViewedFiles(load.requestId(), files));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onViewedFilesFailure(load.requestId(), message));
+        }
+    }
+
+    private void markFileViewed(AppModel.Effect.MarkFileViewed mark) {
+        try {
+            pulls.markFileViewed(mark.pullId(), mark.path(), mark.viewed());
+            post(() -> model.onFileViewed(mark.requestId()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onFileViewedRefused(mark.requestId(), message));
+        }
+    }
+
+    private void resolveThread(AppModel.Effect.ResolveThread resolve) {
+        try {
+            pulls.resolveReviewThread(resolve.threadId(), resolve.resolve());
+            post(() -> run(model.onThreadResolved(resolve.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onThreadResolveRefused(resolve.requestId(), message));
+        }
+    }
+
+    private void replyToReview(AppModel.Effect.ReplyToReview reply) {
+        try {
+            pulls.replyToReviewComment(reply.repo(), reply.number(), reply.commentId(), reply.text());
+            post(() -> run(model.onReviewCommented(reply.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewCommentRefused(reply.requestId(), message));
+        }
+    }
+
+    private void submitReview(AppModel.Effect.SubmitReview review) {
+        try {
+            pulls.submitReview(
+                    review.repo(),
+                    review.number(),
+                    review.commitId(),
+                    review.event(),
+                    review.text(),
+                    review.comments());
+            post(() -> run(model.onReviewSubmitted(review.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewRefused(review.requestId(), message));
         }
     }
 

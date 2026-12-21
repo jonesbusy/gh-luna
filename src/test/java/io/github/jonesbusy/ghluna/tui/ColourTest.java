@@ -7,6 +7,8 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.style.Color;
 import dev.tamboui.style.Modifier;
 import dev.tamboui.style.Style;
+import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import java.time.Instant;
@@ -108,6 +110,44 @@ class ColourTest {
         assertTrue(link.addModifiers().contains(Modifier.UNDERLINED));
         assertTrue(styleOf(buffer, "license").addModifiers().contains(Modifier.REVERSED));
         assertEquals(Optional.of(THEME.accent()), styleOf(buffer, "MIT").fg());
+    }
+
+    @Test
+    void anApprovalIsGreenAndAChangeRequestYellow() {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(),
+                List.of(PullFixtures.review("bob", "APPROVED"), PullFixtures.review("carol", "CHANGES_REQUESTED"))));
+        Buffer buffer = render(model);
+        assertEquals(
+                Optional.of(THEME.success()),
+                styleOf(buffer, "✓ approved by bob").fg());
+        assertEquals(
+                Optional.of(THEME.warning()),
+                styleOf(buffer, "✗ changes requested by carol").fg());
+    }
+
+    @Test
+    void aViewedFileSaysSoInGreenApartFromItsName() {
+        String longName = "src/main/java/io/github/jonesbusy/ghluna/tui/AVeryLongClassNameThatWraps.java";
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        AppModel.Effect.LoadDiff load = (AppModel.Effect.LoadDiff) model.update(Command.VIEW_DIFF);
+        model.onDiff(
+                load.requestId(),
+                List.of(
+                        new FileDiff("App.java", "", "modified", 1, 0, Optional.of("@@ -1 +1,2 @@\n a\n+b")),
+                        new FileDiff(longName, "", "modified", 1, 0, Optional.of("@@ -1 +1,2 @@\n a\n+b"))));
+        model.onViewedFiles(
+                load.viewedId(),
+                new ViewedFiles(
+                        "PR_1", Map.of("App.java", ViewedFiles.State.VIEWED, longName, ViewedFiles.State.DISMISSED)));
+        Buffer buffer = render(model);
+        assertEquals(Optional.of(THEME.success()), styleOf(buffer, "✓ viewed").fg());
+        assertEquals(Optional.empty(), styleOf(buffer, "App.java").fg(), "the name keeps its own style");
+        assertEquals(
+                Optional.of(THEME.warning()),
+                styleOf(buffer, "viewed, changed since").fg(),
+                "a mark after a wrapped name stays whole and coloured");
     }
 
     @Test

@@ -34,11 +34,13 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
@@ -250,7 +252,13 @@ public final class AppModel {
         /**
          * The changed files of a pull request, and beside them its review threads, answered with {@code threadsId}.
          */
-        record LoadDiff(long requestId, RepoRef repo, int number, Optional<PullRequest> conflicting, long threadsId)
+        record LoadDiff(
+                long requestId,
+                RepoRef repo,
+                int number,
+                Optional<PullRequest> conflicting,
+                long threadsId,
+                long viewedId)
                 implements Effect {}
 
         /** The review threads of a pull request, for one of its commits' diff or after a new comment. */
@@ -288,6 +296,32 @@ public final class AppModel {
 
         /** Deletes one review comment, after Enter in its confirmation. */
         record DeleteReviewComment(long requestId, RepoRef repo, long commentId) implements Effect {}
+
+        /** Replies in a review thread, after Enter in its confirmation: {@code commentId} is its first comment. */
+        record ReplyToReview(long requestId, RepoRef repo, int number, long commentId, String text) implements Effect {}
+
+        /** Resolves a review thread, or unresolves it, after Enter in its confirmation. */
+        record ResolveThread(long requestId, String threadId, boolean resolve) implements Effect {}
+
+        /** Which files of a pull request the user marked as viewed, read beside its diff. Read-only. */
+        record LoadViewedFiles(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /** Marks a file of a pull request as viewed, or unmarks it, after Enter in its confirmation. */
+        record MarkFileViewed(long requestId, String pullId, String path, boolean viewed) implements Effect {}
+
+        /**
+         * Submits the user's review, after Enter in its confirmation: its summary, its event and its pending line
+         * comments, in one call.
+         */
+        record SubmitReview(
+                long requestId,
+                RepoRef repo,
+                int number,
+                String commitId,
+                ReviewEvent event,
+                String text,
+                List<PullClient.DraftComment> comments)
+                implements Effect {}
 
         record CommentOnCommit(
                 long requestId, RepoRef repo, String sha, String text, Optional<CommitComment.Place> place)
@@ -1005,9 +1039,17 @@ public final class AppModel {
                 state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.SYNC)
                         : repositoryCommand(RepoOperation.SYNC_FORK);
-            // w resets the clone on the overview, and picks a workflow on the actions tab
-            case RESET ->
-                onOverview() ? repositoryCommand(RepoOperation.RESET) : onActions() ? openWorkflows() : Effect.NONE;
+            // w resets the clone on the overview, picks a workflow on the actions tab and writes a review on a pull
+            // request
+            case RESET -> {
+                if (onOverview()) {
+                    yield repositoryCommand(RepoOperation.RESET);
+                }
+                if (onActions()) {
+                    yield openWorkflows();
+                }
+                yield popupAllowed() && pullOpen() ? openReview(Optional.empty()) : Effect.NONE;
+            }
             case APPROVE -> {
                 if (state.screen() == Screen.PICKER) {
                     yield proposeList(ListPlan.Key.ARCHIVE);
@@ -1584,6 +1626,9 @@ public final class AppModel {
             case PullPopup.ReviewCompose compose
             when compose.writing() ->
                 setPopup(Optional.of(compose.with(compose.edit().typed(text))));
+            case PullPopup.Review review
+            when review.writing() ->
+                setPopup(Optional.of(review.with(review.edit().typed(text))));
             case PullPopup.Relations relations
             when relations.add().isPresent() -> {
                 PullPopup.Relations.Add add = relations.add().get();
@@ -1600,6 +1645,7 @@ public final class AppModel {
             case PullPopup.Body body -> bodyCommand(body, command);
             case PullPopup.Compose compose -> composeCommand(compose, command);
             case PullPopup.ReviewCompose compose -> reviewComposeCommand(compose, command);
+            case PullPopup.Review review -> reviewCommand(review, command);
             case PullPopup.Labels labels -> labelsCommand(labels, command);
             case PullPopup.Diff diff ->
                 diffCommand(diff, command, true, this::setDiff, () -> setPopup(Optional.empty()));
@@ -1759,6 +1805,15 @@ public final class AppModel {
         if (removal.isPresent()) {
             return reviewDeletionCommand(diff, removal.get(), command, set);
         }
+        Optional<PullPopup.ReviewThreads.Resolution> resolution =
+                diff.threads().flatMap(PullPopup.ReviewThreads::resolution);
+        if (resolution.isPresent()) {
+            return resolutionCommand(diff, resolution.get(), command, set);
+        }
+        Optional<PullPopup.Viewed.Toggle> toggle = diff.viewed().flatMap(PullPopup.Viewed::toggle);
+        if (toggle.isPresent()) {
+            return viewedCommand(diff, toggle.get(), command, set);
+        }
         DiffText.Layout layout = DiffText.layout(diff, AppView.readerTextWidth(width), onGitHub);
         int visible = AppView.diffRows(height, diff);
         int total = layout.rows().size();
@@ -1789,6 +1844,9 @@ public final class AppModel {
                                 diff.commit().orElseThrow(),
                                 comment))))
                         .or(() -> ownRemarkAt(diff, layout).map(note -> editReview(diff, note)))
+                        .or(() -> draftAt(diff, layout)
+                                .map(draft ->
+                                        setPopup(Optional.of(PullPopup.ReviewCompose.amending(pullPopup(), draft)))))
                         .orElse(Effect.NONE);
             case DELETE ->
                 ownNoteAt(diff, layout)
@@ -1801,7 +1859,32 @@ public final class AppModel {
                                         .orElseThrow()
                                         .withDeletion(Optional.of(new PullPopup.ReviewThreads.Deletion(
                                                 note, Optional.empty(), Optional.empty())))))))
+                        .or(() -> draftAt(diff, layout).map(this::dropPending))
                         .orElse(Effect.NONE);
+            case REPLY ->
+                threadAt(diff, layout)
+                        .filter(thread -> !thread.comments().isEmpty())
+                        .map(thread -> setPopup(
+                                Optional.of(PullPopup.ReviewCompose.replying(pullPopup(), reviewedSha(diff), thread))))
+                        .orElse(Effect.NONE);
+            case CLOSE ->
+                threadAt(diff, layout)
+                        .map(thread -> set.apply(diff.withThreads(diff.threads()
+                                .orElseThrow()
+                                .withResolution(Optional.of(new PullPopup.ReviewThreads.Resolution(
+                                        thread, Optional.empty(), Optional.empty()))))))
+                        .orElse(Effect.NONE);
+            case VIEW_DIFF ->
+                viewedFileAt(diff, layout)
+                        .map(path -> set.apply(diff.withViewed(diff.viewed()
+                                .orElseThrow()
+                                .withToggle(Optional.of(new PullPopup.Viewed.Toggle(
+                                        path,
+                                        diff.viewed().orElseThrow().of(path) != ViewedFiles.State.VIEWED,
+                                        Optional.empty(),
+                                        Optional.empty()))))))
+                        .orElse(Effect.NONE);
+            case RESET -> inPullDiff(diff) ? openReview(Optional.of(pullPopup())) : Effect.NONE;
             case NEXT_TAB, PREVIOUS_TAB -> diff.commit().isEmpty() ? openCommits() : Effect.NONE;
             case OPEN_BROWSER ->
                 pullUrl()
@@ -1850,9 +1933,390 @@ public final class AppModel {
         return diff.threads().flatMap(threads -> layout.remarkAt(diff.cursor()).filter(threads::mine));
     }
 
-    /** Whether the cursor is on a comment of the user's own, of the commit or of a review. */
+    /** Whether the cursor is on a comment of the user's own, of the commit or of a review, sent or pending. */
     static boolean onOwnComment(PullPopup.Diff diff, DiffText.Layout layout) {
-        return ownNoteAt(diff, layout).isPresent() || ownRemarkAt(diff, layout).isPresent();
+        return ownNoteAt(diff, layout).isPresent()
+                || ownRemarkAt(diff, layout).isPresent()
+                || draftAt(diff, layout).isPresent();
+    }
+
+    /** The comment of the user's review, not sent yet, under the cursor: {@code e} edits it, Delete drops it. */
+    static Optional<PendingComment> draftAt(PullPopup.Diff diff, DiffText.Layout layout) {
+        return diff.threads().flatMap(threads -> layout.draftAt(diff.cursor()));
+    }
+
+    /** The review thread under the cursor, its heading or any of its comments: R replies in it, x resolves it. */
+    static Optional<ReviewThread> threadAt(PullPopup.Diff diff, DiffText.Layout layout) {
+        return diff.threads().flatMap(threads -> layout.threadAt(diff.cursor()));
+    }
+
+    /**
+     * The file under the cursor of a pull request's whole diff, once GitHub said which are viewed: {@code v} marks it
+     * as viewed or unmarks it.
+     */
+    static Optional<String> viewedFileAt(PullPopup.Diff diff, DiffText.Layout layout) {
+        return diff.viewed().flatMap(PullPopup.Viewed::files).flatMap(files -> layout.pathAt(diff.cursor()));
+    }
+
+    /** The popup the pull request shows: the diff alone, or the commits with a diff over them. */
+    private PullPopup pullPopup() {
+        return state.open().work().pull().flatMap(PullScreen::popup).orElseThrow();
+    }
+
+    /** Whether {@code diff} is over the pull request, not over a commit of the history or of blame. */
+    private boolean inPullDiff(PullPopup.Diff diff) {
+        return diff.threads().isPresent()
+                && state.open() != null
+                && state.open()
+                        .work()
+                        .pull()
+                        .flatMap(PullScreen::popup)
+                        .flatMap(AppModel::pullDiffOf)
+                        .filter(shown -> shown == diff)
+                        .isPresent();
+    }
+
+    /** The commit a diff of the pull request shows: one of its commits, or its head. */
+    private String reviewedSha(PullPopup.Diff diff) {
+        return diff.commit()
+                .map(Commit::sha)
+                .or(() -> state.open().work().pull().orElseThrow().head().map(PullRequest::headSha))
+                .orElse("");
+    }
+
+    /**
+     * The comments of the user's review, on the pull request's screen and in its whole diff, which shows them: they
+     * change here only.
+     */
+    private void setPending(List<PendingComment> value) {
+        updatePull(pull -> pull.withPending(value));
+        updateDiff(
+                diff -> diff.commit().isEmpty() && diff.threads().isPresent(),
+                diff -> keepingCursor(
+                        diff, diff.withThreads(diff.threads().orElseThrow().withPending(value))));
+    }
+
+    /** Delete on a comment of the user's review: it was never sent, so it goes at once, and nothing asks GitHub. */
+    private Effect dropPending(PendingComment draft) {
+        List<PendingComment> kept = state.open().work().pull().orElseThrow().pending().stream()
+                .filter(other -> other.key() != draft.key())
+                .toList();
+        setPending(kept);
+        updatePull(pull -> pull.withNote(Optional.of(new Note(true, "Dropped a comment of your review."))));
+        return Effect.NONE;
+    }
+
+    /**
+     * The keys while a thread is proposed to be resolved or unresolved: Enter does it, Esc keeps it. Nothing else runs
+     * meanwhile, and nothing at all while GitHub is asked.
+     */
+    private Effect resolutionCommand(
+            PullPopup.Diff diff,
+            PullPopup.ReviewThreads.Resolution resolution,
+            Command command,
+            Function<PullPopup.Diff, Effect> set) {
+        PullPopup.ReviewThreads threads = diff.threads().orElseThrow();
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (resolution.running().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case OPEN -> {
+                if (resolution.failure().isPresent()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                set.apply(diff.withThreads(threads.withResolution(Optional.of(new PullPopup.ReviewThreads.Resolution(
+                        resolution.thread(), Optional.of(id), Optional.empty())))));
+                yield new Effect.ResolveThread(id, resolution.thread().id(), resolution.resolves());
+            }
+            case CLOSE_OVERLAY -> set.apply(diff.withThreads(threads.withResolution(Optional.empty())));
+            default -> Effect.NONE;
+        };
+    }
+
+    private static Predicate<PullPopup.Diff> resolving(long requestId) {
+        return diff -> diff.threads()
+                .flatMap(PullPopup.ReviewThreads::resolution)
+                .flatMap(PullPopup.ReviewThreads.Resolution::running)
+                .filter(id -> id == requestId)
+                .isPresent();
+    }
+
+    /** GitHub resolved or unresolved the thread: the threads are read again, the cursor staying on its line. */
+    public Effect onThreadResolved(long requestId) {
+        if (state.open() == null
+                || state.open()
+                        .work()
+                        .pull()
+                        .flatMap(PullScreen::popup)
+                        .flatMap(AppModel::pullDiffOf)
+                        .filter(resolving(requestId))
+                        .isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        updateDiff(
+                resolving(requestId),
+                diff -> diff.withThreads(diff.threads()
+                        .orElseThrow()
+                        .withResolution(Optional.empty())
+                        .rereading(id)));
+        return new Effect.LoadReviewThreads(
+                id,
+                state.open().repo(),
+                state.open().work().pull().orElseThrow().number());
+    }
+
+    /** GitHub refused: the confirmation says why, until Esc. */
+    public void onThreadResolveRefused(long requestId, String message) {
+        updateDiff(resolving(requestId), diff -> {
+            PullPopup.ReviewThreads threads = diff.threads().orElseThrow();
+            PullPopup.ReviewThreads.Resolution resolution = threads.resolution().orElseThrow();
+            return diff.withThreads(threads.withResolution(Optional.of(new PullPopup.ReviewThreads.Resolution(
+                    resolution.thread(), Optional.empty(), Optional.of(message)))));
+        });
+    }
+
+    /**
+     * The keys while a file is proposed to be marked as viewed or unmarked: Enter does it, Esc leaves it. Nothing else
+     * runs meanwhile, and nothing at all while GitHub is asked.
+     */
+    private Effect viewedCommand(
+            PullPopup.Diff diff,
+            PullPopup.Viewed.Toggle toggle,
+            Command command,
+            Function<PullPopup.Diff, Effect> set) {
+        PullPopup.Viewed viewed = diff.viewed().orElseThrow();
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (toggle.running().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case OPEN -> {
+                if (toggle.failure().isPresent() || viewed.files().isEmpty()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                set.apply(diff.withViewed(viewed.withToggle(Optional.of(new PullPopup.Viewed.Toggle(
+                        toggle.path(), toggle.viewed(), Optional.of(id), Optional.empty())))));
+                yield new Effect.MarkFileViewed(id, viewed.files().get().pullId(), toggle.path(), toggle.viewed());
+            }
+            case CLOSE_OVERLAY -> set.apply(diff.withViewed(viewed.withToggle(Optional.empty())));
+            default -> Effect.NONE;
+        };
+    }
+
+    private static Predicate<PullPopup.Diff> marking(long requestId) {
+        return diff -> diff.viewed()
+                .flatMap(PullPopup.Viewed::toggle)
+                .flatMap(PullPopup.Viewed.Toggle::running)
+                .filter(id -> id == requestId)
+                .isPresent();
+    }
+
+    /**
+     * GitHub marked the file: the diff says so at once. Nothing is read again, since only the user sees the mark and
+     * nothing else changed.
+     */
+    public void onFileViewed(long requestId) {
+        updateDiff(marking(requestId), diff -> {
+            PullPopup.Viewed viewed = diff.viewed().orElseThrow();
+            PullPopup.Viewed.Toggle toggle = viewed.toggle().orElseThrow();
+            return keepingCursor(
+                    diff,
+                    diff.withViewed(viewed.with(viewed.files().orElseThrow().with(toggle.path(), toggle.viewed()))
+                            .withToggle(Optional.empty())));
+        });
+    }
+
+    /** GitHub refused: the confirmation says why, until Esc. */
+    public void onFileViewedRefused(long requestId, String message) {
+        updateDiff(marking(requestId), diff -> {
+            PullPopup.Viewed viewed = diff.viewed().orElseThrow();
+            PullPopup.Viewed.Toggle toggle = viewed.toggle().orElseThrow();
+            return diff.withViewed(viewed.withToggle(Optional.of(new PullPopup.Viewed.Toggle(
+                    toggle.path(), toggle.viewed(), Optional.empty(), Optional.of(message)))));
+        });
+    }
+
+    /** Which files the user marked as viewed, for the diff that asked, the cursor staying on its row. */
+    public void onViewedFiles(long requestId, ViewedFiles files) {
+        updateDiff(
+                diff -> diff.viewed()
+                        .filter(read -> read.requestId() == requestId)
+                        .isPresent(),
+                diff -> keepingCursor(
+                        diff, diff.withViewed(diff.viewed().orElseThrow().with(files))));
+    }
+
+    public void onViewedFilesFailure(long requestId, String message) {
+        updateDiff(
+                diff -> diff.viewed()
+                        .filter(read -> read.requestId() == requestId)
+                        .isPresent(),
+                diff -> diff.withViewed(diff.viewed().orElseThrow().failed(message)));
+    }
+
+    /**
+     * {@code w}: the review popup, over the diff it was opened from or over the pull request's screen. It starts with
+     * the event that fits: a comment.
+     */
+    private Effect openReview(Optional<PullPopup> back) {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (pull.head().isEmpty()) {
+            return Effect.NONE;
+        }
+        updatePull(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
+        return setPopup(Optional.of(PullPopup.Review.of(back)));
+    }
+
+    /**
+     * The review popup: the keys edit the summary, Tab picks the event, Ctrl+S proposes it and Enter in the confirmation
+     * sends it. Esc with text asks once, then goes back where it came from; the pending comments stay either way.
+     */
+    private Effect reviewCommand(PullPopup.Review review, Command command) {
+        if (review.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (review.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> submitReview(review);
+                case CLOSE_OVERLAY -> setPopup(Optional.of(review.withProposed(false)));
+                default -> Effect.NONE;
+            };
+        }
+        int width = AppView.bodyTextWidth(this.width);
+        int page = Math.max(1, AppView.readerRows(height) - 1);
+        TextEdit edit = review.edit();
+        TextEdit next = switch (command) {
+            case MOVE_UP -> edit.up(width);
+            case MOVE_DOWN -> edit.down(width);
+            case PAGE_UP -> edit.up(width, page);
+            case PAGE_DOWN -> edit.down(width, page);
+            case FOLD -> edit.left();
+            case UNFOLD -> edit.right();
+            case HOME -> edit.home();
+            case END -> edit.end();
+            case BACKSPACE -> edit.backspace();
+            case DELETE -> edit.delete();
+            case OPEN -> edit.newline();
+            default -> null;
+        };
+        if (next != null) {
+            return setPopup(Optional.of(review.with(next)));
+        }
+        List<PendingComment> pending = state.open().work().pull().orElseThrow().pending();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case NEXT_TAB, PREVIOUS_TAB -> setPopup(Optional.of(review.toggled()));
+            case SAVE ->
+                setPopup(Optional.of(reviewRefusal(review, pending)
+                        .map(review::withNote)
+                        .orElseGet(() -> review.withProposed(true))));
+            case CLOSE_OVERLAY ->
+                review.text().isPresent() && !review.discarding()
+                        ? setPopup(Optional.of(review.askingToDiscard()))
+                        : setPopup(review.back());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Why the review cannot be sent as it is, as GitHub would refuse it. */
+    static Optional<String> reviewRefusal(PullPopup.Review review, List<PendingComment> pending) {
+        return switch (review.event()) {
+            case REQUEST_CHANGES ->
+                review.text().isEmpty()
+                        ? Optional.of("Requesting changes needs a summary: say what to change")
+                        : Optional.empty();
+            case COMMENT ->
+                review.text().isEmpty() && pending.isEmpty()
+                        ? Optional.of("Nothing to send: write a summary or comment on lines of the diff")
+                        : Optional.empty();
+            case APPROVE -> Optional.empty();
+        };
+    }
+
+    /** Enter in the confirmation of the review: the only place one is sent, with every pending comment. */
+    private Effect submitReview(PullPopup.Review review) {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        Optional<String> commitId = pull.pending().stream()
+                .map(PendingComment::commitId)
+                .findFirst()
+                .or(() -> pull.head().map(PullRequest::headSha));
+        if (commitId.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setPopup(Optional.of(review.started(id)));
+        return new Effect.SubmitReview(
+                id,
+                state.open().repo(),
+                pull.number(),
+                commitId.get(),
+                review.event(),
+                review.text().orElse(""),
+                pull.pending().stream()
+                        .map(draft -> new PullClient.DraftComment(draft.at(), draft.body()))
+                        .toList());
+    }
+
+    private Optional<PullPopup.Review> submitting(long requestId) {
+        return Optional.ofNullable(state.open())
+                .flatMap(open -> open.work().pull())
+                .flatMap(PullScreen::popup)
+                .filter(PullPopup.Review.class::isInstance)
+                .map(PullPopup.Review.class::cast)
+                .filter(review -> review.running().filter(id -> id == requestId).isPresent());
+    }
+
+    /**
+     * GitHub made the review: its pending comments are gone from here, the popup goes back where it came from, and the
+     * reviews, the conversation and the threads are read again. On the dashboard it leaves the review requests.
+     */
+    public Effect onReviewSubmitted(long requestId) {
+        Optional<PullPopup.Review> review = submitting(requestId);
+        if (review.isEmpty()) {
+            return Effect.NONE;
+        }
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        setPopup(review.get().back());
+        setPending(List.of());
+        updatePull(current -> current.withNote(Optional.of(
+                new Note(true, "Review sent: " + review.get().event().words() + "."))));
+        RepoRef repo = state.open().repo();
+        boolean requested = state.dashboard().allRows(Dashboard.Group.REVIEW).stream()
+                .anyMatch(item -> item.number() == pull.number() && item.repo().equals(repo));
+        if (requested) {
+            setDashboard(changedOnDashboard(state.dashboard(), repo, pull.number(), PullOperation.APPROVE));
+        }
+        List<Effect> effects = new ArrayList<>();
+        effects.add(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS)));
+        Optional<Long> reading = review.get()
+                .back()
+                .flatMap(AppModel::pullDiffOf)
+                .flatMap(PullPopup.Diff::threads)
+                .map(PullPopup.ReviewThreads::requestId);
+        if (reading.isPresent()) {
+            long id = nextId();
+            updateDiff(
+                    diff -> diff.threads()
+                            .filter(threads -> threads.requestId() == reading.get())
+                            .isPresent(),
+                    diff -> diff.withThreads(diff.threads().orElseThrow().rereading(id)));
+            effects.add(new Effect.LoadReviewThreads(id, repo, pull.number()));
+        }
+        return new Effect.Batch(effects);
+    }
+
+    /** GitHub refused the review: the popup stays with the reason, its text and the pending comments kept. */
+    public void onReviewRefused(long requestId, String message) {
+        submitting(requestId).ifPresent(review -> setPopup(Optional.of(review.withNote(message))));
     }
 
     /** The diff a popup of the pull request shows: the whole diff, or the diff of one of its commits. */
@@ -2044,8 +2508,16 @@ public final class AppModel {
         if (lines.isEmpty() || commitId.isEmpty()) {
             return Effect.NONE;
         }
-        return setPopup(
-                Optional.of(PullPopup.ReviewCompose.of(pull.popup().orElseThrow(), commitId.get(), lines.get())));
+        // A comment goes to the review only from the whole diff, at the head: GitHub places a review's comments
+        // on the lines of one commit
+        boolean reviewable = diff.commit().isEmpty()
+                && pull.pending().stream().allMatch(draft -> draft.commitId().equals(commitId.get()));
+        return setPopup(Optional.of(PullPopup.ReviewCompose.of(
+                pull.popup().orElseThrow(),
+                commitId.get(),
+                lines.get(),
+                reviewable,
+                !pull.pending().isEmpty())));
     }
 
     /**
@@ -2086,12 +2558,16 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
+            case NEXT_TAB, PREVIOUS_TAB -> setPopup(Optional.of(compose.toggled()));
             case SAVE -> {
                 if (compose.text().isEmpty()) {
                     yield setPopup(Optional.of(compose.withNote(
-                            compose.editing().isPresent()
+                            compose.editing().isPresent() || compose.amending().isPresent()
                                     ? "A comment cannot be empty: Delete in the diff deletes it"
                                     : "Nothing to post: the comment is empty")));
+                }
+                if (compose.amending().isPresent() || compose.toReview()) {
+                    yield keepForReview(compose);
                 }
                 yield compose.changed()
                         ? setPopup(Optional.of(compose.withProposed(true)))
@@ -2105,10 +2581,44 @@ public final class AppModel {
         };
     }
 
+    /**
+     * Ctrl+S on a comment for the review: it joins the pending comments, or replaces the one edited, and the diff
+     * shows it. Nothing is sent: {@code w} sends them with the review.
+     */
+    private Effect keepForReview(PullPopup.ReviewCompose compose) {
+        List<PendingComment> pending =
+                new ArrayList<>(state.open().work().pull().orElseThrow().pending());
+        String text = compose.text().orElseThrow();
+        if (compose.amending().isPresent()) {
+            long key = compose.amending().get().key();
+            pending.replaceAll(draft -> draft.key() == key ? draft.withBody(text) : draft);
+        } else {
+            pending.add(new PendingComment(
+                    nextId(), compose.commitId(), compose.lines().orElseThrow(), text));
+        }
+        setPopup(Optional.of(compose.back()));
+        setPending(pending);
+        updateDiff(
+                diff -> diff.commit().isEmpty() && diff.threads().isPresent(),
+                diff -> diff.marked(OptionalInt.empty()));
+        int count = pending.size();
+        updatePull(pull -> pull.withNote(Optional.of(
+                new Note(true, (count == 1 ? "1 comment" : count + " comments") + " in your review: w sends it."))));
+        return Effect.NONE;
+    }
+
     /** Enter in the confirmation of a review comment: the only place one is posted. */
     private Effect postReviewComment(PullPopup.ReviewCompose compose) {
         long id = nextId();
         setPopup(Optional.of(compose.started(id)));
+        if (compose.replying().isPresent()) {
+            return new Effect.ReplyToReview(
+                    id,
+                    state.open().repo(),
+                    state.open().work().pull().orElseThrow().number(),
+                    compose.replying().get().comments().getFirst().id(),
+                    compose.text().orElseThrow());
+        }
         if (compose.editing().isPresent()) {
             return new Effect.EditReviewComment(
                     id,
@@ -2779,17 +3289,20 @@ public final class AppModel {
     private Effect openDiff() {
         long id = nextId();
         long threads = nextId();
+        long viewed = nextId();
         PullScreen pull = state.open().work().pull().orElseThrow();
         Optional<PullRequest> conflicting = pull.head().filter(PullPlan::conflicts);
         PullPopup.Diff diff = conflicting
                 .map(head -> PullPopup.Diff.loading(id, head.base()))
                 .orElseGet(() -> PullPopup.Diff.loading(id))
                 .withThreads(
-                        PullPopup.ReviewThreads.reading(threads, state.picker().login()));
+                        PullPopup.ReviewThreads.reading(threads, state.picker().login())
+                                .withPending(pull.pending()))
+                .withViewed(PullPopup.Viewed.reading(viewed));
         updatePull(current -> current.withProposed(Optional.empty())
                 .withNote(Optional.empty())
                 .withPopup(Optional.of(diff)));
-        return new Effect.LoadDiff(id, state.open().repo(), pull.number(), conflicting, threads);
+        return new Effect.LoadDiff(id, state.open().repo(), pull.number(), conflicting, threads, viewed);
     }
 
     /** Tab in the diff: the commits of the pull request, read from GitHub each time they open. */
@@ -8347,6 +8860,13 @@ public final class AppModel {
      * Esc closes a proposal first, then the pull request or issue: back to the one J left for it, to its tab, or to the
      * dashboard when it was opened from there.
      */
+    /** The warning Esc gives once before leaving a pull request whose review keeps comments not sent yet. */
+    private static String dropsPending(PullScreen pull) {
+        int count = pull.pending().size();
+        return (count == 1 ? "1 comment" : count + " comments")
+                + " of your review not sent: w sends them, Esc again drops them";
+    }
+
     private Effect closeDetail() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
         if (detail.proposed().isPresent()) {
@@ -8356,6 +8876,15 @@ public final class AppModel {
         // The running change is only known to this screen: leaving it would drop its result or apply it elsewhere
         if (detail.running().isPresent()) {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        // The comments kept for a review live on this screen only: Esc asks once before they go
+        if (detail instanceof PullScreen pull
+                && !pull.pending().isEmpty()
+                && pull.note()
+                        .filter(note -> note.text().equals(dropsPending(pull)))
+                        .isEmpty()) {
+            updatePull(current -> current.withNote(Optional.of(new Note(false, dropsPending(pull)))));
             return Effect.NONE;
         }
         if (detail.back().isPresent()) {
