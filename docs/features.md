@@ -89,7 +89,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Repository screens:** an overview (local clone, branch, fork), every open pull request, every open issue, the
   latest GitHub Actions runs and the latest releases. The overview's GitHub tile starts with the repository's
   description (`About`), wrapped to the tile and cut after three rows, and adds the licence GitHub recognises
-  (`MIT License`) and the website, which `o` opens in the browser. Each is left out when the repository has none. The open counts are on the
+  (`MIT License`) and the website, which a click opens in the browser (`o` opens the repository itself on GitHub). Each is left out when the repository has none. The open counts are on the
   tabs, as GitHub counts them: an issues tab counts issues only, without the pull requests GitHub's issue listing mixes
   in. The pull requests and issues are read 100 at a time, the newest first: the first page shows at once, and the
   next ones are added as they arrive, up to 1000. On a list GitHub has more of, the tile says how far it reaches

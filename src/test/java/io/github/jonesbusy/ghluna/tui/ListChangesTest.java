@@ -466,4 +466,12 @@ class ListChangesTest {
             assertTrue(frame.contains("Type archive 20 repositories to confirm:"), frame);
         }
     }
+
+    @Test
+    void oOpensTheRepositoryUnderTheCursorOnGitHub() {
+        AppModel model = list();
+        select(model, UPSTREAM);
+        assertTrue(AppView.hintsFor(model.state(), 200).contains(new KeyMap.Hint("o", "browser")));
+        assertEquals(new Effect.OpenUrl("https://github.com/jenkinsci/plugin"), model.update(Command.OPEN_BROWSER));
+    }
 }

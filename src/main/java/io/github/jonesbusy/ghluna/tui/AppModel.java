@@ -4788,7 +4788,8 @@ public final class AppModel {
     }
 
     /**
-     * The key o: opens the selected pull request or issue on GitHub. On a pull request, it opens that pull request. Nothing
+     * The key o: opens on GitHub what the screen shows or selects: the repository under the cursor in the list, the
+     * repository itself on its overview, the pull request, issue, run or release under the cursor elsewhere. Nothing
      * changes on GitHub.
      */
     private Effect openInBrowser() {
@@ -4796,7 +4797,9 @@ public final class AppModel {
             case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
             case INBOX -> state.inbox().selected().map(Notification::url);
             case REPOSITORY -> openedUrl(state.open());
-            case PICKER -> Optional.empty();
+            case PICKER ->
+                pickedRepository()
+                        .map(entry -> "https://github.com/" + entry.repo().fullName());
         };
         return url.filter(link -> !link.isBlank())
                 .<Effect>map(Effect.OpenUrl::new)
@@ -4812,8 +4815,8 @@ public final class AppModel {
             return work.issue().get().head().map(Issue::url);
         }
         return switch (work.section()) {
-            // The repository's website, which the overview shows: GitHub's own page is a tab away
-            case OVERVIEW -> RepoPlan.website(open);
+            // The repository's own page: its website, when it names one, is a click away on the overview
+            case OVERVIEW -> Optional.of("https://github.com/" + open.repo().fullName());
             case PULLS -> work.pulls().selected().map(WorkItem::url);
             case ISSUES -> work.issues().selected().map(WorkItem::url);
             case ACTIONS -> work.actions().selected().map(WorkflowRun::url);
