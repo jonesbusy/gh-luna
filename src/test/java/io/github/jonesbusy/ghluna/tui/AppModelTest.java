@@ -217,6 +217,24 @@ class AppModelTest {
     }
 
     @Test
+    void aCursorMovedWhileThePagesArriveStaysOnItsRepository() {
+        AppModel model = picker();
+        long id = startLoad(model).requestId();
+        model.onRemote(id, new RepoListing.Partial("octocat", "GH_TOKEN", List.of(GH_LUNA, DOTFILES)));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        RepoRef chosen = model.state().picker().selected().orElseThrow().repo();
+        assertEquals(GH_LUNA, chosen);
+
+        RepoRef above = new RepoRef("octocat", "aaa-first");
+        model.onRemote(id, new RepoListing.Partial("octocat", "GH_TOKEN", List.of(above, GH_LUNA, DOTFILES)));
+        assertEquals(chosen, model.state().picker().selected().orElseThrow().repo());
+
+        model.onRemote(id, new RepoListing.Listed("octocat", "GH_TOKEN", List.of(above, GH_LUNA, DOTFILES)));
+        assertEquals(chosen, model.state().picker().selected().orElseThrow().repo());
+    }
+
+    @Test
     void aPageFromAnOlderLoadIsIgnored() {
         AppModel model = picker();
         long first = startLoad(model).requestId();

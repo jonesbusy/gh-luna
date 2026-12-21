@@ -4388,11 +4388,30 @@ public final class AppModel {
         return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
     }
 
-    /** An answer for the list on screen; one read again keeps the cursor on its repository. */
+    /**
+     * An answer for the list on screen; one read again keeps the cursor on its repository. While the list is first
+     * read, a cursor moved off the first repository stays on its repository too, as pages arrive and reorder the rows.
+     */
     private void answerList(UnaryOperator<PickerState> change) {
         PickerState before = state.picker();
         PickerState next = change.apply(before);
-        setPicker(before.remote().orElse(null) instanceof RepoListing.Listed ? next.anchoredTo(before) : next);
+        boolean anchored = switch (before.remote().orElse(null)) {
+            case RepoListing.Listed _ -> true;
+            case RepoListing.Partial _ -> movedOffFirst(before);
+            case null, default -> false;
+        };
+        setPicker(anchored ? next.anchoredTo(before) : next);
+    }
+
+    /** Whether the cursor of the list is on a repository other than its first. */
+    private static boolean movedOffFirst(PickerState picker) {
+        List<PickerState.Row> rows = picker.rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index) instanceof PickerState.Row.Item) {
+                return picker.clampedCursor() != index;
+            }
+        }
+        return false;
     }
 
     /** Loads the dashboard. Items already on screen stay until the new results replace them. */
