@@ -1851,10 +1851,7 @@ public final class AppModel {
         if (labels.typing()) {
             return switch (command) {
                 case BACKSPACE ->
-                    filter.isEmpty()
-                            ? Effect.NONE
-                            : setPopup(Optional.of(labels.withFilter(
-                                    filter.substring(0, filter.offsetByCodePoints(filter.length(), -1)))));
+                    filter.isEmpty() ? Effect.NONE : setPopup(Optional.of(labels.withFilter(withoutLast(filter))));
                 case CLOSE_OVERLAY -> setPopup(Optional.of(labels.withFilter("").typing(false)));
                 case OPEN -> labels.onNew() ? typedName(labels) : setPopup(Optional.of(labels.typing(false)));
                 case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
@@ -5175,7 +5172,7 @@ public final class AppModel {
                 return refuseBulk("Nothing selected");
             }
             Optional<String> refusal = cursorRefusal(item.get(), operation);
-            return refusal.isPresent() ? refuseBulk(refusal.get()) : proposeOn(operation, List.of(item.get()));
+            return refusal.map(this::refuseBulk).orElseGet(() -> proposeOn(operation, List.of(item.get())));
         }
         if (bulk.marked().stream().anyMatch(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)) {
             return refuseBulk(operation.label() + " is for pull requests: unmark the issues first");
@@ -5410,7 +5407,7 @@ public final class AppModel {
             return refuseRepoBulk("Nothing selected");
         }
         Optional<String> refusal = cursorRefusal(item.get(), operation);
-        return refusal.isPresent() ? refuseRepoBulk(refusal.get()) : proposeRepoOn(operation, List.of(item.get()));
+        return refusal.map(this::refuseRepoBulk).orElseGet(() -> proposeRepoOn(operation, List.of(item.get())));
     }
 
     /**
@@ -5954,7 +5951,7 @@ public final class AppModel {
 
     private Effect confirm() {
         OpenRepo open = state.open();
-        return open.proposed().isPresent() ? start(open.proposed().get()) : Effect.NONE;
+        return open.proposed().map(this::start).orElse(Effect.NONE);
     }
 
     /** The key u proposes whichever update the plan offers: a pull, or a switch to the default branch and a pull. */
@@ -6939,12 +6936,7 @@ public final class AppModel {
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(branches.withFilter(branches.filter()
-                                .substring(
-                                        0,
-                                        branches.filter()
-                                                .offsetByCodePoints(
-                                                        branches.filter().length(), -1)))));
+                        : setRepoPopup(Optional.of(branches.withFilter(withoutLast(branches.filter()))));
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
                         ? setRepoPopup(Optional.of(branches.withFilter("")))
@@ -7171,12 +7163,7 @@ public final class AppModel {
             case BACKSPACE ->
                 tags.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(tags.withFilter(tags.filter()
-                                .substring(
-                                        0,
-                                        tags.filter()
-                                                .offsetByCodePoints(
-                                                        tags.filter().length(), -1)))));
+                        : setRepoPopup(Optional.of(tags.withFilter(withoutLast(tags.filter()))));
             case CLOSE_OVERLAY ->
                 !tags.filter().isEmpty() ? setRepoPopup(Optional.of(tags.withFilter(""))) : setRepoPopup(tags.back());
             case OPEN -> {
@@ -7529,10 +7516,7 @@ public final class AppModel {
             case HOME -> setRepoPopup(Optional.of(topics.moved(-FAR)));
             case END -> setRepoPopup(Optional.of(topics.moved(FAR)));
             case BACKSPACE ->
-                filter.isEmpty()
-                        ? Effect.NONE
-                        : setRepoPopup(Optional.of(topics.withFilter(
-                                filter.substring(0, filter.offsetByCodePoints(filter.length(), -1)))));
+                filter.isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(topics.withFilter(withoutLast(filter))));
             case CLOSE_OVERLAY ->
                 filter.isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(Optional.of(topics.withFilter("")));
             case OPEN ->
@@ -8903,12 +8887,7 @@ public final class AppModel {
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(branches.withFilter(branches.filter()
-                                .substring(
-                                        0,
-                                        branches.filter()
-                                                .offsetByCodePoints(
-                                                        branches.filter().length(), -1)))));
+                        : setRepoPopup(Optional.of(branches.withFilter(withoutLast(branches.filter()))));
             case CLOSE_OVERLAY ->
                 branches.filter().isEmpty()
                         ? setRepoPopup(Optional.empty())
@@ -8942,8 +8921,7 @@ public final class AppModel {
         boolean marking = !branches.marked().contains(selected.get().name());
         Optional<String> refusal =
                 marking ? RepoPlan.deleteBranchRefusal(state.open(), selected.get()) : Optional.empty();
-        return setRepoPopup(
-                Optional.of(refusal.isPresent() ? branches.withFailure(refusal.get()) : branches.toggledMark()));
+        return setRepoPopup(Optional.of(refusal.map(branches::withFailure).orElseGet(branches::toggledMark)));
     }
 
     /**
@@ -10149,26 +10127,30 @@ public final class AppModel {
         state = state.withInbox(inbox);
     }
 
+    /** The text without its last character, a whole code point so an emoji goes at once. Not empty. */
+    static String withoutLast(String text) {
+        return text.substring(0, text.offsetByCodePoints(text.length(), -1));
+    }
+
     private Effect backspace() {
         PickerState picker = state.picker();
         if (state.screen() == Screen.PICKER && picker.context().open()) {
             Context context = picker.context();
             if (!context.slug().isEmpty()) {
                 String slug = context.slug();
-                slug = slug.substring(0, slug.offsetByCodePoints(slug.length(), -1));
+                slug = withoutLast(slug);
                 setPicker(picker.withContext(new Context(true, context.cursor(), slug, "", false)));
             }
         } else if (state.screen() == Screen.PICKER) {
             // The picker keeps its own filter: an empty one has nothing to erase
             if (picker.filtering() && !picker.filter().isEmpty()) {
                 String filter = picker.filter();
-                int last = filter.offsetByCodePoints(filter.length(), -1);
-                setPicker(picker.withFilter(filter.substring(0, last), true, 0));
+                setPicker(picker.withFilter(withoutLast(filter), true, 0));
             }
         } else if (state.filtering()) {
             focusedFilter().filter(filter -> !filter.keyword().isEmpty()).ifPresent(filter -> {
                 String keyword = filter.keyword();
-                keyword = keyword.substring(0, keyword.offsetByCodePoints(keyword.length(), -1));
+                keyword = withoutLast(keyword);
                 setFocusedFilter(filter.withKeyword(keyword, true));
             });
         }

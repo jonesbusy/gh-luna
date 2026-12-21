@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -344,7 +345,7 @@ public record RepoPlan(
                 .flatMap(info -> ((RepoInfo.Details) info).homepage())
                 .map(homepage -> homepage.contains("://") ? homepage : "https://" + homepage)
                 .filter(url -> {
-                    String lower = url.toLowerCase(java.util.Locale.ROOT);
+                    String lower = url.toLowerCase(Locale.ROOT);
                     return (lower.startsWith("https://") || lower.startsWith("http://")) && !url.contains(" ");
                 });
     }

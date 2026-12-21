@@ -3,12 +3,15 @@ package io.github.jonesbusy.ghluna.tui;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.widgets.syntax.TokenType;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -970,7 +973,7 @@ public final class CommentText {
 
     /** The images of a text's GitHub Actions badges, outside its code, each once, the first {@link #WORKFLOW_BADGES}. */
     static List<String> workflowBadges(String body) {
-        java.util.Set<String> images = new java.util.LinkedHashSet<>();
+        Set<String> images = new LinkedHashSet<>();
         Optional<String> fence = Optional.empty();
         for (String line : HTML_COMMENT.matcher(body).replaceAll("").split("\n")) {
             if (fence.isPresent()) {
@@ -1043,7 +1046,7 @@ public final class CommentText {
     private static List<Wrapped> wrapped(String text, String first, String rest, int width) {
         List<Wrapped> rows = new ArrayList<>();
         StringBuilder current = new StringBuilder(first);
-        List<Integer> source = new ArrayList<>(java.util.Collections.nCopies(first.length(), -1));
+        List<Integer> source = new ArrayList<>(Collections.nCopies(first.length(), -1));
         int used = CharWidth.of(first);
         boolean empty = true;
         Matcher words = WORD.matcher(text);
@@ -1054,7 +1057,7 @@ public final class CommentText {
             if (!empty && used + 1 + wordWidth > width) {
                 rows.add(wrappedRow(current, source));
                 current = new StringBuilder(rest);
-                source = new ArrayList<>(java.util.Collections.nCopies(rest.length(), -1));
+                source = new ArrayList<>(Collections.nCopies(rest.length(), -1));
                 used = CharWidth.of(rest);
                 empty = true;
             }
@@ -1074,7 +1077,7 @@ public final class CommentText {
                 }
                 rows.add(wrappedRow(current, source));
                 current = new StringBuilder(rest);
-                source = new ArrayList<>(java.util.Collections.nCopies(rest.length(), -1));
+                source = new ArrayList<>(Collections.nCopies(rest.length(), -1));
                 used = CharWidth.of(rest);
                 word = word.substring(head.length());
                 at += head.length();

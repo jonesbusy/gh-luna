@@ -108,6 +108,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Glue between TamboUI and the screen: keys go through {@link KeyMap} to the {@link AppModel}, effects run here, and
@@ -723,7 +724,7 @@ public final class GhLunaApp extends ToolkitApp {
                                 : Optional.<RepoRef>empty())
                 .stream()
                 .flatMap(Optional::stream)
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** Runs {@code work} on each item, {@code parallelism} at a time. The results keep the order of the items. */
@@ -2261,9 +2262,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static MergeMethod method(Optional<PullChange> change) {
-        return change.filter(PullChange.Merge.class::isInstance)
-                .map(merge -> ((PullChange.Merge) merge).method())
-                .orElseThrow(() -> new IllegalStateException("No merge method chosen"));
+        if (change.orElse(null) instanceof PullChange.Merge(MergeMethod method)) {
+            return method;
+        }
+        throw new IllegalStateException("No merge method chosen");
     }
 
     /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */

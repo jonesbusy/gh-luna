@@ -1044,7 +1044,7 @@ public final class AppView {
         List<String> rows = wrap(Line.from(Span.raw(description.get().replaceAll("\\s+", " "))), room).stream()
                 .map(row -> row.spans().stream()
                         .map(Span::content)
-                        .collect(java.util.stream.Collectors.joining())
+                        .collect(Collectors.joining())
                         .stripTrailing())
                 .toList();
         if (rows.size() <= DESCRIPTION_ROWS) {
@@ -4473,7 +4473,7 @@ public final class AppView {
                                     .files()
                                     .markedAmong(open.git()
                                             .map(git -> git.files().keySet())
-                                            .orElse(java.util.Set.of()))
+                                            .orElse(Set.of()))
                                     .size()),
                     RepoPlan.defaultBranch(open).isPresent());
             if (open.work().section() == Section.OVERVIEW) {
@@ -7405,7 +7405,9 @@ public final class AppView {
         int inner = dialogWidth - 4;
         RepoRef from = detail instanceof PullScreen pull
                 ? pull.head().map(PullRequest::repo).orElse(null)
-                : ((IssueScreen) detail).head().map(Issue::repo).orElse(null);
+                : detail instanceof IssueScreen issue
+                        ? issue.head().map(Issue::repo).orElse(null)
+                        : null;
         List<String> references = links.items().stream()
                 .map(item -> from == null ? "#" + item.number() : item.reference(from))
                 .toList();
