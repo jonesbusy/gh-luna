@@ -262,6 +262,9 @@ public final class AppModel {
          * Posts a comment on a commit, after Enter in its confirmation: on the line at {@code place}, or on the whole
          * commit.
          */
+        /** Replaces the text of the user's own comment on a commit, after Enter in its confirmation. */
+        record EditCommitComment(long requestId, RepoRef repo, long commentId, String text) implements Effect {}
+
         /** Deletes one comment on a commit, after Enter in its confirmation. */
         record DeleteCommitComment(long requestId, RepoRef repo, long commentId) implements Effect {}
 
@@ -1747,6 +1750,13 @@ public final class AppModel {
                         : Effect.NONE;
             }
             case CHANGE_SCOPE -> diff.commentable() ? composeOnCommit(diff, layout) : Effect.NONE;
+            case EDIT_TITLE ->
+                ownNoteAt(diff, layout)
+                        .map(comment -> setRepoPopup(Optional.of(RepoPopup.CommitCompose.editing(
+                                state.open().work().popup().orElseThrow(),
+                                diff.commit().orElseThrow(),
+                                comment))))
+                        .orElse(Effect.NONE);
             case DELETE ->
                 ownNoteAt(diff, layout)
                         .map(comment -> set.apply(diff.withComments(diff.comments()
@@ -1919,12 +1929,20 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case SAVE ->
-                compose.text().isPresent()
-                        ? setRepoPopup(Optional.of(compose.withProposed(true)))
-                        : setRepoPopup(Optional.of(compose.withNote("Nothing to post: the comment is empty")));
+            case SAVE -> {
+                if (compose.text().isEmpty()) {
+                    yield setRepoPopup(Optional.of(compose.withNote(
+                            compose.editing().isPresent()
+                                    ? "A comment cannot be empty: Delete in the diff deletes it"
+                                    : "Nothing to post: the comment is empty")));
+                }
+                if (!compose.changed()) {
+                    yield setRepoPopup(Optional.of(compose.withNote("Nothing changed")));
+                }
+                yield setRepoPopup(Optional.of(compose.withProposed(true)));
+            }
             case CLOSE_OVERLAY ->
-                compose.text().isPresent() && !compose.discarding()
+                compose.changed() && !compose.discarding()
                         ? setRepoPopup(Optional.of(compose.askingToDiscard()))
                         : setRepoPopup(Optional.of(compose.back()));
             default -> Effect.NONE;
@@ -1935,6 +1953,13 @@ public final class AppModel {
     private Effect postCommitComment(RepoPopup.CommitCompose compose) {
         long id = nextId();
         setRepoPopup(Optional.of(compose.started(id)));
+        if (compose.editing().isPresent()) {
+            return new Effect.EditCommitComment(
+                    id,
+                    state.open().repo(),
+                    compose.editing().get().id(),
+                    compose.text().orElseThrow());
+        }
         return new Effect.CommentOnCommit(
                 id,
                 state.open().repo(),
@@ -1986,14 +2011,38 @@ public final class AppModel {
         };
     }
 
-    /** The comments of a commit, for the diff that asked for them, the cursor staying on its line. */
+    /**
+     * The comments of a commit, for the diff that asked for them, the cursor staying on its line. The list of commits
+     * under the diff counts them again, as one may have been added or deleted since it was read.
+     */
     public void onCommitComments(long requestId, List<CommitComment> comments) {
+        Predicate<PullPopup.Diff> asked = diff ->
+                diff.comments().filter(read -> read.requestId() == requestId).isPresent();
+        Optional<String> sha = state.open() == null
+                ? Optional.empty()
+                : state.open()
+                        .work()
+                        .popup()
+                        .flatMap(AppModel::commitDiffOf)
+                        .filter(asked)
+                        .flatMap(PullPopup.Diff::commit)
+                        .map(Commit::sha);
         updateDiff(
-                diff -> diff.comments()
-                        .filter(read -> read.requestId() == requestId)
-                        .isPresent(),
+                asked,
                 diff -> keepingCursor(
                         diff, diff.withComments(diff.comments().orElseThrow().with(comments))));
+        sha.ifPresent(commit -> recount(commit, comments.size()));
+    }
+
+    /** The commit {@code sha} in the history or the comparison shown, with {@code count} comments. */
+    private void recount(String sha, int count) {
+        switch (state.open().work().popup().orElse(null)) {
+            case RepoPopup.History history ->
+                setRepoPopup(Optional.of(history.with(history.commits().counted(sha, count))));
+            case RepoPopup.Compare compare ->
+                setRepoPopup(Optional.of(compare.with(compare.commits().counted(sha, count))));
+            case null, default -> {}
+        }
     }
 
     public void onCommitCommentsFailure(long requestId, String message) {

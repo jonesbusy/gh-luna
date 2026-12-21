@@ -270,8 +270,8 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * The hints of a diff: {@code c comment} after the range where its commit takes comments, {@code del delete} on
-     * the user's own comment, and while a range is marked, Esc drops it before it closes anything. A comment proposed
+     * The hints of a diff: {@code c comment} after the range where its commit takes comments, {@code e edit} and
+     * {@code del delete} on the user's own comment, and while a range is marked, Esc drops it before it closes anything. A comment proposed
      * for deletion takes the keys: Enter or Esc.
      */
     public static List<Hint> diffHints(List<Hint> hints, Optional<PullPopup.Diff> diff, boolean onOwnComment) {
@@ -291,6 +291,7 @@ public final class KeyMap {
             if (comments && hint.key().equals("space")) {
                 result.add(new Hint("c", "comment"));
                 if (onOwnComment) {
+                    result.add(new Hint("e", "edit"));
                     result.add(new Hint("del", "delete"));
                 }
             }

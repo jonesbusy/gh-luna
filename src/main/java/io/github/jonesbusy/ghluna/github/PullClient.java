@@ -911,7 +911,8 @@ public class PullClient {
                 (end < 0 ? message : message.substring(0, end)).strip(),
                 login.isEmpty() ? text(commit.path("author"), "name") : login,
                 instant(commit.path("author"), "date"),
-                Signature.of(commit.path("verification")));
+                Signature.of(commit.path("verification")),
+                commit.path("comment_count").asInt(0));
     }
 
     /**
@@ -1094,6 +1095,16 @@ public class PullClient {
             body.put("position", line.position());
         });
         return commitComment(send("POST", commitCommentsPath(repo, sha), body));
+    }
+
+    /** Blocking. Replaces the text of one comment on a commit: GitHub lets only its author do so. */
+    public void editCommitComment(RepoRef repo, long id, String text) throws IOException {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        send("PATCH", "/repos/" + repo.fullName() + "/comments/" + id, body);
     }
 
     /** Blocking. Deletes one comment on a commit: GitHub lets its author, and the repository's admins, do so. */

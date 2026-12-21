@@ -1043,6 +1043,29 @@ class PullClientTest {
     }
 
     @Test
+    void branchCommitsCountTheCommentsOfEachCommit() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/commits", 200, """
+                [{"sha":"a1","commit":{"message":"One","comment_count":3,"author":{"name":"A","date":"2026-01-01T00:00:00Z"}}},
+                 {"sha":"b2","commit":{"message":"Two","author":{"name":"B","date":"2026-01-01T00:00:00Z"}}}]
+                """);
+
+        PullClient.CommitPage page = client(Optional.of(TOKEN)).branchCommits(REPO, "main", 1);
+
+        assertEquals(
+                List.of(3, 0), page.commits().stream().map(Commit::comments).toList());
+    }
+
+    @Test
+    void editCommitCommentSendsOnlyTheNewText() throws IOException {
+        reply("PATCH", "/repos/octocat/gh-luna/comments/7", 200, "{}");
+        client(Optional.of(TOKEN)).editCommitComment(REPO, 7, "Better");
+        assertEquals(List.of("PATCH /repos/octocat/gh-luna/comments/7"), requests);
+        assertEquals("{\"body\":\"Better\"}", lastBody);
+        assertThrows(
+                IllegalArgumentException.class, () -> client(Optional.of(TOKEN)).editCommitComment(REPO, 7, ""));
+    }
+
+    @Test
     void branchCommitsReportsGitHubsReason() {
         reply("GET", "/repos/octocat/gh-luna/commits", 409, "{\"message\":\"Git Repository is empty.\"}");
 

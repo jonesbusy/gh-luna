@@ -386,6 +386,78 @@ class CommitCommentsTest {
     }
 
     @Test
+    void eOnYourOwnCommentEditsItsText() {
+        AppModel model = signedIn();
+        moveTo(model, rowOfComment(model, ON_LINE));
+        assertEquals(Effect.NONE, model.update(Command.EDIT_TITLE, 10, 80, 24));
+        assertTrue(diff(model).commentable(), "bob's comment is not yours to edit");
+
+        moveTo(model, rowOfComment(model, MINE));
+        assertTrue(AppView.hintsFor(model.state(), 80).contains(new KeyMap.Hint("e", "edit")));
+        assertTrue(frame(model).contains("e edit · del delete"), frame(model));
+        model.update(Command.EDIT_TITLE, 10, 80, 24);
+        assertEquals(Optional.of(MINE), compose(model).editing());
+        assertEquals(List.of("Fix this later"), compose(model).edit().lines());
+        assertTrue(frame(model).contains("Edit your comment"), frame(model));
+
+        model.update(Command.SAVE);
+        assertEquals(Optional.of("Nothing changed"), compose(model).note());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(diff(model).commentable(), "an unchanged edit closes without asking");
+
+        model.update(Command.EDIT_TITLE, 10, 80, 24);
+        type(model, ", today");
+        model.update(Command.SAVE);
+        String confirm = frame(model);
+        assertTrue(confirm.contains("Save your edit of the comment on src/App.java line 11"), confirm);
+        Effect.EditCommitComment save = assertInstanceOf(Effect.EditCommitComment.class, model.update(Command.OPEN));
+        assertEquals(MINE.id(), save.commentId());
+        assertEquals("Fix this later, today", save.text());
+        assertInstanceOf(Effect.LoadCommitComments.class, model.onCommitCommented(save.requestId()));
+        assertTrue(diff(model).commentable(), "back on the diff");
+    }
+
+    @Test
+    void anEditCannotEmptyAComment() {
+        AppModel model = signedIn();
+        moveTo(model, rowOfComment(model, MINE));
+        model.update(Command.EDIT_TITLE, 10, 80, 24);
+        "Fix this later".chars().forEach(ignored -> model.update(Command.BACKSPACE));
+        model.update(Command.SAVE);
+        assertFalse(compose(model).proposed());
+        assertTrue(compose(model).note().orElseThrow().contains("Delete"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(compose(model).discarding(), "the emptied text is a change: Esc asks first");
+    }
+
+    @Test
+    void theListOfCommitsCountsTheCommentsOfEachAndFollowsAChange() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
+        Commit commented = COMMIT.withComments(2);
+        Commit quiet = new Commit("fedcba9876543210", "Quiet change", "bob", TestClock.NOW);
+        model.onHistory(history.requestId(), new PullClient.CommitPage(List.of(commented, quiet), false));
+        String list = frame(model);
+        assertTrue(list.contains("✎ 2"), list);
+
+        Effect opening = model.update(Command.OPEN);
+        model.onDiff(Effects.find(opening, Effect.LoadCommitDiff.class).requestId(), List.of(FILE));
+        model.onCommitComments(
+                Effects.find(opening, Effect.LoadCommitComments.class).requestId(),
+                List.of(ON_COMMIT, ON_LINE, ELSEWHERE));
+        assertEquals(3, diff(model).commit().orElseThrow().comments());
+        model.update(Command.CLOSE_OVERLAY);
+        RepoPopup.History back = assertInstanceOf(
+                RepoPopup.History.class, model.state().open().work().popup().orElseThrow());
+        assertEquals(
+                List.of(3, 0),
+                back.commits().commits().orElseThrow().stream()
+                        .map(Commit::comments)
+                        .toList());
+        assertTrue(frame(model).contains("✎ 3"), frame(model));
+    }
+
+    @Test
     void aPullRequestsDiffTakesNoCommitComment() {
         AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
         Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
@@ -395,6 +467,21 @@ class CommitCommentsTest {
                 PullPopup.Diff.class,
                 model.state().open().work().pull().orElseThrow().shownPopup().orElseThrow());
         assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("c", "comment")));
+    }
+
+    @Test
+    void historyWithComments80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
+        model.onHistory(
+                history.requestId(),
+                new PullClient.CommitPage(
+                        List.of(
+                                COMMIT.withComments(2),
+                                new Commit("fedcba9876543210", "Quiet change", "bob", TestClock.NOW),
+                                new Commit("1111111222222222", "Long talk", "carol", TestClock.NOW).withComments(12)),
+                        false));
+        ScreensGoldenTest.assertGolden("history-comments-80x24.txt", model, 80, 24);
     }
 
     @Test

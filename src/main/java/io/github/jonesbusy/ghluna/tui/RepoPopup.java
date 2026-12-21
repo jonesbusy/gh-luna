@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
@@ -41,9 +42,11 @@ public sealed interface RepoPopup {
 
     /**
      * A comment on a commit being written, over the diff it was opened from ({@code back}, kept as it was): on the line
-     * under the cursor, or on the whole commit. Ctrl+S proposes it, Enter in the confirmation posts it.
+     * under the cursor, or on the whole commit, or one of the user's own comments being edited. Ctrl+S proposes it,
+     * Enter in the confirmation posts or saves it.
      *
-     * @param line the line it goes on, empty for the whole commit
+     * @param line the line a new comment goes on, empty for the whole commit or an edit
+     * @param editing the comment whose text this replaces, empty for a new comment
      * @param fromRange whether a range was marked: a commit comment takes one line, the last of the range
      * @param discarding whether Esc asked once before dropping the text
      * @param proposed whether the confirmation waits for Enter
@@ -54,6 +57,7 @@ public sealed interface RepoPopup {
             RepoPopup back,
             io.github.jonesbusy.ghluna.github.Commit commit,
             Optional<DiffText.Anchor> line,
+            Optional<CommitComment> editing,
             boolean fromRange,
             TextEdit edit,
             boolean discarding,
@@ -68,7 +72,35 @@ public sealed interface RepoPopup {
                 Optional<DiffText.Anchor> line,
                 boolean fromRange) {
             return new CommitCompose(
-                    back, commit, line, fromRange, TextEdit.of(""), false, false, Optional.empty(), Optional.empty());
+                    back,
+                    commit,
+                    line,
+                    Optional.empty(),
+                    fromRange,
+                    TextEdit.of(""),
+                    false,
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        /** One of the user's own comments, its text ready to change, the cursor at its end. */
+        static CommitCompose editing(
+                RepoPopup back, io.github.jonesbusy.ghluna.github.Commit commit, CommitComment comment) {
+            List<String> lines = List.of(comment.body().replace("\r", "").split("\n", -1));
+            TextEdit edit =
+                    new TextEdit(lines, lines.size() - 1, lines.getLast().length());
+            return new CommitCompose(
+                    back,
+                    commit,
+                    Optional.empty(),
+                    Optional.of(comment),
+                    false,
+                    edit,
+                    false,
+                    false,
+                    Optional.empty(),
+                    Optional.empty());
         }
 
         /** Whether the editor takes the keys as text: not while the confirmation or GitHub waits. */
@@ -82,32 +114,46 @@ public sealed interface RepoPopup {
             return text.isEmpty() ? Optional.empty() : Optional.of(text);
         }
 
+        /** Whether there is something Esc would lose: new text, or an edit that changed the comment. */
+        public boolean changed() {
+            return editing.map(
+                            comment -> !text().orElse("").equals(comment.body().strip()))
+                    .orElse(text().isPresent());
+        }
+
         /** Where the comment goes, in words: {@code src/App.java line 12}, or {@code the whole commit}. */
         public String where() {
+            if (editing.isPresent()) {
+                return editing.get()
+                        .place()
+                        .map(place -> place.path() + (place.line() > 0 ? " line " + place.line() : ""))
+                        .orElse("the whole commit");
+            }
             return line.map(at -> at.path() + " " + at.words()).orElse("the whole commit");
         }
 
         CommitCompose with(TextEdit value) {
             return new CommitCompose(
-                    back, commit, line, fromRange, value, false, false, Optional.empty(), Optional.empty());
+                    back, commit, line, editing, fromRange, value, false, false, Optional.empty(), Optional.empty());
         }
 
         CommitCompose askingToDiscard() {
-            return new CommitCompose(back, commit, line, fromRange, edit, true, false, running, note);
+            return new CommitCompose(back, commit, line, editing, fromRange, edit, true, false, running, note);
         }
 
         CommitCompose withProposed(boolean value) {
-            return new CommitCompose(back, commit, line, fromRange, edit, false, value, running, Optional.empty());
+            return new CommitCompose(
+                    back, commit, line, editing, fromRange, edit, false, value, running, Optional.empty());
         }
 
         CommitCompose started(long id) {
             return new CommitCompose(
-                    back, commit, line, fromRange, edit, false, false, Optional.of(id), Optional.empty());
+                    back, commit, line, editing, fromRange, edit, false, false, Optional.of(id), Optional.empty());
         }
 
         CommitCompose withNote(String value) {
             return new CommitCompose(
-                    back, commit, line, fromRange, edit, false, false, Optional.empty(), Optional.of(value));
+                    back, commit, line, editing, fromRange, edit, false, false, Optional.empty(), Optional.of(value));
         }
     }
 
