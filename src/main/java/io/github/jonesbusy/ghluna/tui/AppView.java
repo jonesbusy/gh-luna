@@ -7561,13 +7561,13 @@ public final class AppView {
         };
     }
 
-    /** The commits of the pull request, oldest first: hash, headline, author and age. */
+    /** The commits of the pull request, newest first: hash, headline, author and age. */
     private Element commitsDialog(PullPopup.Commits popup, PullScreen pull, int width, int height) {
-        boolean firstPage = popup.commits().map(List::size).orElse(0) == PullClient.PAGE_LIMIT;
+        boolean newestOnly = popup.commits().map(List::size).orElse(0) == PullClient.PAGE_LIMIT;
         return commitList(
                 popup,
                 " #" + pull.number(),
-                firstPage ? " (first page)" : "",
+                newestOnly ? " (newest " + PullClient.PAGE_LIMIT + ")" : "",
                 Optional.empty(),
                 " Commits ",
                 " enter diff · tab all files · o browser · esc close",

@@ -831,13 +831,19 @@ public class PullClient {
         return URLEncoder.encode(name, StandardCharsets.UTF_8);
     }
 
-    /** Blocking. The commits of the pull request, oldest first, as GitHub lists them: the first {@link #PAGE_LIMIT}. */
+    /** GitHub lists at most 250 commits of a pull request: three pages of {@link #PAGE_LIMIT}. */
+    private static final int PULL_COMMIT_PAGES = 3;
+
+    /**
+     * Blocking. The newest {@link #PAGE_LIMIT} commits of the pull request, newest first. GitHub lists them oldest first,
+     * so every page is read and the order turned.
+     */
     public List<Commit> commits(RepoRef repo, int number) throws IOException {
-        JsonNode commits =
-                send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/commits?per_page=" + PAGE_LIMIT, null);
+        JsonNode commits = http.every(
+                "/repos/" + repo.fullName() + "/pulls/" + number + "/commits", PAGE_LIMIT, PULL_COMMIT_PAGES);
         List<Commit> list = new ArrayList<>();
         commits.forEach(node -> list.add(commit(node)));
-        return list;
+        return list.reversed().subList(0, Math.min(PAGE_LIMIT, list.size()));
     }
 
     /**

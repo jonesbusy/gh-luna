@@ -358,7 +358,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   mention is not a link. The open ones come first, the closed ones last. `J` opens the linked issue; with several, or
   one in another repository, it lists them to choose from (`o` there opens one on GitHub). `Esc` comes back to the
   pull request. An issue in another repository opens on GitHub only.
-- **Commits:** `Tab` in the diff lists the commits of the pull request, oldest first (the first 100), with their short
+- **Commits:** `Tab` in the diff lists the commits of the pull request, newest first (the newest 100), with their short
   hash, signature, headline, how many review comments the threads started on it hold (`✎ 2`, a column shown only
   when some commit has any), author and age. Enter on a commit shows its own diff, laid out as the whole diff is;
   `Esc` goes back to the commits, and `Tab` back to the whole diff. `o` opens the commit on GitHub.
