@@ -361,6 +361,21 @@ public final class AppModel {
                 implements Effect {}
 
         /**
+         * Asks GitHub whether {@code repo} has a tag named {@code name}, and when it has none, which commit a new tag
+         * goes on: {@code target}, or the head of {@code branch}. Reported through {@link #onGitHubTagFree},
+         * {@link #onGitHubTagTaken} or {@link #onTagRefused}. Read-only.
+         */
+        record CheckGitHubTag(long requestId, RepoRef repo, String name, Optional<Commit> target, String branch)
+                implements Effect {}
+
+        /**
+         * Creates the tag the user confirmed on GitHub, on {@code sha}, annotated with {@code message} when there is
+         * one. Reported through {@link #onTagCreated} or {@link #onTagRefused}.
+         */
+        record CreateGitHubTag(long requestId, RepoRef repo, String name, String sha, Optional<String> message)
+                implements Effect {}
+
+        /**
          * Pushes the tag the user confirmed to {@code remote}, and nothing else. Reported through {@link #onTagPushed}
          * or {@link #onTagPushRefused}.
          */
@@ -6520,8 +6535,7 @@ public final class AppModel {
             case BRANCHES -> openGitHubBranches(Optional.of(history));
             case CHANGE_SCOPE ->
                 pickCompareSide(history, new RepoPopup.Comparing(true, history.branch(), Optional.empty()));
-            case TAGS ->
-                openTags(state.open().path().isPresent() ? commits.chosen() : Optional.empty(), Optional.of(history));
+            case TAGS -> openTags(commits.chosen(), Optional.of(history));
             case MOVE_UP -> moveHistory(history, -1);
             case MOVE_DOWN -> moveHistory(history, 1);
             case PAGE_UP -> moveHistory(history, -DEFAULT_PAGE_ROWS);
@@ -6782,7 +6796,7 @@ public final class AppModel {
 
     /**
      * T on the overview, or in the commit history: the tags of the clone, or of GitHub for a repository that is not
-     * cloned. From the history of a clone, a new tag goes on the commit under the cursor.
+     * cloned. From the history, a new tag goes on the commit under the cursor.
      */
     private Effect openTags(Optional<Commit> target, Optional<RepoPopup.History> back) {
         OpenRepo open = state.open();
@@ -6945,7 +6959,7 @@ public final class AppModel {
         RepoPopup.Message message = tag.message();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case SAVE -> setRepoPopup(Optional.of(tag.withProposed(true)));
+            case SAVE -> tag.onGitHub() ? checkGitHubTag(tag) : setRepoPopup(Optional.of(tag.withProposed(true)));
             case CLOSE_OVERLAY -> {
                 if (message.changed() && !message.discarding()) {
                     yield setRepoPopup(Optional.of(tag.withMessage(message.askingToDiscard())));
@@ -6969,8 +6983,52 @@ public final class AppModel {
         };
     }
 
+    /**
+     * Ctrl+S in the form of a tag on GitHub: GitHub is asked whether the name is free, since only its newest tags were
+     * read, and which commit the tag goes on, so the confirmation names it.
+     */
+    private Effect checkGitHubTag(RepoPopup.NewTag tag) {
+        Optional<String> branch = RepoPlan.defaultBranch(state.open());
+        if (tag.target().isEmpty() && branch.isEmpty()) {
+            return setRepoPopup(Optional.of(tag.withNote("GitHub has not named the default branch yet")));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(tag.checking(id)));
+        return new Effect.CheckGitHubTag(id, state.open().repo(), tag.name(), tag.target(), branch.orElse(""));
+    }
+
+    /** No tag on GitHub has the name: the tag is proposed on the commit GitHub named. */
+    public void onGitHubTagFree(long requestId, Commit commit) {
+        checkingTag(requestId).ifPresent(tag -> setRepoPopup(Optional.of(tag.checked(commit))));
+    }
+
+    /** GitHub has a tag of that name, beyond the ones listed: the form stays, saying so. */
+    public void onGitHubTagTaken(long requestId) {
+        checkingTag(requestId)
+                .ifPresent(tag -> setRepoPopup(
+                        Optional.of(tag.withNote(tag.name() + " is already a tag on GitHub: choose another name"))));
+    }
+
+    private Optional<RepoPopup.NewTag> checkingTag(long requestId) {
+        return state.open() != null
+                        && state.open().work().popup().orElse(null) instanceof RepoPopup.NewTag tag
+                        && tag.checking()
+                        && tag.running().filter(id -> id == requestId).isPresent()
+                ? Optional.of(tag)
+                : Optional.empty();
+    }
+
     /** Enter in the new tag's confirmation: the only place a tag is made. */
     private Effect startTag(RepoPopup.NewTag tag) {
+        if (tag.onGitHub()) {
+            if (tag.commit().isEmpty()) {
+                return setRepoPopup(Optional.of(tag.withProposed(false)));
+            }
+            long id = nextId();
+            setRepoPopup(Optional.of(tag.started(id)));
+            return new Effect.CreateGitHubTag(
+                    id, state.open().repo(), tag.name(), tag.commit().get().sha(), tag.annotation());
+        }
         Optional<Path> checkout = state.open().path();
         if (checkout.isEmpty()) {
             return setRepoPopup(Optional.of(tag.withNote("The tag needs a clone")));
@@ -6998,7 +7056,7 @@ public final class AppModel {
                 branches -> branches.withTagsFailure("Cannot list the tags: " + message));
     }
 
-    /** git made the tag: the tags come back, read again, with the cursor on the new one. */
+    /** git or GitHub made the tag: the tags come back, read again, with the cursor on the new one. */
     public Effect onTagCreated(long requestId, String text) {
         OpenRepo open = state.open();
         if (open == null
@@ -7011,7 +7069,7 @@ public final class AppModel {
         return new Effect.LoadTags(id, open.repo(), open.path());
     }
 
-    /** git refused the tag: the form stays, with the reason, so nothing typed is lost. */
+    /** git or GitHub refused the tag, or its check: the form stays, with the reason, so nothing typed is lost. */
     public void onTagRefused(long requestId, String message) {
         OpenRepo open = state.open();
         if (open != null

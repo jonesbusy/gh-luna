@@ -125,10 +125,13 @@
 - `T` (`Command.TAGS`, which is `DRAFT` off the overview) opens `RepoPopup.Tags` on any overview, cloned or not, and
   in `RepoPopup.History`, where it keeps the history in `back` and, in a clone, the commit under the cursor in
   `target`. `Effect.LoadTags` reads the clone's tags (`onLocalTags`, with `Tag.Remote` from the push remote) or
-  GitHub's (`onGitHubTags`). Letters type the filter while `Tags.typing()`. In a clone, Enter on `Tags.newName()` opens
+  GitHub's (`onGitHubTags`). Letters type the filter while `Tags.typing()`. Enter on `Tags.newName()` opens
   `RepoPopup.NewTag` (its `back` is the tags), which follows the commit form: Ctrl+S proposes, Enter in
   `confirmDialog` runs `Effect.CreateTag`, and `onTagCreated` puts the tags back with `Tags.reading`, which keeps
-  the old list on screen and moves the cursor to the new tag once read. Enter on a tag `RepoPlan.tagPushRefusal`
+  the old list on screen and moves the cursor to the new tag once read. Without a clone (`NewTag.onGitHub()`),
+  Ctrl+S runs `Effect.CheckGitHubTag` first (`NewTag.checking()`): `onGitHubTagTaken` keeps the form with a note,
+  `onGitHubTagFree` stores the commit in `NewTag.commit` and proposes, and Enter runs `Effect.CreateGitHubTag`;
+  its refusals come back through `onTagRefused`, as git's do. Enter on a tag `RepoPlan.tagPushRefusal`
   accepts sets `Tags.pushing` for `confirmDialog`; Enter there runs `Effect.PushTag`.
 - `l` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
   `Effect.LoadTopics`. It follows the tags: letters type the filter while `Topics.typing()`, Enter on

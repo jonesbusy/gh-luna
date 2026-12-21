@@ -104,8 +104,12 @@
   parent or on the blocked issue.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
-  once per marked item, after its confirmation popup. Clone, branch update, branch switch, reset, and creating and pushing a tag are local `git` commands, not API
-  writes. A new write needs a user confirmation on a repository screen and an update to the scope in `docs/features.md#what-gh-luna-writes`.
+  once per marked item, after its confirmation popup. Clone, branch update, branch switch, reset, and creating and pushing a tag in a clone are local `git` commands,
+  not API writes. Without a clone, a tag is made on GitHub (`PullClient.createTag`): `POST .../git/refs` with
+  `refs/tags/<name>` for a lightweight one, or `POST .../git/tags` (no `tagger`: GitHub signs it with the token's
+  user) then `POST .../git/refs` to the tag object for an annotated one. Before the confirmation,
+  `PullClient.tagExists` asks `GET .../git/ref/tags/{name}` (404 when free), since only 100 tags are listed, and
+  `PullClient.headCommit` (`GET .../commits/{branch}`) names the commit the confirmation shows. A new write needs a user confirmation on a repository screen and an update to the scope in `docs/features.md#what-gh-luna-writes`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it past branch protection from an
   admin or a ruleset bypass actor. The screen offers it only when the merge is blocked and the token's user can
   bypass: `permissions.admin` of the base repository when the pull request carries it, otherwise the rulesets of the

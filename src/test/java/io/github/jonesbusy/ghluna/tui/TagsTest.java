@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The tags over the overview: a clone's, which can be created and pushed after a confirmation, or GitHub's for a
- * repository that is not cloned, read-only.
+ * repository that is not cloned, where a new tag is made on GitHub after a check and a confirmation.
  */
 class TagsTest {
 
@@ -481,7 +481,7 @@ class TagsTest {
     }
 
     @Test
-    void aRepositoryNotClonedListsGitHubsTagsReadOnly() {
+    void aRepositoryNotClonedListsGitHubsTagsWithNothingToPush() {
         AppModel model = notCloned();
 
         Effect.LoadTags load = assertInstanceOf(Effect.LoadTags.class, model.update(Command.TAGS));
@@ -495,9 +495,134 @@ class TagsTest {
         assertTrue(tags.more());
         assertEquals(Effect.NONE, model.update(Command.OPEN), "nothing to push");
         assertTrue(tags(model).pushing().isEmpty());
-        type(model, "v2");
-        assertTrue(tags(model).newName().isEmpty(), "no clone to create it in");
         assertEquals(List.of("↑↓ choose", "esc close"), hints(model));
+        type(model, "v2");
+        assertEquals(Optional.of("v2"), tags(model).newName());
+        assertTrue(hints(model).contains("enter create"), hints(model).toString());
+    }
+
+    /** A repository that is not cloned, its tags on GitHub read and a new name typed. */
+    private static AppModel newGitHubTag(String name) {
+        AppModel model = notCloned();
+        Effect.LoadTags load = (Effect.LoadTags) model.update(Command.TAGS);
+        model.onGitHubTags(
+                load.requestId(),
+                new Tag.Page(List.of(Tag.onGitHub("v1.0.0", SHA_1, Optional.of(TestClock.NOW), true)), true));
+        type(model, name);
+        model.update(Command.OPEN);
+        return model;
+    }
+
+    private static final Commit HEAD = new Commit(SHA_3, "Ship it", "mona", TestClock.NOW);
+
+    @Test
+    void aTagOnGitHubIsCheckedThenConfirmedThenMadeOnTheHeadOfTheDefaultBranch() {
+        AppModel model = newGitHubTag("v2.0.0");
+        RepoPopup.NewTag form = assertInstanceOf(RepoPopup.NewTag.class, popup(model));
+        assertTrue(form.onGitHub());
+        type(model, "Release 2.0.0");
+
+        Effect.CheckGitHubTag check = assertInstanceOf(Effect.CheckGitHubTag.class, model.update(Command.SAVE));
+        assertEquals(PullFixtures.GH_LUNA, check.repo());
+        assertEquals("v2.0.0", check.name());
+        assertEquals(Optional.empty(), check.target());
+        assertEquals("main", check.branch());
+        assertTrue(((RepoPopup.NewTag) popup(model)).checking());
+        assertFalse(((RepoPopup.NewTag) popup(model)).proposed(), "not before GitHub answers");
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter waits for the check");
+
+        model.onGitHubTagFree(check.requestId() + 1, HEAD);
+        assertFalse(((RepoPopup.NewTag) popup(model)).proposed(), "an answer for another check is dropped");
+        model.onGitHubTagFree(check.requestId(), HEAD);
+        assertTrue(((RepoPopup.NewTag) popup(model)).proposed());
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+
+        Effect.CreateGitHubTag create = assertInstanceOf(Effect.CreateGitHubTag.class, model.update(Command.OPEN));
+        assertEquals(PullFixtures.GH_LUNA, create.repo());
+        assertEquals("v2.0.0", create.name());
+        assertEquals(SHA_3, create.sha());
+        assertEquals(Optional.of("Release 2.0.0"), create.message());
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "one creation at a time");
+
+        Effect.LoadTags reload = assertInstanceOf(
+                Effect.LoadTags.class, model.onTagCreated(create.requestId(), "Created the tag v2.0.0"));
+        assertEquals(Optional.empty(), reload.checkout(), "read again from GitHub");
+        assertEquals(1, tags(model).tags().orElseThrow().size(), "the tags read stay until the new answer");
+        model.onGitHubTags(
+                reload.requestId(),
+                new Tag.Page(
+                        List.of(
+                                Tag.onGitHub("v1.0.0", SHA_1, Optional.of(TestClock.NOW), true),
+                                Tag.onGitHub("v2.0.0", SHA_3, Optional.of(TestClock.NOW), true)),
+                        true));
+        assertEquals("v2.0.0", tags(model).selected().orElseThrow().name());
+    }
+
+    @Test
+    void aNameGitHubAlreadyHasKeepsTheFormAndSaysSo() {
+        AppModel model = newGitHubTag("v0.1.0");
+        type(model, "Old");
+        Effect.CheckGitHubTag check = (Effect.CheckGitHubTag) model.update(Command.SAVE);
+
+        model.onGitHubTagTaken(check.requestId());
+
+        RepoPopup.NewTag form = assertInstanceOf(RepoPopup.NewTag.class, popup(model));
+        assertFalse(form.proposed());
+        assertEquals(Optional.of("v0.1.0 is already a tag on GitHub: choose another name"), form.note());
+        assertEquals("Old", form.message().title().text(), "nothing typed is lost");
+        assertTrue(model.state().editingText());
+    }
+
+    @Test
+    void aRefusedTagOnGitHubKeepsTheFormWithGitHubsReason() {
+        AppModel model = newGitHubTag("v2");
+        Effect.CheckGitHubTag check = (Effect.CheckGitHubTag) model.update(Command.SAVE);
+        model.onGitHubTagFree(check.requestId(), HEAD);
+        Effect.CreateGitHubTag create = (Effect.CreateGitHubTag) model.update(Command.OPEN);
+        assertEquals(Optional.empty(), create.message(), "no message, a lightweight tag");
+
+        model.onTagRefused(create.requestId(), "GitHub refused the tag: Resource not accessible by integration");
+
+        RepoPopup.NewTag form = assertInstanceOf(RepoPopup.NewTag.class, popup(model));
+        assertFalse(form.proposed());
+        assertEquals(Optional.of("GitHub refused the tag: Resource not accessible by integration"), form.note());
+    }
+
+    @Test
+    void escInTheConfirmationOfATagOnGitHubGoesBackToTheForm() {
+        AppModel model = newGitHubTag("v2");
+        Effect.CheckGitHubTag check = (Effect.CheckGitHubTag) model.update(Command.SAVE);
+        model.onGitHubTagFree(check.requestId(), HEAD);
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(((RepoPopup.NewTag) popup(model)).proposed());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("v2", tags(model).filter());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().popup().isEmpty());
+    }
+
+    @Test
+    void tInTheHistoryOnGitHubTagsTheCommitUnderTheCursor() {
+        AppModel model = notCloned();
+        Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
+        Commit second = new Commit(SHA_2, "Second change", "alice", TestClock.NOW);
+        model.onHistory(
+                history.requestId(),
+                new PullClient.CommitPage(
+                        List.of(new Commit(SHA_1, "First change", "bob", TestClock.NOW), second), false));
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadTags load = (Effect.LoadTags) model.update(Command.TAGS);
+        model.onGitHubTags(load.requestId(), new Tag.Page(List.of(), false));
+        type(model, "v0.9");
+        model.update(Command.OPEN);
+
+        Effect.CheckGitHubTag check = assertInstanceOf(Effect.CheckGitHubTag.class, model.update(Command.SAVE));
+        assertEquals(Optional.of(second), check.target());
+        model.onGitHubTagFree(check.requestId(), second);
+        Effect.CreateGitHubTag create = assertInstanceOf(Effect.CreateGitHubTag.class, model.update(Command.OPEN));
+        assertEquals(SHA_2, create.sha());
     }
 
     @Test
@@ -566,6 +691,15 @@ class TagsTest {
         type(model, "Release 1.3.0");
         model.update(Command.SAVE);
         ScreensGoldenTest.assertGolden("new-tag-confirm-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void newTagOnGitHubConfirm80x24() throws IOException {
+        AppModel model = newGitHubTag("v1.3.0");
+        type(model, "Release 1.3.0");
+        Effect.CheckGitHubTag check = (Effect.CheckGitHubTag) model.update(Command.SAVE);
+        model.onGitHubTagFree(check.requestId(), HEAD);
+        ScreensGoldenTest.assertGolden("new-tag-github-confirm-80x24.txt", model, 80, 24);
     }
 
     @Test
