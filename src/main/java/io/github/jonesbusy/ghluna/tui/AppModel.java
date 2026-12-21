@@ -762,7 +762,7 @@ public final class AppModel {
                     picker,
                     dashboard,
                     Inbox.initial(),
-                    false);
+                    KeyHelp.CLOSED);
         } else if (startup.enclosing().isPresent() && !startup.forcePicker()) {
             LocalClone clone = startup.enclosing().get();
             state = new AppState(
@@ -772,9 +772,9 @@ public final class AppModel {
                     picker,
                     dashboard,
                     Inbox.initial(),
-                    false);
+                    KeyHelp.CLOSED);
         } else {
-            state = new AppState(home, home, null, picker, dashboard, Inbox.initial(), false);
+            state = new AppState(home, home, null, picker, dashboard, Inbox.initial(), KeyHelp.CLOSED);
         }
     }
 
@@ -1022,14 +1022,7 @@ public final class AppModel {
     private Effect dispatch(Command command, int pageRows) {
         // The help hides every dialog: a key must not propose or confirm what the user cannot see
         if (state.helpVisible()) {
-            return switch (command) {
-                case QUIT -> Effect.QUIT;
-                case TOGGLE_HELP, CLOSE_OVERLAY -> {
-                    state = state.withHelp(false);
-                    yield Effect.NONE;
-                }
-                default -> Effect.NONE;
-            };
+            return helpCommand(command, pageRows);
         }
         if (state.repoAction().isPresent()) {
             return repoActionCommand(state.repoAction().get(), command);
@@ -1074,7 +1067,7 @@ public final class AppModel {
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
             case TOGGLE_HELP -> {
-                state = state.withHelp(!state.helpVisible());
+                state = state.withHelp(KeyHelp.opened());
                 yield Effect.NONE;
             }
             case CLOSE_OVERLAY -> closeOverlay();
@@ -3954,7 +3947,7 @@ public final class AppModel {
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
                 state.inbox(),
-                false);
+                KeyHelp.CLOSED);
         return reloadRepo();
     }
 
@@ -4109,6 +4102,9 @@ public final class AppModel {
     }
 
     private Effect type(int codePoint) {
+        if (state.helpVisible()) {
+            return typeHelp(codePoint);
+        }
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
         if (state.typingRepoName()) {
@@ -4514,7 +4510,7 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.inbox(),
-                state.helpVisible());
+                state.help());
         return state.dashboard().loaded() ? Effect.NONE : loadDashboard(false);
     }
 
@@ -4527,7 +4523,7 @@ public final class AppModel {
                     state.picker(),
                     state.dashboard(),
                     state.inbox(),
-                    false);
+                    KeyHelp.CLOSED);
         }
         return Effect.NONE;
     }
@@ -4818,7 +4814,7 @@ public final class AppModel {
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
                 state.inbox(),
-                false);
+                KeyHelp.CLOSED);
         return reloadRepo();
     }
 
@@ -4852,7 +4848,7 @@ public final class AppModel {
                 : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
         PickerState picker = state.picker();
         OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
-        state = new AppState(Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), false);
+        state = new AppState(Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), KeyHelp.CLOSED);
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
@@ -9366,7 +9362,13 @@ public final class AppModel {
         setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
         if (detail.fromDashboard()) {
             state = new AppState(
-                    state.home(), state.home(), state.open(), state.picker(), state.dashboard(), state.inbox(), false);
+                    state.home(),
+                    state.home(),
+                    state.open(),
+                    state.picker(),
+                    state.dashboard(),
+                    state.inbox(),
+                    KeyHelp.CLOSED);
         }
         return Effect.NONE;
     }
@@ -10098,6 +10100,69 @@ public final class AppModel {
         return text.substring(0, text.offsetByCodePoints(text.length(), -1));
     }
 
+    /**
+     * The keyboard help takes every key: {@code /} types a keyword that narrows the shortcuts, Enter keeps it, Esc
+     * clears it and then closes the popup, and {@code ?} closes it at once.
+     */
+    private Effect helpCommand(Command command, int pageRows) {
+        KeyHelp help = state.help();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> scrollHelp(-1);
+            case MOVE_DOWN -> scrollHelp(1);
+            case PAGE_UP -> scrollHelp(-pageRows);
+            case PAGE_DOWN -> scrollHelp(pageRows);
+            case HOME -> scrollHelp(-FAR);
+            case END -> scrollHelp(FAR);
+            case TOGGLE_HELP -> {
+                state = state.withHelp(KeyHelp.CLOSED);
+                yield Effect.NONE;
+            }
+            case CLOSE_OVERLAY -> closeHelp();
+            case START_FILTER -> {
+                state = state.withHelp(help.withTyping(true));
+                yield Effect.NONE;
+            }
+            case OPEN -> {
+                if (help.typing()) {
+                    state = state.withHelp(help.withTyping(false));
+                }
+                yield Effect.NONE;
+            }
+            case BACKSPACE -> {
+                if (help.typing() && !help.keyword().isEmpty()) {
+                    state = state.withHelp(help.withKeyword(withoutLast(help.keyword())));
+                }
+                yield Effect.NONE;
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Moves the help's list by {@code delta} rows, stopping at its first and its last row. */
+    private Effect scrollHelp(int delta) {
+        KeyHelp help = state.help();
+        int rows = KeyMap.helpRows(KeyMap.matching(help.keyword()));
+        int last = Math.max(0, rows - help.visibleRows(height));
+        state = state.withHelp(help.withScroll(Math.min(Math.max(help.scroll() + delta, 0), last)));
+        return Effect.NONE;
+    }
+
+    /** Esc clears the keyword first; with none set, it closes the help. */
+    private Effect closeHelp() {
+        KeyHelp help = state.help();
+        state = state.withHelp(help.active() ? help.withKeyword("").withTyping(false) : KeyHelp.CLOSED);
+        return Effect.NONE;
+    }
+
+    private Effect typeHelp(int codePoint) {
+        KeyHelp help = state.help();
+        if (help.typing()) {
+            state = state.withHelp(help.withKeyword(help.keyword() + new String(Character.toChars(codePoint))));
+        }
+        return Effect.NONE;
+    }
+
     private Effect backspace() {
         PickerState picker = state.picker();
         if (state.screen() == Screen.PICKER && picker.context().open()) {
@@ -10126,8 +10191,7 @@ public final class AppModel {
     /** Esc closes the first thing open: help, a proposal, the scope dialog, the filter. A repository then goes home. */
     private Effect closeOverlay() {
         if (state.helpVisible()) {
-            state = state.withHelp(false);
-            return Effect.NONE;
+            return closeHelp();
         }
         if (state.screen() == Screen.DASHBOARD && state.dashboard().bulk().escapable()) {
             setDashboard(state.dashboard().withBulk(state.dashboard().bulk().escaped()));
@@ -10179,7 +10243,7 @@ public final class AppModel {
         }
         if (state.screen() == Screen.REPOSITORY) {
             state = new AppState(
-                    state.home(), state.home(), state.open(), picker, state.dashboard(), state.inbox(), false);
+                    state.home(), state.home(), state.open(), picker, state.dashboard(), state.inbox(), KeyHelp.CLOSED);
             // Started on a repository, the dashboard has not searched yet
             if (state.screen() == Screen.DASHBOARD && !state.dashboard().loaded()) {
                 return loadDashboard(false);
@@ -10205,7 +10269,7 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 case TOGGLE_HELP -> {
-                    state = state.withHelp(true);
+                    state = state.withHelp(KeyHelp.opened());
                     yield Effect.NONE;
                 }
                 default -> Effect.NONE;
@@ -10220,7 +10284,7 @@ public final class AppModel {
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
             case TOGGLE_HELP -> {
-                state = state.withHelp(true);
+                state = state.withHelp(KeyHelp.opened());
                 yield Effect.NONE;
             }
             case CLOSE_OVERLAY -> closeInboxOverlay();
@@ -10282,7 +10346,7 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.inbox(),
-                state.helpVisible());
+                state.help());
         return state.inbox().asked() ? Effect.NONE : loadInbox();
     }
 
@@ -10334,7 +10398,8 @@ public final class AppModel {
         work = work.withReleases(work.releases().targeting(OptionalLong.of(id)));
         PickerState picker = state.picker();
         OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
-        state = new AppState(Screen.REPOSITORY, Screen.INBOX, open, picker, state.dashboard(), state.inbox(), false);
+        state = new AppState(
+                Screen.REPOSITORY, Screen.INBOX, open, picker, state.dashboard(), state.inbox(), KeyHelp.CLOSED);
         Effect repository = reloadRepo();
         return new Effect.Batch(List.of(repository, loadReleases()));
     }

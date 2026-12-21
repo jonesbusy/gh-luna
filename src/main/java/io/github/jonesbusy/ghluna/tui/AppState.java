@@ -21,7 +21,7 @@ public record AppState(
         PickerState picker,
         Dashboard dashboard,
         Inbox inbox,
-        boolean helpVisible,
+        KeyHelp help,
         Optional<Upstream> upstream,
         Optional<Reader> reader,
         Optional<RepoAction> repoAction,
@@ -37,7 +37,7 @@ public record AppState(
             PickerState picker,
             Dashboard dashboard,
             Inbox inbox,
-            boolean helpVisible,
+            KeyHelp help,
             Optional<Upstream> upstream,
             Optional<Reader> reader,
             Optional<RepoAction> repoAction,
@@ -50,7 +50,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -66,7 +66,7 @@ public record AppState(
             PickerState picker,
             Dashboard dashboard,
             Inbox inbox,
-            boolean helpVisible) {
+            KeyHelp help) {
         this(
                 screen,
                 home,
@@ -74,7 +74,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -166,7 +166,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -183,7 +183,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -200,7 +200,7 @@ public record AppState(
                 value,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -217,7 +217,7 @@ public record AppState(
                 picker,
                 value,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -234,7 +234,7 @@ public record AppState(
                 picker,
                 dashboard,
                 value,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -243,7 +243,7 @@ public record AppState(
                 mouseReleased);
     }
 
-    AppState withHelp(boolean value) {
+    AppState withHelp(KeyHelp value) {
         return new AppState(
                 screen,
                 home,
@@ -268,7 +268,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 value,
                 reader,
                 repoAction,
@@ -285,7 +285,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 value,
@@ -310,7 +310,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -327,7 +327,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 value,
                 repoAction,
@@ -345,7 +345,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -362,7 +362,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
-                helpVisible,
+                help,
                 upstream,
                 reader,
                 repoAction,
@@ -416,6 +416,11 @@ public record AppState(
     /** Whether the branch picker is open: the keys then type its filter. */
     public boolean pickingBranch() {
         return repoPopup().filter(RepoPopup.Branches.class::isInstance).isPresent();
+    }
+
+    /** Whether the help covers the screen. */
+    public boolean helpVisible() {
+        return help.visible();
     }
 
     /** Whether the help or a dialog covers the screen: a click on what lies under it does nothing. */

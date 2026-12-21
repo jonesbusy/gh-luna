@@ -1,0 +1,24 @@
+ ◆ gh-luna╭ Keyboard shortcuts · ↑ ↓ scroll · / filter ──────────────╮   v1.2.3
+╭ Your pul│Move around                                               │─────────╮
+│ › ● #42 │↑ ↓ j k J K Move the selection; J linked, K relationships │      3h │
+│   ● #43 │PgUp PgDn   Page, or dashboard tile; Home End: first, last│      3h │
+│   ● #5  │← →         Fold or unfold a group or folder              │s     3h │
+╰─────────│tab         Next tab; shift+tab goes back                 │─────────╯
+╭ Review r│1 to 5      Overview, pulls, issues, actions, releases    │─────────╮
+│ None    │d N p       Dashboard, inbox, or the repository list      │         │
+╰─────────│esc         Close, or leave a repository (back home)      │─────────╯
+╭ Assigned│? q         Help; quit after a question (ctrl+c: at once) │─────────╮
+│   ● #7  │Open and change                                           │s     1d │
+│   ● #8  │enter       Open, read, toggle a folder, or confirm       │      1d │
+│   ● #9  │o O L T V   GitHub, copy its link, history, tags, select  │      1d │
+│   … 1 mo│u U B b w P Update, default, pull, branch, reset, push    │         │
+╰─────────│c           Comment; scope, clone, or show closed         │─────────╯
+╭ Reviewed│r R H +     Refresh; reply, manage, react; README         │─────────╮
+│   ● #100│s f F       Sync the fork, open its upstream, or your fork│s     3h │
+╰─────────│n x         Fork, new issue or PR; delete forks or clones │─────────╯
+╭ Selected│a v         List: archive, or change visibility           │─────────╮
+│ #42  Cha│Lists                                                     │         │
+│ open · p│/ S h       Filter, sort, or show items idle a month      │         │
+│ https://│space C     Mark for a bulk change or a commit; commit    │         │
+╰─────────│Pull requests and issues                                  │─────────╯
+  ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

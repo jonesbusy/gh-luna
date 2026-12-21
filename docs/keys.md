@@ -4,6 +4,12 @@
 
 Press `?` in gh-luna for help; the status bar always shows the keys that work on the current screen.
 
+The help lists every shortcut under a heading for what it does (move around, open and change, lists, pull requests and
+issues, inbox). It is one column: `↑` `↓`, `PgUp` `PgDn`, `Home` and `End` scroll it when it is taller than the
+terminal. To find one key, press `/` and type a word: the list keeps the shortcuts whose key or description holds every
+word typed, case ignored, and a heading stays when one of its shortcuts matches. `Enter` keeps the word and returns the
+keys to the help, `Esc` clears the word and then closes the help, and `?` closes it at once.
+
 > [!TIP]
 > Nothing changes on GitHub or on disk from a single key. A key that changes something only *proposes* it; `Enter`
 > confirms and `Esc` cancels.
@@ -22,11 +28,11 @@ Press `?` in gh-luna for help; the status bar always shows the keys that work on
 | `N` | Inbox |
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
-| `Esc` | Close help or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
+| `Esc` | Close help (clearing its typed word first) or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
 | `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job; in the viewer of a file read from GitHub, the file). On the overview: the repository itself, its website being a click on the `Website` line. In the repository list: the repository under the cursor |
 | `O` | Copy to the clipboard the link `o` would open, without opening it. The status line says it was copied. In a release, the download link of the chosen file instead |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
-| `?` | Show or hide help |
+| `?` | Show or hide help. In the help, `/` filters its shortcuts by a typed word (see above) |
 | `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
 | `Ctrl+C` | Quit at once, even while typing |
 

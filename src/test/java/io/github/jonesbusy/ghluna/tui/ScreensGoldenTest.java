@@ -131,6 +131,25 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void helpOverlay80x24() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.TOGGLE_HELP, 10, 80, 24);
+        assertGolden("help-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void helpFilteredByKeyword80x24() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.TOGGLE_HELP, 10, 80, 24);
+        model.update(Command.START_FILTER, 10, 80, 24);
+        for (char c : "merge".toCharArray()) {
+            model.update(new Action.Type(c), 10, 80, 24);
+        }
+        model.update(Command.OPEN, 10, 80, 24);
+        assertGolden("help-filtered-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void quitAwaitingEnter80x24() throws IOException {
         AppModel model = dashboard();
         model.update(Command.QUIT);
