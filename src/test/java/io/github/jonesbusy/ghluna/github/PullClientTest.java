@@ -1050,14 +1050,40 @@ class PullClientTest {
         List<Commit> commits = client(Optional.of(TOKEN)).commits(REPO, 42);
         assertEquals(
                 List.of(
+                        new Commit("fedcba9876543210", "Fix it", "Bob B", java.time.Instant.EPOCH),
                         new Commit(
                                 "0123456789abcdef",
                                 "Add the thing",
                                 "alice",
-                                java.time.Instant.parse("2026-12-01T10:00:00Z")),
-                        new Commit("fedcba9876543210", "Fix it", "Bob B", java.time.Instant.EPOCH)),
-                commits);
-        assertEquals("0123456", commits.get(0).shortSha());
+                                java.time.Instant.parse("2026-12-01T10:00:00Z"))),
+                commits,
+                "GitHub lists them oldest first: the newest comes first");
+        assertEquals("0123456", commits.get(1).shortSha());
+    }
+
+    @Test
+    void commitsOfALongPullRequestAreItsNewestHundredNewestFirst() throws IOException {
+        // 250 commits, GitHub's limit, in pages of 100 oldest first: c0 the oldest, c249 the newest
+        String path = PULL + "/commits";
+        String base = "http://127.0.0.1:" + server.getAddress().getPort() + path + "?per_page=100&page=";
+        links.put("GET " + path, "<" + base + "2>; rel=\"next\", <" + base + "3>; rel=\"last\"");
+        reply("GET", path, 200, commitPage(0, 100));
+        reply("GET", path + "?per_page=100&page=2", 200, commitPage(100, 100));
+        reply("GET", path + "?per_page=100&page=3", 200, commitPage(200, 50));
+
+        List<Commit> commits = client(Optional.of(TOKEN)).commits(REPO, 42);
+
+        assertEquals(100, commits.size());
+        assertEquals("c249", commits.getFirst().sha(), "the newest commit first");
+        assertEquals("c150", commits.getLast().sha(), "down to the hundredth newest");
+    }
+
+    /** {@code count} commits named from {@code c<from>}, oldest first as GitHub lists them. */
+    private static String commitPage(int from, int count) {
+        return java.util.stream.IntStream.range(from, from + count)
+                .mapToObj(i -> "{\"sha\":\"c" + i + "\",\"commit\":{\"message\":\"Commit " + i
+                        + "\",\"author\":{\"name\":\"A\"}}}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
     }
 
     @Test
@@ -1076,14 +1102,14 @@ class PullClientTest {
 
         assertEquals(
                 List.of(
-                        Optional.of(Signature.VERIFIED),
-                        Optional.of(Signature.unverified("unknown_key")),
+                        Optional.<Signature>empty(),
                         Optional.of(Signature.UNSIGNED),
-                        Optional.<Signature>empty()),
+                        Optional.of(Signature.unverified("unknown_key")),
+                        Optional.of(Signature.VERIFIED)),
                 commits.stream().map(Commit::signature).toList());
         assertEquals(
                 "Unverified: the key is on no GitHub account",
-                commits.get(1).signature().orElseThrow().describe());
+                commits.get(2).signature().orElseThrow().describe());
     }
 
     @Test

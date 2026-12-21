@@ -1304,7 +1304,7 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The commits of the pull request, oldest first, and over them the diff of one once Enter opened it.
+     * The commits of the pull request, newest first, and over them the diff of one once Enter opened it.
      *
      * @param requestId id of the read: an answer with another id is dropped
      * @param commits empty while GitHub is asked
