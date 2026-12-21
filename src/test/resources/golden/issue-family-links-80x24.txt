@@ -6,8 +6,8 @@
 │ Labels    bug                                                                │
 │ Pa╭ Linked to #7 ────────────────────────────────────────────────────────╮   │
 │ Su│› ● parent     #31   Better repository screen                         │   │
-│ Bl│  ✓ sub-issue  #104  File explorer                                    │   │
 │ Bl│  ● sub-issue  #106  Block a remote                                   │   │
+│ Bl│  ✓ sub-issue  #104  File explorer                                    │   │
 │ Li│  ● blocked by #12   Read the config first                            │   │
 │ ht│  ● blocking   #15   Ship 1.0                                         │   │
 ╰───│  ✓ blocking   #16   Release notes                                    │───╯

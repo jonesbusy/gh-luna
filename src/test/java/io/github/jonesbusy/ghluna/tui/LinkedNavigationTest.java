@@ -172,4 +172,36 @@ class LinkedNavigationTest {
     private static List<KeyMap.Hint> hints(AppModel model) {
         return AppView.hintsFor(model.state());
     }
+
+    @Test
+    void closedLinksComeAfterTheOpenOnesInEachRelation() {
+        Linked parent = relation(LOOP, Linked.Relation.PARENT);
+        Linked doneChild =
+                relation(linked(WorkItem.Kind.ISSUE, 11, "Done", WorkItem.State.CLOSED), Linked.Relation.SUB_ISSUE);
+        Linked openChild =
+                relation(linked(WorkItem.Kind.ISSUE, 12, "To do", WorkItem.State.OPEN), Linked.Relation.SUB_ISSUE);
+        Linked merged = linked(WorkItem.Kind.PULL_REQUEST, 43, "Merged fix", WorkItem.State.MERGED);
+        AppModel model = IssueFixtures.linkedIssue(List.of(parent, doneChild, openChild, merged, FIX));
+
+        model.update(Command.LINKED);
+
+        PullPopup.Links links = assertInstanceOf(
+                PullPopup.Links.class, model.state().detailPopup().orElseThrow());
+        assertEquals(List.of(parent, openChild, doneChild, FIX, merged), links.items());
+    }
+
+    @Test
+    void aPullRequestListsTheIssuesItClosesOpenFirst() {
+        AppModel model = PullFixtures.linkedPull(List.of(LOOP, CRASH));
+
+        model.update(Command.LINKED);
+
+        PullPopup.Links links = assertInstanceOf(
+                PullPopup.Links.class, model.state().detailPopup().orElseThrow());
+        assertEquals(List.of(CRASH, LOOP), links.items());
+    }
+
+    private static Linked relation(Linked item, Linked.Relation relation) {
+        return new Linked(item.kind(), item.repo(), item.number(), item.title(), item.state(), item.url(), relation);
+    }
 }

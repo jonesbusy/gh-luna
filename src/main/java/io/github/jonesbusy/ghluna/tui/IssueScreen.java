@@ -58,7 +58,7 @@ public record IssueScreen(
 
     public IssueScreen {
         comments = comments.map(List::copyOf);
-        linked = linked.map(List::copyOf);
+        linked = linked.map(Linked::openFirst);
         failures = Map.copyOf(failures);
         loading = Map.copyOf(loading);
     }
