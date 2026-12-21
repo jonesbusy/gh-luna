@@ -241,6 +241,12 @@ class CommitCommentsTest {
         assertEquals("src/App.java line 12", compose(model).where());
         assertTrue(compose(model).fromRange());
         assertTrue(frame(model).contains("goes on the range's last"), frame(model));
+
+        type(model, "Here");
+        model.update(Command.SAVE);
+        Effect.CommentOnCommit post = (Effect.CommentOnCommit) model.update(Command.OPEN);
+        model.onCommitCommented(post.requestId());
+        assertTrue(diff(model).mark().isEmpty(), "the range is dropped once the comment is posted");
     }
 
     @Test

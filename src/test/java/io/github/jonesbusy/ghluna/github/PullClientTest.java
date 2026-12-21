@@ -1371,6 +1371,22 @@ class PullClientTest {
     }
 
     @Test
+    void editAndDeleteReviewCommentGoToThatPullRequestComment() throws IOException {
+        reply("PATCH", "/repos/octocat/gh-luna/pulls/comments/9", 200, "{}");
+        reply("DELETE", "/repos/octocat/gh-luna/pulls/comments/9", 204, "");
+        client(Optional.of(TOKEN)).editReviewComment(REPO, 9, "Better");
+        assertEquals("{\"body\":\"Better\"}", lastBody);
+        client(Optional.of(TOKEN)).deleteReviewComment(REPO, 9);
+        assertEquals(
+                List.of(
+                        "PATCH /repos/octocat/gh-luna/pulls/comments/9",
+                        "DELETE /repos/octocat/gh-luna/pulls/comments/9"),
+                requests);
+        assertThrows(
+                IllegalArgumentException.class, () -> client(Optional.of(TOKEN)).editReviewComment(REPO, 9, " "));
+    }
+
+    @Test
     void reviewThreadsReadEachThreadWithItsCommentsAndState() throws IOException {
         reply("POST", "/graphql", 200, """
                 {"data":{"repository":{"pullRequest":{"reviewThreads":{

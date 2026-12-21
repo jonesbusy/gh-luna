@@ -378,7 +378,8 @@ class ScreensGoldenTest {
     void commits80x24() throws IOException {
         AppModel model = PullFixtures.openPull(readyPull());
         model.update(Command.VIEW_DIFF);
-        AppModel.Effect.LoadCommits load = (AppModel.Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        AppModel.Effect.LoadCommits load =
+                Effects.find(model.update(Command.NEXT_TAB), AppModel.Effect.LoadCommits.class);
         model.onCommits(
                 load.requestId(),
                 List.of(
@@ -437,7 +438,8 @@ class ScreensGoldenTest {
         assertTrue(frame.contains("a.txt"), frame);
         assertTrue(frame.contains("esc close"), frame);
 
-        AppModel.Effect.LoadCommits commits = (AppModel.Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        AppModel.Effect.LoadCommits commits =
+                Effects.find(model.update(Command.NEXT_TAB), AppModel.Effect.LoadCommits.class);
         model.onCommits(commits.requestId(), List.of(new Commit("0123456789", "Add the thing", "alice", NOW)));
         frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
         assertTrue(frame.contains("0123456 Add the thing"), frame);

@@ -535,6 +535,10 @@ public final class GhLunaApp extends ToolkitApp {
             }
             case AppModel.Effect.LoadReviewThreads load ->
                 Thread.ofVirtual().name("gh-luna-review-threads").start(() -> loadReviewThreads(load));
+            case AppModel.Effect.EditReviewComment edit ->
+                Thread.ofVirtual().name("gh-luna-review-comment-edit").start(() -> editReviewComment(edit));
+            case AppModel.Effect.DeleteReviewComment delete ->
+                Thread.ofVirtual().name("gh-luna-review-comment-delete").start(() -> deleteReviewComment(delete));
             case AppModel.Effect.CommentOnPullDiff comment ->
                 Thread.ofVirtual().name("gh-luna-review-comment").start(() -> commentOnPullDiff(comment));
             case AppModel.Effect.LoadCommits load ->
@@ -1533,6 +1537,26 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReviewThreadsFailure(load.requestId(), message));
+        }
+    }
+
+    private void editReviewComment(AppModel.Effect.EditReviewComment edit) {
+        try {
+            pulls.editReviewComment(edit.repo(), edit.commentId(), edit.text());
+            post(() -> run(model.onReviewCommented(edit.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewCommentRefused(edit.requestId(), message));
+        }
+    }
+
+    private void deleteReviewComment(AppModel.Effect.DeleteReviewComment delete) {
+        try {
+            pulls.deleteReviewComment(delete.repo(), delete.commentId());
+            post(() -> run(model.onReviewCommentDeleted(delete.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReviewCommentDeleteRefused(delete.requestId(), message));
         }
     }
 

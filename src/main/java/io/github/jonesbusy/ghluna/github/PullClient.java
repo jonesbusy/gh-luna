@@ -1215,6 +1215,24 @@ public class PullClient {
         send("DELETE", "/repos/" + repo.fullName() + "/comments/" + id, null);
     }
 
+    /** Blocking. Changes the text of one review comment: GitHub lets only its author do so. */
+    public void editReviewComment(RepoRef repo, long id, String text) throws IOException {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        send("PATCH", "/repos/" + repo.fullName() + "/pulls/comments/" + id, body);
+    }
+
+    /**
+     * Blocking. Deletes one review comment: GitHub lets its author, and the repository's admins, do so. A thread whose
+     * last comment goes is gone.
+     */
+    public void deleteReviewComment(RepoRef repo, long id) throws IOException {
+        send("DELETE", "/repos/" + repo.fullName() + "/pulls/comments/" + id, null);
+    }
+
     private static String commitCommentsPath(RepoRef repo, String sha) {
         return "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8) + "/comments";
     }

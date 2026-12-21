@@ -192,8 +192,12 @@ class ReviewThreadsTest {
         assertEquals("Keep old()", post.text());
         assertEquals(Effect.NONE, model.update(Command.OPEN), "a second Enter posts nothing more");
 
-        Effect.LoadReviewThreads reread =
-                assertInstanceOf(Effect.LoadReviewThreads.class, model.onReviewCommented(post.requestId()));
+        Effect refreshed = model.onReviewCommented(post.requestId());
+        Effect.LoadReviewThreads reread = Effects.find(refreshed, Effect.LoadReviewThreads.class);
+        assertEquals(
+                java.util.EnumSet.of(PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS),
+                Effects.find(refreshed, Effect.LoadPull.class).parts(),
+                "the conversation behind the diff shows the new comment");
         assertEquals(cursor, diff(model).cursor(), "the diff comes back as it was");
         assertTrue(
                 layout(model).rows().stream().anyMatch(row -> row.text().contains("Why more()?")),
@@ -215,6 +219,97 @@ class ReviewThreadsTest {
         model.update(Command.SAVE);
         Effect.CommentOnPullDiff post = (Effect.CommentOnPullDiff) model.update(Command.OPEN);
         assertEquals(new PullClient.DiffLines(PATH, false, 12, true, 11), post.at());
+        model.onReviewCommented(post.requestId());
+        assertTrue(diff(model).mark().isEmpty(), "the range is dropped once the comment is posted");
+    }
+
+    /** The diff with its threads, read while bob is signed in: the first comment of T1 is his own. */
+    private static AppModel openDiffAsBob() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        model.onOwners(
+                model.state().picker().requestId(),
+                new io.github.jonesbusy.ghluna.github.RepoListing.Owners("bob", "GH_TOKEN", List.of()));
+        Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
+        model.onDiff(load.requestId(), List.of(APP));
+        model.onReviewThreads(load.threadsId(), THREADS);
+        return model;
+    }
+
+    @Test
+    void eEditsYourOwnReviewCommentAndLeavesOthersAlone() {
+        AppModel model = openDiffAsBob();
+        DiffText.Layout layout = layout(model);
+        moveTo(model, rowWith(layout, "↳ alice"));
+        assertEquals(Effect.NONE, model.update(Command.EDIT_TITLE, 10, 80, 24), "alice's reply is not bob's");
+        assertEquals(Effect.NONE, model.update(Command.DELETE, 10, 80, 24));
+        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("e", "edit")));
+
+        int own = rowWith(layout, "Why more()?");
+        while (diff(model).cursor() > own) {
+            model.update(Command.MOVE_UP, 10, 80, 24);
+        }
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("e", "edit")));
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("del", "delete")));
+        model.update(Command.EDIT_TITLE, 10, 80, 24);
+        PullPopup.ReviewCompose compose = assertInstanceOf(PullPopup.ReviewCompose.class, shown(model));
+        assertEquals(Optional.of("Why more()?"), compose.text());
+        assertTrue(frame(model).contains("Edit your review comment"), frame(model));
+        model.update(Command.SAVE);
+        assertTrue(frame(model).contains("Nothing changed"), frame(model));
+
+        type(model, " Twice?");
+        model.update(Command.SAVE);
+        assertTrue(frame(model).contains("Save your edit of the review comment"), frame(model));
+        Effect.EditReviewComment edit = assertInstanceOf(Effect.EditReviewComment.class, model.update(Command.OPEN));
+        assertEquals(1, edit.commentId());
+        assertEquals("Why more()? Twice?", edit.text());
+        Effects.find(model.onReviewCommented(edit.requestId()), Effect.LoadReviewThreads.class);
+        assertInstanceOf(PullPopup.Diff.class, shown(model));
+    }
+
+    @Test
+    void deleteProposesDeletingYourOwnReviewCommentAndEnterDeletesIt() {
+        AppModel model = openDiffAsBob();
+        moveTo(model, rowWith(layout(model), "Why more()?"));
+        model.update(Command.DELETE, 10, 80, 24);
+        assertTrue(frame(model).contains("Delete your review comment in pull request #42?"), frame(model));
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN, 10, 80, 24), "the confirmation holds the keys");
+
+        Effect.DeleteReviewComment delete =
+                assertInstanceOf(Effect.DeleteReviewComment.class, model.update(Command.OPEN, 10, 80, 24));
+        assertEquals(1, delete.commentId());
+        model.onReviewCommentDeleteRefused(delete.requestId(), "Must have admin rights");
+        assertTrue(frame(model).contains("GitHub refused: Must have admin rights"), frame(model));
+        model.update(Command.CLOSE_OVERLAY, 10, 80, 24);
+        assertTrue(diff(model).threads().orElseThrow().deletion().isEmpty());
+
+        model.update(Command.DELETE, 10, 80, 24);
+        delete = (Effect.DeleteReviewComment) model.update(Command.OPEN, 10, 80, 24);
+        Effect.LoadReviewThreads reread =
+                Effects.find(model.onReviewCommentDeleted(delete.requestId()), Effect.LoadReviewThreads.class);
+        assertTrue(diff(model).threads().orElseThrow().deletion().isEmpty());
+        model.onReviewThreads(reread.requestId(), List.of(THREADS.get(1)));
+        assertFalse(layout(model).rows().stream().anyMatch(row -> row.text().contains("Why more()?")));
+    }
+
+    @Test
+    void theCommitsOfThePullRequestCountTheirReviewComments() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.VIEW_DIFF);
+        Effect tab = model.update(Command.NEXT_TAB);
+        Effect.LoadCommits commits = Effects.find(tab, Effect.LoadCommits.class);
+        Effect.LoadReviewThreads threads = Effects.find(tab, Effect.LoadReviewThreads.class);
+        model.onCommits(
+                commits.requestId(),
+                List.of(new Commit("abc123", "Add more", "alice", MAY), new Commit("old999", "Old", "bob", MAY)));
+        model.onReviewThreads(threads.requestId(), THREADS);
+        PullPopup.Commits list = (PullPopup.Commits) shown(model);
+        assertEquals(
+                List.of(2, 1),
+                list.commits().orElseThrow().stream().map(Commit::comments).toList(),
+                "the comments of the threads started on each commit");
+        assertTrue(frame(model).contains("✎ 2"), frame(model));
     }
 
     @Test
@@ -241,7 +336,7 @@ class ReviewThreadsTest {
     void theDiffOfACommitShowsTheThreadsStartedOnItAndCommentsOnThatCommit() {
         AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
         model.update(Command.VIEW_DIFF);
-        Effect.LoadCommits commits = (Effect.LoadCommits) model.update(Command.NEXT_TAB);
+        Effect.LoadCommits commits = Effects.find(model.update(Command.NEXT_TAB), Effect.LoadCommits.class);
         model.onCommits(
                 commits.requestId(),
                 List.of(new Commit("abc123", "Add more", "alice", MAY), new Commit("old999", "Old", "bob", MAY)));
@@ -275,7 +370,7 @@ class ReviewThreadsTest {
         model.update(Command.SAVE);
         Effect.CommentOnPullDiff post = (Effect.CommentOnPullDiff) model.update(Command.OPEN);
         assertEquals(new PullClient.DiffLines(PATH, false, 11, false, 0), post.at());
-        assertInstanceOf(Effect.LoadReviewThreads.class, model.onReviewCommented(post.requestId()));
+        Effects.find(model.onReviewCommented(post.requestId()), Effect.LoadReviewThreads.class);
         assertTrue(((PullPopup.Commits) shown(model)).diff().isPresent(), "back on the commit's diff");
     }
 

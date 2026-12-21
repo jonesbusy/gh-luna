@@ -283,6 +283,14 @@ public final class KeyMap {
             }
             return deletion.get().proposed() ? CONFIRM_HINTS : List.of(new Hint("esc", "back"), new Hint("q", "quit"));
         }
+        Optional<PullPopup.ReviewThreads.Deletion> removal =
+                diff.flatMap(PullPopup.Diff::threads).flatMap(PullPopup.ReviewThreads::deletion);
+        if (removal.isPresent()) {
+            if (removal.get().running().isPresent()) {
+                return List.of(new Hint("q", "quit"));
+            }
+            return removal.get().proposed() ? CONFIRM_HINTS : List.of(new Hint("esc", "back"), new Hint("q", "quit"));
+        }
         boolean marked = diff.filter(shown -> shown.mark().isPresent()).isPresent();
         boolean comments =
                 diff.filter(shown -> shown.commentable() || shown.reviewable()).isPresent();

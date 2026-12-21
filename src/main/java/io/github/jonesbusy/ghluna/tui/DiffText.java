@@ -119,7 +119,8 @@ public final class DiffText {
             List<Integer> fileStarts,
             List<Optional<Anchor>> anchors,
             Map<Integer, Integer> jumps,
-            Map<Integer, CommitComment> notes) {
+            Map<Integer, CommitComment> notes,
+            Map<Integer, ReviewThread.Note> remarks) {
 
         public Layout {
             rows = List.copyOf(rows);
@@ -127,10 +128,16 @@ public final class DiffText {
             anchors = List.copyOf(anchors);
             jumps = Map.copyOf(jumps);
             notes = Map.copyOf(notes);
+            remarks = Map.copyOf(remarks);
         }
 
         public Layout(List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors) {
-            this(rows, fileStarts, anchors, Map.of(), Map.of());
+            this(rows, fileStarts, anchors, Map.of(), Map.of(), Map.of());
+        }
+
+        /** The review comment shown on {@code row}, if one is. */
+        public Optional<ReviewThread.Note> remarkAt(int row) {
+            return Optional.ofNullable(remarks.get(row));
         }
 
         /** The comment of the commit shown on {@code row}, if one is. */
@@ -288,11 +295,12 @@ public final class DiffText {
         Layout body = patches(files, conflicts, new Talk(all, placed, talks, talked, sha.isPresent()), room, onGitHub);
         List<Row> rows = new ArrayList<>();
         Map<Integer, CommitComment> notes = new HashMap<>();
+        Map<Integer, ReviewThread.Note> remarks = new HashMap<>();
         conflicts.ifPresent(value -> conflictSummary(value, room, rows));
         comments.ifPresent(value -> commitComments(
                 value, all.stream().filter(comment -> !placed.contains(comment)).toList(), room, rows, notes));
         threads.ifPresent(value -> reviewThreads(
-                value, talks.stream().filter(thread -> !talked.contains(thread)).toList(), room, rows));
+                value, talks.stream().filter(thread -> !talked.contains(thread)).toList(), room, rows, remarks));
         int head = rows.size();
         List<Optional<Anchor>> anchors = new ArrayList<>();
         fill(anchors, head);
@@ -301,8 +309,9 @@ public final class DiffText {
         Map<Integer, Integer> jumps = new HashMap<>();
         body.jumps().forEach((row, target) -> jumps.put(row + head, target + head));
         body.notes().forEach((row, comment) -> notes.put(row + head, comment));
+        body.remarks().forEach((row, note) -> remarks.put(row + head, note));
         return new Layout(
-                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors, jumps, notes);
+                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors, jumps, notes, remarks);
     }
 
     /**
@@ -323,7 +332,12 @@ public final class DiffText {
             boolean original) {
 
         /** The comments and threads on {@code at}, shown under it. */
-        void under(Anchor at, int room, List<Row> rows, Map<Integer, CommitComment> notes) {
+        void under(
+                Anchor at,
+                int room,
+                List<Row> rows,
+                Map<Integer, CommitComment> notes,
+                Map<Integer, ReviewThread.Note> remarks) {
             comments.stream()
                     .filter(comment -> comment.place()
                             .filter(place -> place.path().equals(at.path()) && place.position() == at.position())
@@ -338,7 +352,7 @@ public final class DiffText {
                             && (original ? thread.originalLine() : thread.outdated() ? -1 : thread.line()) == at.line())
                     .forEach(thread -> {
                         talked.add(thread);
-                        thread(thread, false, room, rows);
+                        thread(thread, false, room, rows, remarks);
                     });
         }
     }
@@ -349,6 +363,7 @@ public final class DiffText {
         List<Integer> starts = new ArrayList<>();
         List<Optional<Anchor>> anchors = new ArrayList<>();
         Map<Integer, CommitComment> notes = new HashMap<>();
+        Map<Integer, ReviewThread.Note> remarks = new HashMap<>();
         if (files.isEmpty()) {
             rows.add(new Row("No files changed.", Kind.NOTE));
             return new Layout(rows, starts);
@@ -391,7 +406,7 @@ public final class DiffText {
                     rows.add(new Row(part, kind));
                     anchors.add(anchor);
                 });
-                anchor.ifPresent(at -> talk.under(at, room, rows, notes));
+                anchor.ifPresent(at -> talk.under(at, room, rows, notes, remarks));
             }
         }
         fill(anchors, rows.size());
@@ -402,7 +417,7 @@ public final class DiffText {
             int target = patchStarts.get(file);
             indexRows.get(file).forEach(row -> jumps.put(row, target));
         }
-        return new Layout(rows, starts, anchors, jumps, notes);
+        return new Layout(rows, starts, anchors, jumps, notes, remarks);
     }
 
     /**
@@ -463,14 +478,18 @@ public final class DiffText {
      * did not give them. Nothing while they are read, so that the lines do not move twice.
      */
     private static void reviewThreads(
-            PullPopup.ReviewThreads threads, List<ReviewThread> unplaced, int room, List<Row> rows) {
+            PullPopup.ReviewThreads threads,
+            List<ReviewThread> unplaced,
+            int room,
+            List<Row> rows,
+            Map<Integer, ReviewThread.Note> remarks) {
         int before = rows.size();
         threads.failure().ifPresent(message -> note("Cannot read the review threads: " + message, room, rows));
         if (!unplaced.isEmpty()) {
             String count = unplaced.size() == 1 ? "1 thread" : unplaced.size() + " threads";
             CommentText.split("▌ " + count + " on lines not shown", room)
                     .forEach(part -> rows.add(new Row(part, Kind.FILE)));
-            unplaced.forEach(thread -> thread(thread, true, room, rows));
+            unplaced.forEach(thread -> thread(thread, true, room, rows, remarks));
         }
         if (rows.size() > before) {
             rows.add(new Row("", Kind.CONTEXT));
@@ -483,7 +502,8 @@ public final class DiffText {
      *
      * @param where whether to name its file and line: a thread shown above the files
      */
-    private static void thread(ReviewThread thread, boolean where, int room, List<Row> rows) {
+    private static void thread(
+            ReviewThread thread, boolean where, int room, List<Row> rows, Map<Integer, ReviewThread.Note> remarks) {
         String lines = thread.startLine() > 0 && thread.startLine() != thread.line()
                 ? " · lines " + thread.startLine() + "–" + thread.line()
                 : "";
@@ -503,6 +523,7 @@ public final class DiffText {
         for (int index = 0; index < thread.comments().size(); index++) {
             ReviewThread.Note note = thread.comments().get(index);
             boolean first = index == 0;
+            int start = rows.size();
             noteRows(
                     first ? "  ● " : "  ↳ ",
                     note.author(),
@@ -512,6 +533,9 @@ public final class DiffText {
                     note.body(),
                     room,
                     rows);
+            for (int row = start; row < rows.size(); row++) {
+                remarks.put(row, note);
+            }
         }
     }
 

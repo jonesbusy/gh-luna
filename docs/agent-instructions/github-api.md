@@ -64,7 +64,10 @@
   with no extra request. A pull request's review threads are read with GraphQL `reviewThreads` (100 a page, 100
   comments each, `PullClient.reviewThreads`) beside its diff; a review comment is `POST .../pulls/{n}/comments`
   (`PullClient.reviewComment`) with `commit_id`, `path`, `line` and `side`, plus `start_line` and `start_side` for a
-  range: a single comment, never a pending review. A comment
+  range: a single comment, never a pending review. The user's own is edited with `PATCH .../pulls/comments/{id}`
+  (`PullClient.editReviewComment`) and deleted with `DELETE .../pulls/comments/{id}`
+  (`PullClient.deleteReviewComment`), the author compared with the signed-in login as for commit comments. After each
+  change the threads are read again, and the conversation's comments and reviews too. A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
   a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL
