@@ -909,9 +909,16 @@ public final class AppView {
                 field("Topics", topicSpans(open))));
         details(open).flatMap(RepoInfo.Details::stars).ifPresent(stars -> github.add(field("Stars", starSpans(stars))));
         details(open).flatMap(RepoInfo.Details::licence).ifPresent(licence -> github.add(field("Licence", licence)));
+        // A click opens the website: o opens the repository's own page on GitHub
         details(open)
                 .flatMap(RepoInfo.Details::homepage)
-                .ifPresent(homepage -> github.add(field("Website", List.of(Span.styled(homepage, referenceStyle())))));
+                .ifPresent(homepage -> github.add(field(
+                        "Website",
+                        List.of(Span.styled(
+                                homepage,
+                                RepoPlan.website(open)
+                                        .map(url -> MouseMap.clicking(referenceStyle(), new Action.OpenLink(url)))
+                                        .orElse(referenceStyle()))))));
         Element facts;
         int factRows = factRows(open, width);
         if (width >= WIDE) {
@@ -4452,10 +4459,6 @@ public final class AppView {
                 if (star.isPresent()) {
                     hints = KeyMap.withStar(hints, star.get().operation() == RepoOperation.UNSTAR);
                 }
-            }
-            if (open.work().section() == Section.OVERVIEW
-                    && RepoPlan.website(open).isPresent()) {
-                hints = KeyMap.withWebsite(hints);
             }
             // Below WIDE there is no tile: R still opens the viewer, but the narrow bar keeps its room for other keys
             if (open.work().section() == Section.OVERVIEW

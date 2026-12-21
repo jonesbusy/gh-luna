@@ -38,14 +38,15 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * The picker's bar: f when the selected repository is a fork, n when it can be forked (another owner's), then the
-     * changes {@link ListPlan} would propose for the marked repositories or the selected one.
+     * The picker's bar: f when the selected repository is a fork, n when it can be forked (another owner's), space and o
+     * when one is selected, then the changes {@link ListPlan} would propose for the marked repositories or the selected
+     * one.
      */
-    public static List<Hint> pickerHints(boolean upstream, boolean forkable, boolean markable, List<Hint> changes) {
+    public static List<Hint> pickerHints(boolean upstream, boolean forkable, boolean selected, List<Hint> changes) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("enter", "open"));
         hints.addAll(changes);
-        if (markable) {
+        if (selected) {
             hints.add(new Hint("space", "mark"));
         }
         if (upstream) {
@@ -53,6 +54,9 @@ public final class KeyMap {
         }
         if (forkable) {
             hints.add(new Hint("n", "fork"));
+        }
+        if (selected) {
+            hints.add(new Hint("o", "browser"));
         }
         hints.add(new Hint("tab", "dashboard"));
         hints.add(new Hint("/", "filter"));
@@ -1041,6 +1045,10 @@ public final class KeyMap {
             hints.add(new Hint("↑↓", "move"));
             hints.add(new Hint("o", "browser"));
         }
+        // After refresh, as on the lists: the star and the README, inserted before refresh, keep their room
+        if (section == Section.OVERVIEW) {
+            hints.add(new Hint("o", "browser"));
+        }
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
             hints.add(new Hint("enter", "open"));
@@ -1363,19 +1371,11 @@ public final class KeyMap {
         return List.copyOf(result);
     }
 
-    /** The overview of a repository that names a website: o opens it, next to the other GitHub keys. */
     /** The overview with {@code *}, which stars the repository, or unstars it when {@code starred}, before refresh. */
     public static List<Hint> withStar(List<Hint> hints, boolean starred) {
         List<Hint> result = new ArrayList<>(hints);
         int at = result.indexOf(new Hint("r", "refresh"));
         result.add(at >= 0 ? at : result.size(), new Hint("*", starred ? "unstar" : "star"));
-        return List.copyOf(result);
-    }
-
-    public static List<Hint> withWebsite(List<Hint> hints) {
-        List<Hint> result = new ArrayList<>(hints);
-        int at = result.indexOf(new Hint("r", "refresh"));
-        result.add(at >= 0 ? at : result.size(), new Hint("o", "website"));
         return List.copyOf(result);
     }
 
