@@ -581,6 +581,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-new-tag").start(() -> createTag(create));
             case AppModel.Effect.PushTag push ->
                 Thread.ofVirtual().name("gh-luna-push-tag").start(() -> pushTag(push));
+            case AppModel.Effect.FindTagReleases find ->
+                Thread.ofVirtual().name("gh-luna-tag-releases").start(() -> findTagReleases(find));
+            case AppModel.Effect.DeleteTags delete ->
+                Thread.ofVirtual().name("gh-luna-delete-tags").start(() -> deleteTags(delete));
             case AppModel.Effect.LoadRuns load ->
                 Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
             case AppModel.Effect.LoadWorkflows load ->
@@ -1723,6 +1727,26 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onTagPushRefused(push.requestId(), message));
+        }
+    }
+
+    private void findTagReleases(AppModel.Effect.FindTagReleases find) {
+        try {
+            List<String> released = releases.releasedTags(find.repo(), find.names());
+            post(() -> model.onTagReleases(find.requestId(), released));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onTagReleasesUnknown(find.requestId(), message));
+        }
+    }
+
+    private void deleteTags(AppModel.Effect.DeleteTags delete) {
+        try {
+            String text = git.deleteTags(delete.checkout(), delete.deletions());
+            post(() -> run(model.onTagsDeleted(delete.requestId(), text)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> run(model.onTagDeletionRefused(delete.requestId(), message)));
         }
     }
 

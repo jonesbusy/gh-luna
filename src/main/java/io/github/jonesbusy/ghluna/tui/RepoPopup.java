@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -768,6 +769,8 @@ public sealed interface RepoPopup {
      * @param running the request of the push once Enter confirmed it
      * @param back the commit history the tags were opened from, shown again by Esc
      * @param focus the tag the cursor goes to once the tags are read again
+     * @param marked in a clone, the names of the tags marked with space, to delete together
+     * @param deletion the ways to delete the marked tags, or the one under the cursor, once Delete asks for them
      */
     record Tags(
             long requestId,
@@ -784,11 +787,14 @@ public sealed interface RepoPopup {
             Optional<Tag> pushing,
             Optional<Long> running,
             Optional<History> back,
-            Optional<String> focus)
+            Optional<String> focus,
+            List<String> marked,
+            Optional<Deletion> deletion)
             implements RepoPopup {
 
         public Tags {
             tags = tags.map(List::copyOf);
+            marked = List.copyOf(marked);
         }
 
         static Tags loading(
@@ -811,12 +817,14 @@ public sealed interface RepoPopup {
                     Optional.empty(),
                     Optional.empty(),
                     back,
+                    Optional.empty(),
+                    List.of(),
                     Optional.empty());
         }
 
-        /** Whether the keys type the filter: not while a push waits for Enter or runs. */
+        /** Whether the keys type the filter: not while a push or a deletion is offered, waits for Enter or runs. */
         public boolean typing() {
-            return pushing.isEmpty() && running.isEmpty();
+            return pushing.isEmpty() && running.isEmpty() && deletion.isEmpty();
         }
 
         /** The tags whose name contains the filter, ignoring case. */
@@ -883,7 +891,9 @@ public sealed interface RepoPopup {
                     pushing,
                     running,
                     back,
-                    focus);
+                    focus,
+                    marked,
+                    deletion);
         }
 
         /** The clone's tags: the cursor on the tag asked for, or on the first. */
@@ -903,7 +913,13 @@ public sealed interface RepoPopup {
                     .filter(name -> name.toLowerCase(Locale.ROOT).contains(needle))
                     .toList();
             int at = focus.map(names::indexOf).orElse(-1);
-            return with(
+            List<String> kept = marked.stream()
+                    .filter(name -> value.stream().anyMatch(tag -> tag.name().equals(name)))
+                    .toList();
+            return new Tags(
+                    requestId,
+                    local,
+                    target,
                     Optional.of(value),
                     more,
                     remote,
@@ -914,6 +930,9 @@ public sealed interface RepoPopup {
                     note,
                     Optional.empty(),
                     Optional.empty(),
+                    back,
+                    Optional.empty(),
+                    kept,
                     Optional.empty());
         }
 
@@ -922,6 +941,11 @@ public sealed interface RepoPopup {
          * them, the filter is cleared so the new tag shows, and the cursor then goes to {@code name}.
          */
         Tags reading(long id, String name, AppState.OpenRepo.Note said) {
+            return reading(id, Optional.of(name), said);
+        }
+
+        /** Asked again after a deletion: the cursor goes to {@code name}, the tag that took the deleted ones' place. */
+        Tags reading(long id, Optional<String> name, AppState.OpenRepo.Note said) {
             return new Tags(
                     id,
                     local,
@@ -937,7 +961,9 @@ public sealed interface RepoPopup {
                     Optional.empty(),
                     Optional.empty(),
                     back,
-                    Optional.of(name));
+                    name,
+                    List.of(),
+                    Optional.empty());
         }
 
         Tags withFailure(String message) {
@@ -1008,6 +1034,214 @@ public sealed interface RepoPopup {
                     pushing,
                     Optional.of(id),
                     focus);
+        }
+
+        private Tags marking(List<String> value, Optional<Deletion> offered) {
+            return new Tags(
+                    requestId,
+                    local,
+                    target,
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    filter,
+                    cursor,
+                    failure,
+                    Optional.empty(),
+                    pushing,
+                    running,
+                    back,
+                    focus,
+                    value,
+                    offered);
+        }
+
+        /** The marked tags, in the list's order, whether the filter shows them or not. */
+        public List<Tag> markedTags() {
+            return tags.orElse(List.of()).stream()
+                    .filter(tag -> marked.contains(tag.name()))
+                    .toList();
+        }
+
+        /** What Delete acts on: the marked tags, or the one under the cursor when none is marked. */
+        public List<Tag> targets() {
+            List<Tag> chosen = markedTags();
+            return chosen.isEmpty() ? selected().map(List::of).orElse(List.of()) : chosen;
+        }
+
+        /** Marks the tag under the cursor, or unmarks it, then moves down as a list's marks do. */
+        Tags toggledMark() {
+            Optional<Tag> tag = selected();
+            if (!local || tag.isEmpty()) {
+                return this;
+            }
+            List<String> next = new ArrayList<>(marked);
+            if (!next.remove(tag.get().name())) {
+                next.add(tag.get().name());
+            }
+            return marking(next, deletion).moved(1);
+        }
+
+        Tags withDeletion(Optional<Deletion> value) {
+            return marking(marked, value);
+        }
+
+        /**
+         * The tag the cursor goes to once {@code deleted} are gone: the first one after the cursor that stays, else the
+         * last one before it.
+         */
+        Optional<String> after(List<String> deleted) {
+            List<Tag> all = tags.orElse(List.of());
+            int from = selected().map(all::indexOf).orElse(0);
+            for (int index = Math.max(0, from); index < all.size(); index++) {
+                if (!deleted.contains(all.get(index).name())) {
+                    return Optional.of(all.get(index).name());
+                }
+            }
+            for (int index = Math.min(from, all.size()) - 1; index >= 0; index--) {
+                if (!deleted.contains(all.get(index).name())) {
+                    return Optional.of(all.get(index).name());
+                }
+            }
+            return Optional.empty();
+        }
+
+        /**
+         * One way to delete the tags: in the clone, on the remote, or both. A tag takes part on the remote only where
+         * the remote has one of its name.
+         *
+         * @param local whether the clone's tags go
+         * @param remote the remote whose tags go, if any
+         * @param deletions one per tag it deletes something of
+         */
+        record Choice(boolean local, Optional<String> remote, List<TagDeletion> deletions) {
+
+            public Choice {
+                deletions = List.copyOf(deletions);
+            }
+
+            /** In words: "locally", "on origin" or "locally and on origin". */
+            public String where() {
+                return remote.map(name -> (local ? "locally and on " : "on ") + name)
+                        .orElse("locally");
+            }
+        }
+
+        /**
+         * The ways to delete one or more tags of the clone. GitHub is asked first which of them a release uses, since
+         * deleting such a tag on the remote turns its release into a draft.
+         *
+         * @param requestId id of the release check: an answer with another id is dropped
+         * @param tags the tags to delete, the marked ones or the one under the cursor
+         * @param choices one row per way, the local tags first
+         * @param released the tags a release on GitHub uses; empty while GitHub is asked
+         * @param unchecked why GitHub could not say, when it could not
+         * @param proposed whether the choice under the cursor waits for Enter in the confirmation
+         */
+        record Deletion(
+                long requestId,
+                List<Tag> tags,
+                List<Choice> choices,
+                Optional<List<String>> released,
+                Optional<String> unchecked,
+                int cursor,
+                boolean proposed) {
+
+            public Deletion {
+                tags = List.copyOf(tags);
+                choices = List.copyOf(choices);
+                released = released.map(List::copyOf);
+            }
+
+            /**
+             * Every way to delete {@code tags}: in the clone, on {@code remote}, and both. The remote's ways show only
+             * when it has one of them; a tag it lacks, or whose place on it is unknown, is deleted in the clone only.
+             */
+            static Deletion of(long requestId, List<Tag> tags, String remote) {
+                List<Tag> there = onRemote(tags);
+                List<Choice> choices = new ArrayList<>();
+                choices.add(new Choice(
+                        true,
+                        Optional.empty(),
+                        tags.stream()
+                                .map(tag -> new TagDeletion(tag.name(), true, Optional.empty()))
+                                .toList()));
+                if (!there.isEmpty()) {
+                    choices.add(new Choice(
+                            false,
+                            Optional.of(remote),
+                            there.stream()
+                                    .map(tag -> new TagDeletion(tag.name(), false, Optional.of(remote)))
+                                    .toList()));
+                    choices.add(new Choice(
+                            true,
+                            Optional.of(remote),
+                            tags.stream()
+                                    .map(tag -> new TagDeletion(
+                                            tag.name(),
+                                            true,
+                                            there.contains(tag) ? Optional.of(remote) : Optional.empty()))
+                                    .toList()));
+                }
+                Optional<List<String>> released = there.isEmpty() ? Optional.of(List.of()) : Optional.empty();
+                return new Deletion(requestId, tags, choices, released, Optional.empty(), 0, false);
+            }
+
+            /** The tags the remote has a tag of the same name for, on the same commit or another. */
+            static List<Tag> onRemote(List<Tag> tags) {
+                return tags.stream()
+                        .filter(tag -> tag.remote()
+                                .filter(where -> where == Tag.Remote.PUSHED || where == Tag.Remote.MOVED)
+                                .isPresent())
+                        .toList();
+            }
+
+            /** Whether GitHub has answered, or could not: until then a way through the remote waits. */
+            public boolean checked() {
+                return released.isPresent() || unchecked.isPresent();
+            }
+
+            public int clampedCursor() {
+                return Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            }
+
+            /** The choice under the cursor, once GitHub has said which tags a release uses when it goes to the remote. */
+            public Optional<Choice> selected() {
+                if (choices.isEmpty()) {
+                    return Optional.empty();
+                }
+                Choice choice = choices.get(clampedCursor());
+                return choice.remote().isEmpty() || checked() ? Optional.of(choice) : Optional.empty();
+            }
+
+            /** The tags the choice under the cursor deletes on the remote that a release on GitHub uses. */
+            public List<String> releasesHit() {
+                List<String> hit = released.orElse(List.of());
+                return selected().stream()
+                        .flatMap(choice -> choice.deletions().stream())
+                        .filter(deletion -> deletion.remote().isPresent())
+                        .map(TagDeletion::tag)
+                        .filter(hit::contains)
+                        .toList();
+            }
+
+            Deletion moved(int delta) {
+                int next = Math.min(Math.max(clampedCursor() + delta, 0), Math.max(0, choices.size() - 1));
+                return new Deletion(requestId, tags, choices, released, unchecked, next, false);
+            }
+
+            Deletion withReleased(List<String> value) {
+                return new Deletion(requestId, tags, choices, Optional.of(value), Optional.empty(), cursor, proposed);
+            }
+
+            Deletion withUnchecked(String message) {
+                return new Deletion(requestId, tags, choices, released, Optional.of(message), cursor, proposed);
+            }
+
+            Deletion withProposed(boolean value) {
+                return new Deletion(requestId, tags, choices, released, unchecked, cursor, value);
+            }
         }
     }
 

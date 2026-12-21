@@ -216,6 +216,26 @@ class ReleasesClientTest {
     }
 
     @Test
+    void theTagsAReleaseUsesAreFoundOneByOneAndANotFoundMeansNone() throws IOException {
+        replies.put("GET /repos/octocat/gh-luna/releases/tags/v1.1.0", new Reply(200, "{\"id\":7}"));
+        replies.put("GET /repos/octocat/gh-luna/releases/tags/release%2F2.0", new Reply(200, "{\"id\":8}"));
+
+        assertEquals(
+                List.of("v1.1.0", "release/2.0"),
+                client().releasedTags(REPO, List.of("v1.1.0", "v1.0.0", "release/2.0")));
+        assertEquals(3, requests.size(), "one question per tag");
+    }
+
+    @Test
+    void aFailedReleaseCheckSaysWhy() {
+        replies.put(
+                "GET /repos/octocat/gh-luna/releases/tags/v1.1.0", new Reply(500, "{\"message\":\"Server Error\"}"));
+
+        IOException failure = assertThrows(IOException.class, () -> client().releasedTags(REPO, List.of("v1.1.0")));
+        assertTrue(failure.getMessage().contains("Server Error"), failure.getMessage());
+    }
+
+    @Test
     void aReleaseIdThatIsNotOneIsNotSent() {
         assertThrows(IOException.class, () -> client().release(REPO, 0));
         assertTrue(requests.isEmpty());

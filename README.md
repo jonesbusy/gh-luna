@@ -37,7 +37,7 @@ confirm it.
   `diff` blocks in colour, its badges as chips (a GitHub Actions one with its status) and its links a click away. Blame any file (`b` in
   the file viewer) and jump from a line to its commit.
   Create a branch, commit the files you mark, push, and open a pull request from it. List the tags (`T`), create one
-  on any commit and push it, so a release can follow. See the repository's description, licence, website (`o` opens
+  on any commit and push it, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website (`o` opens
   it), topics and stars on the overview, with how you watch it, add or remove a topic (`l`), and star or unstar the
   repository (`*`). List the repositories you starred with the `starred` scope (`c` in the list), and unstar up to
   20 of them at once (`space` marks, `*` unstars). Clean up branches, several at

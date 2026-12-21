@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Topics│ ? Delete the tag v1.1.0 locally and on origin?               │       │
+╰───────│ ✗ A release on GitHub uses v1.1.0: it turns into a draft.    │───────╯
+╭ Files │ ! A workflow or a release that follows the tag no longer     │───────╮
+│ ▶ src/│ finds it on the remote.                                      │       │
+│ README│                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

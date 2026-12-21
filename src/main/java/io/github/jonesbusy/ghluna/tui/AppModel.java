@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -364,6 +365,28 @@ public final class AppModel {
          * or {@link #onTagPushRefused}.
          */
         record PushTag(long requestId, Path checkout, String remote, String name) implements Effect {}
+
+        /**
+         * Which of the tags {@code names} a release on GitHub uses, before a deletion on the remote is proposed.
+         * Reported through {@link #onTagReleases} or {@link #onTagReleasesUnknown}. Read-only.
+         */
+        record FindTagReleases(long requestId, RepoRef repo, List<String> names) implements Effect {
+
+            public FindTagReleases {
+                names = List.copyOf(names);
+            }
+        }
+
+        /**
+         * Deletes the tags the user confirmed, each on the remote first, then in the clone. Reported through {@link
+         * #onTagsDeleted} or {@link #onTagDeletionRefused}.
+         */
+        record DeleteTags(long requestId, Path checkout, List<TagDeletion> deletions) implements Effect {
+
+            public DeleteTags {
+                deletions = List.copyOf(deletions);
+            }
+        }
 
         /**
          * The latest workflow runs, of every workflow or of {@code workflowId}, reported through {@link #onRuns}.
@@ -3856,7 +3879,10 @@ public final class AppModel {
             return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
-            return setRepoPopup(Optional.of(tags.withFilter(tags.filter() + text)));
+            // A tag name has no space: in a clone, space marks the tag under the cursor for a deletion
+            return text.equals(" ") && tags.local()
+                    ? setRepoPopup(Optional.of(tags.toggledMark()))
+                    : setRepoPopup(Optional.of(tags.withFilter(tags.filter() + text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
             return setRepoPopup(Optional.of(topics.withFilter(topics.filter() + text)));
@@ -6783,6 +6809,9 @@ public final class AppModel {
                 default -> Effect.NONE;
             };
         }
+        if (tags.deletion().isPresent()) {
+            return tagDeletionCommand(tags, tags.deletion().get(), command);
+        }
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -6817,8 +6846,73 @@ public final class AppModel {
                         ? setRepoPopup(Optional.of(tags.withNote(Note.info(refusal.get()))))
                         : setRepoPopup(Optional.of(tags.proposing(chosen)));
             }
+            case DELETE -> offerTagDeletion(tags);
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * Delete in the tags of a clone: the ways to delete the marked tags, or the one under the cursor. When the remote has
+     * any of them, GitHub is asked first which ones a release uses.
+     */
+    private Effect offerTagDeletion(RepoPopup.Tags tags) {
+        List<Tag> targets = tags.targets();
+        if (!tags.local() || tags.tags().isEmpty() || targets.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        RepoPopup.Tags.Deletion deletion = RepoPopup.Tags.Deletion.of(id, targets, tags.remote());
+        setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion))));
+        if (deletion.checked()) {
+            return Effect.NONE;
+        }
+        return new Effect.FindTagReleases(
+                id,
+                state.open().repo(),
+                RepoPopup.Tags.Deletion.onRemote(targets).stream()
+                        .map(Tag::name)
+                        .toList());
+    }
+
+    /**
+     * The ways to delete tags: the arrows choose, Enter proposes the one under the cursor and Enter again in the
+     * confirmation deletes. Esc goes back one step: from the confirmation to the ways, then to the tags.
+     */
+    private Effect tagDeletionCommand(RepoPopup.Tags tags, RepoPopup.Tags.Deletion deletion, Command command) {
+        if (deletion.proposed()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> startTagDeletion(tags, deletion);
+                case CLOSE_OVERLAY ->
+                    setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.withProposed(false)))));
+                default -> Effect.NONE;
+            };
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(-1)))));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(1)))));
+            case HOME -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(-FAR)))));
+            case END -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(FAR)))));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(tags.withDeletion(Optional.empty())));
+            case OPEN ->
+                deletion.selected().isPresent()
+                        ? setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.withProposed(true)))))
+                        : Effect.NONE;
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the deletion's confirmation: the only place a tag is deleted. */
+    private Effect startTagDeletion(RepoPopup.Tags tags, RepoPopup.Tags.Deletion deletion) {
+        Optional<Path> checkout = state.open().path();
+        Optional<RepoPopup.Tags.Choice> choice = deletion.selected();
+        if (checkout.isEmpty() || choice.isEmpty()) {
+            return setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.withProposed(false)))));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(tags.started(id)));
+        return new Effect.DeleteTags(id, checkout.get(), choice.get().deletions());
     }
 
     /** Enter in the push's confirmation: the only place a tag is pushed. */
@@ -6929,7 +7023,7 @@ public final class AppModel {
 
     /** The remote has the tag: the tags are read again, so it shows as pushed, the cursor staying on it. */
     public Effect onTagPushed(long requestId, String name, String text) {
-        Optional<RepoPopup.Tags> tags = runningPush(requestId);
+        Optional<RepoPopup.Tags> tags = runningTagWrite(requestId);
         if (tags.isEmpty()) {
             return Effect.NONE;
         }
@@ -6940,11 +7034,61 @@ public final class AppModel {
 
     /** git refused the push: the tags stay as they are, with git's reason. */
     public void onTagPushRefused(long requestId, String message) {
-        runningPush(requestId)
+        runningTagWrite(requestId)
                 .ifPresent(tags -> setRepoPopup(Optional.of(tags.withNote(new Note(false, "Not pushed: " + message)))));
     }
 
-    private Optional<RepoPopup.Tags> runningPush(long requestId) {
+    /** GitHub said which of the tags a release uses: the ways through the remote may now be proposed. */
+    public void onTagReleases(long requestId, List<String> released) {
+        updateTagDeletion(requestId, deletion -> deletion.withReleased(released));
+    }
+
+    /** GitHub could not say: a deletion on the remote may still be proposed, and the confirmation says it is unchecked. */
+    public void onTagReleasesUnknown(long requestId, String message) {
+        updateTagDeletion(requestId, deletion -> deletion.withUnchecked(message));
+    }
+
+    private void updateTagDeletion(long requestId, UnaryOperator<RepoPopup.Tags.Deletion> change) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Tags tags
+                && tags.running().isEmpty()
+                && tags.deletion()
+                        .filter(deletion -> deletion.requestId() == requestId)
+                        .isPresent()) {
+            setRepoPopup(Optional.of(
+                    tags.withDeletion(Optional.of(change.apply(tags.deletion().get())))));
+        }
+    }
+
+    /** git deleted the tags: they are read again, the cursor on the tag that took their place. */
+    public Effect onTagsDeleted(long requestId, String text) {
+        return afterTagDeletion(requestId, new Note(true, text), true);
+    }
+
+    /**
+     * git refused one tag or more: the others are deleted all the same, so the tags are read again, with git's reason.
+     * The cursor stays on its tag, which may be one kept.
+     */
+    public Effect onTagDeletionRefused(long requestId, String message) {
+        return afterTagDeletion(requestId, new Note(false, "Not deleted: " + message), false);
+    }
+
+    private Effect afterTagDeletion(long requestId, Note said, boolean deleted) {
+        Optional<RepoPopup.Tags> running = runningTagWrite(requestId);
+        if (running.isEmpty() || running.get().deletion().isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoPopup.Tags tags = running.get();
+        Optional<String> focus = deleted
+                ? tags.after(
+                        tags.deletion().get().tags().stream().map(Tag::name).toList())
+                : tags.selected().map(Tag::name);
+        long id = nextId();
+        setRepoPopup(Optional.of(tags.reading(id, focus, said)));
+        return new Effect.LoadTags(id, state.open().repo(), state.open().path());
+    }
+
+    private Optional<RepoPopup.Tags> runningTagWrite(long requestId) {
         if (state.open() == null) {
             return Optional.empty();
         }

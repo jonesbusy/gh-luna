@@ -449,6 +449,101 @@ class GitTest {
         assertEquals(1, git.lostCommits(clone, List.of(one, two)));
     }
 
+    private List<String> tagNames(Path clone) throws IOException {
+        return git.tags(clone, "origin").tags().stream().map(Tag::name).toList();
+    }
+
+    private Tag.Remote onOrigin(Path clone, String name) throws IOException {
+        return git.tags(clone, "origin").tags().stream()
+                .filter(tag -> tag.name().equals(name))
+                .findFirst()
+                .flatMap(Tag::remote)
+                .orElseThrow();
+    }
+
+    @Test
+    void aTagNotPushedIsDeletedHere() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "tag", "v1.0.0");
+
+        assertEquals(
+                "Deleted the tag v1.0.0 locally.",
+                git.deleteTag(clone, new TagDeletion("v1.0.0", true, Optional.empty())));
+        assertEquals(List.of(), tagNames(clone));
+    }
+
+    @Test
+    void aPushedTagIsDeletedOnTheRemoteAndHere() throws Exception {
+        Path source = source();
+        run(source, "tag", "-a", "v1.0.0", "-m", "Release 1.0.0");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        assertEquals(Tag.Remote.PUSHED, onOrigin(clone, "v1.0.0"));
+
+        String message = git.deleteTag(clone, new TagDeletion("v1.0.0", true, Optional.of("origin")));
+
+        assertEquals("Deleted the tag v1.0.0 locally and on origin.", message);
+        assertEquals(List.of(), tagNames(clone));
+        assertEquals(List.of(), tagNames(source));
+    }
+
+    @Test
+    void aTagTheRemoteRefusesToDeleteStaysHere() throws Exception {
+        Path source = source();
+        run(source, "tag", "v1.0.0");
+        // The remote refuses every push, as a protected tag rule does on GitHub: its own hooks override the tests' none
+        Path hooks = Files.createDirectories(dir.resolve("hooks"));
+        Path hook =
+                Files.writeString(hooks.resolve("pre-receive"), "#!/bin/sh\necho 'tags are protected' >&2\nexit 1\n");
+        assertTrue(hook.toFile().setExecutable(true));
+        run(source, "config", "core.hooksPath", hooks.toString());
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+
+        assertThrows(
+                IOException.class, () -> git.deleteTag(clone, new TagDeletion("v1.0.0", true, Optional.of("origin"))));
+
+        assertEquals(List.of("v1.0.0"), tagNames(clone), "the remote goes first: the clone keeps its tag");
+        assertEquals(Tag.Remote.PUSHED, onOrigin(clone, "v1.0.0"));
+    }
+
+    @Test
+    void severalTagsAreDeletedAndAFailureDoesNotStopTheOthers() throws Exception {
+        Path source = source();
+        run(source, "tag", "v1.0.0");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "tag", "a");
+        run(clone, "tag", "b");
+
+        assertEquals(
+                "Deleted 2 tags.",
+                git.deleteTags(
+                        clone,
+                        List.of(
+                                new TagDeletion("a", true, Optional.empty()),
+                                new TagDeletion("v1.0.0", false, Optional.of("origin")))));
+        IOException partly = assertThrows(
+                IOException.class,
+                () -> git.deleteTags(
+                        clone,
+                        List.of(
+                                new TagDeletion("missing", true, Optional.empty()),
+                                new TagDeletion("b", true, Optional.empty()))));
+
+        assertTrue(partly.getMessage().startsWith("deleted 1 of 2 tags, missing left"), partly.getMessage());
+        assertEquals(List.of("v1.0.0"), tagNames(clone), "deleted on the remote only");
+        assertEquals(List.of(), tagNames(source));
+    }
+
+    @Test
+    void aTagNameGitCouldReadAsAnOptionIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> new TagDeletion("--all", true, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> new TagDeletion("v1", false, Optional.empty()));
+    }
+
     @Test
     void severalBranchesAreDeletedAndAFailureDoesNotStopTheOthers() throws Exception {
         Path source = source();
