@@ -731,8 +731,15 @@ class PullClientTest {
     @Test
     void revertNamesThePullRequestByIdAndAnswersTheNewOne() throws IOException {
         reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
-        reply("POST", "/graphql", 200, "{\"data\":{\"revertPullRequest\":{\"revertPullRequest\":{\"number\":57}}}}");
-        assertEquals(57, client(Optional.of(TOKEN)).revert(REPO, 42));
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"revertPullRequest\":{\"revertPullRequest\":{\"number\":57,"
+                        + "\"title\":\"Revert \\\"Add the thing\\\"\",\"url\":\"https://github.com/octocat/gh-luna/pull/57\"}}}}");
+        assertEquals(
+                new PullClient.Reverted(57, "Revert \"Add the thing\"", "https://github.com/octocat/gh-luna/pull/57"),
+                client(Optional.of(TOKEN)).revert(REPO, 42));
         assertTrue(lastBody.contains("revertPullRequest"), lastBody);
         assertTrue(lastBody.contains("\"id\":\"PR_abc\""), lastBody);
     }

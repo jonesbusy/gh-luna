@@ -2217,25 +2217,31 @@ public class PullClient {
     /**
      * Blocking. Opens a pull request that reverts the merged one, as GitHub's "Revert" button does: GitHub makes the
      * branch and its revert commit, and gives the new pull request its default title and description. REST has no call
-     * for it, so this is GraphQL's {@code revertPullRequest}. Returns the number of the new pull request.
+     * for it, so this is GraphQL's {@code revertPullRequest}. Returns the new pull request.
      */
-    public int revert(RepoRef repo, int number) throws IOException {
+    public Reverted revert(RepoRef repo, int number) throws IOException {
         String id = nodeId(repo, number);
         JsonNode created = graphql("""
                         mutation($id: ID!) {
                           revertPullRequest(input: {pullRequestId: $id}) {
-                            revertPullRequest { number }
+                            revertPullRequest { number title url }
                           }
                         }""", Map.of("id", id))
                 .path("data")
                 .path("revertPullRequest")
-                .path("revertPullRequest")
-                .path("number");
-        if (!created.canConvertToInt() || created.asInt() <= 0) {
+                .path("revertPullRequest");
+        JsonNode opened = created.path("number");
+        if (!opened.canConvertToInt() || opened.asInt() <= 0) {
             throw new IOException("GitHub did not say which pull request reverts #" + number);
         }
-        return created.asInt();
+        return new Reverted(
+                opened.asInt(),
+                created.path("title").asText(""),
+                created.path("url").asText(""));
     }
+
+    /** The pull request that reverts a merged one, as GitHub opened it. */
+    public record Reverted(int number, String title, String url) {}
 
     /** Blocking. Turns the pull request back into a draft, which cannot merge: GraphQL's {@code convertPullRequestToDraft}. */
     public void convertToDraft(RepoRef repo, int number) throws IOException {

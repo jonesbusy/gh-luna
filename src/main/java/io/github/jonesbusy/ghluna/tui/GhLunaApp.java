@@ -104,6 +104,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -2257,7 +2258,8 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */
     private void performPull(AppModel.Effect.RunPull run) {
-        PullActionResult done = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
+        AtomicReference<PullClient.Reverted> reverted = new AtomicReference<>();
+        PullActionResult acted = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
             case APPROVE -> {
                 pulls.approve(run.repo(), run.number());
                 yield "Approved #" + run.number();
@@ -2293,8 +2295,9 @@ public final class GhLunaApp extends ToolkitApp {
                                 : " of " + deleted.repo().fullName());
             }
             case REVERT -> {
-                int created = pulls.revert(run.repo(), run.number());
-                yield "Opened #" + created + " to revert #" + run.number();
+                PullClient.Reverted created = pulls.revert(run.repo(), run.number());
+                reverted.set(created);
+                yield "Opened #" + created.number() + " to revert #" + run.number();
             }
             case MARK_READY -> {
                 pulls.markReady(run.repo(), run.number());
@@ -2341,6 +2344,7 @@ public final class GhLunaApp extends ToolkitApp {
             }
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
         });
+        PullActionResult done = acted.ok() && reverted.get() != null ? acted.withReverted(reverted.get()) : acted;
         post(() -> run(model.onPullActionDone(done)));
     }
 

@@ -6460,6 +6460,29 @@ public final class AppModel {
      * GitHub opened the pull request. One in this repository opens on its screen, and the list is read again; one in
      * the fork's parent is named in the overview, since it lives in another repository.
      */
+    private void showReverted(PullClient.Reverted reverted) {
+        RepoRef repo = state.open().repo();
+        state.picker()
+                .login()
+                .ifPresent(login -> setDashboard(state.dashboard()
+                        .withOpened(new WorkItem(
+                                WorkItem.Kind.PULL_REQUEST,
+                                repo,
+                                reverted.number(),
+                                reverted.title(),
+                                login,
+                                WorkItem.State.OPEN,
+                                false,
+                                Optional.empty(),
+                                List.of(),
+                                now(),
+                                reverted.url(),
+                                Map.of(),
+                                false,
+                                Family.NONE,
+                                List.of()))));
+    }
+
     public Effect onPullCreated(long requestId, RepoRef repo, PullDraft.Created created) {
         OpenRepo open = state.open();
         if (open == null
@@ -9697,8 +9720,12 @@ public final class AppModel {
             case UPDATE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
             // The head says the branch is gone, so b is no longer offered
             case DELETE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
-            // The merged pull request stays as it is: the new one is listed in the pull requests tab
-            case REVERT -> loadWork();
+            // The merged pull request stays as it is: the new one is listed in the pull requests tab, and joins the
+            // user's tile now rather than when GitHub's search catches up
+            case REVERT -> {
+                result.reverted().ifPresent(this::showReverted);
+                yield loadWork();
+            }
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The reactions show under the description and under each comment
