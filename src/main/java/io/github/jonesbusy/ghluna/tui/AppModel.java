@@ -2532,7 +2532,17 @@ public final class AppModel {
         }
         PullScreen pull = state.open().work().pull().orElseThrow();
         setPopup(review.get().back());
-        setPending(List.of());
+        Optional<Long> reading = review.get()
+                .back()
+                .flatMap(AppModel::pullDiffOf)
+                .flatMap(PullPopup.Diff::threads)
+                .map(PullPopup.ReviewThreads::requestId);
+        // A diff read again keeps the sent comments under their lines until they come back as threads
+        if (reading.isPresent()) {
+            updatePull(current -> current.withPending(List.of()));
+        } else {
+            setPending(List.of());
+        }
         updatePull(current -> current.withNote(Optional.of(
                 new Note(true, "Review sent: " + review.get().event().words() + "."))));
         RepoRef repo = state.open().repo();
@@ -2543,11 +2553,6 @@ public final class AppModel {
         }
         List<Effect> effects = new ArrayList<>();
         effects.add(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS)));
-        Optional<Long> reading = review.get()
-                .back()
-                .flatMap(AppModel::pullDiffOf)
-                .flatMap(PullPopup.Diff::threads)
-                .map(PullPopup.ReviewThreads::requestId);
         if (reading.isPresent()) {
             long id = nextId();
             updateDiff(
@@ -3058,7 +3063,19 @@ public final class AppModel {
                         .filter(read -> read.requestId() == requestId)
                         .isPresent(),
                 diff -> keepingCursor(
-                        diff, diff.withThreads(diff.threads().orElseThrow().with(threads))));
+                        diff,
+                        diff.withThreads(
+                                pendingOfPull(diff, diff.threads().orElseThrow().with(threads)))));
+    }
+
+    /**
+     * The whole diff takes the review's pending comments from the pull request once its threads are read again: sent
+     * ones stayed under their lines until then.
+     */
+    private PullPopup.ReviewThreads pendingOfPull(PullPopup.Diff diff, PullPopup.ReviewThreads threads) {
+        return diff.commit().isEmpty()
+                ? threads.withPending(state.open().work().pull().orElseThrow().pending())
+                : threads;
     }
 
     /**
@@ -3088,7 +3105,9 @@ public final class AppModel {
                         .filter(read -> read.requestId() == requestId)
                         .isPresent(),
                 diff -> keepingCursor(
-                        diff, diff.withThreads(diff.threads().orElseThrow().failed(message))));
+                        diff,
+                        diff.withThreads(
+                                pendingOfPull(diff, diff.threads().orElseThrow().failed(message)))));
     }
 
     /**
