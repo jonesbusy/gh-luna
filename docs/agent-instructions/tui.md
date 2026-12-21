@@ -178,7 +178,12 @@
   item ends with, Enter proposes `RELABEL` with them in `Proposal.labels`, and the picker waits behind the confirmation
   so Esc goes back to it. `I` (`Command.ASSIGNEES`) opens the same picker for the assignees: `BulkLabels` and
   `PullPopup.Labels` carry a `Picking` (labels or assignees), whose `operation()` is `RELABEL` or `REASSIGN`; the
-  assignees' logins travel in `Proposal.labels` too, and `WorkItem.assignees` says what each item has. Keep the same confirm-first rule for any new change.
+  assignees' logins travel in `Proposal.labels` too, and `WorkItem.assignees` says what each item has. On a pull
+  request only, `Q` (`Command.REVIEWERS`) opens `PullPopup.Labels` with `Picking.REVIEWERS`: ticked are
+  `PullRequest.reviewRequests`, read with the head; `Effect.LoadReviewers` reads the assignable users and the teams
+  (`Reviewers` names a team `org/slug`), and Enter proposes `REQUEST_REVIEWS` with a `PullChange.Reviewers`.
+  `AppModel.reviewersKey` turns `Q` into `QUIT` wherever the picker cannot open, so `Q` quits as `q` everywhere else.
+  Keep the same confirm-first rule for any new change.
 - On the repository list, Enter while the filter is typed (`PickerState.wantsSearch`) asks GitHub's repository search
   (`Effect.SearchRepos`, `RepoLister.search`) instead of opening; `PickerState.search` (`PickerSearch`) holds the answer
   for that keyword only, and `PickerState.visible` adds what it found under `PickerSearch.GROUP`. A found repository

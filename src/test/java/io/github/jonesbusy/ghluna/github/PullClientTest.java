@@ -559,6 +559,62 @@ class PullClientTest {
         assertEquals("GitHub did not remove bob from #42", failure.getMessage());
     }
 
+    private static final String REVIEW_REQUESTS = PULL + "/requested_reviewers";
+
+    @Test
+    void thePullRequestListsTheUsersThenTheTeamsAskedToReviewIt() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","user":{"login":"alice"},
+                 "head":{"ref":"feature","sha":"abc123"},"base":{"ref":"main"},
+                 "requested_reviewers":[{"login":"bob"}],"requested_teams":[{"slug":"core","name":"Core"}]}""");
+
+        assertEquals(
+                List.of("bob", "octocat/core"),
+                client(Optional.of(TOKEN)).pull(REPO, 42).reviewRequests());
+    }
+
+    @Test
+    void requestReviewsAsksUsersAndTeamsThenWithdrawsTheRemovedOnes() throws IOException {
+        reply("POST", REVIEW_REQUESTS, 201, """
+                {"requested_reviewers":[{"login":"Bob"},{"login":"carol"}],"requested_teams":[{"slug":"core"}]}""");
+        reply("DELETE", REVIEW_REQUESTS, 200, """
+                {"requested_reviewers":[{"login":"Bob"}],"requested_teams":[{"slug":"core"}]}""");
+
+        client(Optional.of(TOKEN))
+                .requestReviews(REPO, 42, List.of("bob", "octocat/core"), List.of("carol", "octocat/docs"));
+
+        assertEquals(List.of("POST " + REVIEW_REQUESTS, "DELETE " + REVIEW_REQUESTS), requests);
+        assertEquals("{\"reviewers\":[\"carol\"],\"team_reviewers\":[\"docs\"]}", lastBody);
+    }
+
+    @Test
+    void aReviewerGitHubSilentlyDoesNotAskIsReported() {
+        reply("POST", REVIEW_REQUESTS, 201, "{\"requested_reviewers\":[{\"login\":\"bob\"}]}");
+
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).requestReviews(REPO, 42, List.of("bob", "octocat/core"), List.of()));
+
+        assertEquals("GitHub did not ask octocat/core to review #42", failure.getMessage());
+        assertEquals("{\"reviewers\":[\"bob\"],\"team_reviewers\":[\"core\"]}", lastBody);
+    }
+
+    @Test
+    void theTeamsOfTheRepositoryAreNamedWithTheirOwner() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/teams", 200, "[{\"slug\":\"core\"},{\"slug\":\"docs\"}]");
+
+        assertEquals(
+                List.of("octocat/core", "octocat/docs"),
+                client(Optional.of(TOKEN)).reviewerTeams(REPO));
+    }
+
+    @Test
+    void aRepositoryWhoseTeamsGitHubDoesNotListHasNone() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/teams", 403, "{\"message\":\"Must have admin rights\"}");
+
+        assertEquals(List.of(), client(Optional.of(TOKEN)).reviewerTeams(REPO));
+    }
+
     @Test
     void closeSendsAStateChangeWithoutMerging() throws IOException {
         reply("PATCH", PULL, 200, "{\"state\":\"closed\"}");

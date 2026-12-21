@@ -1149,6 +1149,23 @@ public final class KeyMap {
         return pullHints(offers, fromDashboard, read, edit, false);
     }
 
+    /**
+     * Q after I where a pull request may ask for reviews: it is open, on screen and no change runs. Q is GitHub's own key
+     * for reviewers.
+     */
+    public static List<Hint> withReviewers(List<Hint> hints, boolean reviewers) {
+        if (!reviewers) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        int assignees = next.indexOf(new Hint("I", "assignees"));
+        if (assignees < 0) {
+            return hints;
+        }
+        next.add(assignees + 1, new Hint("Q", "reviewers"));
+        return List.copyOf(next);
+    }
+
     /** {@code reply} is whether the row under the cursor is in the conversation, which R answers with a quote. */
     public static List<Hint> pullHints(
             Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply) {
@@ -1558,8 +1575,12 @@ public final class KeyMap {
         if (event.hasCtrl() || event.hasAlt()) {
             return Command.NONE;
         }
-        if (event.isChar('q') || event.isChar('Q')) {
+        if (event.isChar('q')) {
             return Command.QUIT;
+        }
+        // Q asks for reviewers on a pull request; the model quits with it everywhere else, as q does
+        if (event.isChar('Q')) {
+            return Command.REVIEWERS;
         }
         if (event.isChar('r')) {
             return Command.REFRESH;

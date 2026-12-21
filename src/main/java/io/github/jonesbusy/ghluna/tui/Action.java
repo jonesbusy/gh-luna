@@ -34,6 +34,8 @@ public sealed interface Action {
         ASSIGN,
         /** I: the assignee picker on a pull request, an issue or the marked items; in the inbox, mark read as i. */
         ASSIGNEES,
+        /** Q: the reviewer picker on a pull request, as GitHub's own Q; it quits as q everywhere else. */
+        REVIEWERS,
         OPEN_BROWSER,
         UPSTREAM,
         FORKS,

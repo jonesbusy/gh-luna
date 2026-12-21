@@ -180,6 +180,10 @@ public final class PullPlan {
         if (operation == PullOperation.REVERT) {
             return revertRefusal(name, pull.state());
         }
+        if (operation == PullOperation.REQUEST_REVIEWS && pull.state() != WorkItem.State.OPEN) {
+            return Optional.of("GitHub asks for reviews on open pull requests only: " + name + " is "
+                    + (pull.state() == WorkItem.State.MERGED ? "merged" : "closed"));
+        }
         // GitHub lets a closed or merged pull request be renamed, relabelled, commented on and assigned
         if (operation.edit()) {
             return Optional.empty();
@@ -466,6 +470,7 @@ public final class PullPlan {
             case RENAME -> "Rename #" + pull.number() + "?";
             case RELABEL -> "Change the labels of #" + pull.number() + "?";
             case REASSIGN -> "Change the assignees of #" + pull.number() + "?";
+            case REQUEST_REVIEWS -> "Change who is asked to review #" + pull.number() + "?";
             case EDIT_BODY -> "Change the description of #" + pull.number() + "?";
             case COMMENT -> "Post a comment on #" + pull.number() + "?";
             case HIDE_COMMENT -> "Hide a comment on #" + pull.number() + "?";
@@ -527,6 +532,16 @@ public final class PullPlan {
                 }
                 if (!assignees.removed().isEmpty()) {
                     parts.add("unassign " + String.join(", ", assignees.removed()));
+                }
+                yield "On #" + number + ", " + String.join(" and ", parts) + "?";
+            }
+            case PullChange.Reviewers reviewers -> {
+                List<String> parts = new ArrayList<>();
+                if (!reviewers.added().isEmpty()) {
+                    parts.add("ask " + String.join(", ", reviewers.added()) + " to review");
+                }
+                if (!reviewers.removed().isEmpty()) {
+                    parts.add("withdraw the request to " + String.join(", ", reviewers.removed()));
                 }
                 yield "On #" + number + ", " + String.join(" and ", parts) + "?";
             }

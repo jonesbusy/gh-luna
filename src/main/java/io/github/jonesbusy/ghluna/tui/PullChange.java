@@ -95,6 +95,18 @@ public sealed interface PullChange {
         }
     }
 
+    /**
+     * Only the review requests the user changed: logins, and teams as {@code org/slug}. The others stay as GitHub has
+     * them.
+     */
+    record Reviewers(List<String> added, List<String> removed) implements PullChange {
+
+        public Reviewers {
+            added = List.copyOf(added);
+            removed = List.copyOf(removed);
+        }
+    }
+
     /** Only the assignees the user changed: the others stay as GitHub has them. */
     record Assignees(List<String> added, List<String> removed) implements PullChange {
 
