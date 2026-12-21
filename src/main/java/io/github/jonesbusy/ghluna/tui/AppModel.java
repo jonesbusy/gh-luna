@@ -1711,7 +1711,7 @@ public final class AppModel {
      * Esc goes back to them.
      *
      * @param set puts the scrolled diff back where it is shown
-     * @param close what Esc and Enter do
+     * @param close what Esc does once no range is marked: Enter never closes, it goes to a file from the index
      */
     private Effect diffCommand(
             PullPopup.Diff diff,
@@ -1750,7 +1750,11 @@ public final class AppModel {
                                 onGitHub)))
                         .orElse(Effect.NONE);
             case CLOSE_OVERLAY -> diff.mark().isPresent() ? set.apply(diff.marked(OptionalInt.empty())) : close.get();
-            case OPEN -> close.get();
+            // Enter never closes the diff: on a file of the index it goes to that file's patch
+            case OPEN -> {
+                OptionalInt target = layout.jumpFrom(diff.cursor());
+                yield target.isPresent() ? set.apply(diff.openedAt(target.getAsInt(), visible, total)) : Effect.NONE;
+            }
             default -> Effect.NONE;
         };
     }

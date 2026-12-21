@@ -285,6 +285,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
+  `Enter` on a file of the index at the top goes to that file's patch; it never closes the diff, only `Esc` does.
   The line above the diff names the line under the cursor, with its number in the new file, or in the old one for a
   removed line (`App.java old line 11`). `space` starts a range there: move to its other end, and `space` again or
   `Esc` drops it. A range stays in one hunk of one file, as GitHub's comments on several lines do, and the line above

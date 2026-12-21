@@ -9,8 +9,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.regex.Matcher;
@@ -106,15 +108,28 @@ public final class DiffText {
     }
 
     /**
-     * The rows, the row each file's patch starts at (← and → jump between them), and the line of a patch each row shows,
-     * for the rows that show one: a line split over several rows has the same anchor on each.
+     * The rows, the row each file's patch starts at (← and → jump between them), the line of a patch each row shows,
+     * for the rows that show one (a line split over several rows has the same anchor on each), and the row Enter jumps
+     * to from a row of the index: its file's patch.
      */
-    public record Layout(List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors) {
+    public record Layout(
+            List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors, Map<Integer, Integer> jumps) {
 
         public Layout {
             rows = List.copyOf(rows);
             fileStarts = List.copyOf(fileStarts);
             anchors = List.copyOf(anchors);
+            jumps = Map.copyOf(jumps);
+        }
+
+        public Layout(List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors) {
+            this(rows, fileStarts, anchors, Map.of());
+        }
+
+        /** The row Enter jumps to from {@code row}: the patch of the file an index row names. */
+        public OptionalInt jumpFrom(int row) {
+            Integer target = jumps.get(row);
+            return target == null ? OptionalInt.empty() : OptionalInt.of(target);
         }
 
         /** A layout with no line of a patch in it. */
@@ -248,8 +263,10 @@ public final class DiffText {
         fill(anchors, head);
         rows.addAll(body.rows());
         anchors.addAll(body.anchors());
+        Map<Integer, Integer> jumps = new HashMap<>();
+        body.jumps().forEach((row, target) -> jumps.put(row + head, target + head));
         return new Layout(
-                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors);
+                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors, jumps);
     }
 
     /**
@@ -270,10 +287,16 @@ public final class DiffText {
             rows.add(new Row("No files changed.", Kind.NOTE));
             return new Layout(rows, starts);
         }
+        List<List<Integer>> indexRows = new ArrayList<>();
         for (FileDiff file : files) {
             String counts = " +" + file.additions() + " -" + file.deletions();
             String name = symbol(file.status()) + " " + file.path();
-            CommentText.split(name + counts, room).forEach(part -> rows.add(new Row(part, Kind.INDEX)));
+            List<Integer> mine = new ArrayList<>();
+            CommentText.split(name + counts, room).forEach(part -> {
+                mine.add(rows.size());
+                rows.add(new Row(part, Kind.INDEX));
+            });
+            indexRows.add(mine);
         }
         conflicts
                 .flatMap(PullPopup.Conflicts::report)
@@ -313,7 +336,14 @@ public final class DiffText {
             }
         }
         fill(anchors, rows.size());
-        return new Layout(rows, starts, anchors);
+        // The conflict sections come first, one start each: the files' own patches are the last starts
+        List<Integer> patchStarts = starts.subList(starts.size() - files.size(), starts.size());
+        Map<Integer, Integer> jumps = new HashMap<>();
+        for (int file = 0; file < files.size(); file++) {
+            int target = patchStarts.get(file);
+            indexRows.get(file).forEach(row -> jumps.put(row, target));
+        }
+        return new Layout(rows, starts, anchors, jumps);
     }
 
     /**

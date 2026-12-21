@@ -210,6 +210,41 @@ class DiffCursorTest {
     }
 
     @Test
+    void enterOnAFileOfTheIndexGoesToItsPatchAndNeverClosesTheDiff() {
+        FileDiff other = new FileDiff("b.txt", "", "added", 1, 0, Optional.of("@@ -0,0 +1 @@\n+b"));
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
+        model.onDiff(load.requestId(), List.of(APP, other));
+        DiffText.Layout layout = DiffText.layout(List.of(APP, other), AppView.readerTextWidth(80));
+
+        model.update(Command.MOVE_DOWN, 10, 80, 24);
+        assertEquals(Effect.NONE, model.update(Command.OPEN, 10, 80, 24));
+        assertEquals(layout.fileStarts().get(1), diff(model).cursor(), "the second row of the index is b.txt");
+        assertEquals(
+                Optional.of(DiffText.Kind.FILE),
+                Optional.of(layout.rows().get(diff(model).cursor()).kind()));
+
+        moveTo(model, diff(model).cursor() + 2);
+        assertEquals(Effect.NONE, model.update(Command.OPEN, 10, 80, 24));
+        assertInstanceOf(
+                PullPopup.Diff.class,
+                model.state().open().work().pull().orElseThrow().shownPopup().orElseThrow(),
+                "Enter on a line keeps the diff open");
+    }
+
+    @Test
+    void theIndexOfAWideFileJumpsFromEachOfItsRows() {
+        FileDiff wide = new FileDiff("a/" + "x".repeat(30), "", "added", 1, 0, Optional.of("@@ -0,0 +1 @@\n+x"));
+        DiffText.Layout layout = DiffText.layout(List.of(wide), 12);
+        int start = layout.fileStarts().getFirst();
+        assertTrue(start > 2, "the name takes several rows");
+        for (int row = 0; row < start - 1; row++) {
+            assertEquals(java.util.OptionalInt.of(start), layout.jumpFrom(row), "row " + row);
+        }
+        assertTrue(layout.jumpFrom(start).isEmpty());
+    }
+
+    @Test
     void theHeadingNamesTheLinesUnderTheCursor() {
         AppModel model = openDiff();
         moveTo(model, rowOf(Side.LEFT, 11));
