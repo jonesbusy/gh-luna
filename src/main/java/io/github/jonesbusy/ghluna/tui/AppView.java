@@ -6987,10 +6987,7 @@ public final class AppView {
             List<Line> text = new ArrayList<>();
             for (int index = start; index < end; index++) {
                 DiffText.Row row = rows.get(index);
-                text.add(selectable(
-                        List.of(Span.raw(" "), Span.styled(row.text(), diffStyle(row.kind()))),
-                        index >= from && index <= to,
-                        readerTextWidth(width) + 1));
+                text.add(selectable(diffSpans(row), index >= from && index <= to, readerTextWidth(width) + 1));
             }
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -7537,6 +7534,27 @@ public final class AppView {
         }
         Style style = lines.isPresent() ? referenceStyle() : Style.EMPTY.fg(theme.warning());
         return Span.styled(fit(place, room), style);
+    }
+
+    /**
+     * One row of a diff: in its kind's style, except the viewed mark after a file's name, green when viewed and yellow
+     * when changed since, so it never reads as part of the name.
+     */
+    private List<Span> diffSpans(DiffText.Row row) {
+        Style style = diffStyle(row.kind());
+        if (row.kind() == DiffText.Kind.INDEX || row.kind() == DiffText.Kind.FILE) {
+            String text = row.text().stripTrailing();
+            for (String mark : List.of(DiffText.VIEWED, DiffText.CHANGED_SINCE)) {
+                if (text.endsWith(mark)) {
+                    Color colour = mark.equals(DiffText.VIEWED) ? theme.success() : theme.warning();
+                    return List.of(
+                            Span.raw(" "),
+                            Span.styled(text.substring(0, text.length() - mark.length()), style),
+                            Span.styled(mark, Style.EMPTY.fg(colour)));
+                }
+            }
+        }
+        return List.of(Span.raw(" "), Span.styled(row.text(), style));
     }
 
     private Style diffStyle(DiffText.Kind kind) {

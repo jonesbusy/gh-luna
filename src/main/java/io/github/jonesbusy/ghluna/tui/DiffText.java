@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import dev.tamboui.text.CharWidth;
 import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.CommitComment;
@@ -471,7 +472,7 @@ public final class DiffText {
             String name = symbol(file.status()) + " " + file.path();
             String seen = viewed.map(read -> viewedWords(read.of(file.path()))).orElse("");
             List<Integer> mine = new ArrayList<>();
-            CommentText.split(name + counts + seen, room).forEach(part -> {
+            marked(name + counts, seen, room).forEach(part -> {
                 mine.add(rows.size());
                 paths.put(rows.size(), file.path());
                 rows.add(new Row(part, Kind.INDEX));
@@ -489,9 +490,9 @@ public final class DiffText {
             starts.add(rows.size());
             paths.put(rows.size(), file.path());
             String renamed = file.previousPath().isEmpty() ? "" : " (from " + file.previousPath() + ")";
-            String header = "▌ " + file.path() + renamed + "  +" + file.additions() + " -" + file.deletions()
-                    + viewed.map(read -> viewedWords(read.of(file.path()))).orElse("");
-            CommentText.split(header, room).forEach(part -> rows.add(new Row(part, Kind.FILE)));
+            String header = "▌ " + file.path() + renamed + "  +" + file.additions() + " -" + file.deletions();
+            marked(header, viewed.map(read -> viewedWords(read.of(file.path()))).orElse(""), room)
+                    .forEach(part -> rows.add(new Row(part, Kind.FILE)));
             if (file.patch().isEmpty() || file.patch().get().isEmpty()) {
                 CommentText.wrap(noPatch(file, onGitHub), "", "", room)
                         .forEach(part -> rows.add(new Row(part, Kind.NOTE)));
@@ -521,11 +522,35 @@ public final class DiffText {
         return new Layout(rows, starts, anchors, jumps, notes, spoken.remarks, spoken.talks, spoken.drafts, paths);
     }
 
+    /**
+     * {@code text} split to fit {@code room}, then {@code mark} whole at the end of its last row, or on a row of its
+     * own when it does not fit there: the view finds it at the end of a row to colour it.
+     */
+    private static List<String> marked(String text, String mark, int room) {
+        List<String> parts = new ArrayList<>(CommentText.split(text, room));
+        if (mark.isEmpty()) {
+            return parts;
+        }
+        String last = parts.getLast();
+        if (CharWidth.of(last + mark) <= room) {
+            parts.set(parts.size() - 1, last + mark);
+        } else {
+            parts.add(mark);
+        }
+        return parts;
+    }
+
+    /** After the name of a file the user marked as viewed: the view colours it apart from the name. */
+    static final String VIEWED = " · ✓ viewed";
+
+    /** After the name of a file marked as viewed that a later commit changed. */
+    static final String CHANGED_SINCE = " · viewed, changed since";
+
     /** Whether the user marked a file as viewed, in words after its name: nothing when they did not. */
     static String viewedWords(ViewedFiles.State state) {
         return switch (state) {
-            case VIEWED -> " · ✓ viewed";
-            case DISMISSED -> " · viewed, changed since";
+            case VIEWED -> VIEWED;
+            case DISMISSED -> CHANGED_SINCE;
             case UNVIEWED -> "";
         };
     }
