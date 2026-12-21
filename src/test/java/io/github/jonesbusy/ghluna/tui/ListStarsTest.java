@@ -7,7 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -130,5 +134,29 @@ class ListStarsTest {
                 Change.STAR,
                 assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN))
                         .change());
+    }
+
+    @Test
+    void unstarringFromTheOverviewReadsTheStarredListAgain() {
+        AppModel model = starred();
+        select(model, QUARKUS);
+        model.update(Command.OPEN);
+        model.onRepoInfo(
+                model.state().open().requestId(), new RepoInfo.Details(QUARKUS, false, Optional.empty(), "main"));
+        model.onRepoLicenceAndWatch(
+                model.state().open().requestId(),
+                new RepoInfoClient.LicenceAndWatch(
+                        Optional.empty(), Subscription.UNSUBSCRIBED, Optional.of(new RepoInfo.Stars(10, true))));
+        model.update(Command.STAR);
+        Effect.Run run = assertInstanceOf(Effect.Run.class, model.update(Command.OPEN));
+        long before = model.state().picker().requestId();
+
+        Effect next = model.onOperationDone(new OperationResult(
+                run.requestId(), RepoOperation.UNSTAR, true, "Unstarred quarkusio/quarkus", Optional.empty()));
+
+        Effect.Load load = assertInstanceOf(Effect.Load.class, next, "the starred list no longer holds it");
+        assertEquals(new RepoScope.Starred(), load.scope());
+        assertTrue(load.requestId() > before);
+        assertTrue(model.state().picker().remote().isPresent(), "the list keeps its rows until GitHub answers again");
     }
 }

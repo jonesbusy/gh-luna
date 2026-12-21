@@ -213,6 +213,22 @@ class SearchOnGitHubTest {
     }
 
     @Test
+    void aRefreshKeepsStaleFoundRowsAndTheCursorOnTheirItem() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, 1, found(issue(8_000, "Crash in 2026", 60 * 24 * 60)));
+        model.update(Command.MOVE_DOWN);
+        assertEquals(8_000, issues(model).selected().orElseThrow().number());
+
+        model.update(Command.REFRESH);
+
+        assertEquals(List.of(10_250, 8_000), shown(model), "the stale row stays while GitHub is searched again");
+        assertEquals(0, issues(model).staleHidden());
+        assertEquals(8_000, issues(model).selected().orElseThrow().number());
+    }
+
+    @Test
     void closedIssuesAreSearchedWithTheListThatHoldsThem() {
         AppModel model = onIssues(true);
         type(model, "crash");

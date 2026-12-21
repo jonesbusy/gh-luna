@@ -15,15 +15,18 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /**
  * GitHub Actions of one repository: its workflows, their recent runs, the jobs and steps of a run, and the log of a
@@ -95,9 +98,57 @@ public class ActionsClient {
      * {@code no status} when there is none. A badge by name finds its workflow among the repository's.
      */
     public String badge(WorkflowBadge badge) throws IOException {
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            return GitHubHttp.join(read(List.of(badge), pool).getFirst());
+        }
+    }
+
+    /**
+     * Blocking. What each badge says, as {@link #badge(WorkflowBadge)} does, in the same order, or empty for one that
+     * could not be read. The default branch and the workflows of a repository are read once for all its badges, and
+     * the badges side by side, {@link GitHubHttp#MAX_CONCURRENT} requests at most at once.
+     */
+    public List<Optional<String>> badges(List<WorkflowBadge> badges) {
+        List<Optional<String>> said = new ArrayList<>();
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Future<String> badge : read(badges, pool)) {
+                try {
+                    said.add(Optional.of(GitHubHttp.join(badge)));
+                } catch (IOException | RuntimeException failure) {
+                    said.add(Optional.empty());
+                }
+            }
+        }
+        return said;
+    }
+
+    /** The badges read on {@code pool}, each repository's default branch and workflows asked once. */
+    private List<Future<String>> read(List<WorkflowBadge> badges, ExecutorService pool) {
+        Semaphore slots = new Semaphore(GitHubHttp.MAX_CONCURRENT);
+        Map<RepoRef, Future<List<Workflow>>> workflows = new HashMap<>();
+        Map<RepoRef, Future<String>> branches = new HashMap<>();
+        for (WorkflowBadge badge : badges) {
+            if (badge.byName()) {
+                workflows.computeIfAbsent(
+                        badge.repo(), repo -> pool.submit(() -> GitHubHttp.limited(slots, () -> workflows(repo))));
+            }
+            if (badge.branch().isEmpty()) {
+                branches.computeIfAbsent(
+                        badge.repo(), repo -> pool.submit(() -> GitHubHttp.limited(slots, () -> defaultBranch(repo))));
+            }
+        }
+        return badges.stream()
+                .map(badge ->
+                        pool.submit(() -> badge(badge, workflows.get(badge.repo()), branches.get(badge.repo()), slots)))
+                .toList();
+    }
+
+    private String badge(
+            WorkflowBadge badge, Future<List<Workflow>> workflows, Future<String> defaultBranch, Semaphore slots)
+            throws Exception {
         String workflow = badge.workflow();
         if (badge.byName()) {
-            Optional<Workflow> named = workflows(badge.repo()).stream()
+            Optional<Workflow> named = GitHubHttp.join(workflows).stream()
                     .filter(found -> found.name().equals(badge.workflow()))
                     .findFirst();
             if (named.isEmpty()) {
@@ -105,21 +156,17 @@ public class ActionsClient {
             }
             workflow = String.valueOf(named.get().id());
         }
-        String branch = badge.branch().isPresent()
-                ? badge.branch().get()
-                : text(http.send("GET", "/repos/" + badge.repo().fullName(), Optional.empty()), "default_branch");
+        String branch = badge.branch().isPresent() ? badge.branch().get() : GitHubHttp.join(defaultBranch);
         StringBuilder query = new StringBuilder("?per_page=1&status=completed");
         if (!branch.isEmpty()) {
             query.append("&branch=").append(URLEncoder.encode(branch, StandardCharsets.UTF_8));
         }
         badge.event()
                 .ifPresent(event -> query.append("&event=").append(URLEncoder.encode(event, StandardCharsets.UTF_8)));
-        JsonNode answer = http.send(
-                "GET",
-                "/repos/" + badge.repo().fullName() + "/actions/workflows/"
-                        + URLEncoder.encode(workflow, StandardCharsets.UTF_8) + "/runs" + query,
-                Optional.empty());
-        JsonNode runs = answer.path("workflow_runs");
+        String path = "/repos/" + badge.repo().fullName() + "/actions/workflows/"
+                + URLEncoder.encode(workflow, StandardCharsets.UTF_8) + "/runs" + query;
+        JsonNode runs = GitHubHttp.limited(slots, () -> http.send("GET", path, Optional.empty()))
+                .path("workflow_runs");
         if (runs.isEmpty()) {
             return "no status";
         }
@@ -129,6 +176,10 @@ public class ActionsClient {
             case "" -> "no status";
             default -> text(runs.get(0), "conclusion").replace('_', ' ');
         };
+    }
+
+    private String defaultBranch(RepoRef repo) throws IOException {
+        return text(http.send("GET", "/repos/" + repo.fullName(), Optional.empty()), "default_branch");
     }
 
     static WorkflowRun run(JsonNode node) {
@@ -328,9 +379,7 @@ public class ActionsClient {
         if (workflow.path().isBlank()) {
             return Optional.empty();
         }
-        String path = Arrays.stream(workflow.path().split("/"))
-                .map(part -> URLEncoder.encode(part, StandardCharsets.UTF_8).replace("+", "%20"))
-                .collect(Collectors.joining("/"));
+        String path = GitHubHttp.segments(workflow.path());
         JsonNode file = http.send("GET", base + "/contents/" + path, Optional.empty());
         String content =
                 new String(Base64.getMimeDecoder().decode(file.path("content").asText("")), StandardCharsets.UTF_8);

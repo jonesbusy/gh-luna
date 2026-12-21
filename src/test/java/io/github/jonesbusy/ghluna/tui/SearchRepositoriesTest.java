@@ -129,6 +129,22 @@ class SearchRepositoriesTest {
     }
 
     @Test
+    void searchingTheSameKeywordAgainKeepsWhatWasFoundUntilGitHubAnswers() {
+        AppModel model = list();
+        type(model, "opencode");
+        Effect.SearchRepos search = (Effect.SearchRepos) model.update(Command.OPEN);
+        model.onRepoSearch(search.requestId(), found());
+        List<String> before = shown(model);
+
+        model.update(Command.START_FILTER);
+        Effect.SearchRepos again = assertInstanceOf(Effect.SearchRepos.class, model.update(Command.OPEN));
+
+        assertEquals(search.terms(), again.terms());
+        assertEquals(before, shown(model));
+        assertTrue(screen(model).contains("2417 found on GitHub"), screen(model));
+    }
+
+    @Test
     void aFoundRepositoryOpensWithoutACloneAndEscComesBackToTheSearch() {
         AppModel model = list();
         type(model, "opencode");

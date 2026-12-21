@@ -360,4 +360,79 @@ class AssignmentTest {
         assertTrue(PullPlan.refusal(Optional.of(PullFixtures.detail(clean)), PullOperation.UNASSIGN, Optional.empty())
                 .isEmpty());
     }
+
+    /** {@link PullFixtures#clean()} assigned to {@code logins}. */
+    private static PullRequest assignedTo(String... logins) {
+        PullRequest pull = PullFixtures.clean();
+        return new PullRequest(
+                pull.repo(),
+                pull.number(),
+                pull.title(),
+                pull.author(),
+                pull.state(),
+                pull.draft(),
+                pull.base(),
+                pull.head(),
+                pull.headSha(),
+                pull.mergeable(),
+                pull.mergeState(),
+                pull.adminAccess(),
+                pull.url(),
+                List.of(logins),
+                pull.labels());
+    }
+
+    /** I: ticks the first login GitHub offers and sends the change, returning the head read it asks for. */
+    private static long reassigned(AppModel model) {
+        Effect.LoadAssignees load = (Effect.LoadAssignees) model.update(Command.ASSIGNEES);
+        model.onAssignees(load.requestId(), List.of("octocat", "bob"));
+        model.update(Command.MARK);
+        model.update(Command.OPEN);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        return PullFixtures.openedPull(model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.REASSIGN, 42, true, "Changed the assignees")));
+    }
+
+    /** Q: ticks carol and sends the change, returning the head read it asks for. */
+    private static long reviewersChanged(AppModel model) {
+        Effect.LoadReviewers load = (Effect.LoadReviewers) model.update(Command.REVIEWERS);
+        model.onReviewers(load.requestId(), "alice", List.of("carol"));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        model.update(Command.OPEN);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        return PullFixtures.openedPull(model.onPullActionDone(new PullActionResult(
+                run.requestId(), PullOperation.REQUEST_REVIEWS, 42, true, "Changed who is asked to review #42")));
+    }
+
+    @Test
+    void theAssigneesChangedWithCapitalIMoveThePullRequestOnTheDashboard() {
+        AppModel model = signedIn();
+        long id = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullDetail(id, PullFixtures.detail(PullFixtures.clean()));
+
+        model.onPullHead(reassigned(model), assignedTo("bob", "octocat"));
+
+        assertEquals(List.of(42, 7), numbers(model, Dashboard.Group.ASSIGNED));
+        assertEquals(List.of("bob", "octocat"), assignees(model, Dashboard.Group.ASSIGNED, 42));
+
+        model.onPullHead(reassigned(model), assignedTo("bob"));
+
+        assertEquals(List.of(7), numbers(model, Dashboard.Group.ASSIGNED));
+        assertEquals(List.of(42), numbers(model, Dashboard.Group.REVIEW));
+    }
+
+    @Test
+    void theReviewRequestsChangedWithQMoveThePullRequestOnTheDashboard() {
+        AppModel model = signedIn();
+        long id = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullDetail(id, PullFixtures.detail(PullFixtures.clean().withReviewRequests(List.of("octocat"))));
+        model.onPulls(model.state().open().listsId(), new Items.Ready(List.of(PullFixtures.item(42))));
+
+        model.onPullHead(reviewersChanged(model), PullFixtures.clean().withReviewRequests(List.of("carol")));
+        assertEquals(List.of(), numbers(model, Dashboard.Group.REVIEW), "the user is no longer asked to review");
+
+        model.onPullHead(reviewersChanged(model), PullFixtures.clean().withReviewRequests(List.of("carol", "Octocat")));
+        assertEquals(List.of(42), numbers(model, Dashboard.Group.REVIEW));
+    }
 }

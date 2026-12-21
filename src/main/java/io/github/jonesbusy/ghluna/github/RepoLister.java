@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -127,7 +126,7 @@ public class RepoLister {
                 case RepoScope.Owner owner -> ownerPath(value, owner.login());
             };
             if (path.isEmpty()) {
-                joined(asked);
+                GitHubHttp.join(asked);
                 return new RepoListing.Failed("No organisation or user named " + ((RepoScope.Owner) scope).login());
             }
             AtomicReference<PagedList.Read> last = new AtomicReference<>();
@@ -137,13 +136,13 @@ public class RepoLister {
                     return;
                 }
                 try {
-                    String login = savedLogin.isPresent() ? savedLogin.get() : joined(asked);
+                    String login = savedLogin.isPresent() ? savedLogin.get() : GitHubHttp.join(asked);
                     progress.accept(partial(login, value, read.bodies()));
                 } catch (IOException failure) {
                     // No login to show the pages with: the same failure ends the list once the read is over
                 }
             });
-            String login = joined(asked);
+            String login = GitHubHttp.join(asked);
             PagedList.Read read = last.get();
             RepoListing.Partial found = partial(login, value, read.bodies());
             Optional<String> notice = read.failure()
@@ -166,24 +165,6 @@ public class RepoLister {
             return new RepoListing.Failed(describe(e, value));
         } catch (RuntimeException e) {
             return new RepoListing.Failed(describe(e, value));
-        }
-    }
-
-    /** The answer of a call run on another thread, with the exception a direct call throws. */
-    private static <T> T joined(Future<T> future) throws IOException {
-        try {
-            return future.get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("The request to GitHub was interrupted", e);
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof IOException io) {
-                throw io;
-            }
-            if (e.getCause() instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IOException(e.getCause());
         }
     }
 
@@ -253,14 +234,9 @@ public class RepoLister {
     public FoundRepos search(String terms) throws IOException {
         String path =
                 "/search/repositories?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8) + "&per_page=" + FOUND;
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response = http.get(path);
         if (!response.ok()) {
-            if ((response.status() == 403 || response.status() == 429)
-                    && response.limitResetAt().isPresent()) {
-                throw new SearchLimited(response.limitResetAt().get());
-            }
-            throw GitHubHttp.listFailure(response, path);
+            throw GitHubHttp.searchFailure(response, path);
         }
         JsonNode body = response.json();
         List<RepoRef> repos = new ArrayList<>();

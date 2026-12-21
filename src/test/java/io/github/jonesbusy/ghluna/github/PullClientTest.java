@@ -609,6 +609,22 @@ class PullClientTest {
     }
 
     @Test
+    void theTeamsAreReadPastTheFirstPageWhichIsAskedOnce() throws IOException {
+        String teams = "/repos/octocat/gh-luna/teams";
+        reply("GET", teams + "?per_page=100", 200, "[{\"slug\":\"core\"}]");
+        reply("GET", teams + "?per_page=100&page=2", 200, "[{\"slug\":\"docs\"}]");
+        links.put(
+                "GET " + teams,
+                "<http://127.0.0.1" + teams + "?per_page=100&page=2>; rel=\"next\", <http://127.0.0.1" + teams
+                        + "?per_page=100&page=2>; rel=\"last\"");
+
+        assertEquals(
+                List.of("octocat/core", "octocat/docs"),
+                client(Optional.of(TOKEN)).reviewerTeams(REPO));
+        assertEquals(List.of("GET " + teams, "GET " + teams), requests);
+    }
+
+    @Test
     void aRepositoryWhoseTeamsGitHubDoesNotListHasNone() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/teams", 403, "{\"message\":\"Must have admin rights\"}");
 
@@ -731,8 +747,15 @@ class PullClientTest {
     @Test
     void revertNamesThePullRequestByIdAndAnswersTheNewOne() throws IOException {
         reply("GET", PULL, 200, "{\"number\":42,\"node_id\":\"PR_abc\"}");
-        reply("POST", "/graphql", 200, "{\"data\":{\"revertPullRequest\":{\"revertPullRequest\":{\"number\":57}}}}");
-        assertEquals(57, client(Optional.of(TOKEN)).revert(REPO, 42));
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"revertPullRequest\":{\"revertPullRequest\":{\"number\":57,"
+                        + "\"title\":\"Revert \\\"Add the thing\\\"\",\"url\":\"https://github.com/octocat/gh-luna/pull/57\"}}}}");
+        assertEquals(
+                new PullClient.Reverted(57, "Revert \"Add the thing\"", "https://github.com/octocat/gh-luna/pull/57"),
+                client(Optional.of(TOKEN)).revert(REPO, 42));
         assertTrue(lastBody.contains("revertPullRequest"), lastBody);
         assertTrue(lastBody.contains("\"id\":\"PR_abc\""), lastBody);
     }

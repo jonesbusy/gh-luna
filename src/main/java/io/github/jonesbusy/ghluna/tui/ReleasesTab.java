@@ -72,6 +72,10 @@ public record ReleasesTab(
         Paging grown() {
             return new Paging(pages, more, reading, total, OptionalLong.empty());
         }
+
+        Paging reading(boolean value) {
+            return new Paging(pages, more, value, total, growing);
+        }
     }
 
     /** The qualifiers the keyword knows, suggested while it is typed. */
@@ -173,9 +177,23 @@ public record ReleasesTab(
                 requestId, releases, failure, signIn, loading, value, filter, sort, notice, target, paging);
     }
 
+    /**
+     * Read again under {@code id}: the releases stay until its reports replace them, and older pages are not read
+     * meanwhile, since its first report would drop them.
+     */
     ReleasesTab requesting(long id) {
         return new ReleasesTab(
-                id, releases, Optional.empty(), false, true, cursor, filter, sort, Optional.empty(), target, paging);
+                id,
+                releases,
+                Optional.empty(),
+                false,
+                true,
+                cursor,
+                filter,
+                sort,
+                Optional.empty(),
+                target,
+                paging.reading(true));
     }
 
     /** New releases keep the cursor on the release it was on, when it is still listed. */
@@ -269,12 +287,32 @@ public record ReleasesTab(
 
     ReleasesTab withFailure(String message) {
         return new ReleasesTab(
-                requestId, releases, Optional.of(message), false, false, cursor, filter, sort, notice, target, paging);
+                requestId,
+                releases,
+                Optional.of(message),
+                false,
+                false,
+                cursor,
+                filter,
+                sort,
+                notice,
+                target,
+                paging.reading(false));
     }
 
     ReleasesTab needingSignIn() {
         return new ReleasesTab(
-                requestId, releases, Optional.empty(), true, false, cursor, filter, sort, notice, target, paging);
+                requestId,
+                releases,
+                Optional.empty(),
+                true,
+                false,
+                cursor,
+                filter,
+                sort,
+                notice,
+                target,
+                paging.reading(false));
     }
 
     /** A new keyword starts at the top; the same keyword, typed or not, keeps the cursor. */

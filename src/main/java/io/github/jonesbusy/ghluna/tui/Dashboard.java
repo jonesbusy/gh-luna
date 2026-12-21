@@ -346,6 +346,19 @@ public record Dashboard(
         return new Dashboard(requestId, next, focus, cursors, chosen, bulk, filters, progress);
     }
 
+    /** A pull request the user was just asked to review joins the review tile, and leaves it once no longer asked. */
+    public Dashboard withRequested(WorkItem item, boolean requested) {
+        return new Dashboard(
+                requestId,
+                replaced(lists, Group.REVIEW, placed(items(Group.REVIEW), item, requested)),
+                focus,
+                cursors,
+                chosen,
+                bulk,
+                filters,
+                progress);
+    }
+
     /** The list with the item first, or without it. A list still loading is left alone. */
     private static Items placed(Items items, WorkItem item, boolean listed) {
         if (!(items instanceof Items.Ready ready)) {

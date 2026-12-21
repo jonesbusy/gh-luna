@@ -134,6 +134,15 @@ class LargeReleasesTest {
     }
 
     @Test
+    void theListDoesNotGrowWhileARefreshReadsItAgain() {
+        AppModel model = onManyReleases();
+        model.update(Command.REFRESH);
+
+        assertSame(Effect.NONE, model.update(Command.END), "the refresh's first report would drop older pages");
+        assertEquals(FIRST, tab(model).allRows().size());
+    }
+
+    @Test
     void theListDoesNotGrowWhileItsFirstPagesArrive() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadReleases load = assertInstanceOf(Effect.LoadReleases.class, model.update(Command.TAB_RELEASES));

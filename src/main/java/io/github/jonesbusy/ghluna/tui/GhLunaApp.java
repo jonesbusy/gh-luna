@@ -104,9 +104,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Glue between TamboUI and the screen: keys go through {@link KeyMap} to the {@link AppModel}, effects run here, and
@@ -722,7 +724,7 @@ public final class GhLunaApp extends ToolkitApp {
                                 : Optional.<RepoRef>empty())
                 .stream()
                 .flatMap(Optional::stream)
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** Runs {@code work} on each item, {@code parallelism} at a time. The results keep the order of the items. */
@@ -888,59 +890,68 @@ public final class GhLunaApp extends ToolkitApp {
                 return;
             }
         }
-        RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
-        post(() -> model.onRepoInfo(load.requestId(), info));
-        if (info instanceof RepoInfo.Details) {
-            // After the facts, so a fork shows at once; the topics read apart, and their failure only leaves them
-            // unread
-            try {
-                List<String> topics = infos.topics(load.repo());
-                post(() -> model.onRepoTopics(load.requestId(), topics));
-            } catch (IOException | RuntimeException ignored) {
-                // The overview keeps saying the topics are unread
-            }
-            try {
-                RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
-                post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
-            } catch (IOException | RuntimeException ignored) {
-                post(() -> model.onRepoWatchUnknown(load.requestId()));
+        // The clone is read beside GitHub's facts: its answers do not depend on them
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            load.path().ifPresent(path -> pool.submit(() -> readClone(load.requestId(), path)));
+            RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
+            post(() -> model.onRepoInfo(load.requestId(), info));
+            if (info instanceof RepoInfo.Details) {
+                // After the facts, so a fork shows at once; the topics and the licence read side by side, and their
+                // failure only leaves them unread
+                pool.submit(() -> {
+                    try {
+                        List<String> topics = infos.topics(load.repo());
+                        post(() -> model.onRepoTopics(load.requestId(), topics));
+                    } catch (IOException | RuntimeException ignored) {
+                        // The overview keeps saying the topics are unread
+                    }
+                });
+                pool.submit(() -> {
+                    try {
+                        RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
+                        post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
+                    } catch (IOException | RuntimeException ignored) {
+                        post(() -> model.onRepoWatchUnknown(load.requestId()));
+                    }
+                });
             }
         }
-        load.path().ifPresent(path -> {
-            // Fetch first so ahead and behind count against GitHub now
-            // A failed fetch is shown, and the local state is still read
-            try {
-                git.fetch(path);
-            } catch (IOException | RuntimeException failure) {
-                String message = "Could not fetch from GitHub: " + messageOf(failure);
-                post(() -> model.onRepoFailure(load.requestId(), message));
-            }
-            Set<String> deleted = Set.of();
-            try {
-                GitStatus status = git.status(path);
-                deleted = Set.copyOf(status.deleted());
-                post(() -> model.onGitStatus(load.requestId(), status));
-            } catch (IOException | RuntimeException failure) {
-                String message = "Could not read the clone: " + messageOf(failure);
-                post(() -> model.onRepoFailure(load.requestId(), message));
-            }
-            List<String> files;
-            try {
-                files = git.files(path);
-                List<String> listed = files;
-                post(() -> model.onFiles(load.requestId(), listed));
-            } catch (IOException | RuntimeException failure) {
-                String message = "Could not list the files: " + messageOf(failure);
-                post(() -> model.onRepoFailure(load.requestId(), message));
-                post(() -> model.onLocalReadmeFailure(load.requestId(), message));
-                return;
-            }
-            Set<String> gone = deleted;
-            readLocalReadme(
-                    load.requestId(),
-                    path,
-                    files.stream().filter(file -> !gone.contains(file)).toList());
-        });
+    }
+
+    /** The clone's git status, files and README, after a fetch so ahead and behind count against GitHub now. */
+    private void readClone(long requestId, Path path) {
+        // A failed fetch is shown, and the local state is still read
+        try {
+            git.fetch(path);
+        } catch (IOException | RuntimeException failure) {
+            String message = "Could not fetch from GitHub: " + messageOf(failure);
+            post(() -> model.onRepoFailure(requestId, message));
+        }
+        Set<String> deleted = Set.of();
+        try {
+            GitStatus status = git.status(path);
+            deleted = Set.copyOf(status.deleted());
+            post(() -> model.onGitStatus(requestId, status));
+        } catch (IOException | RuntimeException failure) {
+            String message = "Could not read the clone: " + messageOf(failure);
+            post(() -> model.onRepoFailure(requestId, message));
+        }
+        List<String> files;
+        try {
+            files = git.files(path);
+            List<String> listed = files;
+            post(() -> model.onFiles(requestId, listed));
+        } catch (IOException | RuntimeException failure) {
+            String message = "Could not list the files: " + messageOf(failure);
+            post(() -> model.onRepoFailure(requestId, message));
+            post(() -> model.onLocalReadmeFailure(requestId, message));
+            return;
+        }
+        Set<String> gone = deleted;
+        readLocalReadme(
+                requestId,
+                path,
+                files.stream().filter(file -> !gone.contains(file)).toList());
     }
 
     /**
@@ -951,16 +962,17 @@ public final class GhLunaApp extends ToolkitApp {
         if (!Readmes.markdown(readme.path())) {
             return;
         }
-        Map<String, String> said = new LinkedHashMap<>();
+        Map<String, WorkflowBadge> found = new LinkedHashMap<>();
         for (String image : CommentText.workflowBadges(readme.text())) {
-            Optional<WorkflowBadge> badge = WorkflowBadge.parse(image);
-            if (badge.isPresent()) {
-                try {
-                    said.put(image, actions.badge(badge.get()));
-                } catch (IOException | RuntimeException failure) {
-                    // The chip shows its label alone
-                }
-            }
+            WorkflowBadge.parse(image).ifPresent(badge -> found.put(image, badge));
+        }
+        List<String> images = List.copyOf(found.keySet());
+        List<Optional<String>> read = actions.badges(List.copyOf(found.values()));
+        Map<String, String> said = new LinkedHashMap<>();
+        // A badge that could not be read is left out: its chip shows its label alone
+        for (int index = 0; index < images.size(); index++) {
+            String image = images.get(index);
+            read.get(index).ifPresent(text -> said.put(image, text));
         }
         if (!said.isEmpty()) {
             Map<String, String> badges = Map.copyOf(said);
@@ -2250,14 +2262,16 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static MergeMethod method(Optional<PullChange> change) {
-        return change.filter(PullChange.Merge.class::isInstance)
-                .map(merge -> ((PullChange.Merge) merge).method())
-                .orElseThrow(() -> new IllegalStateException("No merge method chosen"));
+        if (change.orElse(null) instanceof PullChange.Merge(MergeMethod method)) {
+            return method;
+        }
+        throw new IllegalStateException("No merge method chosen");
     }
 
     /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */
     private void performPull(AppModel.Effect.RunPull run) {
-        PullActionResult done = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
+        AtomicReference<PullClient.Reverted> reverted = new AtomicReference<>();
+        PullActionResult acted = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
             case APPROVE -> {
                 pulls.approve(run.repo(), run.number());
                 yield "Approved #" + run.number();
@@ -2293,8 +2307,9 @@ public final class GhLunaApp extends ToolkitApp {
                                 : " of " + deleted.repo().fullName());
             }
             case REVERT -> {
-                int created = pulls.revert(run.repo(), run.number());
-                yield "Opened #" + created + " to revert #" + run.number();
+                PullClient.Reverted created = pulls.revert(run.repo(), run.number());
+                reverted.set(created);
+                yield "Opened #" + created.number() + " to revert #" + run.number();
             }
             case MARK_READY -> {
                 pulls.markReady(run.repo(), run.number());
@@ -2341,6 +2356,7 @@ public final class GhLunaApp extends ToolkitApp {
             }
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), false);
         });
+        PullActionResult done = acted.ok() && reverted.get() != null ? acted.withReverted(reverted.get()) : acted;
         post(() -> run(model.onPullActionDone(done)));
     }
 

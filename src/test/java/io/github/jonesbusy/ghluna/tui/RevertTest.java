@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
+import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -102,5 +105,29 @@ class RevertTest {
                 new KeyMap.Offers(false, Optional.empty(), false, false, false, false, false, Optional.empty(), true);
         assertTrue(KeyMap.pullHints(revert, false, false, false).contains(new KeyMap.Hint("x", "revert")));
         assertFalse(KeyMap.pullHints(KeyMap.Offers.NONE, false, false, false).contains(new KeyMap.Hint("x", "revert")));
+    }
+
+    @Test
+    void theRevertingPullRequestJoinsTheUsersTileAtOnce() {
+        AppModel model = PullFixtures.openPull(withState(WorkItem.State.MERGED));
+        model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
+        long id = model.state().dashboard().requestId();
+        for (Dashboard.Group group : Dashboard.Group.values()) {
+            model.onDashboard(id, group, new Items.Ready(List.of()));
+            model.onDashboardDone(id, group);
+        }
+        model.update(Command.CLOSE);
+        Effect.RunPull run = (Effect.RunPull) model.update(Command.OPEN);
+
+        model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.REVERT, 42, true, "Opened #57 to revert #42")
+                        .withReverted(new PullClient.Reverted(
+                                57, "Revert \"Add the thing\"", "https://github.com/octocat/gh-luna/pull/57")));
+
+        List<WorkItem> mine = model.state().dashboard().rows(Dashboard.Group.MINE);
+        assertEquals(1, mine.size());
+        assertEquals(57, mine.getFirst().number());
+        assertEquals("Revert \"Add the thing\"", mine.getFirst().title());
+        assertEquals("octocat", mine.getFirst().author());
     }
 }

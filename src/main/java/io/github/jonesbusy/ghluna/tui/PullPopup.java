@@ -1827,13 +1827,13 @@ public sealed interface PullPopup {
                                 relation));
                     }
                 }
-                String lower = text.toLowerCase(java.util.Locale.ROOT);
+                String lower = text.toLowerCase(Locale.ROOT);
                 for (WorkItem item : issues) {
                     if (item.kind() != WorkItem.Kind.ISSUE) {
                         continue;
                     }
                     boolean matches = lower.isEmpty()
-                            || item.title().toLowerCase(java.util.Locale.ROOT).contains(lower)
+                            || item.title().toLowerCase(Locale.ROOT).contains(lower)
                             || ("#" + item.number()).startsWith(lower.startsWith("#") ? lower : "#" + lower);
                     if (matches) {
                         found.add(new Linked(

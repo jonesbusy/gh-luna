@@ -32,7 +32,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -146,29 +145,10 @@ public class PullClient {
             Future<JsonNode> inline = pool.submit(
                     () -> http.every(base + "/pulls/" + number + "/comments", COMMENTS_LIMIT, COMMENTS_PAGES));
             List<Comment> comments = new ArrayList<>();
-            join(conversation).forEach(node -> comments.add(comment(node, false)));
-            join(inline).forEach(node -> comments.add(comment(node, true)));
+            GitHubHttp.join(conversation).forEach(node -> comments.add(comment(node, false)));
+            GitHubHttp.join(inline).forEach(node -> comments.add(comment(node, true)));
             comments.sort(Comparator.comparing(Comment::createdAt).reversed());
             return moderated(comments);
-        }
-    }
-
-    /** The answer of a call run on another thread, with its own exception, so callers see what a direct call throws. */
-    private static <T> T join(Future<T> future) throws IOException {
-        try {
-            return future.get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("The request to GitHub was interrupted", e);
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof IOException io) {
-                throw io;
-            }
-            if (cause instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IOException(cause);
         }
     }
 
@@ -381,7 +361,7 @@ public class PullClient {
                 return false;
             }
             for (String id : ids) {
-                String bypass = send("GET", "/repos/" + repo.fullName() + "/rulesets/" + segment(id), null)
+                String bypass = send("GET", "/repos/" + repo.fullName() + "/rulesets/" + GitHubHttp.segment(id), null)
                         .path("current_user_can_bypass")
                         .asText("never");
                 if (!BYPASSES.contains(bypass)) {
@@ -399,7 +379,7 @@ public class PullClient {
 
     /** A branch name in a path: each part encoded, the slashes kept, as GitHub reads them. */
     private static String branchPath(String branch) {
-        return segment(branch).replace("%2F", "/");
+        return GitHubHttp.segment(branch).replace("%2F", "/");
     }
 
     /** Whether the user may merge past the requirements. Only a hint: when GitHub cannot tell, the merge is not offered. */
@@ -439,12 +419,12 @@ public class PullClient {
             Future<List<JsonNode>> runs = pool.submit(() -> pages(base + "/check-runs", "check_runs"));
             Future<List<JsonNode>> statuses = pool.submit(() -> pages(base + "/status", "statuses"));
             try {
-                join(runs).forEach(node -> items.add(checkRun(node)));
+                GitHubHttp.join(runs).forEach(node -> items.add(checkRun(node)));
             } catch (IOException failure) {
                 failures.add(reasonOf(failure));
             }
             try {
-                join(statuses).forEach(node -> items.add(commitStatus(node)));
+                GitHubHttp.join(statuses).forEach(node -> items.add(commitStatus(node)));
             } catch (IOException failure) {
                 failures.add(reasonOf(failure));
             }
@@ -671,19 +651,16 @@ public class PullClient {
      */
     public List<String> reviewerTeams(RepoRef repo) throws IOException {
         String path = "/repos/" + repo.fullName() + "/teams";
-        // One team tells whether GitHub lists them to this user at all, before every page is asked
-        GitHubHttp.Response probe = http.exchange(
-                http.token(), "GET", path + "?per_page=1", Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
-        if (probe.status() == 403 || probe.status() == 404) {
+        // The first page tells whether GitHub lists them to this user at all, before the others are asked
+        String first = GitHubHttp.firstPage(path, PAGE_LIMIT);
+        GitHubHttp.Response answer = http.get(first);
+        if (answer.status() == 403 || answer.status() == 404) {
             return List.of();
         }
-        if (!probe.ok()) {
-            throw GitHubHttp.failure(probe, path);
+        if (!answer.ok()) {
+            throw GitHubHttp.failure(answer, path);
         }
-        if (probe.json().isEmpty()) {
-            return List.of();
-        }
-        JsonNode teams = http.every(path, PAGE_LIMIT, ASSIGNEE_PAGES);
+        JsonNode teams = http.every(first, answer, "", ASSIGNEE_PAGES);
         List<String> names = new ArrayList<>();
         teams.forEach(team -> {
             String slug = text(team, "slug");
@@ -804,12 +781,7 @@ public class PullClient {
 
     /** Blocking. The text of {@code path} at commit {@code sha}, empty when the file is not there. */
     public Optional<String> fileAt(RepoRef repo, String path, String sha) throws IOException {
-        String segments = String.join(
-                "/",
-                List.of(path.split("/")).stream()
-                        .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8)
-                                .replace("+", "%20"))
-                        .toList());
+        String segments = GitHubHttp.segments(path);
         String url = "/repos/" + repo.fullName() + "/contents/" + segments + "?ref=" + ref(sha);
         GitHubHttp.Response response = http.exchange(
                 http.token(),
@@ -862,8 +834,7 @@ public class PullClient {
     public CommitPage branchCommits(RepoRef repo, String branch, int page) throws IOException {
         String path = "/repos/" + repo.fullName() + "/commits?sha=" + URLEncoder.encode(branch, StandardCharsets.UTF_8)
                 + "&per_page=" + PAGE_LIMIT + "&page=" + Math.max(1, page);
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response = http.get(path);
         if (!response.ok()) {
             throw GitHubHttp.failure(response, path);
         }
@@ -1008,8 +979,7 @@ public class PullClient {
     /** Blocking. Whether GitHub has a tag named exactly {@code name}: its ref answers 404 when the name is free. */
     public boolean tagExists(RepoRef repo, String name) throws IOException {
         String path = "/repos/" + repo.fullName() + "/git/ref/tags/" + refPath(name);
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response = http.get(path);
         if (response.status() == 404) {
             return false;
         }
@@ -1060,9 +1030,7 @@ public class PullClient {
 
     /** A ref name in a path: each part encoded, the slashes between them kept. */
     private static String refPath(String name) {
-        return Arrays.stream(name.split("/", -1))
-                .map(part -> URLEncoder.encode(part, StandardCharsets.UTF_8).replace("+", "%20"))
-                .collect(Collectors.joining("/"));
+        return Arrays.stream(name.split("/", -1)).map(GitHubHttp::segment).collect(Collectors.joining("/"));
     }
 
     private static Commit commit(JsonNode node) {
@@ -1569,7 +1537,7 @@ public class PullClient {
      * that carries it. Needs push access.
      */
     public void deleteLabel(RepoRef repo, String name) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/labels/" + ref(name).replace("+", "%20");
+        String path = "/repos/" + repo.fullName() + "/labels/" + GitHubHttp.segment(name);
         GitHubHttp.Response response =
                 http.exchange(http.token(), "DELETE", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
         if (response.ok()) {
@@ -1668,8 +1636,7 @@ public class PullClient {
     /** The templates in the repository's template folder, or empty when it has no such folder. */
     private Optional<IssueTemplates> templatesOf(RepoRef repo) throws IOException {
         String path = "/repos/" + repo.fullName() + "/contents/" + TEMPLATE_FOLDER;
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response = http.get(path);
         if (response.status() == 404) {
             return Optional.empty();
         }
@@ -1706,20 +1673,18 @@ public class PullClient {
             List<IssueTemplate> templates = new ArrayList<>();
             for (int index = 0; index < files.size(); index++) {
                 String name = files.get(index);
-                join(reads.get(index))
+                GitHubHttp.join(reads.get(index))
                         .flatMap(text -> IssueTemplates.parse(name, text))
                         .ifPresent(templates::add);
             }
-            return Optional.of(IssueTemplates.of(templates, join(configRead), repo.fullName()));
+            return Optional.of(IssueTemplates.of(templates, GitHubHttp.join(configRead), repo.fullName()));
         }
     }
 
     /** The text of one file of the template folder, or empty when GitHub does not give it. */
     private Optional<String> templateText(RepoRef repo, String name) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/contents/" + TEMPLATE_FOLDER + "/"
-                + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        String path = "/repos/" + repo.fullName() + "/contents/" + TEMPLATE_FOLDER + "/" + GitHubHttp.segment(name);
+        GitHubHttp.Response response = http.get(path);
         if (!response.ok()) {
             return Optional.empty();
         }
@@ -1850,8 +1815,7 @@ public class PullClient {
     /** Issue {@code number} as REST gives it, with both its ids; a pull request is refused. */
     private JsonNode issueNode(RepoRef repo, int number) throws IOException {
         String path = "/repos/" + repo.fullName() + "/issues/" + number;
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        GitHubHttp.Response response = http.get(path);
         if (!response.ok()) {
             throw GitHubHttp.failure(response, path);
         }
@@ -1885,14 +1849,7 @@ public class PullClient {
         if (!draft.body().isBlank()) {
             body.put("body", draft.body());
         }
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
-        if (!response.ok()) {
-            String detail = validationDetail(response);
-            IOException failure = GitHubHttp.failure(response, path);
-            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
-        }
-        JsonNode node = response.json();
+        JsonNode node = posted(path, body);
         return new PullDraft.Created(node.path("number").asInt(), text(node, "html_url"));
     }
 
@@ -2135,7 +2092,7 @@ public class PullClient {
         }
         for (String label : removed) {
             try {
-                send("DELETE", path + "/" + segment(label), null);
+                send("DELETE", path + "/" + GitHubHttp.segment(label), null);
             } catch (IOException failure) {
                 // Already gone: someone removed it meanwhile, which is what was asked
                 if (failure.getMessage() == null || !failure.getMessage().startsWith(LABEL_GONE)) {
@@ -2143,11 +2100,6 @@ public class PullClient {
                 }
             }
         }
-    }
-
-    /** A label name as one path segment: a space, a slash or a colon would otherwise change the path. */
-    private static String segment(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     /** Blocking. Closes the pull request without merging it. GitHub refuses it when it is already closed or merged. */
@@ -2262,25 +2214,31 @@ public class PullClient {
     /**
      * Blocking. Opens a pull request that reverts the merged one, as GitHub's "Revert" button does: GitHub makes the
      * branch and its revert commit, and gives the new pull request its default title and description. REST has no call
-     * for it, so this is GraphQL's {@code revertPullRequest}. Returns the number of the new pull request.
+     * for it, so this is GraphQL's {@code revertPullRequest}. Returns the new pull request.
      */
-    public int revert(RepoRef repo, int number) throws IOException {
+    public Reverted revert(RepoRef repo, int number) throws IOException {
         String id = nodeId(repo, number);
         JsonNode created = graphql("""
                         mutation($id: ID!) {
                           revertPullRequest(input: {pullRequestId: $id}) {
-                            revertPullRequest { number }
+                            revertPullRequest { number title url }
                           }
                         }""", Map.of("id", id))
                 .path("data")
                 .path("revertPullRequest")
-                .path("revertPullRequest")
-                .path("number");
-        if (!created.canConvertToInt() || created.asInt() <= 0) {
+                .path("revertPullRequest");
+        JsonNode opened = created.path("number");
+        if (!opened.canConvertToInt() || opened.asInt() <= 0) {
             throw new IOException("GitHub did not say which pull request reverts #" + number);
         }
-        return created.asInt();
+        return new Reverted(
+                opened.asInt(),
+                created.path("title").asText(""),
+                created.path("url").asText(""));
     }
+
+    /** The pull request that reverts a merged one, as GitHub opened it. */
+    public record Reverted(int number, String title, String url) {}
 
     /** Blocking. Turns the pull request back into a draft, which cannot merge: GraphQL's {@code convertPullRequestToDraft}. */
     public void convertToDraft(RepoRef repo, int number) throws IOException {

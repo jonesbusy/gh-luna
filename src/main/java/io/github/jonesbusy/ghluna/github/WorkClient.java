@@ -454,14 +454,9 @@ public class WorkClient {
         for (; page <= last; page++) {
             String path = "/search/issues?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8)
                     + "&sort=updated&order=desc&per_page=" + FOUND + (page > 1 ? "&page=" + page : "");
-            GitHubHttp.Response response =
-                    http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+            GitHubHttp.Response response = http.get(path);
             if (!response.ok()) {
-                if ((response.status() == 403 || response.status() == 429)
-                        && response.limitResetAt().isPresent()) {
-                    throw new SearchLimited(response.limitResetAt().get());
-                }
-                throw GitHubHttp.listFailure(response, path);
+                throw GitHubHttp.searchFailure(response, path);
             }
             JsonNode body = response.json();
             total = body.path("total_count").asInt(0);

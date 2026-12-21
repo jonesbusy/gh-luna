@@ -57,10 +57,12 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
 
     /**
      * The filter the rows go through: stale items are hidden as the list opens, but not among what was searched for on
-     * purpose.
+     * purpose, nor while the same keyword is searched again and what it found stays on screen.
      */
     private ListFilter shownFilter() {
-        return searchShown() && filter.hideStale() ? filter.toggledStale() : filter;
+        boolean searched = searchShown()
+                || (found.isSearching() && !found.itemsFor(filter.keyword()).isEmpty());
+        return searched && filter.hideStale() ? filter.toggledStale() : filter;
     }
 
     /**

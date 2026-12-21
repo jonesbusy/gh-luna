@@ -279,9 +279,19 @@ class ReviewFlowTest {
         assertEquals(pull(model).head().orElseThrow().headSha(), submit.commitId());
 
         Effect.Batch done = assertInstanceOf(Effect.Batch.class, model.onReviewSubmitted(submit.requestId()));
-        assertTrue(done.effects().stream().anyMatch(Effect.LoadReviewThreads.class::isInstance), done.toString());
+        Effect.LoadReviewThreads threads = done.effects().stream()
+                .filter(Effect.LoadReviewThreads.class::isInstance)
+                .map(Effect.LoadReviewThreads.class::cast)
+                .findFirst()
+                .orElseThrow();
         assertTrue(pull(model).pending().isEmpty());
         assertInstanceOf(PullPopup.Diff.class, shown(model), "the review goes back to the diff it came from");
+        assertEquals(
+                1,
+                diff(model).threads().orElseThrow().pending().size(),
+                "the sent comment stays under its line until it comes back as a thread");
+
+        model.onReviewThreads(threads.requestId(), List.of(THREAD));
         assertTrue(diff(model).threads().orElseThrow().pending().isEmpty());
     }
 

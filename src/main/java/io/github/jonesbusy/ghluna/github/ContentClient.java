@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -95,7 +94,7 @@ public class ContentClient {
      * {@link CloneFiles#MAX_BYTES} or not UTF-8 text, and when it is a link or a submodule.
      */
     public String file(RepoRef repo, String path, String commit) throws IOException {
-        String url = "/repos/" + repo.fullName() + "/contents/" + segments(path) + "?ref=" + commit;
+        String url = "/repos/" + repo.fullName() + "/contents/" + GitHubHttp.segments(path) + "?ref=" + commit;
         GitHubHttp.Response response = get(url);
         if (response.status() == 404) {
             throw new IOException(path + " is not on GitHub at this commit");
@@ -185,7 +184,7 @@ public class ContentClient {
     }
 
     private GitHubHttp.Response get(String path) throws IOException {
-        return http.exchange(http.token(), "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        return http.get(path);
     }
 
     /** GitHub sends a file's content in base64 up to 1 MB, and none past it: the same bound as a clone's file. */
@@ -199,14 +198,5 @@ public class ContentClient {
         } catch (IllegalArgumentException invalid) {
             throw new IOException("GitHub sent content that is not base64", invalid);
         }
-    }
-
-    private static String segments(String path) {
-        return String.join(
-                "/",
-                List.of(path.split("/")).stream()
-                        .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8)
-                                .replace("+", "%20"))
-                        .toList());
     }
 }

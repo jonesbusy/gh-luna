@@ -576,7 +576,7 @@ public final class AppView {
 
     /** How many repositories GitHub's search found for the filter, after the count of the list. */
     private static String foundNote(PickerState picker) {
-        if (!picker.search().shownFor(picker.filter())) {
+        if (!picker.search().keptFor(picker.filter())) {
             return "";
         }
         return " · " + picker.search().found().orElseThrow().total() + " found on GitHub";
@@ -1044,7 +1044,7 @@ public final class AppView {
         List<String> rows = wrap(Line.from(Span.raw(description.get().replaceAll("\\s+", " "))), room).stream()
                 .map(row -> row.spans().stream()
                         .map(Span::content)
-                        .collect(java.util.stream.Collectors.joining())
+                        .collect(Collectors.joining())
                         .stripTrailing())
                 .toList();
         if (rows.size() <= DESCRIPTION_ROWS) {
@@ -2832,12 +2832,19 @@ public final class AppView {
         // A short terminal drops the blank lines first, so the text of the cursor's entry keeps its rows
         boolean airy = room >= AIRY_ROWS;
         int bodyLimit = Math.min(ENTRY_ROWS, room - (airy ? 2 : 1));
+        int rows = Math.max(1, room);
+        // Each entry takes a line at least, so one further than the tile's height from the cursor's cannot show: the
+        // lines laid out are a slice of the whole conversation's, and the window over them is the same
+        int first = Math.max(0, cursor - rows);
+        int last = Math.min(conversation.size(), cursor + rows + 1);
         List<Line> lines = new ArrayList<>();
-        failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+        if (first == 0) {
+            failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+        }
         int start = 0;
         int end = lines.size();
         List<Integer> heads = new ArrayList<>();
-        for (int index = 0; index < conversation.size(); index++) {
+        for (int index = first; index < last; index++) {
             if (airy && index > 0) {
                 lines.add(Line.from(Span.raw("")));
             }
@@ -2860,13 +2867,14 @@ public final class AppView {
         } else if (comments.get().isEmpty()) {
             after = Optional.of(line("No comments yet.", theme.label()));
         }
-        after.ifPresent(value -> {
-            if (airy && !conversation.isEmpty()) {
-                lines.add(Line.from(Span.raw("")));
-            }
-            lines.add(value);
-        });
-        int rows = Math.max(1, room);
+        if (last == conversation.size()) {
+            after.ifPresent(value -> {
+                if (airy && !conversation.isEmpty()) {
+                    lines.add(Line.from(Span.raw("")));
+                }
+                lines.add(value);
+            });
+        }
         List<Line> shown = lines.size() <= rows ? lines : entryWindow(lines, heads, start, end, rows);
         return List.of(fitted("Conversation", note, true, shown));
     }
@@ -4465,7 +4473,7 @@ public final class AppView {
                                     .files()
                                     .markedAmong(open.git()
                                             .map(git -> git.files().keySet())
-                                            .orElse(java.util.Set.of()))
+                                            .orElse(Set.of()))
                                     .size()),
                     RepoPlan.defaultBranch(open).isPresent());
             if (open.work().section() == Section.OVERVIEW) {
@@ -5456,13 +5464,7 @@ public final class AppView {
                 .flatMap(choice -> pull.detail().map(detail -> PullPlan.question(detail, choice)))
                 .ifPresent(question ->
                         wrap(questionLine(question), inner - 1).forEach(row -> rows.add(lineElement(padded(row)))));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" choose   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" confirm   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("choose", "confirm")));
         String title = pull.head()
                 .map(request -> " Merge #" + request.number() + " into " + request.base() + " ")
                 .orElse(" Merge ");
@@ -5477,6 +5479,17 @@ public final class AppView {
      * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
      * Enter proposes the row under the cursor, and the confirmation names it.
      */
+    /** The keys of a dialog that picks one of its rows: move, take it, or cancel. */
+    private Line chooseKeys(String move, String enter) {
+        return padded(Line.from(
+                Span.styled(" ↑↓ ", theme.keyChip()),
+                Span.styled(" " + move + "   ", theme.keyLabel()),
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" " + enter + "   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" cancel", theme.keyLabel())));
+    }
+
     private Element moderateDialog(PullPopup.Moderate moderate, DetailScreen detail, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
@@ -5503,13 +5516,7 @@ public final class AppView {
                     selectable(List.of(marker(selected), Span.styled(choice.label(), style)), selected, inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" choose   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("choose", "select")));
         String what = comment.inline() ? " Diff comment" : " Comment";
         return dialog(what + " on #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
@@ -5613,13 +5620,7 @@ public final class AppView {
                     inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" effort   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("effort", "select")));
         return dialog(" Copilot review of #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -5641,13 +5642,7 @@ public final class AppView {
                     List.of(marker(selected), Span.raw(PullPopup.Lock.label(choices.get(index)))), selected, inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" reason   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("reason", "select")));
         return dialog(" Lock the conversation of #" + detail.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -5682,13 +5677,7 @@ public final class AppView {
                     inner)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" method   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("method", "select")));
         return dialog(" Update the branch of #" + pull.number() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -5909,13 +5898,7 @@ public final class AppView {
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(Line.from(
-                Span.styled(" ↑↓ ", theme.keyChip()),
-                Span.styled(" template   ", theme.keyLabel()),
-                Span.styled(" enter ", theme.keyChip()),
-                Span.styled(" select   ", theme.keyLabel()),
-                Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())))));
+        rows.add(lineElement(chooseKeys("template", "select")));
         return dialog(" " + newIssueTitle(issue, repo) + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -7328,12 +7311,15 @@ public final class AppView {
 
     /** The hints of a diff in the status bar, knowing whether the cursor is on the user's own comment. */
     private static List<KeyMap.Hint> diffHints(int width, List<KeyMap.Hint> hints, Optional<PullPopup.Diff> diff) {
-        Optional<PullPopup.Diff> read = diff.filter(shown -> shown.files().isPresent());
-        boolean own = read.filter(
-                        shown -> AppModel.onOwnComment(shown, DiffText.layout(shown, readerTextWidth(width), true)))
+        // without comments or threads, nothing under the cursor changes the hints: the layout is not needed, and laying
+        // it out here as a pull request's would evict the local diff's layout the dialog draws
+        Optional<PullPopup.Diff> read = diff.filter(shown -> shown.files().isPresent())
+                .filter(shown -> shown.comments().isPresent() || shown.threads().isPresent());
+        Optional<DiffText.Layout> layout = read.map(shown -> DiffText.layout(shown, readerTextWidth(width), true));
+        boolean own = read.filter(shown -> AppModel.onOwnComment(shown, layout.orElseThrow()))
                 .isPresent();
-        KeyMap.DiffSpot spot = read.map(shown -> diffSpot(shown, DiffText.layout(shown, readerTextWidth(width), true)))
-                .orElse(KeyMap.DiffSpot.NONE);
+        KeyMap.DiffSpot spot =
+                read.map(shown -> diffSpot(shown, layout.orElseThrow())).orElse(KeyMap.DiffSpot.NONE);
         return KeyMap.diffHints(hints, diff, own, spot);
     }
 
@@ -7394,7 +7380,9 @@ public final class AppView {
         int inner = dialogWidth - 4;
         RepoRef from = detail instanceof PullScreen pull
                 ? pull.head().map(PullRequest::repo).orElse(null)
-                : ((IssueScreen) detail).head().map(Issue::repo).orElse(null);
+                : detail instanceof IssueScreen issue
+                        ? issue.head().map(Issue::repo).orElse(null)
+                        : null;
         List<String> references = links.items().stream()
                 .map(item -> from == null ? "#" + item.number() : item.reference(from))
                 .toList();

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
@@ -214,6 +215,24 @@ class AppModelTest {
         model.onRemote(id, new RepoListing.Listed("octocat", "GH_TOKEN", List.of(GH_LUNA, DOTFILES)));
         assertFalse(model.state().picker().loadingRemote());
         assertEquals(2, model.state().picker().found().orElseThrow().repos().size());
+    }
+
+    @Test
+    void aCursorMovedWhileThePagesArriveStaysOnItsRepository() {
+        AppModel model = picker();
+        long id = startLoad(model).requestId();
+        model.onRemote(id, new RepoListing.Partial("octocat", "GH_TOKEN", List.of(GH_LUNA, DOTFILES)));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        RepoRef chosen = model.state().picker().selected().orElseThrow().repo();
+        assertEquals(GH_LUNA, chosen);
+
+        RepoRef above = new RepoRef("octocat", "aaa-first");
+        model.onRemote(id, new RepoListing.Partial("octocat", "GH_TOKEN", List.of(above, GH_LUNA, DOTFILES)));
+        assertEquals(chosen, model.state().picker().selected().orElseThrow().repo());
+
+        model.onRemote(id, new RepoListing.Listed("octocat", "GH_TOKEN", List.of(above, GH_LUNA, DOTFILES)));
+        assertEquals(chosen, model.state().picker().selected().orElseThrow().repo());
     }
 
     @Test
@@ -762,6 +781,30 @@ class AppModelTest {
         model.onRepoInfo(-1, new RepoInfo.Unavailable("late"));
         assertTrue(model.state().open().git().isEmpty());
         assertTrue(model.state().open().info().isEmpty());
+    }
+
+    @Test
+    void theCloneAnswersBeforeGitHubsFactsLeaveTheOverviewAsAfterThem() {
+        RepoInfo info = new RepoInfo.Details(GH_LUNA, false, Optional.empty(), "main");
+        GitStatus status = new GitStatus("main", Optional.of("origin/main"), 1, 0, 0, 0);
+        ContentClient.Readme readme = new ContentClient.Readme("README.md", "# gh-luna");
+        AppModel factsFirst = overviewOf(info);
+        long first = factsFirst.state().open().requestId();
+        factsFirst.onGitStatus(first, status);
+        factsFirst.onFiles(first, List.of("README.md"));
+        factsFirst.onLocalReadme(first, Optional.of(readme));
+        factsFirst.onRepoTopics(first, List.of("tui"));
+
+        AppModel model = model(Optional.of(clone(GH_LUNA, "/work/gh-luna")), Optional.empty(), false);
+        model.start();
+        long id = model.state().open().requestId();
+        model.onGitStatus(id, status);
+        model.onFiles(id, List.of("README.md"));
+        model.onLocalReadme(id, Optional.of(readme));
+        model.onRepoInfo(id, info);
+        model.onRepoTopics(id, List.of("tui"));
+
+        assertEquals(factsFirst.state().open(), model.state().open());
     }
 
     @Test

@@ -42,6 +42,14 @@ For each write's answer handler (`onPullActionDone`, `onIssueActionDone`, `onBul
 Then check each is read again or updated locally. Look also for:
 
 - A field the rows carry (assignees, labels, draft, state) that one operation updates and a sibling operation forgets.
+  The dashboard tiles hang on some of these: `i`/`u` move an item to the assigned tile, but a picker (`I`, `Q`) that
+  only re-reads the head must move it too (`movedOnDashboard`, `askedOnDashboard` in `onPullHead`).
+- A write that **creates** an item (a new pull request, a new issue, a revert) and does not add it to the user's tile
+  as `onPullCreated` does with `Dashboard.withOpened`. Its answer must carry the new item's number, title and URL.
+- A repository-wide change (deleting a label, renaming a branch) that reaches items other than the one on screen: the
+  dashboard rows of the same repository keep the old value until `r`.
+- A write from a screen opened over a list (star from the overview) that the list behind it depends on (the starred
+  scope of the repository list), when `Esc` goes back to that list without reading it again.
 - A result dropped because another screen or repository replaced the one holding its request id while it ran.
 - A guard that skips a refresh because an older read is still running, when that read started before the change.
 
@@ -54,18 +62,38 @@ A refresh of something already on screen must keep it until the answer replaces 
 - A row removed, then put back by the reload (`Items.filtered` while closed items are shown).
 - A list reported twice, first incomplete. Examples: pinned issues added after the list, or `Partial` pages replacing a
   full list.
-- A cursor kept as a row number when rows are added or removed above it (lists, file tree, comments, picker).
+- A cursor kept as a row number when rows are added or removed above it (lists, file tree, comments, picker). Check
+  the first read too: `Partial` pages of the repository list reorder the rows while the user moves.
+- **The same search run again.** A state that keeps what was found "until the answer replaces it" but an accessor
+  (`shownFor`) that hides it while `searching` is set: the rows, a stale filter or a "N found" count blink. Use an
+  accessor that keeps the old answer (`PickerSearch.keptFor`, `Pane.shownFilter`).
+- **A refresh that lets the list grow meanwhile.** `requesting(id)` must also mark the paging as read
+  (`Paging.reading(true)`, `Pane.rereading`), or `End` reads older pages that the refresh's first report then drops.
+- **Drafts cleared before the read that replaces them.** Sent review comments vanish from the diff, then come back as
+  threads: clear them when the threads arrive, not when the write answers.
 
 ### Performance
 
 - **Sequential calls** in `GhLunaApp` or a client that could run side by side (a list and its extras, a head and its
-  reactions).
+  reactions, the clone's git reads beside GitHub's facts, one call per marked item or per README badge).
+- **A probe, then the same page again.** A first read with `per_page=1` to test access, followed by a full read of
+  page 1. Read page 1 once with `per_page=100` and go on from its `Link` header.
+- **The same lookup repeated per item** inside one effect (each badge re-reading the default branch and the workflows):
+  read it once per repository within the call, never across calls.
 - **Hidden calls inside a library.** Check its bytecode with `javap -c -p` when in doubt. An example is github-api
   loading the user's login before each call.
 - **The same endpoint read twice** for one effect, or an `Effect.Batch` whose effects read the same data.
 - **Work on every frame.** A key press or a tick renders the whole view, so heavy work there repeats constantly.
   Examples: laying out a large log, diff or Markdown text, filtering and sorting a long list twice, building rows
   that are not shown, rendering a frame for a mouse event that never reads it.
+- **A memo missed twice per frame.** A single-entry memo (`DiffText.layout`) called by the view and by the hints with
+  different arguments (`onGitHub` true and false) evicts itself on each call.
+- **An unmemoised `rows()` asked many times per frame.** The hints call `selected()` and `ListPlan.of` once per offered
+  key, each rebuilding the list. Memoise on the immutable inputs by identity and leave the cursor and marks out of the
+  key (`PickerState.Rows`, `Pane.Rows`).
+- **Laying out every entry, then windowing.** A conversation lays out each comment, then keeps the rows that fit: only
+  the entries within one screen of the cursor can show. A cache smaller than the list (`CommentText`'s 256) then
+  misses on every frame.
 
 ## 3. Verify each finding yourself
 
@@ -74,6 +102,8 @@ A subagent's finding is a claim, so trace it in the code before changing anythin
 - **Follow the path end to end.** Go from the key, to the state change, to the effect, to the answer, to the view, and
   confirm the bug actually shows on screen.
 - **Check the intent.** If the code comment says the behaviour is deliberate, it is not a bug.
+- **Reject a fix that rests on what GitHub does not document**, such as GraphQL and REST listing a pull request's
+  files in the same order. A wrong guess shows wrong data, which is worse than a slow read.
 - **Write the regression test first**, and see it fail without the fix: `git stash -- <main file>`, run the test,
   then `git stash pop`.
 
@@ -106,3 +136,23 @@ Report to the user, grouped by area:
 - **Results:** the commits and the test totals.
 
 Do not push. Offer to open the pull request with the `open-pr` skill, with the `bug` label.
+
+## Left by earlier hunts
+
+Check these first: each was found, then left on purpose. Fix one only when its reason no longer holds.
+
+- **Merge settings** are read again with every read of a pull request's head (a small call; caching it would skip a
+  read the user expects after changing the settings).
+- **Tab between a diff and the commits** reads both again, and entering a commit's diff from the commits reads the
+  review threads again.
+- **The branch picker** shows "Asking git" for a moment after a deletion.
+- **The dashboard** keeps the pull requests of a fork that was deleted.
+- **Viewed marks of a diff** are read up to 30 GraphQL pages in sequence, while the diff shows the first 100 files. One
+  page is enough only if GraphQL and REST list the files in the same order, which GitHub does not document.
+- **Repository marks** keep old labels after a single-item `l` (cosmetic: `relabel` tolerates a label already gone).
+- **`PullScreen.reviewTexts`** inserts at the front of a list, quadratic in the number of reviews.
+- **Cleanup not done yet** (no behaviour change, worth a pass of its own): about 60 effect handlers in `GhLunaApp`
+  share one try/post/catch shape that a synchronous twin of `part(...)` would fold; GraphQL `errors` are unwrapped in
+  six places with slightly different fallbacks; the cursor clamp `Math.min(Math.max(c, 0), Math.max(0, n - 1))` is
+  written about 77 times (`Math.clamp` only where the upper bound cannot go below 0); the text-with-cursor line is
+  built three times in `AppView` (`textLine`, `titleDialog`, `titleLine`).

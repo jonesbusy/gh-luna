@@ -1851,10 +1851,7 @@ public final class AppModel {
         if (labels.typing()) {
             return switch (command) {
                 case BACKSPACE ->
-                    filter.isEmpty()
-                            ? Effect.NONE
-                            : setPopup(Optional.of(labels.withFilter(
-                                    filter.substring(0, filter.offsetByCodePoints(filter.length(), -1)))));
+                    filter.isEmpty() ? Effect.NONE : setPopup(Optional.of(labels.withFilter(withoutLast(filter))));
                 case CLOSE_OVERLAY -> setPopup(Optional.of(labels.withFilter("").typing(false)));
                 case OPEN -> labels.onNew() ? typedName(labels) : setPopup(Optional.of(labels.typing(false)));
                 case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
@@ -1993,6 +1990,19 @@ public final class AppModel {
                         name,
                         "Deleted the label " + name + " from "
                                 + state.open().repo().fullName())));
+        // GitHub took it off every item: the dashboard, read once, would show it until a refresh
+        RepoRef repo = state.open().repo();
+        setDashboard(state.dashboard()
+                .withRelabelled(item ->
+                        item.repo().equals(repo) && item.labels().stream().anyMatch(name::equalsIgnoreCase)
+                                ? item.withShown(
+                                        item.title(),
+                                        item.draft(),
+                                        item.labels().stream()
+                                                .filter(label -> !label.equalsIgnoreCase(name))
+                                                .toList(),
+                                        item.labelColors())
+                                : item));
         Effect item = !onItem
                 ? Effect.NONE
                 : issueOpen()
@@ -2427,20 +2437,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = review.edit();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         if (next != null) {
             return setPopup(Optional.of(review.with(next)));
         }
@@ -2519,7 +2516,17 @@ public final class AppModel {
         }
         PullScreen pull = state.open().work().pull().orElseThrow();
         setPopup(review.get().back());
-        setPending(List.of());
+        Optional<Long> reading = review.get()
+                .back()
+                .flatMap(AppModel::pullDiffOf)
+                .flatMap(PullPopup.Diff::threads)
+                .map(PullPopup.ReviewThreads::requestId);
+        // A diff read again keeps the sent comments under their lines until they come back as threads
+        if (reading.isPresent()) {
+            updatePull(current -> current.withPending(List.of()));
+        } else {
+            setPending(List.of());
+        }
         updatePull(current -> current.withNote(Optional.of(
                 new Note(true, "Review sent: " + review.get().event().words() + "."))));
         RepoRef repo = state.open().repo();
@@ -2530,11 +2537,6 @@ public final class AppModel {
         }
         List<Effect> effects = new ArrayList<>();
         effects.add(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS)));
-        Optional<Long> reading = review.get()
-                .back()
-                .flatMap(AppModel::pullDiffOf)
-                .flatMap(PullPopup.Diff::threads)
-                .map(PullPopup.ReviewThreads::requestId);
         if (reading.isPresent()) {
             long id = nextId();
             updateDiff(
@@ -2772,20 +2774,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         if (next != null) {
             return setPopup(Optional.of(compose.with(next)));
         }
@@ -2935,20 +2924,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         if (next != null) {
             return setRepoPopup(Optional.of(compose.with(next)));
         }
@@ -3045,7 +3021,19 @@ public final class AppModel {
                         .filter(read -> read.requestId() == requestId)
                         .isPresent(),
                 diff -> keepingCursor(
-                        diff, diff.withThreads(diff.threads().orElseThrow().with(threads))));
+                        diff,
+                        diff.withThreads(
+                                pendingOfPull(diff, diff.threads().orElseThrow().with(threads)))));
+    }
+
+    /**
+     * The whole diff takes the review's pending comments from the pull request once its threads are read again: sent
+     * ones stayed under their lines until then.
+     */
+    private PullPopup.ReviewThreads pendingOfPull(PullPopup.Diff diff, PullPopup.ReviewThreads threads) {
+        return diff.commit().isEmpty()
+                ? threads.withPending(state.open().work().pull().orElseThrow().pending())
+                : threads;
     }
 
     /**
@@ -3075,7 +3063,9 @@ public final class AppModel {
                         .filter(read -> read.requestId() == requestId)
                         .isPresent(),
                 diff -> keepingCursor(
-                        diff, diff.withThreads(diff.threads().orElseThrow().failed(message))));
+                        diff,
+                        diff.withThreads(
+                                pendingOfPull(diff, diff.threads().orElseThrow().failed(message)))));
     }
 
     /**
@@ -4356,11 +4346,30 @@ public final class AppModel {
         return new Effect.Load(picker.requestId(), picker.root(), picker.scope());
     }
 
-    /** An answer for the list on screen; one read again keeps the cursor on its repository. */
+    /**
+     * An answer for the list on screen; one read again keeps the cursor on its repository. While the list is first
+     * read, a cursor moved off the first repository stays on its repository too, as pages arrive and reorder the rows.
+     */
     private void answerList(UnaryOperator<PickerState> change) {
         PickerState before = state.picker();
         PickerState next = change.apply(before);
-        setPicker(before.remote().orElse(null) instanceof RepoListing.Listed ? next.anchoredTo(before) : next);
+        boolean anchored = switch (before.remote().orElse(null)) {
+            case RepoListing.Listed _ -> true;
+            case RepoListing.Partial _ -> movedOffFirst(before);
+            case null, default -> false;
+        };
+        setPicker(anchored ? next.anchoredTo(before) : next);
+    }
+
+    /** Whether the cursor of the list is on a repository other than its first. */
+    private static boolean movedOffFirst(PickerState picker) {
+        List<PickerState.Row> rows = picker.rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index) instanceof PickerState.Row.Item) {
+                return picker.clampedCursor() != index;
+            }
+        }
+        return false;
     }
 
     /** Loads the dashboard. Items already on screen stay until the new results replace them. */
@@ -5124,7 +5133,7 @@ public final class AppModel {
                 return refuseBulk("Nothing selected");
             }
             Optional<String> refusal = cursorRefusal(item.get(), operation);
-            return refusal.isPresent() ? refuseBulk(refusal.get()) : proposeOn(operation, List.of(item.get()));
+            return refusal.map(this::refuseBulk).orElseGet(() -> proposeOn(operation, List.of(item.get())));
         }
         if (bulk.marked().stream().anyMatch(item -> item.kind() != WorkItem.Kind.PULL_REQUEST)) {
             return refuseBulk(operation.label() + " is for pull requests: unmark the issues first");
@@ -5359,7 +5368,7 @@ public final class AppModel {
             return refuseRepoBulk("Nothing selected");
         }
         Optional<String> refusal = cursorRefusal(item.get(), operation);
-        return refusal.isPresent() ? refuseRepoBulk(refusal.get()) : proposeRepoOn(operation, List.of(item.get()));
+        return refusal.map(this::refuseRepoBulk).orElseGet(() -> proposeRepoOn(operation, List.of(item.get())));
     }
 
     /**
@@ -5903,7 +5912,7 @@ public final class AppModel {
 
     private Effect confirm() {
         OpenRepo open = state.open();
-        return open.proposed().isPresent() ? start(open.proposed().get()) : Effect.NONE;
+        return open.proposed().map(this::start).orElse(Effect.NONE);
     }
 
     /** The key u proposes whichever update the plan offers: a pull, or a switch to the default branch and a pull. */
@@ -6447,6 +6456,29 @@ public final class AppModel {
      * GitHub opened the pull request. One in this repository opens on its screen, and the list is read again; one in
      * the fork's parent is named in the overview, since it lives in another repository.
      */
+    private void showReverted(PullClient.Reverted reverted) {
+        RepoRef repo = state.open().repo();
+        state.picker()
+                .login()
+                .ifPresent(login -> setDashboard(state.dashboard()
+                        .withOpened(new WorkItem(
+                                WorkItem.Kind.PULL_REQUEST,
+                                repo,
+                                reverted.number(),
+                                reverted.title(),
+                                login,
+                                WorkItem.State.OPEN,
+                                false,
+                                Optional.empty(),
+                                List.of(),
+                                now(),
+                                reverted.url(),
+                                Map.of(),
+                                false,
+                                Family.NONE,
+                                List.of()))));
+    }
+
     public Effect onPullCreated(long requestId, RepoRef repo, PullDraft.Created created) {
         OpenRepo open = state.open();
         if (open == null
@@ -6512,20 +6544,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.newIssueRows(height));
         TextEdit edit = message.body();
-        TextEdit next = switch (command) {
-            case MOVE_UP -> edit.up(width);
-            case MOVE_DOWN -> edit.down(width);
-            case PAGE_UP -> edit.up(width, page);
-            case PAGE_DOWN -> edit.down(width, page);
-            case FOLD -> edit.left();
-            case UNFOLD -> edit.right();
-            case HOME -> edit.home();
-            case END -> edit.end();
-            case BACKSPACE -> edit.backspace();
-            case DELETE -> edit.delete();
-            case OPEN -> edit.newline();
-            default -> null;
-        };
+        TextEdit next = edited(edit, command, width, page);
         return Optional.ofNullable(next).map(message::withBody);
     }
 
@@ -6865,12 +6884,7 @@ public final class AppModel {
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(branches.withFilter(branches.filter()
-                                .substring(
-                                        0,
-                                        branches.filter()
-                                                .offsetByCodePoints(
-                                                        branches.filter().length(), -1)))));
+                        : setRepoPopup(Optional.of(branches.withFilter(withoutLast(branches.filter()))));
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
                         ? setRepoPopup(Optional.of(branches.withFilter("")))
@@ -7097,12 +7111,7 @@ public final class AppModel {
             case BACKSPACE ->
                 tags.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(tags.withFilter(tags.filter()
-                                .substring(
-                                        0,
-                                        tags.filter()
-                                                .offsetByCodePoints(
-                                                        tags.filter().length(), -1)))));
+                        : setRepoPopup(Optional.of(tags.withFilter(withoutLast(tags.filter()))));
             case CLOSE_OVERLAY ->
                 !tags.filter().isEmpty() ? setRepoPopup(Optional.of(tags.withFilter(""))) : setRepoPopup(tags.back());
             case OPEN -> {
@@ -7455,10 +7464,7 @@ public final class AppModel {
             case HOME -> setRepoPopup(Optional.of(topics.moved(-FAR)));
             case END -> setRepoPopup(Optional.of(topics.moved(FAR)));
             case BACKSPACE ->
-                filter.isEmpty()
-                        ? Effect.NONE
-                        : setRepoPopup(Optional.of(topics.withFilter(
-                                filter.substring(0, filter.offsetByCodePoints(filter.length(), -1)))));
+                filter.isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(topics.withFilter(withoutLast(filter))));
             case CLOSE_OVERLAY ->
                 filter.isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(Optional.of(topics.withFilter("")));
             case OPEN ->
@@ -8829,12 +8835,7 @@ public final class AppModel {
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(branches.withFilter(branches.filter()
-                                .substring(
-                                        0,
-                                        branches.filter()
-                                                .offsetByCodePoints(
-                                                        branches.filter().length(), -1)))));
+                        : setRepoPopup(Optional.of(branches.withFilter(withoutLast(branches.filter()))));
             case CLOSE_OVERLAY ->
                 branches.filter().isEmpty()
                         ? setRepoPopup(Optional.empty())
@@ -8868,8 +8869,7 @@ public final class AppModel {
         boolean marking = !branches.marked().contains(selected.get().name());
         Optional<String> refusal =
                 marking ? RepoPlan.deleteBranchRefusal(state.open(), selected.get()) : Optional.empty();
-        return setRepoPopup(
-                Optional.of(refusal.isPresent() ? branches.withFailure(refusal.get()) : branches.toggledMark()));
+        return setRepoPopup(Optional.of(refusal.map(branches::withFailure).orElseGet(branches::toggledMark)));
     }
 
     /**
@@ -9267,15 +9267,17 @@ public final class AppModel {
                 .withPath(result.path().isPresent() ? result.path() : open.path())
                 .withNote(Optional.of(new Note(result.ok(), result.message()))));
         result.path().ifPresent(path -> rememberClone(open.repo(), path));
-        // A star changes nothing else: the overview counts it without reading the repository again
+        // A star changes nothing else: the overview counts it without reading the repository again. Only a list of
+        // starred repositories, kept behind the overview, depends on it
         if (result.operation() == RepoOperation.STAR || result.operation() == RepoOperation.UNSTAR) {
-            if (result.ok()) {
-                boolean starred = result.operation() == RepoOperation.STAR;
-                updateDetails(details -> details.stars()
-                        .map(stars -> details.withStars(stars.starred(starred)))
-                        .orElse(details));
+            if (!result.ok()) {
+                return Effect.NONE;
             }
-            return Effect.NONE;
+            boolean starred = result.operation() == RepoOperation.STAR;
+            updateDetails(details -> details.stars()
+                    .map(stars -> details.withStars(stars.starred(starred)))
+                    .orElse(details));
+            return state.picker().scope() instanceof RepoScope.Starred ? reloadList() : Effect.NONE;
         }
         Effect reload = reloadRepo();
         // A cleanup deletes one branch after another: the picker comes back with what is left
@@ -9519,6 +9521,7 @@ public final class AppModel {
     }
 
     public void onPullHead(long requestId, PullRequest head) {
+        Optional<PullRequest> before = state.open().work().pull().flatMap(PullScreen::head);
         updatePullPart(head.number(), pull -> pull.withHead(requestId, head));
         if (state.open()
                 .work()
@@ -9528,8 +9531,49 @@ public final class AppModel {
                 .isPresent()) {
             showOnDashboard(
                     head.number(),
-                    item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors()));
+                    item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors())
+                            .withAssignees(head.assignees()));
+            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
+                movedOnDashboard(head.number(), old.assignees(), head.assignees());
+                askedOnDashboard(head.number(), old.reviewRequests(), head.reviewRequests());
+            });
         }
+    }
+
+    /**
+     * The user's place in the assigned tile follows a fresh read of the item on screen, as i and u move it: I changes
+     * the assignees, and GitHub's search behind the dashboard takes a while to see it.
+     */
+    private void movedOnDashboard(int number, List<String> before, List<String> now) {
+        state.picker().login().ifPresent(login -> {
+            boolean assigned = now.stream().anyMatch(login::equalsIgnoreCase);
+            if (assigned != before.stream().anyMatch(login::equalsIgnoreCase)) {
+                setDashboard(changedOnDashboard(
+                        state.dashboard(),
+                        state.open().repo(),
+                        number,
+                        assigned ? PullOperation.ASSIGN : PullOperation.UNASSIGN));
+            }
+        });
+    }
+
+    /** The review tile follows a fresh read of the pull request on screen, once Q asked the user or stopped asking. */
+    private void askedOnDashboard(int number, List<String> before, List<String> now) {
+        state.picker().login().ifPresent(login -> {
+            boolean asked = now.stream().anyMatch(login::equalsIgnoreCase);
+            if (asked == before.stream().anyMatch(login::equalsIgnoreCase)) {
+                return;
+            }
+            // A pull request no tile shows yet joins with its row of the repository's list
+            RepoRef repo = state.open().repo();
+            Stream.concat(
+                            Arrays.stream(Dashboard.Group.values())
+                                    .flatMap(group -> state.dashboard().allRows(group).stream()),
+                            state.open().work().pulls().allRows().stream())
+                    .filter(item -> item.number() == number && item.repo().equals(repo))
+                    .findFirst()
+                    .ifPresent(item -> setDashboard(state.dashboard().withRequested(item, asked)));
+        });
     }
 
     /**
@@ -9640,8 +9684,12 @@ public final class AppModel {
             case UPDATE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
             // The head says the branch is gone, so b is no longer offered
             case DELETE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
-            // The merged pull request stays as it is: the new one is listed in the pull requests tab
-            case REVERT -> loadWork();
+            // The merged pull request stays as it is: the new one is listed in the pull requests tab, and joins the
+            // user's tile now rather than when GitHub's search catches up
+            case REVERT -> {
+                result.reverted().ifPresent(this::showReverted);
+                yield loadWork();
+            }
             // Copilot takes minutes to review: r reads its review once it is there
             case COPILOT_REVIEW -> Effect.NONE;
             // The reactions show under the description and under each comment
@@ -9863,6 +9911,7 @@ public final class AppModel {
     }
 
     public void onIssueHead(long requestId, Issue head) {
+        Optional<Issue> before = state.open().work().issue().flatMap(IssueScreen::head);
         updateIssuePart(head.number(), issue -> issue.withHead(requestId, head));
         if (state.open()
                 .work()
@@ -9872,7 +9921,10 @@ public final class AppModel {
                 .isPresent()) {
             showOnDashboard(
                     head.number(),
-                    item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors()));
+                    item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors())
+                            .withAssignees(head.assignees()));
+            before.filter(old -> old.number() == head.number())
+                    .ifPresent(old -> movedOnDashboard(head.number(), old.assignees(), head.assignees()));
         }
     }
 
@@ -10023,26 +10075,48 @@ public final class AppModel {
         state = state.withInbox(inbox);
     }
 
+    /** A key that edits a text of several lines, or null for another key. Enter starts a new line. */
+    private static TextEdit edited(TextEdit edit, Command command, int width, int page) {
+        return switch (command) {
+            case MOVE_UP -> edit.up(width);
+            case MOVE_DOWN -> edit.down(width);
+            case PAGE_UP -> edit.up(width, page);
+            case PAGE_DOWN -> edit.down(width, page);
+            case FOLD -> edit.left();
+            case UNFOLD -> edit.right();
+            case HOME -> edit.home();
+            case END -> edit.end();
+            case BACKSPACE -> edit.backspace();
+            case DELETE -> edit.delete();
+            case OPEN -> edit.newline();
+            default -> null;
+        };
+    }
+
+    /** The text without its last character, a whole code point so an emoji goes at once. Not empty. */
+    static String withoutLast(String text) {
+        return text.substring(0, text.offsetByCodePoints(text.length(), -1));
+    }
+
     private Effect backspace() {
         PickerState picker = state.picker();
         if (state.screen() == Screen.PICKER && picker.context().open()) {
             Context context = picker.context();
             if (!context.slug().isEmpty()) {
                 String slug = context.slug();
-                slug = slug.substring(0, slug.offsetByCodePoints(slug.length(), -1));
+                slug = withoutLast(slug);
                 setPicker(picker.withContext(new Context(true, context.cursor(), slug, "", false)));
             }
         } else if (state.screen() == Screen.PICKER) {
             // The picker keeps its own filter: an empty one has nothing to erase
             if (picker.filtering() && !picker.filter().isEmpty()) {
                 String filter = picker.filter();
-                int last = filter.offsetByCodePoints(filter.length(), -1);
-                setPicker(picker.withFilter(filter.substring(0, last), true, 0));
+                setPicker(picker.withFilter(withoutLast(filter), true, 0));
             }
         } else if (state.filtering()) {
             focusedFilter().filter(filter -> !filter.keyword().isEmpty()).ifPresent(filter -> {
                 String keyword = filter.keyword();
-                keyword = keyword.substring(0, keyword.offsetByCodePoints(keyword.length(), -1));
+                keyword = withoutLast(keyword);
                 setFocusedFilter(filter.withKeyword(keyword, true));
             });
         }
