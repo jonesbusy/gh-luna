@@ -2639,15 +2639,27 @@ public final class AppView {
                             Span.styled("⋯ asking GitHub", theme.label())));
         }
         PullDetail.ReviewSummary reviews = pull.detail().orElseThrow().reviewSummary();
-        List<String> parts = new ArrayList<>();
+        // The words say it without colour; green approvals and yellow change requests read at a glance
+        List<Span> parts = new ArrayList<>();
         if (!reviews.approvedBy().isEmpty()) {
-            parts.add("✓ approved by " + String.join(", ", reviews.approvedBy()));
+            parts.add(Span.styled(
+                    "✓ approved by " + String.join(", ", reviews.approvedBy()), toneStyle(PullPlan.Tone.SUCCESS)));
         }
         if (!reviews.changesRequestedBy().isEmpty()) {
-            parts.add("✗ changes requested by " + String.join(", ", reviews.changesRequestedBy()));
+            if (!parts.isEmpty()) {
+                parts.add(Span.raw("   "));
+            }
+            parts.add(Span.styled(
+                    "✗ changes requested by " + String.join(", ", reviews.changesRequestedBy()),
+                    toneStyle(PullPlan.Tone.WARNING)));
         }
-        String text = parts.isEmpty() ? "none yet" : String.join("   ", parts);
-        return field("Reviews", pull.loading(PullScreen.Part.REVIEWS) ? text + "  ⋯" : text);
+        if (parts.isEmpty()) {
+            parts.add(Span.raw("none yet"));
+        }
+        if (pull.loading(PullScreen.Part.REVIEWS)) {
+            parts.add(Span.raw("  ⋯"));
+        }
+        return field("Reviews", parts);
     }
 
     private Style toneStyle(PullPlan.Tone tone) {

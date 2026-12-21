@@ -111,6 +111,21 @@ class ColourTest {
     }
 
     @Test
+    void anApprovalIsGreenAndAChangeRequestYellow() {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(),
+                List.of(PullFixtures.review("bob", "APPROVED"), PullFixtures.review("carol", "CHANGES_REQUESTED"))));
+        Buffer buffer = render(model);
+        assertEquals(
+                Optional.of(THEME.success()),
+                styleOf(buffer, "✓ approved by bob").fg());
+        assertEquals(
+                Optional.of(THEME.warning()),
+                styleOf(buffer, "✗ changes requested by carol").fg());
+    }
+
+    @Test
     void branchesAreNamesToActOnAndNotAForkIsAPlainFact() {
         Buffer buffer = render(CloneFixtures.insideAClone(CloneFixtures.clean()));
         assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "main, up").fg());
