@@ -110,20 +110,31 @@ public final class DiffText {
     /**
      * The rows, the row each file's patch starts at (← and → jump between them), the line of a patch each row shows,
      * for the rows that show one (a line split over several rows has the same anchor on each), and the row Enter jumps
-     * to from a row of the index: its file's patch.
+     * to from a row of the index: its file's patch. {@code notes} names the comment of the commit each of its rows
+     * shows.
      */
     public record Layout(
-            List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors, Map<Integer, Integer> jumps) {
+            List<Row> rows,
+            List<Integer> fileStarts,
+            List<Optional<Anchor>> anchors,
+            Map<Integer, Integer> jumps,
+            Map<Integer, CommitComment> notes) {
 
         public Layout {
             rows = List.copyOf(rows);
             fileStarts = List.copyOf(fileStarts);
             anchors = List.copyOf(anchors);
             jumps = Map.copyOf(jumps);
+            notes = Map.copyOf(notes);
         }
 
         public Layout(List<Row> rows, List<Integer> fileStarts, List<Optional<Anchor>> anchors) {
-            this(rows, fileStarts, anchors, Map.of());
+            this(rows, fileStarts, anchors, Map.of(), Map.of());
+        }
+
+        /** The comment of the commit shown on {@code row}, if one is. */
+        public Optional<CommitComment> noteAt(int row) {
+            return Optional.ofNullable(notes.get(row));
         }
 
         /** The row Enter jumps to from {@code row}: the patch of the file an index row names. */
@@ -255,9 +266,10 @@ public final class DiffText {
         List<CommitComment> placed = new ArrayList<>();
         Layout body = patches(files, conflicts, all, placed, room, onGitHub);
         List<Row> rows = new ArrayList<>();
+        Map<Integer, CommitComment> notes = new HashMap<>();
         conflicts.ifPresent(value -> conflictSummary(value, room, rows));
         comments.ifPresent(value -> commitComments(
-                value, all.stream().filter(comment -> !placed.contains(comment)).toList(), room, rows));
+                value, all.stream().filter(comment -> !placed.contains(comment)).toList(), room, rows, notes));
         int head = rows.size();
         List<Optional<Anchor>> anchors = new ArrayList<>();
         fill(anchors, head);
@@ -265,8 +277,9 @@ public final class DiffText {
         anchors.addAll(body.anchors());
         Map<Integer, Integer> jumps = new HashMap<>();
         body.jumps().forEach((row, target) -> jumps.put(row + head, target + head));
+        body.notes().forEach((row, comment) -> notes.put(row + head, comment));
         return new Layout(
-                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors, jumps);
+                rows, body.fileStarts().stream().map(start -> start + head).toList(), anchors, jumps, notes);
     }
 
     /**
@@ -283,6 +296,7 @@ public final class DiffText {
         List<Row> rows = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
         List<Optional<Anchor>> anchors = new ArrayList<>();
+        Map<Integer, CommitComment> notes = new HashMap<>();
         if (files.isEmpty()) {
             rows.add(new Row("No files changed.", Kind.NOTE));
             return new Layout(rows, starts);
@@ -331,7 +345,7 @@ public final class DiffText {
                                 .isPresent())
                         .forEach(comment -> {
                             placed.add(comment);
-                            comment(comment, false, room, rows);
+                            comment(comment, false, room, rows, notes);
                         }));
             }
         }
@@ -343,7 +357,7 @@ public final class DiffText {
             int target = patchStarts.get(file);
             indexRows.get(file).forEach(row -> jumps.put(row, target));
         }
-        return new Layout(rows, starts, anchors, jumps);
+        return new Layout(rows, starts, anchors, jumps, notes);
     }
 
     /**
@@ -351,7 +365,11 @@ public final class DiffText {
      * why there are none yet.
      */
     private static void commitComments(
-            PullPopup.CommitComments comments, List<CommitComment> unplaced, int room, List<Row> rows) {
+            PullPopup.CommitComments comments,
+            List<CommitComment> unplaced,
+            int room,
+            List<Row> rows,
+            Map<Integer, CommitComment> notes) {
         int before = rows.size();
         if (comments.comments().isEmpty() && comments.failure().isEmpty()) {
             note("⋯ Reading the commit's comments", room, rows);
@@ -361,7 +379,7 @@ public final class DiffText {
             String count = unplaced.size() == 1 ? "1 comment" : unplaced.size() + " comments";
             CommentText.split("▌ " + count + " on the commit", room)
                     .forEach(part -> rows.add(new Row(part, Kind.FILE)));
-            unplaced.forEach(comment -> comment(comment, true, room, rows));
+            unplaced.forEach(comment -> comment(comment, true, room, rows, notes));
         }
         if (rows.size() > before) {
             rows.add(new Row("", Kind.CONTEXT));
@@ -373,7 +391,9 @@ public final class DiffText {
      *
      * @param where whether to name the line it is on: a line comment shown with the comments on the whole commit
      */
-    private static void comment(CommitComment comment, boolean where, int room, List<Row> rows) {
+    private static void comment(
+            CommitComment comment, boolean where, int room, List<Row> rows, Map<Integer, CommitComment> notes) {
+        int first = rows.size();
         String day = comment.createdAt().atZone(ZoneOffset.UTC).toLocalDate().toString();
         String on = where
                 ? comment.place()
@@ -387,6 +407,9 @@ public final class DiffText {
         for (String line : (body.isEmpty() ? "(no text)" : body).split("\n", -1)) {
             CommentText.wrap(line.replace("\t", "    "), "  │ ", "  │ ", room)
                     .forEach(part -> rows.add(new Row(part, Kind.COMMENT)));
+        }
+        for (int row = first; row < rows.size(); row++) {
+            notes.put(row, comment);
         }
     }
 

@@ -1096,6 +1096,11 @@ public class PullClient {
         return commitComment(send("POST", commitCommentsPath(repo, sha), body));
     }
 
+    /** Blocking. Deletes one comment on a commit: GitHub lets its author, and the repository's admins, do so. */
+    public void deleteCommitComment(RepoRef repo, long id) throws IOException {
+        send("DELETE", "/repos/" + repo.fullName() + "/comments/" + id, null);
+    }
+
     private static String commitCommentsPath(RepoRef repo, String sha) {
         return "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8) + "/comments";
     }

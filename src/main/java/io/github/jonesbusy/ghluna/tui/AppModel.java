@@ -262,6 +262,9 @@ public final class AppModel {
          * Posts a comment on a commit, after Enter in its confirmation: on the line at {@code place}, or on the whole
          * commit.
          */
+        /** Deletes one comment on a commit, after Enter in its confirmation. */
+        record DeleteCommitComment(long requestId, RepoRef repo, long commentId) implements Effect {}
+
         record CommentOnCommit(
                 long requestId, RepoRef repo, String sha, String text, Optional<CommitComment.Place> place)
                 implements Effect {}
@@ -1719,6 +1722,11 @@ public final class AppModel {
             boolean onGitHub,
             Function<PullPopup.Diff, Effect> set,
             Supplier<Effect> close) {
+        Optional<PullPopup.CommitComments.Deletion> deletion =
+                diff.comments().flatMap(PullPopup.CommitComments::deletion);
+        if (deletion.isPresent()) {
+            return deletionCommand(diff, deletion.get(), command, set);
+        }
         DiffText.Layout layout = DiffText.layout(diff, AppView.readerTextWidth(width), onGitHub);
         int visible = AppView.diffRows(height, diff);
         int total = layout.rows().size();
@@ -1739,6 +1747,13 @@ public final class AppModel {
                         : Effect.NONE;
             }
             case CHANGE_SCOPE -> diff.commentable() ? composeOnCommit(diff, layout) : Effect.NONE;
+            case DELETE ->
+                ownNoteAt(diff, layout)
+                        .map(comment -> set.apply(diff.withComments(diff.comments()
+                                .orElseThrow()
+                                .withDeletion(Optional.of(new PullPopup.CommitComments.Deletion(
+                                        comment, Optional.empty(), Optional.empty()))))))
+                        .orElse(Effect.NONE);
             case NEXT_TAB, PREVIOUS_TAB -> diff.commit().isEmpty() ? openCommits() : Effect.NONE;
             case OPEN_BROWSER ->
                 pullUrl()
@@ -1768,11 +1783,86 @@ public final class AppModel {
     private Effect commitDiff(Commit commit, Consumer<PullPopup.Diff> show) {
         long id = nextId();
         long comments = nextId();
-        show.accept(PullPopup.Diff.loading(id, commit).withComments(PullPopup.CommitComments.reading(comments)));
+        show.accept(PullPopup.Diff.loading(id, commit)
+                .withComments(PullPopup.CommitComments.reading(
+                        comments, state.picker().login())));
         RepoRef repo = state.open().repo();
         return new Effect.Batch(List.of(
                 new Effect.LoadCommitDiff(id, repo, commit.sha()),
                 new Effect.LoadCommitComments(comments, repo, commit.sha())));
+    }
+
+    /** The comment under the cursor of a commit's diff, when the signed-in user wrote it: Delete offers to delete it. */
+    static Optional<CommitComment> ownNoteAt(PullPopup.Diff diff, DiffText.Layout layout) {
+        return diff.comments().flatMap(comments -> layout.noteAt(diff.cursor()).filter(comments::mine));
+    }
+
+    /**
+     * The keys while a comment of the commit is proposed for deletion: Enter deletes it, Esc keeps it. Nothing else
+     * runs meanwhile, and nothing at all while GitHub is asked.
+     */
+    private Effect deletionCommand(
+            PullPopup.Diff diff,
+            PullPopup.CommitComments.Deletion deletion,
+            Command command,
+            Function<PullPopup.Diff, Effect> set) {
+        PullPopup.CommitComments comments = diff.comments().orElseThrow();
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (deletion.running().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case OPEN -> {
+                if (deletion.failure().isPresent()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                set.apply(diff.withComments(comments.withDeletion(Optional.of(new PullPopup.CommitComments.Deletion(
+                        deletion.comment(), Optional.of(id), Optional.empty())))));
+                yield new Effect.DeleteCommitComment(
+                        id, state.open().repo(), deletion.comment().id());
+            }
+            case CLOSE_OVERLAY -> set.apply(diff.withComments(comments.withDeletion(Optional.empty())));
+            default -> Effect.NONE;
+        };
+    }
+
+    private static Predicate<PullPopup.Diff> deleting(long requestId) {
+        return diff -> diff.comments()
+                .flatMap(PullPopup.CommitComments::deletion)
+                .flatMap(PullPopup.CommitComments.Deletion::running)
+                .filter(id -> id == requestId)
+                .isPresent();
+    }
+
+    /** GitHub deleted the comment: the commit's comments are read again, the cursor staying where it can. */
+    public Effect onCommitCommentDeleted(long requestId) {
+        if (state.open() == null) {
+            return Effect.NONE;
+        }
+        Optional<PullPopup.Diff> shown =
+                state.open().work().popup().flatMap(AppModel::commitDiffOf).filter(deleting(requestId));
+        if (shown.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        updateDiff(
+                deleting(requestId),
+                diff -> diff.withComments(diff.comments().orElseThrow().rereading(id)));
+        return new Effect.LoadCommitComments(
+                id, state.open().repo(), shown.get().commit().orElseThrow().sha());
+    }
+
+    /** GitHub refused: the confirmation says why, until Esc. */
+    public void onCommitCommentDeleteRefused(long requestId, String message) {
+        updateDiff(deleting(requestId), diff -> {
+            PullPopup.CommitComments comments = diff.comments().orElseThrow();
+            PullPopup.CommitComments.Deletion deletion = comments.deletion().orElseThrow();
+            return diff.withComments(comments.withDeletion(Optional.of(new PullPopup.CommitComments.Deletion(
+                    deletion.comment(), Optional.empty(), Optional.of(message)))));
+        });
     }
 
     /**
@@ -1887,7 +1977,7 @@ public final class AppModel {
     }
 
     /** The diff of a commit a repository popup holds: in the history, a comparison or the blame. */
-    private static Optional<PullPopup.Diff> commitDiffOf(RepoPopup popup) {
+    static Optional<PullPopup.Diff> commitDiffOf(RepoPopup popup) {
         return switch (popup) {
             case RepoPopup.History history -> history.commits().diff();
             case RepoPopup.Compare compare -> compare.commits().diff();

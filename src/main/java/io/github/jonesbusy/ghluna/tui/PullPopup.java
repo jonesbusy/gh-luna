@@ -446,28 +446,57 @@ public sealed interface PullPopup {
      * @param requestId id of the read: an answer with another id is dropped
      * @param comments empty until the first answer; kept while they are read again
      * @param failure why they could not be read
+     * @param viewer the signed-in user, whose own comments may be deleted
+     * @param deletion the comment proposed for deletion, waiting for Enter or for GitHub
      */
-    record CommitComments(long requestId, Optional<List<CommitComment>> comments, Optional<String> failure) {
+    record CommitComments(
+            long requestId,
+            Optional<List<CommitComment>> comments,
+            Optional<String> failure,
+            Optional<String> viewer,
+            Optional<Deletion> deletion) {
 
         public CommitComments {
             comments = comments.map(List::copyOf);
         }
 
-        static CommitComments reading(long requestId) {
-            return new CommitComments(requestId, Optional.empty(), Optional.empty());
+        /**
+         * One comment to delete: proposed until Enter, then {@code running} while GitHub is asked.
+         *
+         * @param failure why GitHub refused, shown in the confirmation until Esc
+         */
+        record Deletion(CommitComment comment, Optional<Long> running, Optional<String> failure) {
+
+            public boolean proposed() {
+                return running.isEmpty() && failure.isEmpty();
+            }
         }
 
-        /** Read again after a new comment, the old ones shown until the answer. */
+        static CommitComments reading(long requestId, Optional<String> viewer) {
+            return new CommitComments(requestId, Optional.empty(), Optional.empty(), viewer, Optional.empty());
+        }
+
+        /** Read again after a change, the old ones shown until the answer. */
         CommitComments rereading(long id) {
-            return new CommitComments(id, comments, Optional.empty());
+            return new CommitComments(id, comments, Optional.empty(), viewer, Optional.empty());
         }
 
         CommitComments with(List<CommitComment> value) {
-            return new CommitComments(requestId, Optional.of(value), Optional.empty());
+            return new CommitComments(requestId, Optional.of(value), Optional.empty(), viewer, deletion);
         }
 
         CommitComments failed(String message) {
-            return new CommitComments(requestId, comments, Optional.of(message));
+            return new CommitComments(requestId, comments, Optional.of(message), viewer, deletion);
+        }
+
+        CommitComments withDeletion(Optional<Deletion> value) {
+            return new CommitComments(requestId, comments, failure, viewer, value);
+        }
+
+        /** Whether the signed-in user wrote {@code comment}: only then is Delete offered on it. */
+        boolean mine(CommitComment comment) {
+            return viewer.filter(login -> login.equalsIgnoreCase(comment.author()))
+                    .isPresent();
         }
     }
 

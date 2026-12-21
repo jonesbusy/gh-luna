@@ -1341,6 +1341,13 @@ class PullClientTest {
     }
 
     @Test
+    void deleteCommitCommentDeletesThatCommentOnly() throws IOException {
+        reply("DELETE", "/repos/octocat/gh-luna/comments/7", 204, "");
+        client(Optional.of(TOKEN)).deleteCommitComment(REPO, 7);
+        assertEquals(List.of("DELETE /repos/octocat/gh-luna/comments/7"), requests);
+    }
+
+    @Test
     void labelsListsTheRepositorysLabelNames() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/labels", 200, """
                 [{"name":"bug","color":"d73a4a"},{"name":"needs review","color":"ededed"}]

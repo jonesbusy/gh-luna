@@ -114,7 +114,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   writes a new one (Markdown): on the line under the cursor, on the whole commit when the cursor is on no line, or,
   with a range marked, on its last line, since a commit comment takes one line. `Ctrl+S` proposes it, `Enter` in the
   confirmation posts it, and the comments are read again with the cursor still on its line. `Esc` asks once before
-  dropping your text. A pull request's diff, and its commits', take review comments instead, which gh-luna does not
+  dropping your text. `Delete` with the cursor on one of your own comments proposes deleting it, and `Enter` in the
+  confirmation deletes it; another person's comment is not offered. A pull request's diff, and its commits', take review comments instead, which gh-luna does not
   write yet; a commit read with git in a clone takes none, as GitHub may not have it.
 - **Compare two refs:** `c` in the commit history picks a base, a branch or a tag, to compare the history's branch
   with, as a pull request from it into that base would show it (`base...head`). The picker lists GitHub's branches,
@@ -532,8 +533,8 @@ The full list of writes:
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted).
 - **Commits:** post a comment on a commit, on the whole commit or on one line of its diff (`POST
-  /repos/{repo}/commits/{sha}/comments`, with `path` and `position` for a line). Comments are never edited or deleted
-  yet.
+  /repos/{repo}/commits/{sha}/comments`, with `path` and `position` for a line), and delete one of your own comments
+  on a commit (`DELETE /repos/{repo}/comments/{id}`). Commit comments are never edited.
 - **Repositories:** sync forks, fork a repository, delete your own forks (never a repository that is not a fork, and
   only once you type its name or the count; a fork with open pull requests only when you include it), archive or
   unarchive, make public or private (once you type the name or the count). Up to 20 at once. Star or unstar the

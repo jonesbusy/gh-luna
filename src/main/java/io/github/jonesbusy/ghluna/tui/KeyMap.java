@@ -270,10 +270,19 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * The hints of a diff: {@code c comment} after the range where its commit takes comments, and while a range is
-     * marked, Esc drops it before it closes anything.
+     * The hints of a diff: {@code c comment} after the range where its commit takes comments, {@code del delete} on
+     * the user's own comment, and while a range is marked, Esc drops it before it closes anything. A comment proposed
+     * for deletion takes the keys: Enter or Esc.
      */
-    public static List<Hint> diffHints(List<Hint> hints, Optional<PullPopup.Diff> diff) {
+    public static List<Hint> diffHints(List<Hint> hints, Optional<PullPopup.Diff> diff, boolean onOwnComment) {
+        Optional<PullPopup.CommitComments.Deletion> deletion =
+                diff.flatMap(PullPopup.Diff::comments).flatMap(PullPopup.CommitComments::deletion);
+        if (deletion.isPresent()) {
+            if (deletion.get().running().isPresent()) {
+                return List.of(new Hint("q", "quit"));
+            }
+            return deletion.get().proposed() ? CONFIRM_HINTS : List.of(new Hint("esc", "back"), new Hint("q", "quit"));
+        }
         boolean marked = diff.filter(shown -> shown.mark().isPresent()).isPresent();
         boolean comments = diff.filter(PullPopup.Diff::commentable).isPresent();
         List<Hint> result = new ArrayList<>();
@@ -281,6 +290,9 @@ public final class KeyMap {
             result.add(marked && hint.key().equals("esc") ? new Hint("esc", "drop range") : hint);
             if (comments && hint.key().equals("space")) {
                 result.add(new Hint("c", "comment"));
+                if (onOwnComment) {
+                    result.add(new Hint("del", "delete"));
+                }
             }
         }
         return List.copyOf(result);
@@ -1416,7 +1428,7 @@ public final class KeyMap {
         if (event.isKey(KeyCode.END)) {
             return Command.END;
         }
-        // The relationships popup removes the row under the cursor with it; no screen acts on it otherwise
+        // The relationships popup removes the row under the cursor with it, and a commit's diff the comment under it
         if (event.isKey(KeyCode.DELETE)) {
             return Command.DELETE;
         }

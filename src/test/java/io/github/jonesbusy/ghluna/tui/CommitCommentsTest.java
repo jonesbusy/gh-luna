@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.DiffText.Side;
@@ -285,6 +286,103 @@ class CommitCommentsTest {
         assertEquals(Optional.of("Validation Failed"), compose(model).note());
         assertEquals(List.of("Typo"), compose(model).edit().lines());
         assertTrue(frame(model).contains("Validation Failed"), frame(model));
+    }
+
+    private static final CommitComment MINE = new CommitComment(
+            5,
+            "octocat",
+            TestClock.NOW.minus(Duration.ofMinutes(30)),
+            "Fix this later",
+            Optional.of(new CommitComment.Place(PATH, 3, 11)));
+
+    /** The history opened by the signed-in octocat, with the commit's comments read: bob's, then octocat's own. */
+    private static AppModel signedIn() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
+        Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
+        model.onHistory(history.requestId(), new PullClient.CommitPage(List.of(COMMIT), false));
+        Effect opening = model.update(Command.OPEN);
+        model.onDiff(Effects.find(opening, Effect.LoadCommitDiff.class).requestId(), List.of(FILE));
+        model.onCommitComments(
+                Effects.find(opening, Effect.LoadCommitComments.class).requestId(), List.of(ON_LINE, MINE));
+        return model;
+    }
+
+    private static int rowOfComment(AppModel model, CommitComment comment) {
+        DiffText.Layout layout = layout(model);
+        return IntStream.range(0, layout.rows().size())
+                .filter(row -> layout.noteAt(row).filter(comment::equals).isPresent())
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static Optional<PullPopup.CommitComments.Deletion> deletion(AppModel model) {
+        return diff(model).comments().flatMap(PullPopup.CommitComments::deletion);
+    }
+
+    @Test
+    void deleteOnYourOwnCommentAsksThenEnterDeletesIt() {
+        AppModel model = signedIn();
+        moveTo(model, rowOfComment(model, ON_LINE));
+        assertEquals(Effect.NONE, model.update(Command.DELETE, 10, 80, 24));
+        assertTrue(deletion(model).isEmpty(), "bob's comment is not yours to delete");
+        assertFalse(AppView.hintsFor(model.state(), 80).contains(new KeyMap.Hint("del", "delete")));
+
+        moveTo(model, rowOfComment(model, MINE));
+        assertTrue(AppView.hintsFor(model.state(), 80).contains(new KeyMap.Hint("del", "delete")));
+        assertTrue(frame(model).contains("del delete"), "the popup names the key too");
+        model.update(Command.DELETE, 10, 80, 24);
+        assertEquals(Optional.of(MINE), deletion(model).map(PullPopup.CommitComments.Deletion::comment));
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state(), 80));
+        String confirm = frame(model);
+        assertTrue(confirm.contains("Delete your comment on src/App.java line 11 of the commit"), confirm);
+        assertTrue(confirm.contains("0123456? GitHub cannot bring it back."), confirm);
+        assertTrue(confirm.contains("Fix this later"), confirm);
+        assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN, 10, 80, 24));
+        assertEquals(rowOfComment(model, MINE), diff(model).cursor(), "the confirmation takes the keys");
+
+        model.update(Command.CLOSE_OVERLAY, 10, 80, 24);
+        assertTrue(deletion(model).isEmpty(), "Esc keeps the comment");
+        assertTrue(diff(model).commentable(), "and the diff");
+
+        model.update(Command.DELETE, 10, 80, 24);
+        Effect.DeleteCommitComment delete =
+                assertInstanceOf(Effect.DeleteCommitComment.class, model.update(Command.OPEN, 10, 80, 24));
+        assertEquals(MINE.id(), delete.commentId());
+        assertEquals(PullFixtures.GH_LUNA, delete.repo());
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY, 10, 80, 24), "nothing stops it on its way");
+
+        assertEquals(Effect.NONE, model.onCommitCommentDeleted(delete.requestId() + 1));
+        Effect.LoadCommitComments again =
+                assertInstanceOf(Effect.LoadCommitComments.class, model.onCommitCommentDeleted(delete.requestId()));
+        assertEquals(COMMIT.sha(), again.sha());
+        assertTrue(deletion(model).isEmpty());
+        model.onCommitComments(again.requestId(), List.of(ON_LINE));
+        assertFalse(frame(model).contains("Fix this later"), frame(model));
+    }
+
+    @Test
+    void aRefusedDeletionSaysWhyUntilEsc() {
+        AppModel model = signedIn();
+        moveTo(model, rowOfComment(model, MINE));
+        model.update(Command.DELETE, 10, 80, 24);
+        Effect.DeleteCommitComment delete = (Effect.DeleteCommitComment) model.update(Command.OPEN, 10, 80, 24);
+        model.onCommitCommentDeleteRefused(delete.requestId(), "Must have admin rights");
+        assertTrue(frame(model).contains("GitHub refused: Must have admin rights"), frame(model));
+        assertEquals(Effect.NONE, model.update(Command.OPEN, 10, 80, 24), "Enter does not try again blindly");
+        model.update(Command.CLOSE_OVERLAY, 10, 80, 24);
+        assertTrue(deletion(model).isEmpty());
+        assertTrue(frame(model).contains("Fix this later"));
+    }
+
+    @Test
+    void withoutASignedInUserNoCommentIsDeleted() {
+        Opened opened = opened();
+        AppModel model = opened.model();
+        model.onCommitComments(opened.comments().requestId(), List.of(MINE));
+        moveTo(model, rowOfComment(model, MINE));
+        assertEquals(Effect.NONE, model.update(Command.DELETE, 10, 80, 24));
+        assertTrue(deletion(model).isEmpty());
     }
 
     @Test

@@ -206,7 +206,8 @@ class CompareRefsTest {
         assertEquals(
                 KeyMap.diffHints(
                         KeyMap.COMMIT_DIFF_HINTS,
-                        ((RepoPopup.Compare) popup(model)).commits().diff()),
+                        ((RepoPopup.Compare) popup(model)).commits().diff(),
+                        false),
                 AppView.hintsFor(model.state()));
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("c", "comment")));
     }

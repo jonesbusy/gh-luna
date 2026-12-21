@@ -534,6 +534,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-commit-diff").start(() -> loadCommitDiff(load));
             case AppModel.Effect.LoadCommitComments load ->
                 Thread.ofVirtual().name("gh-luna-commit-comments").start(() -> loadCommitComments(load));
+            case AppModel.Effect.DeleteCommitComment delete ->
+                Thread.ofVirtual().name("gh-luna-commit-comment-delete").start(() -> deleteCommitComment(delete));
             case AppModel.Effect.CommentOnCommit comment ->
                 Thread.ofVirtual().name("gh-luna-commit-comment").start(() -> commentOnCommit(comment));
             case AppModel.Effect.LoadHistory load ->
@@ -1490,6 +1492,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onCommitCommentsFailure(load.requestId(), message));
+        }
+    }
+
+    private void deleteCommitComment(AppModel.Effect.DeleteCommitComment delete) {
+        try {
+            pulls.deleteCommitComment(delete.repo(), delete.commentId());
+            post(() -> run(model.onCommitCommentDeleted(delete.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCommitCommentDeleteRefused(delete.requestId(), message));
         }
     }
 

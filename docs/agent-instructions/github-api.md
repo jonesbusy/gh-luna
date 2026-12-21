@@ -57,7 +57,9 @@
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A
   commit's comments are read whole beside its diff (`GET .../commits/{sha}/comments`, `PullClient.commitComments`), and
   a new one is `POST` on the same path (`PullClient.commentOnCommit`): with `path` and `position`, the line's place in
-  the file's patch, for a line comment, since GitHub has deprecated `line` there. A comment
+  the file's patch, for a line comment, since GitHub has deprecated `line` there. The user's own is deleted with
+  `DELETE .../comments/{id}` (`PullClient.deleteCommitComment`); the author is compared with the signed-in login, so
+  another person's comment is never proposed. A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
   a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL

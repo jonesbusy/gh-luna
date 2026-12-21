@@ -108,7 +108,9 @@
   hunk. A commit's diff read from GitHub outside a pull request carries `PullPopup.CommitComments` (read by
   `Effect.LoadCommitComments` beside the files, matched by their own request id); `DiffText` puts each line comment
   under its line. `c` there opens `RepoPopup.CommitCompose`, which keeps the popup it came from in `back` and returns
-  to it, cursor and all, after Esc or the post. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
+  to it, cursor and all, after Esc or the post. `Layout.notes` names the comment each comment row shows; Delete on
+  the user's own (`CommitComments.mine`, by the login read when the diff opened) sets `CommitComments.deletion`, which
+  takes the keys of the diff until Enter or Esc. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
   follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
   `RepoPopup.RerunJob` (`R` on a finished job in `RepoPopup.Run`) keeps the run popup in `back`: it is proposed until
   Enter, and Esc or GitHub's acceptance goes back to the run. `RepoPopup.ApproveRun` (`a` on a run that

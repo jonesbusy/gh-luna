@@ -4093,7 +4093,8 @@ public final class AppView {
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
                     file.blaming().isPresent()
-                            ? KeyMap.diffHints(
+                            ? diffHints(
+                                    width,
                                     KeyMap.blameHints(
                                             file.blaming().get().diff().isPresent()),
                                     file.blaming().get().diff())
@@ -4101,16 +4102,20 @@ public final class AppView {
                                     ? KeyMap.remoteFileHints(file.laidOut())
                                     : KeyMap.fileHints(file.laidOut());
                 case RepoPopup.Changes changes ->
-                    KeyMap.diffHints(KeyMap.LOCAL_DIFF_HINTS, Optional.of(changes.diff()));
+                    diffHints(width, KeyMap.LOCAL_DIFF_HINTS, Optional.of(changes.diff()));
                 case RepoPopup.History history ->
                     history.commits().diff().isPresent()
-                            ? KeyMap.diffHints(
-                                    KeyMap.COMMIT_DIFF_HINTS, history.commits().diff())
+                            ? diffHints(
+                                    width,
+                                    KeyMap.COMMIT_DIFF_HINTS,
+                                    history.commits().diff())
                             : KeyMap.HISTORY_HINTS;
                 case RepoPopup.Compare compare ->
                     compare.commits().diff().isPresent()
-                            ? KeyMap.diffHints(
-                                    KeyMap.COMMIT_DIFF_HINTS, compare.commits().diff())
+                            ? diffHints(
+                                    width,
+                                    KeyMap.COMMIT_DIFF_HINTS,
+                                    compare.commits().diff())
                             : KeyMap.COMPARE_HINTS;
                 case RepoPopup.GitHubBranches branches ->
                     branches.comparing().isPresent()
@@ -4231,11 +4236,11 @@ public final class AppView {
                 case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
                 case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
                 case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
-                case PullPopup.Diff diff -> KeyMap.diffHints(KeyMap.DIFF_HINTS, Optional.of(diff));
+                case PullPopup.Diff diff -> diffHints(width, KeyMap.DIFF_HINTS, Optional.of(diff));
                 case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
                 case PullPopup.Commits commits ->
                     commits.diff().isPresent()
-                            ? KeyMap.diffHints(KeyMap.COMMIT_DIFF_HINTS, commits.diff())
+                            ? diffHints(width, KeyMap.COMMIT_DIFF_HINTS, commits.diff())
                             : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
                 case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
@@ -5060,6 +5065,29 @@ public final class AppView {
                 danger = approval.changesWorkflows();
             } else if (work.popup().orElse(null) instanceof RepoPopup.NewTag tag && tag.proposed()) {
                 question.add(questionLine(newTagQuestion(tag, open)));
+            } else if (work.popup()
+                    .flatMap(AppModel::commitDiffOf)
+                    .flatMap(PullPopup.Diff::comments)
+                    .flatMap(PullPopup.CommitComments::deletion)
+                    .isPresent()) {
+                PullPopup.Diff shown =
+                        work.popup().flatMap(AppModel::commitDiffOf).orElseThrow();
+                PullPopup.CommitComments.Deletion deletion =
+                        shown.comments().orElseThrow().deletion().orElseThrow();
+                String where = deletion.comment()
+                        .place()
+                        .map(place -> place.path() + (place.line() > 0 ? " line " + place.line() : ""))
+                        .orElse("the whole commit");
+                question.add(questionLine("Delete your comment on " + where + " of the commit "
+                        + shown.commit().map(Commit::shortSha).orElse("") + "? GitHub cannot bring it back."));
+                String first =
+                        deletion.comment().body().strip().lines().findFirst().orElse("");
+                question.add(line("\u201c" + first + "\u201d", theme.label()));
+                if (deletion.running().isPresent()) {
+                    question.add(pending("Deleting the comment"));
+                }
+                deletion.failure().ifPresent(message -> question.add(failure("GitHub refused: " + message)));
+                danger = true;
             } else if (work.popup().orElse(null) instanceof RepoPopup.CommitCompose compose && compose.proposed()) {
                 question.add(questionLine("Comment on " + compose.where() + " of the commit "
                         + compose.commit().shortSha() + " in " + open.repo().fullName() + "? Anyone who can read the"
@@ -6754,8 +6782,11 @@ public final class AppView {
         diff.failure()
                 .filter(ignored -> diff.files().isPresent())
                 .ifPresent(message -> elements.add(lineElement(failure(message))));
-        elements.add(lineElement(
-                line(diffKeys(keys, diff, readerTextWidth(width) - CharWidth.of(position)) + position, theme.label())));
+        boolean own = diff.files().isPresent()
+                && AppModel.ownNoteAt(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub))
+                        .isPresent();
+        elements.add(lineElement(line(
+                diffKeys(keys, diff, own, readerTextWidth(width) - CharWidth.of(position)) + position, theme.label())));
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -6763,12 +6794,21 @@ public final class AppView {
                 .length(height - 2);
     }
 
+    /** The hints of a diff in the status bar, knowing whether the cursor is on the user's own comment. */
+    private static List<KeyMap.Hint> diffHints(int width, List<KeyMap.Hint> hints, Optional<PullPopup.Diff> diff) {
+        boolean own = diff.filter(
+                        shown -> shown.comments().isPresent() && shown.files().isPresent())
+                .flatMap(shown -> AppModel.ownNoteAt(shown, DiffText.layout(shown, readerTextWidth(width), true)))
+                .isPresent();
+        return KeyMap.diffHints(hints, diff, own);
+    }
+
     /**
      * The key line of a diff, from its keys, most useful first and Esc last: {@code c comment} after the range where
      * the commit takes comments, Esc dropping the range while one is marked. The least useful go first when the line
      * is wider than {@code room}; the first key and Esc always stay.
      */
-    static String diffKeys(List<String> keys, PullPopup.Diff diff, int room) {
+    static String diffKeys(List<String> keys, PullPopup.Diff diff, boolean onOwnComment, int room) {
         List<String> parts = new ArrayList<>();
         for (String key : keys) {
             if (key.startsWith("esc") && diff.mark().isPresent()) {
@@ -6777,7 +6817,7 @@ public final class AppView {
                 parts.add(key);
             }
             if (key.startsWith("space") && diff.commentable()) {
-                parts.add("c comment");
+                parts.add(onOwnComment ? "del delete" : "c comment");
             }
         }
         while (parts.size() > 2 && CharWidth.of(" " + String.join(" · ", parts)) > room) {
