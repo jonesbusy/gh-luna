@@ -526,6 +526,12 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-local-commit").start(() -> loadLocalCommitDiff(load));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
+            case AppModel.Effect.CountLabelUses count ->
+                Thread.ofVirtual().name("gh-luna-label-uses").start(() -> countLabelUses(count));
+            case AppModel.Effect.CreateLabel create ->
+                Thread.ofVirtual().name("gh-luna-create-label").start(() -> createLabel(create));
+            case AppModel.Effect.DeleteLabel delete ->
+                Thread.ofVirtual().name("gh-luna-delete-label").start(() -> deleteLabel(delete));
             case AppModel.Effect.LoadAssignees load ->
                 Thread.ofVirtual().name("gh-luna-assignees").start(() -> loadAssignees(load));
             case AppModel.Effect.LoadReactions load ->
@@ -1449,6 +1455,35 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onLabelsFailure(load.requestId(), message));
+        }
+    }
+
+    private void countLabelUses(AppModel.Effect.CountLabelUses count) {
+        try {
+            PullClient.LabelUses uses = pulls.labelUses(count.repo(), count.name());
+            post(() -> model.onLabelUses(count.requestId(), uses));
+        } catch (IOException | RuntimeException failure) {
+            post(() -> model.onLabelUsesFailure(count.requestId()));
+        }
+    }
+
+    private void createLabel(AppModel.Effect.CreateLabel create) {
+        try {
+            PullClient.RepoLabels created = pulls.createLabel(create.repo(), create.name());
+            post(() -> model.onLabelCreated(create.requestId(), created.names(), created.colors()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onLabelRefused(create.requestId(), message));
+        }
+    }
+
+    private void deleteLabel(AppModel.Effect.DeleteLabel delete) {
+        try {
+            pulls.deleteLabel(delete.repo(), delete.name());
+            post(() -> run(model.onLabelDeleted(delete.requestId())));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onLabelRefused(delete.requestId(), message));
         }
     }
 

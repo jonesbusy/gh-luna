@@ -22,8 +22,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -211,7 +213,9 @@ public sealed interface PullPopup {
 
     /**
      * The label picker, or the assignee picker. The repository's labels, or the users it lets be assigned, arrive after
-     * it opens; the item's own come first in the choice.
+     * it opens; the item's own come first in the choice. In the label picker, {@code /} types a name that filters the
+     * labels, and offers to create it in the repository when no label has it; Delete offers to delete the label under
+     * the cursor from the repository.
      *
      * @param picking what is ticked: labels or assignees
      * @param requestId id of the read: an answer with another id is dropped
@@ -219,6 +223,11 @@ public sealed interface PullPopup {
      * @param available every name to choose from, empty while GitHub is asked
      * @param chosen the names ticked now
      * @param colors GitHub's colour of each label; empty for assignees
+     * @param filter the name typed: only the names that contain it are shown
+     * @param typing whether the keys type the filter
+     * @param proposed a label to create or delete in the repository, waiting for Enter in the confirmation
+     * @param running the id of the creation or deletion GitHub is making
+     * @param note GitHub's answer to the last creation or deletion
      */
     record Labels(
             Picking picking,
@@ -228,14 +237,69 @@ public sealed interface PullPopup {
             Set<String> chosen,
             int cursor,
             Optional<String> failure,
-            Map<String, Integer> colors)
+            Map<String, Integer> colors,
+            String filter,
+            boolean typing,
+            Optional<RepoLabel> proposed,
+            Optional<Long> running,
+            Optional<AppState.OpenRepo.Note> note)
             implements PullPopup {
+
+        /**
+         * A label to create in the repository, or to delete from it with {@code create} false. A deletion counts the
+         * items that lose the label first: {@code counting} is that read, {@code uses} its answer.
+         */
+        public record RepoLabel(
+                String name, boolean create, Optional<Long> counting, Optional<PullClient.LabelUses> uses) {
+
+            static RepoLabel creation(String name) {
+                return new RepoLabel(name, true, Optional.empty(), Optional.empty());
+            }
+
+            static RepoLabel deletion(String name, long counting) {
+                return new RepoLabel(name, false, Optional.of(counting), Optional.empty());
+            }
+
+            RepoLabel counted(PullClient.LabelUses value) {
+                return new RepoLabel(name, create, Optional.empty(), Optional.of(value));
+            }
+
+            /** The count could not be read: the deletion can still be confirmed, without it. */
+            RepoLabel uncounted() {
+                return new RepoLabel(name, create, Optional.empty(), Optional.empty());
+            }
+        }
 
         public Labels {
             colors = Map.copyOf(colors);
             current = List.copyOf(current);
             available = available.map(List::copyOf);
             chosen = Set.copyOf(chosen);
+        }
+
+        Labels(
+                Picking picking,
+                long requestId,
+                List<String> current,
+                Optional<List<String>> available,
+                Set<String> chosen,
+                int cursor,
+                Optional<String> failure,
+                Map<String, Integer> colors) {
+            this(
+                    picking,
+                    requestId,
+                    current,
+                    available,
+                    chosen,
+                    cursor,
+                    failure,
+                    colors,
+                    "",
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
         }
 
         static Labels loading(long requestId, List<String> current) {
@@ -247,49 +311,219 @@ public sealed interface PullPopup {
                     picking, requestId, current, Optional.empty(), Set.copyOf(current), 0, Optional.empty(), Map.of());
         }
 
+        private Labels with(
+                Optional<List<String>> available,
+                Set<String> chosen,
+                int cursor,
+                Map<String, Integer> colors,
+                String filter,
+                boolean typing,
+                Optional<RepoLabel> proposed,
+                Optional<Long> running,
+                Optional<AppState.OpenRepo.Note> note) {
+            return new Labels(
+                    picking, requestId, current, available, chosen, cursor, failure, colors, filter, typing, proposed,
+                    running, note);
+        }
+
+        private static List<String> sorted(Set<String> names) {
+            Set<String> order = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
+            order.addAll(names);
+            return new ArrayList<>(order);
+        }
+
         /** The repository's names with GitHub's colour of each label. */
         Labels withAvailable(List<String> repository, Map<String, Integer> value) {
-            Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
-            names.addAll(repository);
+            Set<String> names = new LinkedHashSet<>(repository);
             names.addAll(current);
             return new Labels(
                     picking,
                     requestId,
                     current,
-                    Optional.of(new ArrayList<>(names)),
+                    Optional.of(sorted(names)),
                     chosen,
                     0,
                     Optional.empty(),
-                    value);
+                    value,
+                    filter,
+                    typing,
+                    proposed,
+                    running,
+                    note);
         }
 
         Labels withFailure(String message) {
-            return new Labels(picking, requestId, current, available, chosen, cursor, Optional.of(message), colors);
-        }
-
-        Labels moved(int delta) {
-            int last = Math.max(0, available.map(List::size).orElse(0) - 1);
             return new Labels(
                     picking,
                     requestId,
                     current,
                     available,
                     chosen,
-                    Math.min(Math.max(cursor + delta, 0), last),
-                    failure,
-                    colors);
+                    cursor,
+                    Optional.of(message),
+                    colors,
+                    filter,
+                    typing,
+                    proposed,
+                    running,
+                    note);
+        }
+
+        /** Whether the repository's labels can be created and deleted here: only in the label picker, once read. */
+        boolean editsRepository() {
+            return picking == Picking.LABELS && available.isPresent();
+        }
+
+        /** The names that contain the filter, ignoring case. */
+        List<String> shown() {
+            String needle = filter.strip().toLowerCase(Locale.ROOT);
+            return available.orElse(List.of()).stream()
+                    .filter(name -> name.toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+        }
+
+        /** The name typed, when it can be a new label: no label of the repository has it, whatever its case. */
+        Optional<String> newName() {
+            String name = filter.strip();
+            if (!editsRepository() || name.isEmpty() || name.length() > PullClient.LABEL_NAME_LIMIT) {
+                return Optional.empty();
+            }
+            boolean taken = available.get().stream().anyMatch(label -> label.equalsIgnoreCase(name));
+            return taken ? Optional.empty() : Optional.of(name);
+        }
+
+        /** The names shown, then the new label when one is offered. */
+        int rows() {
+            return shown().size() + (newName().isPresent() ? 1 : 0);
+        }
+
+        int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+        }
+
+        /** Whether the cursor is on the new label row. */
+        boolean onNew() {
+            return newName().isPresent() && clampedCursor() == shown().size();
+        }
+
+        /** The name under the cursor. */
+        Optional<String> selected() {
+            List<String> shown = shown();
+            return shown.isEmpty() || onNew() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
+        }
+
+        /** Whether a creation or deletion waits for Enter or runs: the picker then takes no other key. */
+        boolean busy() {
+            return proposed.isPresent() || running.isPresent();
+        }
+
+        Labels moved(int delta) {
+            int last = Math.max(0, rows() - 1);
+            return with(
+                    available,
+                    chosen,
+                    Math.min(Math.max(clampedCursor() + delta, 0), last),
+                    colors,
+                    filter,
+                    false,
+                    proposed,
+                    running,
+                    note);
         }
 
         Labels toggled() {
-            if (available.isEmpty() || available.get().isEmpty()) {
+            Optional<String> name = selected();
+            if (name.isEmpty()) {
                 return this;
             }
-            String name = available.get().get(Math.min(cursor, available.get().size() - 1));
             Set<String> next = new LinkedHashSet<>(chosen);
-            if (!next.remove(name)) {
-                next.add(name);
+            if (!next.remove(name.get())) {
+                next.add(name.get());
             }
-            return new Labels(picking, requestId, current, available, next, cursor, failure, colors);
+            return with(available, next, cursor, colors, filter, typing, proposed, running, note);
+        }
+
+        /** Starts or stops typing the filter; the filter stays as typed. */
+        Labels typing(boolean value) {
+            return with(available, chosen, cursor, colors, filter, value, proposed, running, note);
+        }
+
+        /** A new filter puts the cursor on the first name it shows, or on the new label when it shows none. */
+        Labels withFilter(String value) {
+            return with(available, chosen, 0, colors, value, typing, proposed, running, Optional.empty());
+        }
+
+        Labels proposing(Optional<RepoLabel> value) {
+            return with(available, chosen, cursor, colors, filter, false, value, running, Optional.empty());
+        }
+
+        Labels started(long id) {
+            return with(available, chosen, cursor, colors, filter, false, proposed, Optional.of(id), Optional.empty());
+        }
+
+        /**
+         * GitHub has created the label: it joins the names, ticked, with GitHub's colour, the filter is cleared and the
+         * cursor is on it. Enter then puts it on the item, as any other ticked label.
+         */
+        Labels created(List<String> names, Map<String, Integer> value, String message) {
+            Set<String> all = new LinkedHashSet<>(available.orElse(List.of()));
+            all.addAll(names);
+            Set<String> ticked = new LinkedHashSet<>(chosen);
+            ticked.addAll(names);
+            Map<String, Integer> merged = new HashMap<>(colors);
+            merged.putAll(value);
+            List<String> next = sorted(all);
+            int at = names.isEmpty() ? 0 : Math.max(0, next.indexOf(names.getFirst()));
+            return with(
+                    Optional.of(next),
+                    ticked,
+                    at,
+                    merged,
+                    "",
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(new AppState.OpenRepo.Note(true, message)));
+        }
+
+        /**
+         * GitHub has deleted the label: it leaves the names and the item, since GitHub took it off every item. The
+         * cursor stays on its row.
+         */
+        Labels deleted(String name, String message) {
+            List<String> next = available.orElse(List.of()).stream()
+                    .filter(label -> !label.equals(name))
+                    .toList();
+            Set<String> ticked = new LinkedHashSet<>(chosen);
+            ticked.remove(name);
+            return new Labels(
+                    picking,
+                    requestId,
+                    current.stream().filter(label -> !label.equals(name)).toList(),
+                    Optional.of(next),
+                    ticked,
+                    cursor,
+                    failure,
+                    colors,
+                    filter,
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(new AppState.OpenRepo.Note(true, message)));
+        }
+
+        /** GitHub refused the creation or the deletion: the labels stay as they were, with its reason. */
+        Labels refused(String message) {
+            return with(
+                    available,
+                    chosen,
+                    cursor,
+                    colors,
+                    filter,
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(new AppState.OpenRepo.Note(false, message)));
         }
 
         /** What to add and remove, in the picker's order, or empty when the choice is what GitHub has. */

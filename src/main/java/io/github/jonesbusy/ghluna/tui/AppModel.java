@@ -231,6 +231,21 @@ public final class AppModel {
         /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
         record LoadLabels(long requestId, RepoRef repo) implements Effect {}
 
+        /** How many issues and pull requests carry a label, before its deletion: {@link #onLabelUses}. Read-only. */
+        record CountLabelUses(long requestId, RepoRef repo, String name) implements Effect {}
+
+        /**
+         * Creates the label in the repository, confirmed in the label picker: {@link #onLabelCreated} or
+         * {@link #onLabelRefused}.
+         */
+        record CreateLabel(long requestId, RepoRef repo, String name) implements Effect {}
+
+        /**
+         * Deletes the label from the repository, and so from every item, confirmed in the label picker:
+         * {@link #onLabelDeleted} or {@link #onLabelRefused}.
+         */
+        record DeleteLabel(long requestId, RepoRef repo, String name) implements Effect {}
+
         /**
          * The users the repository lets be assigned, for the assignee picker, reported through {@link #onAssignees}.
          * Read-only.
@@ -1794,8 +1809,42 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /**
+     * The label or assignee picker. In the label picker, {@code /} types a name that filters the labels; Enter on a name
+     * no label has proposes creating it, and Delete proposes deleting the label under the cursor from the repository.
+     * Enter in the confirmation sends the change; Esc clears the filter, then closes.
+     */
     private Effect labelsCommand(PullPopup.Labels labels, Command command) {
+        if (labels.running().isPresent()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        if (labels.proposed().isPresent()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> startLabelChange(labels, labels.proposed().get());
+                case CLOSE_OVERLAY -> setPopup(Optional.of(labels.proposing(Optional.empty())));
+                default -> Effect.NONE;
+            };
+        }
         int page = Math.max(1, AppView.readerRows(height) - 1);
+        String filter = labels.filter();
+        if (labels.typing()) {
+            return switch (command) {
+                case BACKSPACE ->
+                    filter.isEmpty()
+                            ? Effect.NONE
+                            : setPopup(Optional.of(labels.withFilter(
+                                    filter.substring(0, filter.offsetByCodePoints(filter.length(), -1)))));
+                case CLOSE_OVERLAY -> setPopup(Optional.of(labels.withFilter("").typing(false)));
+                case OPEN ->
+                    labels.onNew() ? proposeLabelCreation(labels) : setPopup(Optional.of(labels.typing(false)));
+                case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
+                case MOVE_DOWN -> setPopup(Optional.of(labels.moved(1)));
+                case PAGE_UP -> setPopup(Optional.of(labels.moved(-page)));
+                case PAGE_DOWN -> setPopup(Optional.of(labels.moved(page)));
+                default -> Effect.NONE;
+            };
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
@@ -1805,16 +1854,127 @@ public final class AppModel {
             case HOME -> setPopup(Optional.of(labels.moved(-FAR)));
             case END -> setPopup(Optional.of(labels.moved(FAR)));
             case MARK -> setPopup(Optional.of(labels.toggled()));
-            case CLOSE_OVERLAY -> setPopup(Optional.empty());
-            case OPEN ->
-                labels.available().isEmpty()
+            case START_FILTER -> labels.editsRepository() ? setPopup(Optional.of(labels.typing(true))) : Effect.NONE;
+            case DELETE -> labels.editsRepository() ? proposeLabelDeletion(labels) : Effect.NONE;
+            case CLOSE_OVERLAY ->
+                filter.isEmpty() ? setPopup(Optional.empty()) : setPopup(Optional.of(labels.withFilter("")));
+            case OPEN -> {
+                if (labels.onNew()) {
+                    yield proposeLabelCreation(labels);
+                }
+                yield labels.available().isEmpty()
                         ? setPopup(Optional.empty())
                         : finishEdit(
                                 labels.change(),
                                 labels.picking().operation(),
                                 "The " + labels.picking().plural() + " are unchanged");
+            }
             default -> Effect.NONE;
         };
+    }
+
+    private Effect proposeLabelCreation(PullPopup.Labels labels) {
+        String name = labels.newName().orElseThrow();
+        return setPopup(Optional.of(labels.proposing(Optional.of(PullPopup.Labels.RepoLabel.creation(name)))));
+    }
+
+    /** Delete on a label: the confirmation waits while GitHub counts the items that would lose it. */
+    private Effect proposeLabelDeletion(PullPopup.Labels labels) {
+        Optional<String> name = labels.selected();
+        if (name.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setPopup(Optional.of(labels.proposing(Optional.of(PullPopup.Labels.RepoLabel.deletion(name.get(), id)))));
+        return new Effect.CountLabelUses(id, state.open().repo(), name.get());
+    }
+
+    /** Enter in the confirmation of a label creation or deletion: the only place a repository's labels change. */
+    private Effect startLabelChange(PullPopup.Labels labels, PullPopup.Labels.RepoLabel change) {
+        long id = nextId();
+        setPopup(Optional.of(labels.started(id)));
+        RepoRef repo = state.open().repo();
+        return change.create()
+                ? new Effect.CreateLabel(id, repo, change.name())
+                : new Effect.DeleteLabel(id, repo, change.name());
+    }
+
+    /** The label picker open over the pull request or issue, if any. */
+    private Optional<PullPopup.Labels> labelPicker() {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .detail()
+                .flatMap(DetailScreen::popup)
+                .filter(PullPopup.Labels.class::isInstance)
+                .map(PullPopup.Labels.class::cast);
+    }
+
+    /** The count of the items that would lose the label, for the deletion that asked for it. */
+    public void onLabelUses(long requestId, PullClient.LabelUses uses) {
+        countedLabel(requestId, change -> change.counted(uses));
+    }
+
+    /** The count could not be read: the deletion can still be confirmed, without it. */
+    public void onLabelUsesFailure(long requestId) {
+        countedLabel(requestId, PullPopup.Labels.RepoLabel::uncounted);
+    }
+
+    private void countedLabel(long requestId, UnaryOperator<PullPopup.Labels.RepoLabel> change) {
+        labelPicker()
+                .filter(picker -> picker.proposed()
+                        .flatMap(PullPopup.Labels.RepoLabel::counting)
+                        .filter(id -> id == requestId)
+                        .isPresent())
+                .ifPresent(picker -> setPopup(Optional.of(picker.proposing(
+                        Optional.of(change.apply(picker.proposed().get()))))));
+    }
+
+    /** GitHub has created the label: it is ticked in the picker, and Enter puts it on the item. */
+    public void onLabelCreated(long requestId, List<String> names, Map<String, Integer> colors) {
+        runningLabelChange(requestId)
+                .ifPresent(picker -> setPopup(Optional.of(picker.created(
+                        names,
+                        colors,
+                        "Created the label " + picker.proposed().orElseThrow().name() + " in "
+                                + state.open().repo().fullName()))));
+    }
+
+    /**
+     * GitHub has deleted the label, from the repository and from every item that carried it: the pull request or the
+     * issue, when it had it, and the lists are read again.
+     */
+    public Effect onLabelDeleted(long requestId) {
+        Optional<PullPopup.Labels> picker = runningLabelChange(requestId);
+        if (picker.isEmpty()) {
+            return Effect.NONE;
+        }
+        String name = picker.get().proposed().orElseThrow().name();
+        boolean onItem = picker.get().current().contains(name);
+        setPopup(Optional.of(picker.get()
+                .deleted(
+                        name,
+                        "Deleted the label " + name + " from "
+                                + state.open().repo().fullName())));
+        Effect item = !onItem
+                ? Effect.NONE
+                : issueOpen()
+                        ? loadIssue(EnumSet.of(IssueScreen.Part.HEAD))
+                        : loadPull(EnumSet.of(PullScreen.Part.HEAD));
+        return new Effect.Batch(List.of(item, loadWork()));
+    }
+
+    /** GitHub refused the creation or the deletion: the labels stay as they were, with its reason. */
+    public void onLabelRefused(long requestId, String message) {
+        runningLabelChange(requestId)
+                .ifPresent(picker -> setPopup(Optional.of(picker.refused("Not changed: " + message))));
+    }
+
+    private Optional<PullPopup.Labels> runningLabelChange(long requestId) {
+        return labelPicker()
+                .filter(picker -> picker.running().filter(id -> id == requestId).isPresent());
     }
 
     private Effect setDiff(PullPopup.Diff diff) {
@@ -3901,6 +4061,9 @@ public final class AppModel {
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
             return setRepoPopup(Optional.of(topics.withFilter(topics.filter() + text)));
+        }
+        if (state.detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
+            return setPopup(Optional.of(labels.withFilter(labels.filter() + text)));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();

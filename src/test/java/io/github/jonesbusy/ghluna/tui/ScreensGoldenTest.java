@@ -349,6 +349,26 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void labelPickerOffersATypedNameAsANewLabel80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.labelled("bug")));
+        AppModel.Effect.LoadLabels load = (AppModel.Effect.LoadLabels) model.update(Command.EDIT_LABELS);
+        model.onLabels(load.requestId(), List.of("bug", "docs", "good first issue", "ui"));
+        model.update(Command.START_FILTER);
+        "do it".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("pull-labels-new-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void labelDeletionNamesWhatLosesIt80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.labelled("bug")));
+        AppModel.Effect.LoadLabels load = (AppModel.Effect.LoadLabels) model.update(Command.EDIT_LABELS);
+        model.onLabels(load.requestId(), List.of("bug", "docs"));
+        AppModel.Effect.CountLabelUses count = (AppModel.Effect.CountLabelUses) model.update(Command.DELETE);
+        model.onLabelUses(count.requestId(), new io.github.jonesbusy.ghluna.github.PullClient.LabelUses(4, 8));
+        assertGolden("pull-labels-delete-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void assigneePicker80x24() throws IOException {
         AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
         AppModel.Effect.LoadAssignees load = (AppModel.Effect.LoadAssignees) model.update(Command.ASSIGNEES);

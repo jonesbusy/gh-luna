@@ -6,6 +6,7 @@ import static io.github.jonesbusy.ghluna.github.Json.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
@@ -1428,10 +1429,97 @@ public class PullClient {
         }
     }
 
-    /** Blocking. The repository's labels, the first {@link #PAGE_LIMIT}, in GitHub's order, with their colours. */
+    /** Pages of labels read at most: {@value} pages of {@link #PAGE_LIMIT} is far more than any repository has. */
+    static final int LABEL_PAGES = 20;
+
+    /** Blocking. Every label of the repository, up to {@link #LABEL_PAGES} pages, in GitHub's order, with colours. */
     public RepoLabels labels(RepoRef repo) throws IOException {
-        JsonNode labels = send("GET", "/repos/" + repo.fullName() + "/labels?per_page=" + PAGE_LIMIT, null);
+        JsonNode labels = http.every("/repos/" + repo.fullName() + "/labels", PAGE_LIMIT, LABEL_PAGES);
         return new RepoLabels(names(labels), colors(labels));
+    }
+
+    /** The longest label name GitHub accepts. */
+    public static final int LABEL_NAME_LIMIT = 50;
+
+    /**
+     * Blocking. Creates the label {@code name} in the repository, in the colour GitHub picks, and gives it back as GitHub
+     * stored it. Needs push access; nothing else changes.
+     */
+    public RepoLabels createLabel(RepoRef repo, String name) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("name", name);
+        String path = "/repos/" + repo.fullName() + "/labels";
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.ok()) {
+            ArrayNode created = JSON.createArrayNode();
+            created.add(response.json());
+            return new RepoLabels(names(created), colors(created));
+        }
+        if (response.status() == 422) {
+            throw new IOException(
+                    repo.fullName() + " already has a label named " + name + ", or GitHub refused the name");
+        }
+        throw labelFailure(response, path, repo);
+    }
+
+    /**
+     * Blocking. Deletes the label {@code name} from the repository: GitHub takes it off every issue and pull request
+     * that carries it. Needs push access.
+     */
+    public void deleteLabel(RepoRef repo, String name) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/labels/" + ref(name).replace("+", "%20");
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "DELETE", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.ok()) {
+            return;
+        }
+        if (response.status() == 404) {
+            throw new IOException(repo.fullName() + " has no label named " + name + " any more");
+        }
+        throw labelFailure(response, path, repo);
+    }
+
+    private static IOException labelFailure(GitHubHttp.Response response, String path, RepoRef repo) {
+        return response.status() == 403
+                ? new IOException("Changing the labels of " + repo.fullName() + " needs push access")
+                : GitHubHttp.failure(response, path);
+    }
+
+    /** How many issues and pull requests carry a label: open ones, then closed or merged ones. */
+    public record LabelUses(int open, int closed) {
+
+        public int total() {
+            return open + closed;
+        }
+    }
+
+    /** Blocking. How many issues and pull requests carry the label {@code name}, in one GraphQL read. */
+    public LabelUses labelUses(RepoRef repo, String name) throws IOException {
+        JsonNode label = graphql("""
+                        query($owner: String!, $name: String!, $label: String!) {
+                          repository(owner: $owner, name: $name) {
+                            label(name: $label) {
+                              openIssues: issues(states: OPEN) { totalCount }
+                              closedIssues: issues(states: CLOSED) { totalCount }
+                              openPulls: pullRequests(states: OPEN) { totalCount }
+                              closedPulls: pullRequests(states: [CLOSED, MERGED]) { totalCount }
+                            }
+                          }
+                        }""", Map.of("owner", repo.owner(), "name", repo.name(), "label", name))
+                .path("data")
+                .path("repository")
+                .path("label");
+        if (!label.isObject()) {
+            throw new IOException(repo.fullName() + " has no label named " + name);
+        }
+        return new LabelUses(
+                count(label, "openIssues") + count(label, "openPulls"),
+                count(label, "closedIssues") + count(label, "closedPulls"));
+    }
+
+    private static int count(JsonNode node, String field) {
+        return node.path(field).path("totalCount").asInt(0);
     }
 
     /** Blocking. Replaces the description of the pull request; nothing else about it changes. */

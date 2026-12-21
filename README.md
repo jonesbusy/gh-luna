@@ -49,7 +49,7 @@ confirm it.
   for a review.
 - **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with
   a reason (off-topic, too heated, resolved, spam) or none, or unlocks it.
-- **Issues:** read, comment, label, assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
+- **Issues:** read, comment, label (and create or delete the repository's labels from the label picker), assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
   sub-issue of the one on screen. `J` jumps between an issue, its parent and sub-issues, the issues it is blocked by or
   blocks, the issue it duplicates, and the pull requests that close it; `K` adds or removes any of those relationships.
   On a large repository the newest issues show at once, the tab counts every one, and the list grows as you scroll.

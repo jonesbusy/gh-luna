@@ -4297,7 +4297,21 @@ public final class AppView {
                     }
                     yield review.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.REVIEW_HINTS;
                 }
-                case PullPopup.Labels ignored -> KeyMap.LABEL_HINTS;
+                case PullPopup.Labels labels -> {
+                    if (labels.proposed().isPresent()) {
+                        yield KeyMap.CONFIRM_HINTS;
+                    }
+                    if (labels.running().isPresent()) {
+                        yield List.of(new KeyMap.Hint("q", "quit"));
+                    }
+                    yield labels.editsRepository()
+                            ? KeyMap.labelHints(
+                                    labels.typing(),
+                                    labels.onNew(),
+                                    labels.selected().isPresent(),
+                                    !labels.filter().isEmpty())
+                            : KeyMap.LABEL_HINTS;
+                }
                 case PullPopup.Diff diff -> diffHints(width, KeyMap.DIFF_HINTS, Optional.of(diff));
                 case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
                 case PullPopup.Commits commits ->
@@ -5182,6 +5196,14 @@ public final class AppView {
                     question.add(pending("Telling GitHub"));
                 }
                 toggle.failure().ifPresent(message -> question.add(failure("GitHub refused: " + message)));
+            } else if (work.detail().flatMap(DetailScreen::popup).orElse(null) instanceof PullPopup.Labels labels
+                    && labels.proposed().isPresent()) {
+                PullPopup.Labels.RepoLabel change = labels.proposed().get();
+                question.add(questionLine(labelQuestion(open.repo(), change)));
+                if (!change.create()) {
+                    question.add(line(labelUsesLine(change), theme.label()));
+                    danger = true;
+                }
             } else if (work.pull().isPresent()) {
                 PullScreen pull = work.pull().get();
                 if (pull.proposed().isEmpty() || pull.detail().isEmpty()) {
@@ -6973,7 +6995,10 @@ public final class AppView {
         return picking == Picking.LABELS ? theme.labelColor(Optional.ofNullable(colors.get(name))) : Style.EMPTY;
     }
 
-    /** The label or assignee picker: every name, the ticked ones marked, the cursor's row kept in view. */
+    /**
+     * The label or assignee picker: every name, the ticked ones marked, the cursor's row kept in view. In the label
+     * picker, a filter line while one is typed, and a name no label has offered as a new label.
+     */
     private Element labelDialog(PullPopup.Labels labels, DetailScreen pull, int width, int height) {
         List<Element> rows = new ArrayList<>();
         int inner = Math.min(readerTextWidth(width), 60);
@@ -6981,17 +7006,28 @@ public final class AppView {
                 " " + pickerHeading(labels.picking()) + " of #" + pull.number() + " · "
                         + labels.chosen().size() + " ticked",
                 theme.label())));
-        int visible = readerRows(height);
+        boolean filtered = labels.typing() || !labels.filter().isEmpty();
+        if (filtered) {
+            rows.add(lineElement(Line.from(
+                    Span.styled(" label  ", theme.label()),
+                    Span.styled(
+                            labels.filter() + (labels.typing() ? "▏" : ""),
+                            Style.EMPTY.fg(theme.accent()).bold()))));
+        }
+        int visible = Math.max(
+                1, readerRows(height) - (filtered ? 1 : 0) - (labels.note().isPresent() ? 1 : 0));
         if (labels.failure().isPresent()) {
             rows.add(lineElement(failure(labels.failure().get())));
         } else if (labels.available().isEmpty()) {
             rows.add(lineElement(pending(pickerAsking(labels.picking()))));
-        } else if (labels.available().get().isEmpty()) {
+        } else if (labels.available().get().isEmpty() && labels.rows() == 0) {
             rows.add(lineElement(line(pickerEmpty(labels.picking()), theme.label())));
+        } else if (labels.rows() == 0) {
+            rows.add(lineElement(line(" No label matches.", theme.label())));
         } else {
             List<Line> lines = new ArrayList<>();
-            List<String> names = labels.available().get();
-            int cursor = Math.min(labels.cursor(), names.size() - 1);
+            List<String> names = labels.shown();
+            int cursor = labels.clampedCursor();
             for (int index = 0; index < names.size(); index++) {
                 String name = names.get(index);
                 boolean ticked = labels.chosen().contains(name);
@@ -7007,14 +7043,53 @@ public final class AppView {
                         index == cursor,
                         inner));
             }
+            labels.newName()
+                    .ifPresent(name -> lines.add(selectable(
+                            List.of(
+                                    marker(labels.onNew()),
+                                    Span.styled("+ create label ", Style.EMPTY.fg(theme.success())),
+                                    Span.styled(fit(name, Math.max(4, inner - 17)), Style.EMPTY.bold())),
+                            labels.onNew(),
+                            inner)));
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
-        rows.add(lineElement(line(" space tick · enter done · esc cancel", theme.label())));
+        if (labels.running().isPresent()) {
+            rows.add(lineElement(pending(labels.proposed()
+                    .map(change -> (change.create() ? "Creating the label " : "Deleting the label ") + change.name())
+                    .orElse("Changing the labels"))));
+        }
+        labels.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
+        rows.add(lineElement(line(
+                labels.editsRepository()
+                        ? " space tick · / find or new · enter done · esc cancel"
+                        : " space tick · enter done · esc cancel",
+                theme.label())));
         return dialog(" Edit " + labels.picking().plural() + " ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** The confirmation of a label creation or deletion, naming the label and the repository. */
+    static String labelQuestion(RepoRef repo, PullPopup.Labels.RepoLabel change) {
+        return change.create()
+                ? "Create the label " + change.name() + " in " + repo.fullName() + "?"
+                : "Delete the label " + change.name() + " from " + repo.fullName()
+                        + "? GitHub takes it off every issue and pull request, and cannot bring it back.";
+    }
+
+    /** How many items lose the label a deletion would remove, once GitHub has counted them. */
+    static String labelUsesLine(PullPopup.Labels.RepoLabel change) {
+        if (change.counting().isPresent()) {
+            return "Counting the issues and pull requests that carry it…";
+        }
+        return change.uses()
+                .map(uses -> uses.total() == 0
+                        ? "No issue or pull request carries it."
+                        : (uses.total() == 1 ? "1 item loses" : uses.total() + " issues and pull requests lose")
+                                + " it: " + uses.open() + " open, " + uses.closed() + " closed.")
+                .orElse("GitHub could not count the items that carry it.");
     }
 
     /**
