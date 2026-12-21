@@ -112,13 +112,24 @@ public final class PullPlan {
                 : PullOperation.CONVERT_TO_DRAFT;
     }
 
-    /** Whether the reviews read show the user's approval standing, for the status bar to offer A. */
-    public static boolean approvedBy(Optional<PullDetail> detail, Optional<String> login) {
+    /** Whether the reviews read show the user's approval or change request standing, for the status bar to offer A. */
+    public static boolean decidedBy(Optional<PullDetail> detail, Optional<String> login) {
         return login.isPresent()
                 && detail.filter(value -> value.pull().state() == WorkItem.State.OPEN)
-                        .map(value ->
-                                value.reviewSummary().approvedBy().stream().anyMatch(login.get()::equalsIgnoreCase))
+                        .map(value -> decision(value, login.get()).isPresent())
                         .orElse(false);
+    }
+
+    /** The user's standing decision on the pull request: APPROVED, CHANGES_REQUESTED, or empty when they have none. */
+    static Optional<String> decision(PullDetail detail, String login) {
+        PullDetail.ReviewSummary summary = detail.reviewSummary();
+        if (summary.approvedBy().stream().anyMatch(login::equalsIgnoreCase)) {
+            return Optional.of("APPROVED");
+        }
+        if (summary.changesRequestedBy().stream().anyMatch(login::equalsIgnoreCase)) {
+            return Optional.of("CHANGES_REQUESTED");
+        }
+        return Optional.empty();
     }
 
     /** Empty when the operation may be proposed now, otherwise the reason in words. */
@@ -188,14 +199,13 @@ public final class PullPlan {
                 && login.filter(pull.author()::equalsIgnoreCase).isPresent()) {
             return Optional.of("GitHub does not let you approve your own pull request");
         }
-        if (operation == PullOperation.UNAPPROVE) {
-            // Reviews still loading, or no login yet: GitHub says whether there is an approval to withdraw
-            boolean approved = login.map(user ->
-                            detail.get().reviewSummary().approvedBy().stream().anyMatch(user::equalsIgnoreCase))
-                    .orElse(true);
-            return approved || detail.get().reviews().isEmpty()
+        if (operation == PullOperation.WITHDRAW_REVIEW) {
+            // Reviews still loading, or no login yet: GitHub says whether there is a review to withdraw
+            boolean decided =
+                    login.map(user -> decision(detail.get(), user).isPresent()).orElse(true);
+            return decided || detail.get().reviews().isEmpty()
                     ? Optional.empty()
-                    : Optional.of("You have not approved " + name);
+                    : Optional.of("You have no approval or change request on " + name);
         }
         if (operation == PullOperation.APPROVE || operation == PullOperation.CLOSE) {
             return Optional.empty();
@@ -433,9 +443,9 @@ public final class PullPlan {
         PullRequest pull = detail.pull();
         return switch (operation) {
             case APPROVE -> "Approve #" + pull.number() + " as your review?";
-            case UNAPPROVE ->
-                "Withdraw your approval of #" + pull.number() + " and ask for your review again? GitHub shows the"
-                        + " dismissal on the pull request.";
+            case WITHDRAW_REVIEW ->
+                "Withdraw your review of #" + pull.number() + "? GitHub dismisses your approval or change request and"
+                        + " shows it on the pull request; a withdrawn approval asks for your review again.";
             case MERGE -> "Merge #" + pull.number() + " into " + pull.base() + " with a merge commit?";
             case ADMIN_MERGE ->
                 "Admin merge #" + pull.number() + " into " + pull.base() + ", bypassing branch protection?";

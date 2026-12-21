@@ -49,7 +49,7 @@ on the marked items, or the one under the cursor.
 | --- | --- |
 | `a` | Approve pull requests |
 | `w` | Pull request, or its diff: write a review. A summary in Markdown, `Tab` picks comment, approve or request changes, `Ctrl+S` proposes it, and `Enter` sends it with the line comments kept for it in the diff |
-| `A` | Withdraw your approval of pull requests: GitHub dismisses it and asks for your review again, so each one is back in *Review requested* |
+| `A` | Withdraw your review of pull requests: GitHub dismisses your latest approval or change request. A withdrawn approval asks for your review again, so the pull request is back in *Review requested* |
 | `m` | Pull request: open the merge popup (merge commit, squash, rebase, auto-merge with one of them, admin merge, or turning auto-merge off). In a list: merge the marked pull requests, or the one under the cursor, never as an admin |
 | `x` | Close pull requests without merging, or issues as completed. On the proposal, `x` again switches an issue between completed and not planned; on an issue's screen, `x` on not planned asks for the issue it duplicates instead. On a closed issue or a closed, unmerged pull request (or marks that are all closed), reopen instead. On a merged pull request's screen, open a pull request that reverts it |
 | `b` | Open pull request: update its branch with the base branch, with a merge commit or by rebasing. Merged pull request: propose deleting its branch on GitHub. `Enter` sends it |

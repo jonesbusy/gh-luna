@@ -407,11 +407,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   does. GitHub makes the branch and the revert commit, and gives the new pull request its usual title and description;
   the merged one stays as it is. The note names the new pull request, which the pull requests tab lists. GitHub
   refuses when you cannot push to the repository or the revert does not apply cleanly.
-- **Withdraw an approval:** `A` dismisses your latest review when it approves (every review is read, so an approval
-  followed by hundreds of thread replies still counts), then asks for your review again, so the
-  pull request is back in *Review requested*. GitHub shows the dismissal on the pull request with its reason. It is
-  offered once the reviews show your approval; on the dashboard, `A` acts on the marked pull requests or the one under
-  the cursor, typically in *Reviewed by you*.
+- **Withdraw your review:** `A` dismisses your latest review when it approves or requests changes (every review is
+  read, so a decision followed by hundreds of thread replies still counts). A withdrawn approval also asks for your
+  review again, so the pull request is back in *Review requested*. A withdrawn change request no longer blocks the
+  merge and asks for nothing, so a stale draft you will not review again stays out of your review requests. GitHub
+  shows the dismissal on the pull request with its reason, and needs write access to the repository. It is offered once
+  the reviews show your approval or change request; on the dashboard, `A` acts on the marked pull requests or the one
+  under the cursor, typically in *Reviewed by you*.
 - **Copilot review:** `g` opens a popup that says whether Copilot has reviewed the pull request already, then lists
   the review efforts: the repository's default, lite, balanced, max or adaptive. Each review uses Copilot credits, so
   the confirmation names the effort and the earlier reviews. GitHub refuses an effort your plan or the repository does
@@ -554,7 +556,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 Mark items with `space` on the dashboard or on a repository's pull requests and issues tabs. Each tab acts on its own
 marks.
 
-- **Approve, withdraw an approval, merge and close pull requests:** each one is read again and checked before its change, five at a time.
+- **Approve, withdraw your review, merge and close pull requests:** each one is read again and checked before its change, five at a time.
   A bulk merge is never an admin merge; each merges with a merge commit where its repository allows one, otherwise
   squashed or rebased.
 - **Draft or ready:** `t` marks drafts ready for review, or converts ready pull requests to drafts. It acts on the
@@ -603,8 +605,8 @@ The full list of writes:
   repository on screen, or up to 20 from the list (`PUT` or `DELETE /user/starred/{owner}/{repo}`). Add or remove one topic
   of the repository on screen (`PUT /repos/{repo}/topics`, with the topics read again just before, so a change made
   meanwhile by someone else is kept).
-- **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your approval (dismiss your approving review and request your own review
-  again), merge with the method you choose (as an admin or a bypass actor when branch protection
+- **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your review (dismiss your latest approval or change request, and after an approval
+  request your own review again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, open a pull request

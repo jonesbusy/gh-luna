@@ -63,7 +63,7 @@ public final class IssuePlan {
                                 assign ? "You are already assigned to " + name : "You are not assigned to " + name);
             }
             case APPROVE,
-                    UNAPPROVE,
+                    WITHDRAW_REVIEW,
                     MERGE,
                     ADMIN_MERGE,
                     AUTO_MERGE,

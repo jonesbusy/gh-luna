@@ -25,9 +25,10 @@
   only replaces the whole list, so a topic changed meanwhile is kept), starring and unstarring (`PUT` or `DELETE
   /user/starred/{owner}/{repo}` in `RepoInfoClient.star`, the `*` proposal on the overview, or the list's bulk
   `RepoAction.Change.STAR` and `UNSTAR`), and on a
-  pull request, approve (`POST .../pulls/{n}/reviews`), withdraw the user's approval (`PUT
-  .../pulls/{n}/reviews/{id}/dismissals` on their latest approving review, then `POST .../pulls/{n}/requested_reviewers`
-  with their own login, in `PullClient.unapprove`), merge (`PUT .../pulls/{n}/merge`, with the `merge_method`
+  pull request, approve (`POST .../pulls/{n}/reviews`), withdraw the user's review (`PUT
+  .../pulls/{n}/reviews/{id}/dismissals` on their latest approval or change request, then, after an approval only,
+  `POST .../pulls/{n}/requested_reviewers` with their own login, in `PullClient.withdrawReview`), merge (`PUT
+  .../pulls/{n}/merge`, with the `merge_method`
   chosen in the merge popup), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
   `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), branch update (GraphQL
   `updatePullRequestBranch` with `expectedHeadOid` and the `UpdateMethod`, in `PullClient.updateBranch`: REST's

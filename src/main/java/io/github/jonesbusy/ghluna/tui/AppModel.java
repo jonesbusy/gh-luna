@@ -1122,14 +1122,14 @@ public final class AppModel {
                 }
                 yield repoPullList() ? proposeRepoBulk(PullOperation.APPROVE) : proposePull(PullOperation.APPROVE);
             }
-            case UNAPPROVE -> {
+            case WITHDRAW_REVIEW -> {
                 if (state.screen() == Screen.DASHBOARD) {
-                    yield proposeUnapprove();
+                    yield proposeWithdrawReview();
                 }
                 if (repoPullList()) {
-                    yield proposeRepoBulk(PullOperation.UNAPPROVE);
+                    yield proposeRepoBulk(PullOperation.WITHDRAW_REVIEW);
                 }
-                yield state.open().work().pull().isPresent() ? proposePull(PullOperation.UNAPPROVE) : Effect.NONE;
+                yield state.open().work().pull().isPresent() ? proposePull(PullOperation.WITHDRAW_REVIEW) : Effect.NONE;
             }
             case MERGE ->
                 state.screen() == Screen.DASHBOARD
@@ -5050,17 +5050,17 @@ public final class AppModel {
     }
 
     /**
-     * A on the dashboard: withdraws the user's approval of the marked pull requests, or of the one under the cursor when
-     * nothing is marked. Enter confirms.
+     * A on the dashboard: withdraws the user's approval or change request on the marked pull requests, or on the one
+     * under the cursor when nothing is marked. Enter confirms.
      */
-    private Effect proposeUnapprove() {
+    private Effect proposeWithdrawReview() {
         Dashboard dashboard = state.dashboard();
         Dashboard.Bulk bulk = dashboard.bulk();
         if (bulk.running().isPresent()) {
             return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
-            return proposeBulk(PullOperation.UNAPPROVE);
+            return proposeBulk(PullOperation.WITHDRAW_REVIEW);
         }
         Optional<Dashboard.Row> row = dashboard.selected();
         if (row.isEmpty()) {
@@ -5068,9 +5068,9 @@ public final class AppModel {
         }
         WorkItem item = row.get().item();
         if (item.kind() != WorkItem.Kind.PULL_REQUEST) {
-            return refuseBulk("#" + item.number() + " is an issue: only a pull request has an approval");
+            return refuseBulk("#" + item.number() + " is an issue: only a pull request has a review");
         }
-        return proposeOn(PullOperation.UNAPPROVE, List.of(item));
+        return proposeOn(PullOperation.WITHDRAW_REVIEW, List.of(item));
     }
 
     /**
@@ -5505,7 +5505,7 @@ public final class AppModel {
             return loadWork();
         }
         if (result.operation() != PullOperation.APPROVE
-                && result.operation() != PullOperation.UNAPPROVE
+                && result.operation() != PullOperation.WITHDRAW_REVIEW
                 && result.operation() != PullOperation.REOPEN
                 && !result.operation().pins()) {
             // A closed or merged item leaves the open lists now; a list that shows closed items keeps it in its
@@ -5572,7 +5572,9 @@ public final class AppModel {
         }
         Dashboard changed = dashboard;
         for (BulkResult.Outcome outcome : result.outcomes()) {
-            if (outcome.ok()) {
+            // A withdrawn change request asks for no review: the pull request stays among those the user reviewed
+            boolean moves = result.operation() != PullOperation.WITHDRAW_REVIEW || outcome.reviewRequested();
+            if (outcome.ok() && moves) {
                 changed = changedOnDashboard(changed, outcome.repo(), outcome.number(), result.operation());
             }
         }
@@ -5581,7 +5583,8 @@ public final class AppModel {
 
     /**
      * One item after a change: an assigned item moves to the assigned tile, an approved pull request to the reviewed
-     * tile and back on a withdrawn approval, and a merged or closed one leaves the dashboard.
+     * tile and back on a withdrawn approval, and a merged or closed one leaves the dashboard. A withdrawn change request
+     * asks for no review and moves nothing: callers leave it out.
      */
     private static Dashboard changedOnDashboard(
             Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
@@ -5599,7 +5602,7 @@ public final class AppModel {
         }
         return switch (operation) {
             case ASSIGN, UNASSIGN -> dashboard.withAssigned(item.get(), operation == PullOperation.ASSIGN);
-            case APPROVE, UNAPPROVE -> dashboard.withReviewed(item.get(), operation == PullOperation.APPROVE);
+            case APPROVE, WITHDRAW_REVIEW -> dashboard.withReviewed(item.get(), operation == PullOperation.APPROVE);
             default -> dashboard;
         };
     }
@@ -9520,7 +9523,9 @@ public final class AppModel {
             RepoRef repo = state.open().repo();
             showAssignment(
                     item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
-            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
+            if (result.operation() != PullOperation.WITHDRAW_REVIEW || approvalWithdrawn(result.number())) {
+                setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
+            }
         }
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
@@ -9531,7 +9536,7 @@ public final class AppModel {
             case REASSIGN -> new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
             case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
             case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
-            case APPROVE, UNAPPROVE -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
+            case APPROVE, WITHDRAW_REVIEW -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists mark a draft with its own symbol
@@ -9597,7 +9602,7 @@ public final class AppModel {
         return switch (operation) {
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
             case APPROVE,
-                    UNAPPROVE,
+                    WITHDRAW_REVIEW,
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
@@ -9641,6 +9646,23 @@ public final class AppModel {
             PullScreen next = change.apply(pull);
             return pull.busy() && !next.busy() ? next.withUpdatedAt(now()) : next;
         });
+    }
+
+    /**
+     * Whether A withdrew an approval, which asks for the user's review again, rather than a change request. The reviews
+     * shown are still those read before it; when they cannot tell, GitHub's answer is taken as an approval's.
+     */
+    private boolean approvalWithdrawn(int number) {
+        Optional<String> login = state.picker().login();
+        return state.open()
+                .work()
+                .pull()
+                .filter(pull -> pull.number() == number)
+                .flatMap(PullScreen::detail)
+                .filter(detail -> login.isPresent())
+                .flatMap(detail -> PullPlan.decision(detail, login.get()))
+                .map("APPROVED"::equals)
+                .orElse(true);
     }
 
     private void updatePullNumbered(int number, UnaryOperator<PullScreen> change) {
