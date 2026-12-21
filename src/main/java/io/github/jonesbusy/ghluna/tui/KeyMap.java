@@ -416,6 +416,33 @@ public final class KeyMap {
     /**
      * The topics: Enter adds the typed name ({@code add}), Delete removes the topic under the cursor ({@code remove}).
      */
+    /**
+     * The label picker: {@code /} types a name to find a label or create it, Delete deletes the label under the cursor
+     * from the repository.
+     */
+    public static List<Hint> labelHints(boolean typing, boolean create, boolean delete, boolean filtered) {
+        List<Hint> hints = new ArrayList<>();
+        if (typing) {
+            hints.add(new Hint("type", "a label"));
+            if (create) {
+                hints.add(new Hint("enter", "create"));
+            }
+            hints.add(new Hint("↑↓", "choose"));
+            hints.add(new Hint("esc", "clear"));
+            return List.copyOf(hints);
+        }
+        hints.add(new Hint("↑↓", "choose"));
+        hints.add(new Hint("space", "tick"));
+        hints.add(new Hint("enter", create ? "create" : "done"));
+        hints.add(new Hint("/", "find or new"));
+        if (delete) {
+            hints.add(new Hint("del", "delete"));
+        }
+        hints.add(new Hint("esc", filtered ? "clear" : "cancel"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     public static List<Hint> topicHints(boolean add, boolean remove) {
         List<Hint> hints = new ArrayList<>();
         if (add) {

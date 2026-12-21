@@ -12,7 +12,7 @@
 ╰───────│› [x] docs                                             +      │───────╯
 ╭ Conver│  [ ] good first issue                                        │───────╮
 │ › alic│  [ ] ui                                                      │────── │
-│   │   │ space tick · enter done · esc cancel                         │       │
+│   │   │ space tick · / find or new · enter done · esc cancel         │       │
 │   │ (n╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │ No comments yet.                                                             │

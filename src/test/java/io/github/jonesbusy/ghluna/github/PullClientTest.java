@@ -1605,6 +1605,58 @@ class PullClientTest {
     }
 
     @Test
+    void createLabelSendsOnlyTheNameAndGivesBackGitHubsColour() throws IOException {
+        reply("POST", "/repos/octocat/gh-luna/labels", 201, """
+                {"name":"needs triage","color":"c5def5"}
+                """);
+        PullClient.RepoLabels created = client(Optional.of(TOKEN)).createLabel(REPO, "needs triage");
+        assertEquals("{\"name\":\"needs triage\"}", lastBody);
+        assertEquals(List.of("needs triage"), created.names());
+        assertEquals(Map.of("needs triage", 0xC5DEF5), created.colors());
+    }
+
+    @Test
+    void createLabelWithoutPushAccessSaysSo() {
+        reply("POST", "/repos/octocat/gh-luna/labels", 403, "{\"message\":\"Forbidden\"}");
+        IOException refused =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).createLabel(REPO, "x"));
+        assertEquals("Changing the labels of octocat/gh-luna needs push access", refused.getMessage());
+    }
+
+    @Test
+    void deleteLabelEncodesTheNameInThePath() throws IOException {
+        reply("DELETE", "/repos/octocat/gh-luna/labels/good%20first%20issue%2Fui", 204, "");
+        client(Optional.of(TOKEN)).deleteLabel(REPO, "good first issue/ui");
+        assertEquals(List.of("DELETE /repos/octocat/gh-luna/labels/good%20first%20issue%2Fui"), requests);
+    }
+
+    @Test
+    void labelUsesAddsIssuesAndPullRequestsByState() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"label":{"openIssues":{"totalCount":2},"closedIssues":{"totalCount":5},
+                 "openPulls":{"totalCount":1},"closedPulls":{"totalCount":4}}}}}
+                """);
+        PullClient.LabelUses uses = client(Optional.of(TOKEN)).labelUses(REPO, "bug");
+        assertEquals(new PullClient.LabelUses(3, 9), uses);
+        assertTrue(lastBody.contains("\"label\":\"bug\""));
+    }
+
+    @Test
+    void labelsReadsEveryPage() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/labels?per_page=100", 200, "[{\"name\":\"a\",\"color\":\"000000\"}]");
+        reply(
+                "GET",
+                "/repos/octocat/gh-luna/labels?per_page=100&page=2",
+                200,
+                "[{\"name\":\"b\",\"color\":\"ffffff\"}]");
+        links.put(
+                "GET /repos/octocat/gh-luna/labels",
+                "<http://127.0.0.1/repos/octocat/gh-luna/labels?per_page=100&page=2>; rel=\"next\", "
+                        + "<http://127.0.0.1/repos/octocat/gh-luna/labels?per_page=100&page=2>; rel=\"last\"");
+        assertEquals(List.of("a", "b"), client(Optional.of(TOKEN)).labels(REPO).names());
+    }
+
+    @Test
     void renameSendsOnlyTheNewTitle() throws IOException {
         reply("PATCH", PULL, 200, "{}");
         client(Optional.of(TOKEN)).rename(REPO, 42, "A \"quoted\" title");

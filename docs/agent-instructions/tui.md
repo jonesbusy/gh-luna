@@ -14,7 +14,10 @@
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
   (`v`; Tab there switches to `PullPopup.Commits`, which holds one commit's `PullPopup.Diff` once Enter opens it, as
-  the checks popup holds a log), the title editor (`e`), the label picker (`l`), the comment composer (`PullPopup.Compose`: `c` for a new
+  the checks popup holds a log), the title editor (`e`), the label picker (`l`: `/` sets `Labels.typing`, a typed name no label has is
+  `Labels.newName`, and Enter on it or Delete on a label sets `Labels.proposed`, a `RepoLabel` that `confirmDialog`
+  asks; a deletion first counts the items that lose it with `Effect.CountLabelUses`, and Enter runs
+  `Effect.CreateLabel` or `Effect.DeleteLabel`), the comment composer (`PullPopup.Compose`: `c` for a new
   comment, `R` for a reply that quotes the row under the cursor) and the merge popup (`m`, `PullPopup.Merge`). The
   merge popup lists `PullPlan.mergeChoices` (method × merge, auto-merge, admin merge, or auto-merge off) and is its own
   confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a

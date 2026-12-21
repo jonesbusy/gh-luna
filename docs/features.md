@@ -418,8 +418,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   not allow, and a new request while Copilot is still on the last one. Copilot takes a few minutes: `r` shows its
   review once it is there.
 - **Edit:** `e` edits the title in place, `e` in the description popup edits the description (Enter breaks the line,
-  `Ctrl+S` finishes), and `l` ticks and unticks labels among the first 100 of the repository. A label change adds and
+  `Ctrl+S` finishes), and `l` ticks and unticks labels among every label of the repository. A label change adds and
   removes only the labels you changed, so a label someone else added meanwhile stays.
+- **Repository labels:** in the label picker, `/` types a name that filters the labels. A name no label has (whatever
+  its case) shows as *+ create label*: Enter asks to create it in the repository, in the colour GitHub picks, and
+  then ticks it, so Enter puts it on the item as any other label. `Delete` on a label asks to delete it from the
+  repository: GitHub takes it off every issue and pull request, and the confirmation says how many open and closed
+  ones lose it. Both need push access to the repository; GitHub refuses them otherwise, and the picker says why.
 - **Assign yourself:** `i` adds you to the assignees and `u` removes you. Other assignees are never changed.
 - **Assign others:** `I` ticks and unticks assignees among the users the repository lets be assigned (the first 1,000),
   as `l` does labels. It adds and removes only the logins you changed, so an assignee someone else added meanwhile
@@ -616,6 +621,8 @@ The full list of writes:
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
   reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
+- **Labels of a repository:** from the label picker, create a label (`POST /repos/{repo}/labels`, with its name only)
+  or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
   among the repository's assignable users (`I`), post
   a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own

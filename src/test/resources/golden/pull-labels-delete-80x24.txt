@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ Labels    bug                                                                │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Reviews   none yet                                                           │
+╰───────╭ Confirm ─────────────────────────────────────────────────────╮───────╯
+╭ Checks│ ? Delete the label bug from octocat/gh-luna? GitHub takes    │───────╮
+│ No che│ it off every issue and pull request, and cannot bring it     │       │
+╰───────│ back.                                                        │───────╯
+╭ Conver│ 12 issues and pull requests lose it: 4 open, 8 closed.       │───────╮
+│ › alic│                                                              │────── │
+│   │   │  enter  confirm    esc  cancel                               │       │
+│   │ (n╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│ No comments yet.                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00
