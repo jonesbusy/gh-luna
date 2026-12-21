@@ -21,4 +21,4 @@
 
 
 
-  esc  back  ↑↓  comments  o  browser  r  refresh  ?  help  q  quit   ⋯ loading
+  esc  back  ↑↓  comments  o  browser  O  copy  ?  help  q  quit      ⋯ loading

@@ -13,4 +13,4 @@
 │ │ https://github.com/octocat/gh-luna/releases/downlo...│ │
 │ │ ↑↓ scroll · y copy link · tab files · o browser · ...│ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
-  ↑↓  scroll  y  copy link  esc  close  q  quit            ✓
+  ↑↓  scroll  tab  files  o  browser  esc  close  q  quit  ✓

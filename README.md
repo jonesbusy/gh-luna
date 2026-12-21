@@ -120,7 +120,7 @@ Then:
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
-| `o` | Open link |
+| `o` / `O` | Open link / copy it |
 | `?` | Help |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |
 

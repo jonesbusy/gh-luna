@@ -21,4 +21,4 @@
 
 
 
-  ↑↓  choose  enter  open  o  browser  esc  close  q  quit              ✓ 13:00
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00
