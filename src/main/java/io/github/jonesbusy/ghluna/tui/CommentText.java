@@ -31,7 +31,9 @@ public final class CommentText {
         /** The first row of an alert: its bar and its label. */
         ALERT_TITLE,
         /** A row inside an alert, behind its bar. */
-        ALERT
+        ALERT,
+        /** The summary of a {@code <details>} block, behind its {@link #DISCLOSURE}. */
+        SUMMARY
     }
 
     /** GitHub's five alerts, each with the label it shows. */
@@ -52,6 +54,9 @@ public final class CommentText {
             return label;
         }
     }
+
+    /** What starts the summary of a {@code <details>} block, open since a terminal cannot fold it. */
+    public static final String DISCLOSURE = "▾ ";
 
     /** The bar in front of every row of an alert, heavier than a quote's. */
     public static final String ALERT_BAR = "┃ ";
@@ -147,16 +152,34 @@ public final class CommentText {
 
     /**
      * @param alert which alert the row belongs to, for an {@link Kind#ALERT_TITLE} or {@link Kind#ALERT} row
-     * @param runs the tones of a code row from its start, none when the whole row reads in its kind's style
+     * @param runs the tones of a code row from after its margin, none when the whole row reads in its kind's style
+     * @param margin how many characters start the row to show which {@code <details>} and {@code <blockquote>} blocks
+     *     hold it; the text may be shorter when the row is blank
      */
-    public record Row(String text, Kind kind, Optional<Alert> alert, List<Run> runs) {
+    public record Row(String text, Kind kind, Optional<Alert> alert, List<Run> runs, int margin) {
 
         public Row(String text, Kind kind) {
-            this(text, kind, Optional.empty(), List.of());
+            this(text, kind, Optional.empty(), List.of(), 0);
         }
 
         public Row(String text, Kind kind, Optional<Alert> alert) {
-            this(text, kind, alert, List.of());
+            this(text, kind, alert, List.of(), 0);
+        }
+
+        public Row(String text, Kind kind, Optional<Alert> alert, List<Run> runs) {
+            this(text, kind, alert, runs, 0);
+        }
+
+        /** The row behind {@code prefix}, its runs left as they are since they start after the margin. */
+        Row behind(String prefix) {
+            String joined = prefix + text;
+            return new Row(
+                    text.isEmpty() ? joined.stripTrailing() : joined, kind, alert, runs, prefix.length() + margin);
+        }
+
+        /** Whether the row shows nothing but its margin. */
+        boolean blank() {
+            return text.length() <= margin;
         }
     }
 
@@ -190,6 +213,15 @@ public final class CommentText {
 
     private static final Pattern ALERT =
             Pattern.compile("^>\\s*\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)]\\s*$", Pattern.CASE_INSENSITIVE);
+    /** An HTML tag that opens or closes a block GitHub folds or indents. */
+    private static final Pattern HTML_BLOCK =
+            Pattern.compile("<(/?)(details|summary|blockquote)\\b[^>]*>", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern BREAK = Pattern.compile("<br\\s*/?>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SUMMARY_END = Pattern.compile("</summary\\s*>", Pattern.CASE_INSENSITIVE);
+    /** The HTML tags a summary's text drops, all but an image, which reads as its alt text. */
+    private static final Pattern INLINE_TAG = Pattern.compile("</?(?!img\\b)[A-Za-z][^>]*>");
+
     private static final Pattern EMPHASIS = Pattern.compile("(\\*\\*|__|~~)(\\S(?:.*?\\S)?)\\1");
 
     private CommentText() {}
@@ -238,8 +270,8 @@ public final class CommentText {
     }
 
     private static List<Row> laidOut(String body, int width, Links links) {
-        int room = Math.max(4, width);
         List<Row> rows = new ArrayList<>();
+        Nesting nesting = new Nesting(width, links);
         String text = HTML_COMMENT.matcher(body == null ? "" : body).replaceAll("");
         Optional<String> fence = Optional.empty();
         String info = "";
@@ -250,115 +282,308 @@ public final class CommentText {
         // The hang of the list item above, so a line indented under it, or right after it, stays inside it
         Optional<String> hang = Optional.empty();
         boolean blank = false;
-        String[] lines = text.replace("\r", "").split("\n", -1);
-        for (int index = 0; index < lines.length; index++) {
-            String line = lines[index].replace("\t", "    ");
-            if (fence.isPresent()) {
-                if (closes(line, fence.get())) {
-                    code(code, info, room, rows);
-                    code.clear();
-                    fence = Optional.empty();
-                } else {
-                    int strip = 0;
-                    while (strip < fenceIndent && strip < line.length() && line.charAt(strip) == ' ') {
-                        strip++;
-                    }
-                    code.add(line.substring(strip));
+        List<String> lines = new ArrayList<>(List.of(text.replace("\r", "").split("\n", -1)));
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index).replace("\t", "    ");
+            Matcher broken = BREAK.matcher(line);
+            if (fence.isEmpty() && broken.find()) {
+                // A line break goes on as the next line, so a list item's text stays under its item
+                lines.add(index + 1, line.substring(broken.end()));
+                line = line.substring(0, broken.start());
+                if (line.isBlank()) {
+                    continue;
                 }
-                continue;
             }
-            Matcher opened = ALERT.matcher(line.strip());
-            if (opened.matches()) {
-                alert = Optional.of(Alert.valueOf(opened.group(1).toUpperCase(Locale.ROOT)));
-                alertCode = false;
-                hang = Optional.empty();
-                rows.add(new Row(ALERT_BAR + alert.get().label(), Kind.ALERT_TITLE, alert));
-                continue;
+            if (fence.isEmpty() && !(alert.isPresent() && line.stripLeading().startsWith(">"))) {
+                Optional<String> rest = nesting.read(line, rows);
+                if (rest.isEmpty()) {
+                    hang = Optional.empty();
+                    alert = Optional.empty();
+                    continue;
+                }
+                line = rest.get();
             }
-            if (alert.isPresent()) {
-                if (line.stripLeading().startsWith(">")) {
-                    String inside = line.stripLeading().substring(1);
-                    inside = inside.startsWith(" ") ? inside.substring(1) : inside;
-                    Optional<Alert> current = alert;
-                    if (inside.strip().startsWith("```") || inside.strip().startsWith("~~~")) {
-                        alertCode = !alertCode;
-                    } else if (alertCode) {
-                        split(ALERT_BAR + "  " + inside, room)
-                                .forEach(part -> rows.add(new Row(part, Kind.ALERT, current)));
-                    } else if (inside.isBlank()) {
-                        rows.add(new Row(ALERT_BAR.strip(), Kind.ALERT, current));
+            // Rows laid out for this line go behind the margin of the blocks that hold it
+            String margin = nesting.margin();
+            int room = Math.max(4, width - CharWidth.of(margin));
+            int from = rows.size();
+            try {
+                if (fence.isPresent()) {
+                    if (closes(line, fence.get())) {
+                        code(code, info, room, rows);
+                        code.clear();
+                        fence = Optional.empty();
                     } else {
-                        rows.addAll(block(inside, ALERT_BAR, room, current, links));
+                        int strip = 0;
+                        while (strip < fenceIndent && strip < line.length() && line.charAt(strip) == ' ') {
+                            strip++;
+                        }
+                        code.add(line.substring(strip));
                     }
                     continue;
                 }
-                alert = Optional.empty();
-            }
-            Matcher matcher = FENCE.matcher(line);
-            if (matcher.matches()
-                    && !(matcher.group(1).startsWith("`") && matcher.group(2).contains("`"))) {
-                fence = Optional.of(matcher.group(1));
-                info = matcher.group(2);
-                fenceIndent = line.length() - line.stripLeading().length();
-                if (!line.startsWith(" ")) {
+                Matcher opened = ALERT.matcher(line.strip());
+                if (opened.matches()) {
+                    alert = Optional.of(Alert.valueOf(opened.group(1).toUpperCase(Locale.ROOT)));
+                    alertCode = false;
                     hang = Optional.empty();
+                    rows.add(new Row(ALERT_BAR + alert.get().label(), Kind.ALERT_TITLE, alert));
+                    continue;
                 }
-                continue;
-            }
-            if (line.isBlank()) {
-                if (!rows.isEmpty() && !rows.getLast().text().isEmpty()) {
-                    rows.add(new Row("", Kind.TEXT));
+                if (alert.isPresent()) {
+                    if (line.stripLeading().startsWith(">")) {
+                        String inside = line.stripLeading().substring(1);
+                        inside = inside.startsWith(" ") ? inside.substring(1) : inside;
+                        Optional<Alert> current = alert;
+                        if (inside.strip().startsWith("```") || inside.strip().startsWith("~~~")) {
+                            alertCode = !alertCode;
+                        } else if (alertCode) {
+                            split(ALERT_BAR + "  " + inside, room)
+                                    .forEach(part -> rows.add(new Row(part, Kind.ALERT, current)));
+                        } else if (inside.isBlank()) {
+                            rows.add(new Row(ALERT_BAR.strip(), Kind.ALERT, current));
+                        } else {
+                            rows.addAll(block(inside, ALERT_BAR, room, current, links));
+                        }
+                        continue;
+                    }
+                    alert = Optional.empty();
                 }
-                blank = true;
-                continue;
-            }
-            boolean under = hang.isPresent() && (!blank || line.startsWith("  "));
-            blank = false;
-            Optional<Item> item;
-            if ((matcher = HEADING.matcher(line.strip())).matches()) {
-                hang = Optional.empty();
-                rows.addAll(flow(matcher.group(1), "", "", room, Kind.HEADING, Optional.empty(), links));
-            } else if (RULE.matcher(line).matches()) {
-                hang = Optional.empty();
-                rows.add(new Row("─".repeat(Math.min(room, 40)), Kind.TEXT));
-            } else if (line.stripLeading().startsWith(">")) {
-                hang = Optional.empty();
-                String quoted = line.stripLeading().replaceFirst("^(>\\s?)+", "");
-                rows.addAll(flow(quoted, "│ ", "│ ", room, Kind.QUOTE, Optional.empty(), links));
-            } else if ((item = item(line)).isPresent()) {
-                hang = Optional.of(item.get().rest());
-                rows.addAll(flow(
-                        item.get().text(),
-                        item.get().first(),
-                        item.get().rest(),
-                        room,
-                        Kind.TEXT,
-                        Optional.empty(),
-                        links));
-            } else if (under) {
-                rows.addAll(flow(line.strip(), hang.get(), hang.get(), room, Kind.TEXT, Optional.empty(), links));
-            } else {
-                hang = Optional.empty();
-                // A row of badges spread over several lines reads as one, as on GitHub
-                StringBuilder paragraph = new StringBuilder(line.strip());
-                while (badges(line) && index + 1 < lines.length && badges(lines[index + 1])) {
-                    line = lines[++index];
-                    paragraph.append(' ').append(line.strip());
+                Matcher matcher = FENCE.matcher(line);
+                if (matcher.matches()
+                        && !(matcher.group(1).startsWith("`")
+                                && matcher.group(2).contains("`"))) {
+                    fence = Optional.of(matcher.group(1));
+                    info = matcher.group(2);
+                    fenceIndent = line.length() - line.stripLeading().length();
+                    if (!line.startsWith(" ")) {
+                        hang = Optional.empty();
+                    }
+                    continue;
                 }
-                rows.addAll(flow(paragraph.toString(), "", "", room, Kind.TEXT, Optional.empty(), links));
+                if (line.isBlank()) {
+                    // A summary keeps its text right under it
+                    if (!rows.isEmpty()
+                            && !rows.getLast().blank()
+                            && rows.getLast().kind() != Kind.SUMMARY) {
+                        rows.add(new Row("", Kind.TEXT));
+                    }
+                    blank = true;
+                    continue;
+                }
+                boolean under = hang.isPresent() && (!blank || line.startsWith("  "));
+                blank = false;
+                Optional<Item> item;
+                if ((matcher = HEADING.matcher(line.strip())).matches()) {
+                    hang = Optional.empty();
+                    rows.addAll(flow(matcher.group(1), "", "", room, Kind.HEADING, Optional.empty(), links));
+                } else if (RULE.matcher(line).matches()) {
+                    hang = Optional.empty();
+                    rows.add(new Row("─".repeat(Math.min(room, 40)), Kind.TEXT));
+                } else if (line.stripLeading().startsWith(">")) {
+                    hang = Optional.empty();
+                    String quoted = line.stripLeading().replaceFirst("^(>\\s?)+", "");
+                    rows.addAll(flow(quoted, "│ ", "│ ", room, Kind.QUOTE, Optional.empty(), links));
+                } else if ((item = item(line)).isPresent()) {
+                    hang = Optional.of(item.get().rest());
+                    rows.addAll(flow(
+                            item.get().text(),
+                            item.get().first(),
+                            item.get().rest(),
+                            room,
+                            Kind.TEXT,
+                            Optional.empty(),
+                            links));
+                } else if (under) {
+                    rows.addAll(flow(line.strip(), hang.get(), hang.get(), room, Kind.TEXT, Optional.empty(), links));
+                } else {
+                    hang = Optional.empty();
+                    // A row of badges spread over several lines reads as one, as on GitHub
+                    StringBuilder paragraph = new StringBuilder(line.strip());
+                    while (badges(line) && index + 1 < lines.size() && badges(lines.get(index + 1))) {
+                        line = lines.get(++index);
+                        paragraph.append(' ').append(line.strip());
+                    }
+                    rows.addAll(flow(paragraph.toString(), "", "", room, Kind.TEXT, Optional.empty(), links));
+                }
+            } finally {
+                behind(rows, from, margin);
             }
         }
         if (fence.isPresent()) {
             // An unclosed fence runs to the end of the text, as on GitHub
-            code(code, info, room, rows);
+            String margin = nesting.margin();
+            int from = rows.size();
+            code(code, info, Math.max(4, width - CharWidth.of(margin)), rows);
+            behind(rows, from, margin);
         }
-        while (!rows.isEmpty() && rows.getLast().text().isEmpty()) {
+        while (!rows.isEmpty() && rows.getLast().blank()) {
             rows.removeLast();
         }
         if (rows.isEmpty()) {
             rows.add(new Row("(no text)", Kind.TEXT));
         }
         return List.copyOf(rows);
+    }
+
+    /** Puts the rows from {@code from} on behind {@code margin}. */
+    private static void behind(List<Row> rows, int from, String margin) {
+        if (margin.isEmpty()) {
+            return;
+        }
+        for (int index = from; index < rows.size(); index++) {
+            rows.set(index, rows.get(index).behind(margin));
+        }
+    }
+
+    /**
+     * The {@code <details>} and {@code <blockquote>} blocks open at a line, as GitHub writes them in a Renovate
+     * dashboard or a long log pasted in a comment. A {@code <details>} block reads open, since a terminal cannot fold
+     * it: its summary behind {@link #DISCLOSURE}, then its text indented under it. A {@code <blockquote>} block reads
+     * behind a quote's bar. The tags themselves are dropped.
+     */
+    private static final class Nesting {
+
+        /** One block: what starts each of its rows, and whether it is a {@code <details>} block. */
+        private record Block(String prefix, boolean details) {}
+
+        private final int width;
+        private final Links links;
+        private final List<Block> blocks = new ArrayList<>();
+        /** A {@code <details>} opened whose summary has not come yet. */
+        private boolean unnamed;
+        /** The text of a summary that runs over several lines, until its closing tag. */
+        private Optional<StringBuilder> summary = Optional.empty();
+
+        Nesting(int width, Links links) {
+            this.width = width;
+            this.links = links;
+        }
+
+        /** What starts every row of the blocks open now. */
+        String margin() {
+            StringBuilder margin = new StringBuilder();
+            blocks.forEach(block -> margin.append(block.prefix()));
+            return margin.toString();
+        }
+
+        /**
+         * Takes the block tags at the start of {@code line}, adding the summary rows they show; what is left of the
+         * line to lay out, or empty when nothing is.
+         */
+        Optional<String> read(String line, List<Row> rows) {
+            String rest = line;
+            if (summary.isPresent()) {
+                Matcher end = SUMMARY_END.matcher(rest);
+                if (!end.find()) {
+                    summary.get().append(' ').append(rest.strip());
+                    return Optional.empty();
+                }
+                summary.get().append(' ').append(rest, 0, end.start());
+                summarise(summary.get().toString(), rows);
+                summary = Optional.empty();
+                rest = rest.substring(end.end());
+                if (rest.isBlank()) {
+                    return Optional.empty();
+                }
+            }
+            String stripped = rest.strip();
+            boolean tagged = false;
+            Matcher tag = HTML_BLOCK.matcher(stripped);
+            while (tag.lookingAt()) {
+                tagged = true;
+                boolean closing = !tag.group(1).isEmpty();
+                String name = tag.group(2).toLowerCase(Locale.ROOT);
+                stripped = stripped.substring(tag.end()).strip();
+                switch (name) {
+                    case "details" -> {
+                        if (closing) {
+                            close();
+                        } else {
+                            name(rows);
+                            unnamed = true;
+                        }
+                    }
+                    case "summary" -> {
+                        if (!closing) {
+                            Matcher end = SUMMARY_END.matcher(stripped);
+                            if (!end.find()) {
+                                summary = Optional.of(new StringBuilder(stripped));
+                                return Optional.empty();
+                            }
+                            summarise(stripped.substring(0, end.start()), rows);
+                            stripped = stripped.substring(end.end()).strip();
+                        }
+                    }
+                    default -> {
+                        name(rows);
+                        if (closing) {
+                            if (!blocks.isEmpty() && !blocks.getLast().details()) {
+                                blocks.removeLast();
+                            }
+                        } else {
+                            open("│ ", false);
+                        }
+                    }
+                }
+                tag = HTML_BLOCK.matcher(stripped);
+            }
+            if (tagged && stripped.isEmpty()) {
+                return Optional.empty();
+            }
+            if (!stripped.isEmpty()) {
+                name(rows);
+            }
+            return Optional.of(tagged ? stripped : rest);
+        }
+
+        /** The summary row of the {@code <details>} opened last, then the block its text goes in. */
+        private void summarise(String text, List<Row> rows) {
+            String margin = margin();
+            String plain = INLINE_TAG.matcher(text).replaceAll("").strip();
+            int room = Math.max(4, width - CharWidth.of(margin));
+            int from = rows.size();
+            rows.addAll(flow(
+                    plain.isEmpty() ? "Details" : plain,
+                    DISCLOSURE,
+                    " ".repeat(DISCLOSURE.length()),
+                    room,
+                    Kind.SUMMARY,
+                    Optional.empty(),
+                    links));
+            behind(rows, from, margin);
+            if (unnamed) {
+                unnamed = false;
+                open(" ".repeat(DISCLOSURE.length()), true);
+            }
+        }
+
+        /** A {@code <details>} with no summary reads as GitHub names it. */
+        private void name(List<Row> rows) {
+            if (unnamed) {
+                summarise("Details", rows);
+            }
+        }
+
+        /** Closes the last {@code <details>}, and any block left open inside it. */
+        private void close() {
+            if (unnamed) {
+                // An empty <details> shows nothing worth a row
+                unnamed = false;
+                return;
+            }
+            while (!blocks.isEmpty()) {
+                if (blocks.removeLast().details()) {
+                    return;
+                }
+            }
+        }
+
+        /** Opens a block, without indenting it once the margin would take half the width. */
+        private void open(String prefix, boolean details) {
+            boolean room = CharWidth.of(margin() + prefix) <= width / 2;
+            blocks.add(new Block(room ? prefix : "", details));
+        }
     }
 
     /**

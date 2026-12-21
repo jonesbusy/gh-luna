@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ DASHBOARD.md ────────────────────────────────────────────────────────────╮─╮
+│ │ DASHBOARD.md · read-only                                                 │ │
+│ │ This issue lists Renovate updates.                                       │ │
+│ │ Read the docs to learn more.                                             │ │
+╰─│                                                                          │─╯
+╭ │ Detected Dependencies                                                    │─╮
+│ │                                                                          │ │
+│ │ ▾ github-actions (1)                                                     │ │
+│ │   │ ▾ .github/workflows/ci.yml (2)                                       │ │
+╰─│   │   • actions/checkout v7.0.1                                          │─╯
+╭ │   │   • actions/setup-java v6.3.0                                        │─╮
+│ │   │                                                                      │ │
+│ │ ▾ maven (1)                                                              │ │
+│ │   │ ▾ pom.xml (2)                                                        │ │
+│ │   │   • io.quarkus.platform:quarkus-bom 4.0.2                            │ │
+│ │   │   • dev.tamboui:tamboui-bom 0.7.0                                    │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ scroll · e edit · b blame · esc close                                 │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit     ✓ 13:00
