@@ -28,6 +28,7 @@ class KeyMapTest {
         assertEquals(Command.UPSTREAM, KeyMap.actionFor(KeyEvent.ofChar('f'), KeyMap.Mode.BROWSE));
         assertEquals(Command.ASSIGN, KeyMap.actionFor(KeyEvent.ofChar('i'), KeyMap.Mode.BROWSE));
         assertEquals(Command.ASSIGNEES, KeyMap.actionFor(KeyEvent.ofChar('I'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.REVIEWERS, KeyMap.actionFor(KeyEvent.ofChar('Q'), KeyMap.Mode.BROWSE));
         assertEquals(Command.FORKS, KeyMap.actionFor(KeyEvent.ofChar('F'), KeyMap.Mode.BROWSE));
         assertEquals(Command.FORK, KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.BROWSE));
         assertEquals(Command.SHOW_INBOX, KeyMap.actionFor(KeyEvent.ofChar('N'), KeyMap.Mode.BROWSE));

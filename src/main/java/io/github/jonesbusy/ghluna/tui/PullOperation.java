@@ -64,6 +64,8 @@ public enum PullOperation {
     UNASSIGN("Unassign you", "Unassigning you", "unassigned from you"),
     /** Adds and removes the assignees changed in the assignee picker; the others stay. */
     REASSIGN("Change assignees", "Changing the assignees", "reassigned"),
+    /** Asks the users and teams ticked in the reviewer picker to review, and withdraws the unticked requests. */
+    REQUEST_REVIEWS("Change review requests", "Changing the review requests", "review requests changed"),
     /** Gives the pull request the title typed in the editor. */
     RENAME("Rename", "Renaming", "renamed"),
     /** Adds and removes the labels changed in the picker; the others stay. */
@@ -158,6 +160,7 @@ public enum PullOperation {
         return this == RENAME
                 || this == RELABEL
                 || this == REASSIGN
+                || this == REQUEST_REVIEWS
                 || this == EDIT_BODY
                 || this == COMMENT
                 || this == REACT

@@ -53,6 +53,7 @@ public final class IssuePlan {
             case REOPEN ->
                 issue.get().state() == WorkItem.State.OPEN ? Optional.of(name + " is already open") : Optional.empty();
             case PIN, UNPIN -> pinRefusal(issue.get(), operation == PullOperation.PIN);
+            case REQUEST_REVIEWS -> Optional.of("Only a pull request has reviewers");
             case LOCK, UNLOCK -> PullPlan.lockRefusal(name, issue.get().lock(), operation);
             case SUBSCRIBE, UNSUBSCRIBE ->
                 PullPlan.subscriptionRefusal(name, issue.get().subscription(), operation);

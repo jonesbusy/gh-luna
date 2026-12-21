@@ -294,7 +294,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   `(Contributor)`, `(Collaborator)`, `(Member)` or `(Owner)`. A first-time contributor stands out in the warning
   colour, so their change gets a closer look; the brackets keep it readable without colour. Nothing shows for an
   author GitHub knows no relationship for. It comes with the pull request, without another call.
-- **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes, the checks of its head
+- **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes and who is asked to review (`○ requested from`, users then teams as `org/team`), the checks of its head
   commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
   description, and every conversation comment, diff comment and review text (what a reviewer wrote with a review,
   such as Copilot's overview), so the tile counts them all. The description and the comments read as one
@@ -433,6 +433,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   as `l` does labels. It adds and removes only the logins you changed, so an assignee someone else added meanwhile
   stays. GitHub ignores a login it cannot assign without saying so: gh-luna checks its answer and reports any it left
   out.
+- **Reviewers:** `Q` (GitHub's own key for it) ticks and unticks the users and teams asked to review an open pull
+  request, among the users the repository lets be assigned (the first 1,000) and the teams GitHub lists for it, without
+  its author, whom GitHub does not let review their own pull request. A ticked name is asked to review, an unticked one
+  has its request withdrawn; requests you did not touch stay. `/` filters the list; a login, or a team of the
+  repository's owner as `org/team`, that the list lacks shows as *+ ask*, and Enter ticks it. GitHub lists the teams
+  only to those who may see them, so the picker may show users only: typing a team still asks it. gh-luna checks
+  GitHub's answer and reports a reviewer it left out. Asking someone who already reviewed asks them to review again.
 
 ## Issues
 
@@ -612,7 +619,9 @@ The full list of writes:
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, open a pull request
   that reverts a merged one (GraphQL `revertPullRequest`: a new branch and pull request on GitHub), ask Copilot
-  for a review (it uses your Copilot credits), re-run a check of the head commit, post a review comment on a line or
+  for a review (it uses your Copilot credits), ask users and teams to review it or withdraw their request
+  (`POST` or `DELETE /repos/{repo}/pulls/{number}/requested_reviewers` with `reviewers` and `team_reviewers`), re-run a
+  check of the head commit, post a review comment on a line or
   a range of its diff, or of one of its commits' (`POST /repos/{repo}/pulls/{number}/comments` with `commit_id`,
   `path`, `line` and `side`, and `start_line` and `start_side` for a range: a single comment, not a review), and edit
   or delete one of your own review comments (`PATCH` or `DELETE /repos/{repo}/pulls/comments/{id}`). Reply in a

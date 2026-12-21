@@ -37,6 +37,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
+import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
@@ -251,6 +252,12 @@ public final class AppModel {
          * Read-only.
          */
         record LoadAssignees(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * The users and teams a review can be asked of, for the reviewer picker, reported through {@link #onReviewers}
+         * with the pull request's {@code author}, whom the picker leaves out.
+         */
+        record LoadReviewers(long requestId, RepoRef repo, String author) implements Effect {}
 
         /**
          * The reactions on the description of #{@code number}, or on the comment {@code commentNodeId}, reported
@@ -977,6 +984,10 @@ public final class AppModel {
             mouseReleased = !mouseReleased;
             return new Effect.MouseCapture(!mouseReleased);
         }
+        // Q asks for reviewers on a pull request, and quits as q everywhere else
+        if (command == Command.REVIEWERS && !reviewersKey()) {
+            command = Command.QUIT;
+        }
         if (state.quitAsked()) {
             return quitCommand(command);
         }
@@ -1192,6 +1203,7 @@ public final class AppModel {
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
+            case REVIEWERS -> openReviewers();
             case HISTORY -> onOverview() && !state.helpVisible() ? openHistory() : editLabels();
             case VIEW_DIFF ->
                 state.screen() == Screen.PICKER
@@ -1844,8 +1856,7 @@ public final class AppModel {
                             : setPopup(Optional.of(labels.withFilter(
                                     filter.substring(0, filter.offsetByCodePoints(filter.length(), -1)))));
                 case CLOSE_OVERLAY -> setPopup(Optional.of(labels.withFilter("").typing(false)));
-                case OPEN ->
-                    labels.onNew() ? proposeLabelCreation(labels) : setPopup(Optional.of(labels.typing(false)));
+                case OPEN -> labels.onNew() ? typedName(labels) : setPopup(Optional.of(labels.typing(false)));
                 case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
                 case MOVE_DOWN -> setPopup(Optional.of(labels.moved(1)));
                 case PAGE_UP -> setPopup(Optional.of(labels.moved(-page)));
@@ -1862,13 +1873,13 @@ public final class AppModel {
             case HOME -> setPopup(Optional.of(labels.moved(-FAR)));
             case END -> setPopup(Optional.of(labels.moved(FAR)));
             case MARK -> setPopup(Optional.of(labels.toggled()));
-            case START_FILTER -> labels.editsRepository() ? setPopup(Optional.of(labels.typing(true))) : Effect.NONE;
+            case START_FILTER -> labels.findable() ? setPopup(Optional.of(labels.typing(true))) : Effect.NONE;
             case DELETE -> labels.editsRepository() ? proposeLabelDeletion(labels) : Effect.NONE;
             case CLOSE_OVERLAY ->
                 filter.isEmpty() ? setPopup(Optional.empty()) : setPopup(Optional.of(labels.withFilter("")));
             case OPEN -> {
                 if (labels.onNew()) {
-                    yield proposeLabelCreation(labels);
+                    yield typedName(labels);
                 }
                 yield labels.available().isEmpty()
                         ? setPopup(Optional.empty())
@@ -1879,6 +1890,22 @@ public final class AppModel {
             }
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * Enter on a name the picker lacks: a label is proposed for creation in the repository; a reviewer joins the picker,
+     * ticked, as long as a team is one of the repository's owner, the only teams GitHub asks.
+     */
+    private Effect typedName(PullPopup.Labels labels) {
+        if (labels.picking() == Picking.LABELS) {
+            return proposeLabelCreation(labels);
+        }
+        String name = labels.newName().orElseThrow();
+        String owner = state.open().repo().owner();
+        if (Reviewers.isTeam(name) && !name.substring(0, name.indexOf('/')).equalsIgnoreCase(owner)) {
+            return setPopup(Optional.of(labels.refused("Only a team of " + owner + " can review here")));
+        }
+        return setPopup(Optional.of(labels.withTyped(name)));
     }
 
     private Effect proposeLabelCreation(PullPopup.Labels labels) {
@@ -3475,6 +3502,39 @@ public final class AppModel {
         });
     }
 
+    /**
+     * Whether Q opens the reviewer picker: on a pull request with nothing over it. Anywhere else, Q quits as q does, so
+     * the screens never see it.
+     */
+    private boolean reviewersKey() {
+        return state.screen() == Screen.REPOSITORY
+                && pullOpen()
+                && !state.helpVisible()
+                && !state.quitAsked()
+                && state.detailPopup().isEmpty()
+                && state.open().work().pull().orElseThrow().proposed().isEmpty();
+    }
+
+    /**
+     * The key Q: the reviewer picker, with the users and teams asked ticked while those who can be asked are read. Only an
+     * open pull request asks for reviews.
+     */
+    private Effect openReviewers() {
+        return openEditor(item -> {
+            PullScreen pull = state.open().work().pull().orElseThrow();
+            Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.REQUEST_REVIEWS);
+            if (refusal.isPresent()) {
+                updatePull(current -> current.withNote(Optional.of(new Note(false, refusal.get()))));
+                return Effect.NONE;
+            }
+            PullRequest head = pull.head().orElseThrow();
+            long id = nextId();
+            updatePull(current -> current.withPopup(
+                    Optional.of(PullPopup.Labels.loading(Picking.REVIEWERS, id, head.reviewRequests()))));
+            return new Effect.LoadReviewers(id, state.open().repo(), head.author());
+        });
+    }
+
     /** An editor opens once the pull request or issue is on screen, and not while a change runs. */
     private Effect openEditor(Function<Editable, Effect> open) {
         Optional<Editable> item = editable();
@@ -3541,6 +3601,24 @@ public final class AppModel {
     public void onAssignees(long requestId, List<String> logins) {
         updateLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
         updateBulkLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
+    }
+
+    /**
+     * The users and teams who can be asked to review, for the reviewer picker that asked for them. The author is left
+     * out: GitHub does not let them review their own pull request.
+     */
+    public void onReviewers(long requestId, String author, List<String> names) {
+        updateLabels(
+                requestId,
+                picker -> picker.withAvailable(
+                        names.stream()
+                                .filter(name -> !name.equalsIgnoreCase(author))
+                                .toList(),
+                        Map.of()));
+    }
+
+    public void onReviewersFailure(long requestId, String message) {
+        updateLabels(requestId, picker -> picker.withFailure("Cannot read who can review: " + message));
     }
 
     public void onAssigneesFailure(long requestId, String message) {
@@ -9548,6 +9626,8 @@ public final class AppModel {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists keep each item's assignees, which the assignee picker starts from
             case REASSIGN -> new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
+            // The head lists who is asked to review
+            case REQUEST_REVIEWS -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
             case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE, WITHDRAW_REVIEW -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
@@ -9628,6 +9708,7 @@ public final class AppModel {
                     ASSIGN,
                     UNASSIGN,
                     REASSIGN,
+                    REQUEST_REVIEWS,
                     RENAME,
                     RELABEL,
                     EDIT_BODY,

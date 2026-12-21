@@ -382,14 +382,54 @@ public sealed interface PullPopup {
                     .toList();
         }
 
-        /** The name typed, when it can be a new label: no label of the repository has it, whatever its case. */
+        /** Whether {@code /} types a filter: in the label picker and the reviewer picker, once read. */
+        boolean findable() {
+            return picking != Picking.ASSIGNEES && available.isPresent();
+        }
+
+        /**
+         * The name typed, when the picker lacks it, whatever its case: a new label, or in the reviewer picker a login or
+         * a team as {@code org/slug} that GitHub did not list.
+         */
         Optional<String> newName() {
             String name = filter.strip();
-            if (!editsRepository() || name.isEmpty() || name.length() > PullClient.LABEL_NAME_LIMIT) {
+            if (!findable() || name.isEmpty()) {
+                return Optional.empty();
+            }
+            boolean fits = picking == Picking.LABELS
+                    ? name.length() <= PullClient.LABEL_NAME_LIMIT
+                    : REVIEWER.matcher(name).matches();
+            if (!fits) {
                 return Optional.empty();
             }
             boolean taken = available.get().stream().anyMatch(label -> label.equalsIgnoreCase(name));
             return taken ? Optional.empty() : Optional.of(name);
+        }
+
+        /** A GitHub login, or a team as {@code org/slug}. */
+        private static final Pattern REVIEWER =
+                Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}(/[A-Za-z0-9][A-Za-z0-9._-]*)?");
+
+        /**
+         * The name typed joins the reviewers, ticked, the filter is cleared and the cursor is on it: Enter then asks it as
+         * any other ticked name.
+         */
+        Labels withTyped(String name) {
+            Set<String> all = new LinkedHashSet<>(available.orElse(List.of()));
+            all.add(name);
+            Set<String> ticked = new LinkedHashSet<>(chosen);
+            ticked.add(name);
+            List<String> next = sorted(all);
+            return with(
+                    Optional.of(next),
+                    ticked,
+                    next.indexOf(name),
+                    colors,
+                    "",
+                    false,
+                    proposed,
+                    running,
+                    Optional.empty());
         }
 
         /** The names shown, then the new label when one is offered. */

@@ -4,10 +4,14 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.util.List;
 import java.util.Optional;
 
-/** What a picker ticks: the labels of a pull request or an issue ({@code l}), or its assignees ({@code I}). */
+/**
+ * What a picker ticks: the labels of a pull request or an issue ({@code l}), its assignees ({@code I}), or the users and
+ * teams asked to review a pull request ({@code Q}).
+ */
 public enum Picking {
     LABELS("labels", "label", PullOperation.RELABEL),
-    ASSIGNEES("assignees", "assignee", PullOperation.REASSIGN);
+    ASSIGNEES("assignees", "assignee", PullOperation.REASSIGN),
+    REVIEWERS("reviewers", "reviewer", PullOperation.REQUEST_REVIEWS);
 
     private final String plural;
     private final String singular;
@@ -39,17 +43,26 @@ public enum Picking {
         return switch (operation) {
             case RELABEL -> Optional.of(LABELS);
             case REASSIGN -> Optional.of(ASSIGNEES);
+            case REQUEST_REVIEWS -> Optional.of(REVIEWERS);
             default -> Optional.empty();
         };
     }
 
-    /** What the item has of it now, as the list read it. */
+    /** What the item has of it now, as the list read it. A list does not read the review requests. */
     List<String> of(WorkItem item) {
-        return this == LABELS ? item.labels() : item.assignees();
+        return switch (this) {
+            case LABELS -> item.labels();
+            case ASSIGNEES -> item.assignees();
+            case REVIEWERS -> List.of();
+        };
     }
 
     /** The change that adds {@code added} and removes {@code removed}, the others staying. */
     PullChange change(List<String> added, List<String> removed) {
-        return this == LABELS ? new PullChange.Labels(added, removed) : new PullChange.Assignees(added, removed);
+        return switch (this) {
+            case LABELS -> new PullChange.Labels(added, removed);
+            case ASSIGNEES -> new PullChange.Assignees(added, removed);
+            case REVIEWERS -> new PullChange.Reviewers(added, removed);
+        };
     }
 }

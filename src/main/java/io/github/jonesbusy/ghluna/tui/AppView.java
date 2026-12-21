@@ -55,6 +55,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
+import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
@@ -2653,7 +2654,7 @@ public final class AppView {
                 Span.styled(status.symbol() + " " + status.text(), toneStyle(status.tone())));
     }
 
-    /** Who approved and who asked for changes, once the reviews arrive. */
+    /** Who approved, who asked for changes and who is asked to review, once the reviews arrive. */
     private Line reviewLine(PullScreen pull) {
         if (pull.reviews().isEmpty()) {
             return pull.failure(PullScreen.Part.REVIEWS)
@@ -2676,6 +2677,13 @@ public final class AppView {
             parts.add(Span.styled(
                     "✗ changes requested by " + String.join(", ", reviews.changesRequestedBy()),
                     toneStyle(PullPlan.Tone.WARNING)));
+        }
+        List<String> requested = pull.head().map(PullRequest::reviewRequests).orElse(List.of());
+        if (!requested.isEmpty()) {
+            if (!parts.isEmpty()) {
+                parts.add(Span.raw("   "));
+            }
+            parts.add(Span.styled("○ requested from " + String.join(", ", requested), theme.label()));
         }
         if (parts.isEmpty()) {
             parts.add(Span.raw("none yet"));
@@ -2717,22 +2725,27 @@ public final class AppView {
                         PullPlan.refusal(detail, PullOperation.REVERT).isEmpty());
         return linkedHints(
                 pull,
-                KeyMap.pullHints(
-                        offers,
-                        pull.fromDashboard(),
-                        !pull.conversation().isEmpty(),
-                        idle && pull.head().isPresent(),
-                        idle && replyable(pull),
-                        idle && manageable(pull),
+                KeyMap.withReviewers(
+                        KeyMap.pullHints(
+                                offers,
+                                pull.fromDashboard(),
+                                !pull.conversation().isEmpty(),
+                                idle && pull.head().isPresent(),
+                                idle && replyable(pull),
+                                idle && manageable(pull),
+                                idle
+                                        && pull.reviews().isPresent()
+                                        && PullPlan.refusal(detail, PullOperation.COPILOT_REVIEW)
+                                                .isEmpty(),
+                                Optional.of(PullPlan.draftToggle(detail))
+                                        .filter(operation -> idle
+                                                && PullPlan.refusal(detail, operation)
+                                                        .isEmpty()),
+                                idle && PullPlan.updateOffer(detail),
+                                idle && PullPlan.deleteBranchOffer(detail)),
                         idle
-                                && pull.reviews().isPresent()
-                                && PullPlan.refusal(detail, PullOperation.COPILOT_REVIEW)
-                                        .isEmpty(),
-                        Optional.of(PullPlan.draftToggle(detail))
-                                .filter(operation -> idle
-                                        && PullPlan.refusal(detail, operation).isEmpty()),
-                        idle && PullPlan.updateOffer(detail),
-                        idle && PullPlan.deleteBranchOffer(detail)));
+                                && PullPlan.refusal(detail, PullOperation.REQUEST_REVIEWS)
+                                        .isEmpty()));
     }
 
     /**
@@ -3501,6 +3514,7 @@ public final class AppView {
                     REVERT,
                     APPROVE_RUNS,
                     RERUN_CHECK,
+                    REQUEST_REVIEWS,
                     RELATE -> proposal.operation().label() + " on " + pulls + "?";
         };
     }
@@ -6983,26 +6997,40 @@ public final class AppView {
                 Span.styled(padLeft(age(commit.authoredAt(), now), 4) + " ", theme.label()));
     }
 
-    /** The heading of a picker: "Labels" or "Assignees". */
+    /** The heading of a picker: "Labels", "Assignees" or "Reviewers". */
     private static String pickerHeading(Picking picking) {
-        return picking == Picking.LABELS ? "Labels" : "Assignees";
+        return switch (picking) {
+            case LABELS -> "Labels";
+            case ASSIGNEES -> "Assignees";
+            case REVIEWERS -> "Reviewers";
+        };
     }
 
     /** What a picker says while GitHub is asked. */
     private static String pickerAsking(Picking picking) {
-        return picking == Picking.LABELS ? "Asking GitHub for the labels" : "Asking GitHub who can be assigned";
+        return switch (picking) {
+            case LABELS -> "Asking GitHub for the labels";
+            case ASSIGNEES -> "Asking GitHub who can be assigned";
+            case REVIEWERS -> "Asking GitHub who can review";
+        };
     }
 
     /** What a picker says when there is nothing to choose from. */
     private static String pickerEmpty(Picking picking) {
-        return picking == Picking.LABELS
-                ? " This repository has no labels."
-                : " Nobody can be assigned in this repository.";
+        return switch (picking) {
+            case LABELS -> " This repository has no labels.";
+            case ASSIGNEES -> " Nobody can be assigned in this repository.";
+            case REVIEWERS -> " Nobody else can review in this repository.";
+        };
     }
 
-    /** A label keeps GitHub's colour; a login is plain. */
+    /** A label keeps GitHub's colour, a team is a reference; a login is plain. */
     private Style pickedStyle(Picking picking, Map<String, Integer> colors, String name) {
-        return picking == Picking.LABELS ? theme.labelColor(Optional.ofNullable(colors.get(name))) : Style.EMPTY;
+        return switch (picking) {
+            case LABELS -> theme.labelColor(Optional.ofNullable(colors.get(name)));
+            case ASSIGNEES -> Style.EMPTY;
+            case REVIEWERS -> Reviewers.isTeam(name) ? referenceStyle() : Style.EMPTY;
+        };
     }
 
     /**
@@ -7019,7 +7047,7 @@ public final class AppView {
         boolean filtered = labels.typing() || !labels.filter().isEmpty();
         if (filtered) {
             rows.add(lineElement(Line.from(
-                    Span.styled(" label  ", theme.label()),
+                    Span.styled(" " + labels.picking().singular() + "  ", theme.label()),
                     Span.styled(
                             labels.filter() + (labels.typing() ? "▏" : ""),
                             Style.EMPTY.fg(theme.accent()).bold()))));
@@ -7033,7 +7061,7 @@ public final class AppView {
         } else if (labels.available().get().isEmpty() && labels.rows() == 0) {
             rows.add(lineElement(line(pickerEmpty(labels.picking()), theme.label())));
         } else if (labels.rows() == 0) {
-            rows.add(lineElement(line(" No label matches.", theme.label())));
+            rows.add(lineElement(line(" No " + labels.picking().singular() + " matches.", theme.label())));
         } else {
             List<Line> lines = new ArrayList<>();
             List<String> names = labels.shown();
@@ -7057,7 +7085,9 @@ public final class AppView {
                     .ifPresent(name -> lines.add(selectable(
                             List.of(
                                     marker(labels.onNew()),
-                                    Span.styled("+ create label ", Style.EMPTY.fg(theme.success())),
+                                    Span.styled(
+                                            labels.picking() == Picking.LABELS ? "+ create label " : "+ ask ",
+                                            Style.EMPTY.fg(theme.success())),
                                     Span.styled(fit(name, Math.max(4, inner - 17)), Style.EMPTY.bold())),
                             labels.onNew(),
                             inner)));
@@ -7072,7 +7102,9 @@ public final class AppView {
         rows.add(lineElement(line(
                 labels.editsRepository()
                         ? " space tick · / find or new · enter done · esc cancel"
-                        : " space tick · enter done · esc cancel",
+                        : labels.findable()
+                                ? " space tick · / find or type · enter done · esc cancel"
+                                : " space tick · enter done · esc cancel",
                 theme.label())));
         return dialog(" Edit " + labels.picking().plural() + " ", rows.toArray(Element[]::new))
                 .rounded()

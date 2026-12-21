@@ -99,8 +99,10 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -534,6 +536,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-delete-label").start(() -> deleteLabel(delete));
             case AppModel.Effect.LoadAssignees load ->
                 Thread.ofVirtual().name("gh-luna-assignees").start(() -> loadAssignees(load));
+            case AppModel.Effect.LoadReviewers load ->
+                Thread.ofVirtual().name("gh-luna-reviewers").start(() -> loadReviewers(load));
             case AppModel.Effect.LoadReactions load ->
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.LoadDiff load -> {
@@ -1497,6 +1501,22 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    /** The users who can be assigned, then the repository's teams, read side by side. */
+    private void loadReviewers(AppModel.Effect.LoadReviewers load) {
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<List<String>> users = pool.submit(() -> pulls.assignable(load.repo()));
+            Future<List<String>> teams = pool.submit(() -> pulls.reviewerTeams(load.repo()));
+            List<String> names = new ArrayList<>(users.get());
+            names.addAll(teams.get());
+            post(() -> model.onReviewers(load.requestId(), load.author(), names));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | RuntimeException failure) {
+            String message = messageOf(failure instanceof ExecutionException wrapped ? wrapped.getCause() : failure);
+            post(() -> model.onReviewersFailure(load.requestId(), message));
+        }
+    }
+
     private void loadReactions(AppModel.Effect.LoadReactions load) {
         try {
             Reactions reactions = pulls.reactions(load.repo(), load.number(), load.commentNodeId());
@@ -2435,6 +2455,13 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.react(reactions.subjectId(), reactions.added(), reactions.removed());
                 yield "Changed your reactions on " + reactions.target() + " on #" + number;
             }
+            case REQUEST_REVIEWS -> {
+                if (!(change.orElse(null) instanceof PullChange.Reviewers reviewers)) {
+                    throw new IllegalStateException("No reviewer chosen on #" + number);
+                }
+                pulls.requestReviews(repo, number, reviewers.added(), reviewers.removed());
+                yield "Changed who is asked to review #" + number;
+            }
             case RENAME, RELABEL, REASSIGN, EDIT_BODY -> {
                 PullChange edit =
                         change.orElseThrow(() -> new IllegalStateException("Nothing to change on #" + number));
@@ -2478,6 +2505,8 @@ public final class GhLunaApp extends ToolkitApp {
                         throw new IllegalStateException("Re-running a check is not an edit");
                     case PullChange.Relate ignored -> throw new IllegalStateException("A relationship is not an edit");
                     case PullChange.Lock ignored -> throw new IllegalStateException("A lock is not an edit");
+                    case PullChange.Reviewers ignored ->
+                        throw new IllegalStateException("A review request is not an edit");
                 };
             }
             case APPROVE,
@@ -2684,6 +2713,7 @@ public final class GhLunaApp extends ToolkitApp {
                         ASSIGN,
                         UNASSIGN,
                         REASSIGN,
+                        REQUEST_REVIEWS,
                         RENAME,
                         RELABEL,
                         EDIT_BODY,

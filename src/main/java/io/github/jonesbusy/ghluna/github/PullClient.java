@@ -664,6 +664,72 @@ public class PullClient {
         }
     }
 
+    /**
+     * Blocking. The teams with access to the repository, as {@code org/slug}, the first {@link #ASSIGNEE_PAGES} pages:
+     * the teams a review can be asked of. A repository of a user has none, and GitHub lists them only to those who may
+     * see them: either way the answer is empty, not a failure.
+     */
+    public List<String> reviewerTeams(RepoRef repo) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/teams";
+        // One team tells whether GitHub lists them to this user at all, before every page is asked
+        GitHubHttp.Response probe = http.exchange(
+                http.token(), "GET", path + "?per_page=1", Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (probe.status() == 403 || probe.status() == 404) {
+            return List.of();
+        }
+        if (!probe.ok()) {
+            throw GitHubHttp.failure(probe, path);
+        }
+        if (probe.json().isEmpty()) {
+            return List.of();
+        }
+        JsonNode teams = http.every(path, PAGE_LIMIT, ASSIGNEE_PAGES);
+        List<String> names = new ArrayList<>();
+        teams.forEach(team -> {
+            String slug = text(team, "slug");
+            if (!slug.isEmpty()) {
+                names.add(Reviewers.team(repo.owner(), slug));
+            }
+        });
+        return names;
+    }
+
+    /**
+     * Blocking. Asks {@code added} to review a pull request and withdraws the request of {@code removed}: logins, and
+     * teams as {@code org/slug}. Requests not named stay. GitHub may leave out a reviewer it cannot ask without an error,
+     * so the answer is checked for each one.
+     */
+    public void requestReviews(RepoRef repo, int number, List<String> added, List<String> removed) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/pulls/" + number + "/requested_reviewers";
+        if (!added.isEmpty()) {
+            JsonNode reply = send("POST", path, reviewersBody(added));
+            List<String> asked = reviewRequests(repo, reply);
+            List<String> refused = added.stream()
+                    .filter(name -> asked.stream().noneMatch(name::equalsIgnoreCase))
+                    .toList();
+            if (!refused.isEmpty()) {
+                throw new IOException("GitHub did not ask " + String.join(", ", refused) + " to review #" + number);
+            }
+        }
+        if (!removed.isEmpty()) {
+            JsonNode reply = send("DELETE", path, reviewersBody(removed));
+            List<String> asked = reviewRequests(repo, reply);
+            List<String> kept = removed.stream()
+                    .filter(name -> asked.stream().anyMatch(name::equalsIgnoreCase))
+                    .toList();
+            if (!kept.isEmpty()) {
+                throw new IOException("GitHub still asks " + String.join(", ", kept) + " to review #" + number);
+            }
+        }
+    }
+
+    private static ObjectNode reviewersBody(List<String> names) {
+        ObjectNode body = JSON.createObjectNode();
+        Reviewers.users(names).forEach(body.putArray("reviewers")::add);
+        Reviewers.teamSlugs(names).forEach(body.putArray("team_reviewers")::add);
+        return body;
+    }
+
     /** The token's user, asked once per token. */
     private String login() throws IOException {
         Token token = http.token();
@@ -2388,7 +2454,29 @@ public class PullClient {
                 colors(node.path("labels")),
                 MergeMethod.ofApi(node.path("auto_merge").path("merge_method").asText("")),
                 MergeSettings.UNKNOWN);
-        return pull.withLock(lock(node)).withAssociation(Association.of(text(node, "author_association")));
+        return pull.withLock(lock(node))
+                .withAssociation(Association.of(text(node, "author_association")))
+                .withReviewRequests(reviewRequests(repo, node));
+    }
+
+    /**
+     * The users, then the teams, a pull request asks to review it, as REST lists them on the pull request or on its
+     * {@code requested_reviewers}. A team belongs to the repository's owner.
+     */
+    static List<String> reviewRequests(RepoRef repo, JsonNode node) {
+        List<String> names = new ArrayList<>(logins(
+                node.path("requested_reviewers").isMissingNode()
+                        ? node.path("users")
+                        : node.path("requested_reviewers")));
+        JsonNode teams =
+                node.path("requested_teams").isMissingNode() ? node.path("teams") : node.path("requested_teams");
+        teams.forEach(team -> {
+            String slug = text(team, "slug");
+            if (!slug.isEmpty()) {
+                names.add(Reviewers.team(repo.owner(), slug));
+            }
+        });
+        return names;
     }
 
     /** GitHub's colour of each label, by name: six hex digits without a hash. A label without one is left out. */
