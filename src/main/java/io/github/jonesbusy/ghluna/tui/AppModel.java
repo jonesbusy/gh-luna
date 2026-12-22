@@ -11624,9 +11624,9 @@ public final class AppModel {
         };
     }
 
-    /** The text without its last character, a whole code point so an emoji goes at once. Not empty. */
+    /** The text without its last character, a whole code point so an emoji goes at once. Empty stays empty. */
     static String withoutLast(String text) {
-        return text.substring(0, text.offsetByCodePoints(text.length(), -1));
+        return text.isEmpty() ? text : text.substring(0, text.offsetByCodePoints(text.length(), -1));
     }
 
     /**
@@ -12142,8 +12142,7 @@ public final class AppModel {
                     case BACKSPACE ->
                         delete.typed().isEmpty()
                                 ? Effect.NONE
-                                : setRepoAction(Optional.of(delete.withTyped(delete.typed()
-                                        .substring(0, delete.typed().length() - 1))));
+                                : setRepoAction(Optional.of(delete.withTyped(withoutLast(delete.typed()))));
                     case CLOSE_OVERLAY -> setRepoAction(Optional.empty());
                     case OPEN -> {
                         if (!delete.confirmed()) {
@@ -12168,8 +12167,7 @@ public final class AppModel {
         return switch (command) {
             case BACKSPACE ->
                 bulk.typing() && !bulk.typed().isEmpty()
-                        ? setRepoAction(Optional.of(bulk.withTyped(
-                                bulk.typed().substring(0, bulk.typed().length() - 1))))
+                        ? setRepoAction(Optional.of(bulk.withTyped(withoutLast(bulk.typed()))))
                         : Effect.NONE;
             case COMPLETE, NEXT_TAB ->
                 !bulk.waitingForChecks() && bulk.blockedCount() > 0

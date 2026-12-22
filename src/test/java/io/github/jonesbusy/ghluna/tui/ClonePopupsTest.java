@@ -251,6 +251,46 @@ class ClonePopupsTest {
     }
 
     @Test
+    void backspaceInAnEmptyLineOfAClonePopupErasesNothing() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));
+        model.onWorktrees(read.requestId(), List.of(), List.of("main"));
+        model.update(Command.APPROVE);
+        assertEquals(Effect.NONE, model.update(Command.BACKSPACE));
+        type(model, "a\uD83D\uDE80");
+        model.update(Command.BACKSPACE);
+        model.update(Command.BACKSPACE);
+        model.update(Command.BACKSPACE);
+        RepoPopup.LineInput branch =
+                popup(model, RepoPopup.Worktrees.class).list().input().orElseThrow();
+        assertEquals("", branch.value(0), "the emoji goes in one press, then the letter, then nothing");
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+
+        AppModel stashing = withChanges();
+        read = assertInstanceOf(Effect.ReadClone.class, stashing.update(Command.LOCK));
+        stashing.onStashes(read.requestId(), List.of());
+        stashing.update(Command.OPEN);
+        stashing.update(Command.BACKSPACE);
+        assertEquals(
+                "",
+                popup(stashing, RepoPopup.Stashes.class)
+                        .list()
+                        .input()
+                        .orElseThrow()
+                        .value(0));
+
+        AppModel adding = CloneFixtures.insideAClone(remotes(CloneFixtures.clean(), Set.of(), ORIGIN));
+        read = assertInstanceOf(Effect.ReadClone.class, adding.update(Command.REMOTES));
+        adding.onRemotes(read.requestId(), List.of());
+        adding.update(Command.APPROVE);
+        adding.update(Command.BACKSPACE);
+        adding.update(Command.COMPLETE);
+        adding.update(Command.BACKSPACE);
+        assertTrue(popup(adding, RepoPopup.Remotes.class).list().input().isPresent());
+    }
+
+    @Test
     void aWorktreeIsAddedBesideTheMainOneOpenedAndRemoved() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));
