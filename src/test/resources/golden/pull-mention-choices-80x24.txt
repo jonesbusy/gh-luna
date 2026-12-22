@@ -19,6 +19,6 @@
 │ │ ───────────────────────────────────────────────────────────────────────  │ │
 ╰─│ @dave  in the conversation                                               │─╯
   │ @dan  can be assigned                                                    │
-  │ ctrl+s done, then enter to post · enter new line · esc cancel            │
+  │ ctrl+s done, then enter to post · ctrl+p preview · esc cancel            │
   ╰──────────────────────────────────────────────────────────────────────────╯
   enter  pick  ↑↓  choose  ctrl+s  done  esc  close list                ✓ 13:00

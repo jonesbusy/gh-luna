@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,7 +94,7 @@ class CompletionTest {
         model.update(Command.OPEN);
         assertEquals("Thanks @carol ", compose(model).edit().text());
         assertTrue(model.state().completionOffer().isEmpty());
-        assertEquals(KeyMap.COMPOSE_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.COMMENT_COMPOSE_HINTS, AppView.hintsFor(model.state()));
 
         assertEquals(Effect.NONE, type(model, "and @"), "the users are read once per editor");
         assertTrue(labels(model).contains("@carol"));
@@ -214,6 +215,52 @@ class CompletionTest {
                 PullFixtures.comment("dave", "new", "2026-12-12T09:00:00Z"),
                 PullFixtures.comment("erin", "old", "2026-12-02T09:00:00Z"));
         assertEquals(List.of("dave", "erin", "alice"), Completion.participants(conversation));
+    }
+
+    @Test
+    void thePreviewOffersNothingAndEscGoesBackToTheSourceWithTheChoices() {
+        AppModel model = composing();
+        type(model, "Thanks @");
+        assertTrue(model.state().completionOffer().isPresent());
+        model.update(Command.PREVIEW);
+        assertTrue(compose(model).previewing());
+        assertEquals(Optional.empty(), model.state().completionOffer());
+        assertEquals(KeyMap.PREVIEW_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(compose(model).previewing());
+        assertEquals("@dave", labels(model).getFirst());
+    }
+
+    @Test
+    void yourOwnCommentIsEditedWithTheSameChoices() {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(
+                        new Comment(
+                                "octocat",
+                                Instant.parse("2026-12-13T09:00:00Z"),
+                                "Done",
+                                false,
+                                11,
+                                "IC_a",
+                                Comment.Moderation.UNKNOWN),
+                        PullFixtures.comment("dave", "Why a loop?", "2026-12-12T09:00:00Z")),
+                List.of()));
+        model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.EDIT_TITLE);
+        PullPopup.Body body = (PullPopup.Body) model.state().detailPopup().orElseThrow();
+        assertTrue(body.comment().isPresent());
+        model.update(Command.END);
+        assertInstanceOf(Effect.LoadAssignees.class, type(model, " @d"));
+        assertEquals("@dave", labels(model).getFirst());
+        model.update(Command.OPEN);
+        assertEquals(
+                "Done @dave ",
+                ((PullPopup.Body) model.state().detailPopup().orElseThrow())
+                        .edit()
+                        .text());
     }
 
     private static TextEdit atEnd(String text) {
