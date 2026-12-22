@@ -2252,7 +2252,8 @@ public final class AppView {
 
     /**
      * The cursor marker and a plus for a marked thread, a dot for an unread one, what it is about, its number and title,
-     * why it is there, its repository and age.
+     * why it is there, its repository and age. An unread title is bold; a read row steps back whole, its age too, so
+     * the two read apart at a glance, with or without colour.
      */
     private Line inboxRow(Notification thread, boolean selected, boolean marked, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
@@ -2272,12 +2273,14 @@ public final class AppView {
                 Span.styled(pad(number, NUMBER_WIDTH + overflow), theme.label()),
                 Span.styled(
                         fit(thread.title(), Math.max(1, titleWidth - 1 - overflow)) + " ",
-                        thread.unread() ? Style.EMPTY.bold() : Style.EMPTY)));
+                        thread.unread() ? Style.EMPTY.bold() : theme.label())));
         if (reasonWidth > 0) {
             spans.add(Span.styled(pad(fit(thread.reasonWord(), reasonWidth - 1), reasonWidth), theme.label()));
         }
         spans.add(Span.styled(fit(thread.repo().fullName(), repoWidth - 1) + " ", theme.label()));
-        spans.add(Span.styled(padLeft(age(thread.updatedAt(), now), AGE_WIDTH), ageStyle(thread.updatedAt(), now)));
+        spans.add(Span.styled(
+                padLeft(age(thread.updatedAt(), now), AGE_WIDTH),
+                thread.unread() ? ageStyle(thread.updatedAt(), now) : theme.label()));
         return selectable(spans, selected, inner);
     }
 
