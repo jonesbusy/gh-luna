@@ -147,6 +147,9 @@ public final class GhLunaApp extends ToolkitApp {
     /** The file handed to the editor: set before the screen stops, cleared once it is back. */
     private volatile AppModel.Effect.EditFile editing;
 
+    /** The real path of the file handed to the editor, checked to stay inside the clone. */
+    private volatile Path editingFile;
+
     /** Results that came back while the editor had the terminal, run once the screen is back. */
     private final Queue<Runnable> held = new ConcurrentLinkedQueue<>();
 
@@ -237,7 +240,7 @@ public final class GhLunaApp extends ToolkitApp {
             if (edit == null) {
                 return;
             }
-            editorFailure = editor.edit(edit.checkout().resolve(edit.path()), edit.checkout());
+            editorFailure = editor.edit(editingFile, edit.checkout());
         }
     }
 
@@ -529,6 +532,14 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.CountLostCommits count ->
                 Thread.ofVirtual().name("gh-luna-lost-commits").start(() -> countLostCommits(count));
             case AppModel.Effect.EditFile edit -> {
+                try {
+                    // A link committed in the repository could point the editor at the user's own files
+                    editingFile = CloneFiles.editable(edit.checkout(), edit.path());
+                } catch (IOException | RuntimeException refused) {
+                    String message = messageOf(refused);
+                    post(() -> run(model.onEdited(edit.checkout(), edit.path(), Optional.of(message))));
+                    return;
+                }
                 editing = edit;
                 quit();
             }
