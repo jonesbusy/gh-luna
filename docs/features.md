@@ -366,7 +366,8 @@ the background.
   repository's default branch is never offered, and the branch checked out can only go on a remote. Neither can a
   branch another worktree holds, since git refuses it: the popup gives the `git worktree remove` command that frees
   it. A remote branch goes first: when the remote refuses, the local branch stays.
-  One branch that fails does not stop the others, and the note says which are left. The picker opens again
+  The remote branches are deleted side by side, up to eight at once. One branch that fails does not stop the others,
+  and the note says which are left. The picker opens again
   afterwards.
 - **Stashes:** `z` lists the clone's stashes, newest first, each with the branch it was made on, its message and its
   age. When the clone has changes, the first row stashes them (`git stash push`): type a message or none, and `Tab`
