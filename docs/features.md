@@ -244,7 +244,9 @@ the background.
   or not, carries a letter: `A` added, `U` untracked, `M` modified, `D` deleted (still listed), `R` renamed and `C` in
   conflict. A folder that holds a changed file carries a `•`. Enter on a file shows it, read-only, with syntax
   colours for common languages; files over 1 MB, binary files and files that are not UTF-8 are not shown. `e` opens
-  the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits. `v` shows the
+  the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits. A link committed
+  in the repository is followed only inside the clone: neither the viewer nor the editor opens a link (or a file under
+  a linked folder) whose target is outside the clone, missing, or in `.git`, and the note names the target. `v` shows the
   diff of the clone against its last commit, staged or not, then each untracked file as a new one, in the same popup
   as a pull request's diff; it opens at the file under the cursor when that file changed. Nothing is staged. Enter on a
   line of that diff shows the file as it is on disk at that line (a removed line, at the line that took its place), and
