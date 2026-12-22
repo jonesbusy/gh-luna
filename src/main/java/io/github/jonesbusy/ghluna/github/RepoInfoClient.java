@@ -17,10 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import org.kohsuke.github.GHFileNotFoundException;
-import org.kohsuke.github.GHRepository;
-import org.kohsuke.github.GitHub;
-import org.kohsuke.github.HttpException;
 
 /** Repository facts, forks, and fork sync: the write here needs a token that can write the fork's contents. */
 @Singleton
@@ -30,8 +26,6 @@ public class RepoInfoClient {
     private static final Duration SYNC_TIMEOUT = Duration.ofSeconds(60);
 
     private final Supplier<Optional<Token>> tokens;
-    private final Runnable rejected;
-    private final String endpoint;
     private final GitHubHttp http;
 
     @Inject
@@ -43,43 +37,82 @@ public class RepoInfoClient {
         this(tokens, () -> {}, endpoint);
     }
 
-    private RepoInfoClient(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint) {
+    /** {@code rejected} runs when GitHub refuses the token, so the next call looks for a fresh one. */
+    RepoInfoClient(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint) {
         this.tokens = tokens;
-        this.rejected = rejected;
-        this.endpoint = endpoint;
         this.http = new GitHubHttp(tokens, rejected, endpoint);
     }
 
-    /** Blocking: call it off the UI thread. */
+    /**
+     * Blocking: call it off the UI thread. A repository GitHub cannot find is {@link RepoInfo.Gone}; a renamed one is
+     * followed to its new name.
+     */
     public RepoInfo details(RepoRef repo) {
         Optional<Token> token = tokens.get();
         if (token.isEmpty()) {
             return new RepoInfo.Unavailable("Sign in to see whether this is a fork");
         }
         Token value = token.get();
+        String path = "/repos/" + repo.fullName();
         try {
-            GitHub github = GitHubConnection.open(endpoint, value);
-            GHRepository found = github.getRepository(repo.fullName());
-            Optional<RepoRef> parent = Optional.empty();
-            if (found.isFork() && found.getParent() != null) {
-                parent = Optional.of(RepoRef.parse(found.getParent().getFullName())
-                        .orElseThrow(() -> new IllegalStateException("GitHub returned an unexpected parent name")));
+            GitHubHttp.Response response =
+                    http.exchange(value, "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+            if (response.status() == 404) {
+                return new RepoInfo.Gone(repo);
             }
-            Optional<RepoRef> source = Optional.empty();
-            if (found.isFork() && found.getSource() != null) {
-                source = RepoRef.parse(found.getSource().getFullName());
+            if (!response.ok()) {
+                return unavailable(GitHubHttp.failure(response, path), value);
+            }
+            JsonNode found = response.json();
+            Lineage lineage = Lineage.of(found);
+            if (lineage.fork()
+                    && found.path("parent").isObject()
+                    && lineage.parent().isEmpty()) {
+                throw new IOException("GitHub returned an unexpected parent name");
             }
             return new RepoInfo.Details(
-                            repo, found.isFork(), parent, found.getDefaultBranch(), source, found.isArchived())
-                    .withAbout(Optional.ofNullable(found.getDescription()), Optional.ofNullable(found.getHomepage()));
-        } catch (GHFileNotFoundException e) {
-            return new RepoInfo.Gone(repo);
-        } catch (HttpException e) {
-            return unavailable(mapped(e, value), value);
-        } catch (IOException e) {
+                            repo,
+                            lineage.fork(),
+                            lineage.parent(),
+                            Json.text(found, "default_branch"),
+                            lineage.source(),
+                            found.path("archived").asBoolean(false))
+                    .withAbout(about(found, "description"), about(found, "homepage"));
+        } catch (IOException | RuntimeException e) {
             return unavailable(e, value);
-        } catch (RuntimeException e) {
-            return unavailable(e, value);
+        }
+    }
+
+    /** A text field of the repository, empty when GitHub gives none: a null is never the text {@code null}. */
+    private static Optional<String> about(JsonNode repository, String field) {
+        String text = Json.text(repository, field);
+        return text.isEmpty() ? Optional.empty() : Optional.of(text);
+    }
+
+    /**
+     * Whether a repository is a fork, and of what: the repository it was forked from, and the root of the network.
+     * Both are empty for a repository that is not a fork, and for a fork whose answer names neither.
+     */
+    private record Lineage(boolean fork, Optional<RepoRef> parent, Optional<RepoRef> source) {
+
+        static Lineage of(JsonNode repository) {
+            boolean fork = repository.path("fork").asBoolean(false);
+            if (!fork) {
+                return new Lineage(false, Optional.empty(), Optional.empty());
+            }
+            return new Lineage(true, named(repository.path("parent")), named(repository.path("source")));
+        }
+
+        private static Optional<RepoRef> named(JsonNode repository) {
+            return RepoRef.parse(Json.text(repository, "full_name"));
+        }
+
+        /** Whether this is a fork of {@code repo}, directly or further down its network. */
+        boolean forkOf(RepoRef repo) {
+            // RepoRef compares names as GitHub does, ignoring case
+            return fork
+                    && (parent.filter(repo::equals).isPresent()
+                            || source.filter(repo::equals).isPresent());
         }
     }
 
@@ -103,44 +136,45 @@ public class RepoInfoClient {
         }
         Token value = token.get();
         try {
-            GitHub github = GitHubConnection.open(endpoint, value);
             Set<RepoRef> found = new LinkedHashSet<>();
             if (login.isPresent()) {
-                ownFork(github, repo, new RepoRef(login.get(), repo.name())).ifPresent(found::add);
+                ownFork(value, repo, new RepoRef(login.get(), repo.name())).ifPresent(found::add);
             }
-            for (GHRepository fork :
-                    github.getRepository(repo.fullName()).listForks().withPageSize(FORK_LIMIT)) {
+            // The list alone: a missing repository answers 404 here as well
+            String path = "/repos/" + repo.fullName() + "/forks?per_page=" + FORK_LIMIT;
+            GitHubHttp.Response response =
+                    http.exchange(value, "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+            if (!response.ok()) {
+                throw GitHubHttp.listFailure(response, path);
+            }
+            for (JsonNode fork : response.json()) {
                 if (found.size() >= FORK_LIMIT) {
                     break;
                 }
-                RepoRef.parse(fork.getFullName()).ifPresent(found::add);
+                RepoRef.parse(Json.text(fork, "full_name")).ifPresent(found::add);
             }
             return RepoForks.of(List.copyOf(found));
-        } catch (HttpException e) {
-            return RepoForks.failed(reason(mapped(e, value), value));
         } catch (IOException | RuntimeException e) {
             return RepoForks.failed(reason(e, value));
         }
     }
 
     /** The repository with the same name under the user, when it is a fork of {@code repo}. */
-    private static Optional<RepoRef> ownFork(GitHub github, RepoRef repo, RepoRef candidate) throws IOException {
+    private Optional<RepoRef> ownFork(Token token, RepoRef repo, RepoRef candidate) throws IOException {
         if (candidate.equals(repo)) {
             return Optional.empty();
         }
-        try {
-            GHRepository found = github.getRepository(candidate.fullName());
-            if (!found.isFork()) {
-                return Optional.empty();
-            }
-            boolean parent = found.getParent() != null
-                    && repo.fullName().equalsIgnoreCase(found.getParent().getFullName());
-            boolean source = found.getSource() != null
-                    && repo.fullName().equalsIgnoreCase(found.getSource().getFullName());
-            return parent || source ? RepoRef.parse(found.getFullName()) : Optional.empty();
-        } catch (GHFileNotFoundException e) {
+        String path = "/repos/" + candidate.fullName();
+        GitHubHttp.Response response =
+                http.exchange(token, "GET", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (response.status() == 404) {
             return Optional.empty();
         }
+        if (!response.ok()) {
+            throw GitHubHttp.listFailure(response, path);
+        }
+        JsonNode found = response.json();
+        return Lineage.of(found).forkOf(repo) ? RepoRef.parse(Json.text(found, "full_name")) : Optional.empty();
     }
 
     /** Returns GitHub's message on success. Throws with a readable reason otherwise. */
@@ -349,8 +383,8 @@ public class RepoInfoClient {
     }
 
     /**
-     * Blocking. The licence, the watch state and the stars of {@code repo} in one GraphQL call. The REST repository
-     * carries the licence too, but the client reads it with one more request.
+     * Blocking. The licence, the watch state and the stars of {@code repo} in one GraphQL call: the REST repository
+     * carries the licence too, but not how the user watches it.
      */
     public LicenceAndWatch licenceAndWatch(RepoRef repo) throws IOException {
         ObjectNode variables = GitHubHttp.JSON.createObjectNode();
@@ -536,24 +570,13 @@ public class RepoInfoClient {
         return new RepoInfo.Unavailable(reason(e, token));
     }
 
-    /** The library puts the URL and GitHub's JSON body in its messages: only a short reason reaches the screen. */
+    /** The first line of the error, never the token, and never a URL or a JSON body that slipped into it. */
     static String reason(Exception e, Token token) {
         String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         String line = message.replace(token.value(), "***").lines().findFirst().orElse(message);
         if (line.startsWith("http://") || line.startsWith("https://") || line.contains("{\"")) {
-            return e instanceof HttpException http && http.getResponseCode() > 0
-                    ? "GitHub answered HTTP " + http.getResponseCode()
-                    : "GitHub did not answer as expected";
+            return "GitHub did not answer as expected";
         }
         return line;
-    }
-
-    /** GitHub's error, as the REST calls map it; a refused token is dropped, so the next call looks for a fresh one. */
-    private IOException mapped(HttpException e, Token token) {
-        IOException failure = GitHubConnection.failure(e, token);
-        if (failure instanceof ViewerClient.RejectedTokenException) {
-            rejected.run();
-        }
-        return failure;
     }
 }

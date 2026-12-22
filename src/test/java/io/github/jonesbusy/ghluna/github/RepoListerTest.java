@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.github;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -19,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +40,7 @@ class RepoListerTest {
     private final List<String> requests = new ArrayList<>();
     private int userStatus;
     private int reposStatus;
+    private int orgsStatus = 200;
 
     @BeforeEach
     void startServer() throws IOException {
@@ -77,8 +80,20 @@ class RepoListerTest {
                 status = 404;
                 body = "{\"message\":\"Not Found\"}";
             } else if (path.equals("/user/orgs")) {
-                status = 200;
-                body = "[" + org() + "]";
+                status = orgsStatus;
+                if (query.contains("page=2")) {
+                    body = "[{\"login\":\"Apache\",\"id\":4}]";
+                } else {
+                    body = "[" + org() + ",{\"login\":\"zeta\",\"id\":5}]";
+                    exchange.getResponseHeaders()
+                            .add(
+                                    "Link",
+                                    "<http://127.0.0.1:" + server.getAddress().getPort()
+                                            + "/user/orgs?per_page=100&page=2>; rel=\"next\", "
+                                            + "<http://127.0.0.1:"
+                                            + server.getAddress().getPort()
+                                            + "/user/orgs?per_page=100&page=2>; rel=\"last\"");
+                }
             } else {
                 status = 404;
                 body = "{\"message\":\"Not Found\"}";
@@ -385,7 +400,41 @@ class RepoListerTest {
         RepoListing listing = lister(Optional.of(TOKEN)).owners();
         RepoListing.Owners owners = assertInstanceOf(RepoListing.Owners.class, listing);
         assertEquals("octocat", owners.login());
-        assertEquals(List.of("jenkins-infra"), owners.organisations());
+        assertEquals(List.of("Apache", "jenkins-infra", "zeta"), owners.organisations());
+    }
+
+    @Test
+    void ownersReadEveryPageOfOrganisationsAndNeverEachOrganisation() {
+        userStatus = 200;
+        lister(Optional.of(TOKEN)).owners();
+        synchronized (requests) {
+            assertEquals(2, requests.stream().filter("GET /user/orgs"::equals).count(), requests.toString());
+            assertFalse(requests.stream().anyMatch(request -> request.startsWith("GET /orgs/")), requests.toString());
+        }
+    }
+
+    @Test
+    void ownersWithARejectedTokenDropIt() {
+        userStatus = 401;
+        orgsStatus = 401;
+        AtomicInteger dropped = new AtomicInteger();
+        RepoLister lister = new RepoLister(
+                () -> Optional.of(TOKEN),
+                dropped::incrementAndGet,
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                new ListCache(cacheDir),
+                RepoLister.PAGE_SIZE);
+        assertEquals(new RepoListing.Rejected("GH_TOKEN"), lister.owners());
+        assertTrue(dropped.get() > 0);
+    }
+
+    @Test
+    void ownersThatGitHubCannotListSayWhy() {
+        userStatus = 200;
+        orgsStatus = 500;
+        RepoListing.Failed failed = assertInstanceOf(
+                RepoListing.Failed.class, lister(Optional.of(TOKEN)).owners());
+        assertFalse(failed.message().contains("fake-test-token"), failed.message());
     }
 
     @Test

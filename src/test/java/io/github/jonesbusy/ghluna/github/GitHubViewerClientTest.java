@@ -18,7 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Runs the real GitHub client against a local fake API: no network, no real token. */
+/** Runs the client against a local fake API: no network, no real token. */
 class GitHubViewerClientTest {
 
     private static final Token TOKEN = new Token("fake-test-token", "test");
@@ -68,7 +68,7 @@ class GitHubViewerClientTest {
         body = user("\"The Octocat\"");
         Viewer viewer = client().viewer(TOKEN);
         assertEquals(new Viewer("octocat", "The Octocat"), viewer);
-        assertEquals(List.of("GET /user token fake-test-token"), requests, "exactly one call");
+        assertEquals(List.of("GET /user Bearer fake-test-token"), requests, "exactly one call");
     }
 
     @Test
@@ -96,5 +96,14 @@ class GitHubViewerClientTest {
         IOException e = assertThrows(IOException.class, () -> client().viewer(TOKEN));
         assertFalse(e instanceof ViewerClient.RejectedTokenException);
         assertFalse(e.getMessage().contains("fake-test-token"));
+        assertEquals("boom (GitHub answered HTTP 500 for /user)", e.getMessage());
+    }
+
+    @Test
+    void anAnswerWithoutALoginIsAnIoException() {
+        status = 200;
+        body = "{}";
+        IOException e = assertThrows(IOException.class, () -> client().viewer(TOKEN));
+        assertEquals("GitHub did not say who the token belongs to", e.getMessage());
     }
 }

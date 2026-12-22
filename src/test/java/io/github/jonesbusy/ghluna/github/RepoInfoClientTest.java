@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,8 +49,26 @@ class RepoInfoClientTest {
             }
             int status = 200;
             String body;
-            if (path.equals("/repos/octocat/dotfiles")) {
+            if (path.equals("/repos/octocat/dotfiles") || path.equals("/repositories/1")) {
                 body = forkJson();
+            } else if (path.equals("/repos/octocat/old-dotfiles")) {
+                status = 301;
+                body = "{\"message\":\"Moved Permanently\"}";
+                exchange.getResponseHeaders()
+                        .add(
+                                "Location",
+                                "http://127.0.0.1:" + server.getAddress().getPort() + "/repositories/1");
+            } else if (path.equals("/repos/octocat/broken")) {
+                status = 500;
+                body = "{\"message\":\"Server Error\"}";
+            } else if (path.equals("/repos/octocat/locked")) {
+                status = 401;
+                body = "{\"message\":\"Bad credentials\"}";
+            } else if (path.equals("/repos/octocat/bare")) {
+                body = repoJson("octocat", false).replace("\"default_branch\":\"main\"", """
+                        "default_branch":"main","description":null,"homepage":null,"archived":true""");
+            } else if (path.equals("/repos/octocat/orphan")) {
+                body = repoJson("octocat", true);
             } else if (path.equals("/repos/someone/dotfiles")) {
                 body = repoJson("someone", false);
             } else if (path.equals("/repos/someone/popular")) {
@@ -235,8 +254,8 @@ class RepoInfoClientTest {
     @Test
     void forksOfAMissingRepositoryIsAReadableFailure() {
         RepoForks forks = client(Optional.of(TOKEN)).forks(new RepoRef("nobody", "nothing"), Optional.of("octocat"));
-        assertTrue(forks.failure().isPresent());
-        assertFalse(forks.failure().get().contains("fake-test-token"));
+        assertEquals(
+                Optional.of("Not Found (GitHub answered HTTP 404 for /repos/nobody/nothing/forks)"), forks.failure());
     }
 
     @Test
@@ -250,6 +269,65 @@ class RepoInfoClientTest {
     void aRepositoryGitHubCannotFindIsGone() {
         RepoRef deleted = new RepoRef("octocat", "deleted");
         assertEquals(new RepoInfo.Gone(deleted), client(Optional.of(TOKEN)).details(deleted));
+    }
+
+    @Test
+    void aRenamedRepositoryIsFollowedToItsNewName() {
+        RepoRef old = new RepoRef("octocat", "old-dotfiles");
+        RepoInfo.Details details = assertInstanceOf(
+                RepoInfo.Details.class, client(Optional.of(TOKEN)).details(old));
+        assertEquals(old, details.repo());
+        assertEquals(Optional.of(new RepoRef("someone", "dotfiles")), details.parent());
+        synchronized (asked) {
+            assertEquals(List.of("/repos/octocat/old-dotfiles", "/repositories/1"), asked);
+        }
+    }
+
+    @Test
+    void aServerErrorIsUnavailableWithGitHubsReason() {
+        RepoInfo info = client(Optional.of(TOKEN)).details(new RepoRef("octocat", "broken"));
+        assertEquals(new RepoInfo.Unavailable("Server Error"), info);
+    }
+
+    @Test
+    void aRejectedTokenIsUnavailableAndDropped() {
+        AtomicInteger dropped = new AtomicInteger();
+        RepoInfoClient client = new RepoInfoClient(
+                () -> Optional.of(TOKEN),
+                dropped::incrementAndGet,
+                "http://127.0.0.1:" + server.getAddress().getPort());
+        RepoInfo.Unavailable info =
+                assertInstanceOf(RepoInfo.Unavailable.class, client.details(new RepoRef("octocat", "locked")));
+        assertEquals("GitHub rejected the token from GH_TOKEN", info.reason());
+        assertEquals(1, dropped.get());
+    }
+
+    @Test
+    void aNullDescriptionAndHomepageStayEmpty() {
+        RepoInfo.Details details = assertInstanceOf(
+                RepoInfo.Details.class, client(Optional.of(TOKEN)).details(new RepoRef("octocat", "bare")));
+        assertEquals(Optional.empty(), details.description());
+        assertEquals(Optional.empty(), details.homepage());
+        assertEquals(false, details.fork());
+        assertEquals(true, details.archived());
+    }
+
+    @Test
+    void aForkWithoutAParentHasNone() {
+        RepoInfo.Details details = assertInstanceOf(
+                RepoInfo.Details.class, client(Optional.of(TOKEN)).details(new RepoRef("octocat", "orphan")));
+        assertEquals(true, details.fork());
+        assertEquals(Optional.empty(), details.parent());
+        assertEquals(Optional.empty(), details.source());
+        assertEquals("main", details.defaultBranch());
+    }
+
+    @Test
+    void forksDoNotReadTheRepositoryItself() {
+        client(Optional.of(TOKEN)).forks(new RepoRef("someone", "popular"), Optional.empty());
+        synchronized (asked) {
+            assertFalse(asked.contains("/repos/someone/popular"), asked.toString());
+        }
     }
 
     @Test
