@@ -30,8 +30,8 @@ import org.junit.jupiter.api.Test;
 class NotificationsClientTest {
 
     private static final Token TOKEN = new Token("fake-test-token", "test");
-    private static final String ALL = "GET /notifications?all=true&per_page=50";
-    private static final String UNREAD = "GET /notifications?all=false&per_page=50";
+    private static final String ALL = "GET /notifications?all=true&is_done=false&per_page=50";
+    private static final String UNREAD = "GET /notifications?all=false&is_done=false&per_page=50";
 
     private record Reply(int status, String body) {}
 
