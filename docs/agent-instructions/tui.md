@@ -222,6 +222,11 @@
   `RepoPlan.gitSteps` puts the git step allowed now (commit, push, new pull request) right after Esc. On a narrow terminal, "back to
   …" shortens to "back", then the least useful hints go first. Never drop `? help` or `q quit`. What runs and what the
   last change reported take one line above the status bar, only while there is something to say.
+- `!` (`Command.DOCTOR`) opens the doctor popup (`AppState.doctor`, a `Doctor`) over any screen, even the help:
+  `AppModel.dispatch` gives it every key first, and only the quit question goes over it. `Effect.Diagnose` runs
+  `DoctorClient.diagnose` (read-only: `GET /user` for the login and `X-OAuth-Scopes`, `GET /rate_limit`, and
+  `--version` of the tools on the `PATH`), and `DoctorText` lays the `Diagnosis` out for the popup and for the plain
+  text `y` copies. The status bar never offers `!`: only the help lists it.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
   quit popup, where Enter or `q` quits and Esc stays. `Ctrl+C` (`Command.EXIT`) quits at once from any mode.
 

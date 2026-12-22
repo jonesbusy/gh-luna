@@ -22,6 +22,8 @@ class KeyMapTest {
         assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.REFRESH, KeyMap.actionFor(KeyEvent.ofChar('r'), KeyMap.Mode.BROWSE));
         assertEquals(Command.TOGGLE_HELP, KeyMap.actionFor(KeyEvent.ofChar('?'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.DOCTOR, KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('!'), KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.FILTER));
         assertEquals(Command.SHOW_PICKER, KeyMap.actionFor(KeyEvent.ofChar('p'), KeyMap.Mode.BROWSE));
         assertEquals(Command.PUSH, KeyMap.actionFor(KeyEvent.ofChar('P'), KeyMap.Mode.BROWSE));
         assertEquals(Command.START_FILTER, KeyMap.actionFor(KeyEvent.ofChar('/'), KeyMap.Mode.BROWSE));
@@ -384,7 +386,7 @@ class KeyMapTest {
 
     @Test
     void ignoresOtherKeysAndModifiedLetters() {
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('~'), KeyMap.Mode.BROWSE));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('r', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.BACKSPACE), KeyMap.Mode.BROWSE));
     }

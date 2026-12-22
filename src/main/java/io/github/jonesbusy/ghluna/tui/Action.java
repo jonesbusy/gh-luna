@@ -103,6 +103,8 @@ public sealed interface Action {
          * the wheel.
          */
         SELECT_TEXT,
+        /** !: the doctor popup, over any screen: the token, its scopes, the rate limits and the local tools. */
+        DOCTOR,
         NEXT_TAB,
         PREVIOUS_TAB,
         NONE

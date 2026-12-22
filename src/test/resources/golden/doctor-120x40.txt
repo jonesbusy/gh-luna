@@ -1,0 +1,40 @@
+ ◆ gh-luna    Dashboard   Inbox   Repositories                                                                   v1.2.3
+╭ Your pull requests 3 ────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ › ● #42    Change 42                             enhancement        octocat         octocat/gh-luna               3h │
+│   ● #43    Change 43                                                octocat         octocat/gh-luna               3h │
+│   ● #5     Change 5                                                 octocat         octocat/dotfiles              3h │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                 ╭ Doctor ──────────────────────────────────────────────────────────────────────────╮                 │
+│                 │Account                                                                           │                 │
+│                 │Token          from gh auth token · OAuth token · ***                             │                 │
+│                 │Login          ✓ octocat                                                          │                 │
+│                 │Scopes         repo, read:org                                                     │                 │
+│                 │Missing        ! workflow: run a workflow                                         │                 │
+│                 │               ! delete_repo: delete a fork                                       │                 │
+│                 │               gh auth refresh -s workflow,delete_repo                            │                 │
+│                 │Rate limits                                                                       │                 │
+│                 │REST           ✓ 4,990 of 5,000 left · resets in 42 min                           │                 │
+│                 │Search         ! 2 of 30 left · resets in 1 min                                   │                 │
+│                 │GraphQL        ✓ 5,000 of 5,000 left · resets in 60 min                           │                 │
+╰─────────────────│Tools                                                                             │─────────────────╯
+╭ Review requested│git            ✓ git version 2.47.0 · /usr/bin/git                                │─────────────────╮
+│ None            │gh             ! not found on the PATH: needed for the token, when GH_TOKEN i...  │                 │
+╰─────────────────│Environment                                                                       │─────────────────╯
+╭ Assigned to you │gh-luna        1.2.3                                                              │─────────────────╮
+│   ● #7     Probl│System         Linux 6.1 (amd64)                                                  │              1d │
+│   ● #8     Probl│Terminal       120×40                                                             │              1d │
+│   ● #9     Probl│GH_LUNA_THEME  dracula                                                            │              1d │
+│   … 1 more      │NO_COLOR       not set                                                            │                 │
+╰─────────────────╰──────────────────────────────────────────────────────────────────────────────────╯─────────────────╯
+╭ Reviewed by you 1 ───────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ● #100   Change 100                                               octocat         octocat/dotfiles              3h │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ #42  Change 42  enhancement                                                                                          │
+│ open · pull request · octocat/gh-luna · by octocat · 3h ago                                                          │
+│ https://github.com/octocat/gh-luna/pull/42                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  esc  close  ↑↓  scroll  r  read again  y  copy report  q  quit                                                ✓ 13:00

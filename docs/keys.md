@@ -34,6 +34,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `y` | A commit, its view or a list of commits (a pull request's, the history, a comparison): copy the commit's full hash to the clipboard |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
 | `?` | Show or hide help. In the help, `/` filters its shortcuts by a typed word (see above) |
+| `!` | Open the doctor over any screen: the token, its scopes, the rate limits, the local tools and the environment. In it, `r` reads them again, `y` copies them as plain text for a bug report, and `Esc` or `!` closes it. See [Doctor](features.md#doctor) |
 | `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
 | `Ctrl+C` | Quit at once, even while typing |
 

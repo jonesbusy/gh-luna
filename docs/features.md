@@ -12,6 +12,7 @@
 - [GitHub Actions](#github-actions)
 - [Releases](#releases)
 - [Bulk changes](#bulk-changes)
+- [Doctor](#doctor)
 - [What gh-luna writes](#what-gh-luna-writes)
 
 ## Dashboard
@@ -617,6 +618,24 @@ marks.
 - **The summary:** the line above the list counts what a change did once it ends. It stays until `Esc` or until you
   leave the screen (open an item, switch tab, or go to another screen). A change still running when you leave reports
   there when you come back.
+
+## Doctor
+
+`!` opens the doctor over any screen, to find why gh-luna does not behave as expected. It only reads, and never shows
+the token:
+
+- **Account:** where the token comes from (`GH_TOKEN` or `gh auth token`), its kind (OAuth, classic, fine-grained),
+  the login it belongs to, and its scopes. The scopes gh-luna uses that the token lacks are listed with what each one
+  is for (`repo`, needed nearly everywhere; `workflow` to run a workflow; `delete_repo` to delete a fork), with the
+  `gh auth refresh -s` command that adds them. A fine-grained token has no scopes: its permissions are set on GitHub.
+- **Rate limits:** what is left of GitHub's REST, search and GraphQL limits, and when each is full again. Reading them
+  does not count against them.
+- **Tools:** where `git` and `gh` are on the `PATH`, and their version.
+- **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
+  [configuration](configuration.md)).
+
+`r` reads it all again, keeping the last answer on screen until the new one arrives. `y` copies it as plain text, to
+paste into a bug report. `Esc` or `!` closes it.
 
 ## What gh-luna writes
 

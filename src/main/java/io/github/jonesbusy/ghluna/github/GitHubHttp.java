@@ -71,6 +71,7 @@ final class GitHubHttp {
      * An answer, whatever its status.
      *
      * @param limitResetAt when the rate limit the request counted against is spent, the time GitHub restores it
+     * @param scopes the {@code X-OAuth-Scopes} header: what a classic or OAuth token may do, absent for any other
      */
     record Response(
             int status,
@@ -78,7 +79,8 @@ final class GitHubHttp {
             String body,
             Optional<String> location,
             Optional<String> link,
-            Optional<Instant> limitResetAt) {
+            Optional<Instant> limitResetAt,
+            Optional<String> scopes) {
 
         boolean ok() {
             return status >= 200 && status < 300;
@@ -176,7 +178,8 @@ final class GitHubHttp {
                 response.body(),
                 response.headers().firstValue("Location"),
                 response.headers().firstValue("Link"),
-                limitResetAt(response));
+                limitResetAt(response),
+                response.headers().firstValue("X-OAuth-Scopes"));
     }
 
     /** The {@code X-RateLimit-Reset} of an answer that spent the last request of its rate limit. */

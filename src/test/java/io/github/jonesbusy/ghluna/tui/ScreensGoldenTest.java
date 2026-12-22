@@ -131,6 +131,23 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void doctor80x24() throws IOException {
+        assertGolden("doctor-80x24.txt", DoctorTest.withDoctor(dashboard()), 80, 24);
+    }
+
+    @Test
+    void doctor120x40() throws IOException {
+        assertGolden("doctor-120x40.txt", DoctorTest.withDoctor(dashboard()), 120, 40);
+    }
+
+    @Test
+    void doctorReading80x24() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.DOCTOR);
+        assertGolden("doctor-reading-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void helpOverlay80x24() throws IOException {
         AppModel model = dashboard();
         model.update(Command.TOGGLE_HELP, 10, 80, 24);

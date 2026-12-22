@@ -8,17 +8,17 @@
 │ None    │d N p       Dashboard, inbox, or the repository list      │         │
 ╰─────────│esc         Close, or leave a repository (back home)      │─────────╯
 ╭ Assigned│? q         Help; quit after a question (ctrl+c: at once) │─────────╮
-│   ● #7  │Open and change                                           │s     1d │
-│   ● #8  │enter       Open, read, toggle a folder, or confirm       │      1d │
-│   ● #9  │o O L T V   GitHub, copy its link, history, tags, select  │      1d │
-│   … 1 mo│y           Copy the full hash of a commit                │         │
-╰─────────│u U B b w P Update, default, pull, branch, reset, push    │─────────╯
-╭ Reviewed│c           Comment; scope, clone, or show closed         │─────────╮
-│   ● #100│r R H +     Refresh; reply, manage, react; README         │s     3h │
-╰─────────│s f F       Sync the fork, open its upstream, or your fork│─────────╯
-╭ Selected│n x         Fork, new issue or PR; delete forks or clones │─────────╮
-│ #42  Cha│a v         List: archive, or change visibility           │         │
-│ open · p│Lists                                                     │         │
-│ https://│/ S h       Filter, sort, or show items idle a month      │         │
-╰─────────│space C     Mark for a bulk change or a commit; commit    │─────────╯
+│   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │
+│   ● #8  │Open and change                                           │      1d │
+│   ● #9  │enter       Open, read, toggle a folder, or confirm       │      1d │
+│   … 1 mo│o O L T V   GitHub, copy its link, history, tags, select  │         │
+╰─────────│y           Copy the full hash of a commit                │─────────╯
+╭ Reviewed│u U B b w P Update, default, pull, branch, reset, push    │─────────╮
+│   ● #100│c           Comment; scope, clone, or show closed         │s     3h │
+╰─────────│r R H +     Refresh; reply, manage, react; README         │─────────╯
+╭ Selected│s f F       Sync the fork, open its upstream, or your fork│─────────╮
+│ #42  Cha│n x         Fork, new issue or PR; delete forks or clones │         │
+│ open · p│a v         List: archive, or change visibility           │         │
+│ https://│Lists                                                     │         │
+╰─────────│/ S h       Filter, sort, or show items idle a month      │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

@@ -579,6 +579,13 @@ public final class KeyMap {
     public static final List<Hint> SORT_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
 
+    public static final List<Hint> DOCTOR_HINTS = List.of(
+            new Hint("esc", "close"),
+            new Hint("↑↓", "scroll"),
+            new Hint("r", "read again"),
+            new Hint("y", "copy report"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> UPSTREAM_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
 
@@ -1488,7 +1495,8 @@ public final class KeyMap {
                             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
                             new Hint("d N p", "Dashboard, inbox, or the repository list"),
                             new Hint("esc", "Close, or leave a repository (back home)"),
-                            new Hint("? q", "Help; quit after a question (ctrl+c: at once)"))),
+                            new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
+                            new Hint("!", "Doctor: token, scopes, rate limits and tools"))),
             new HelpSection(
                     "Open and change",
                     List.of(
@@ -1654,6 +1662,9 @@ public final class KeyMap {
         }
         if (event.isChar('?')) {
             return Command.TOGGLE_HELP;
+        }
+        if (event.isChar('!')) {
+            return Command.DOCTOR;
         }
         if (event.isChar('p')) {
             return Command.SHOW_PICKER;
