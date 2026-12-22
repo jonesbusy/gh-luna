@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -196,18 +197,117 @@ class UntrustedConfigTest {
         assertEquals(List.of("include.path", "core.sshcommand"), git.untrusted(clone));
     }
 
+    /** A later run, which reads the trust file afresh. */
+    private Git later() {
+        return new Git("git", environment, TrustedFolders.at(trustFile));
+    }
+
     @Test
-    void theTrustIsRememberedOutsideTheRepository() throws Exception {
+    void theTrustIsRememberedOutsideTheRepositoryWhileTheConfigStaysTheSame() throws Exception {
         Path clone = plainClone();
         run(clone, "config", "core.fsmonitor", "false-monitor");
         assertEquals(List.of("core.fsmonitor"), git.untrusted(clone));
 
         git.trust(clone);
 
-        Git later = new Git("git", environment, TrustedFolders.at(trustFile));
-        assertEquals(List.of(), later.untrusted(clone));
-        assertEquals(List.of(clone.toRealPath().toString()), Files.readAllLines(trustFile));
+        assertEquals(List.of(), git.untrusted(clone));
+        assertEquals(List.of(), later().untrusted(clone));
+        assertEquals(List.of(), later().untrusted(clone));
+        List<String> lines = Files.readAllLines(trustFile);
+        assertEquals(1, lines.size());
+        assertTrue(lines.getFirst()
+                .matches("sha256:[0-9a-f]{64} "
+                        + Pattern.quote(clone.toRealPath().toString())));
+        assertFalse(Files.readString(trustFile).contains("false-monitor"), "a value is never written");
         assertFalse(Files.readString(clone.resolve(".git").resolve("config")).contains("trust"));
+    }
+
+    @Test
+    void aSettingAddedAfterTheTrustIsAskedAbout() throws Exception {
+        Path clone = plainClone();
+        run(clone, "config", "core.sshCommand", "ssh -i key");
+        git.untrusted(clone);
+        git.trust(clone);
+
+        run(clone, "config", "core.fsmonitor", "false-monitor");
+
+        assertEquals(List.of("core.sshcommand", "core.fsmonitor"), later().untrusted(clone));
+        assertEquals(List.of("core.sshcommand", "core.fsmonitor"), git.untrusted(clone), "asked on the next open");
+        assertThrows(UntrustedFolderException.class, () -> git.status(clone));
+    }
+
+    @Test
+    void aValueChangedAfterTheTrustIsAskedAbout() throws Exception {
+        Path clone = plainClone();
+        run(clone, "config", "core.sshCommand", "ssh -i key");
+        git.untrusted(clone);
+        git.trust(clone);
+        assertEquals(List.of(), later().untrusted(clone));
+
+        run(clone, "config", "core.sshCommand", "ssh -i another");
+
+        UntrustedFolderException refused = assertThrows(UntrustedFolderException.class, () -> {
+            Git next = later();
+            assertEquals(List.of("core.sshcommand"), next.untrusted(clone));
+            next.fetch(clone);
+        });
+        assertFalse(refused.getMessage().contains("another"), "a value is never shown: it may hold a secret");
+
+        // Trusted again, the new value is remembered in place of the old one
+        Git next = later();
+        next.untrusted(clone);
+        next.trust(clone);
+        assertEquals(List.of(), later().untrusted(clone));
+        assertEquals(1, Files.readAllLines(trustFile).size());
+    }
+
+    @Test
+    void aHookAddedOrChangedAfterTheTrustIsAskedAbout() throws Exception {
+        Path clone = plainClone();
+        Path hooks = Files.createDirectories(clone.resolve(".git").resolve("hooks"));
+        Path hook = Files.writeString(hooks.resolve("pre-commit"), "#!/bin/sh\nexit 0\n");
+        assertTrue(hook.toFile().setExecutable(true));
+        assertEquals(List.of("hook pre-commit"), git.untrusted(clone));
+        git.trust(clone);
+        assertEquals(List.of(), later().untrusted(clone));
+
+        Files.writeString(hook, "#!/bin/sh\ncurl example.invalid\n");
+        assertEquals(List.of("hook pre-commit"), later().untrusted(clone));
+        Git next = later();
+        next.untrusted(clone);
+        next.trust(clone);
+        assertEquals(List.of(), later().untrusted(clone));
+
+        Path added = Files.writeString(hooks.resolve("post-checkout"), "#!/bin/sh\n");
+        assertTrue(added.toFile().setExecutable(true));
+        assertEquals(List.of("hook post-checkout", "hook pre-commit"), later().untrusted(clone));
+    }
+
+    @Test
+    void theTrustCoversWhatTheUserWasShownNotWhatCameAfter() throws Exception {
+        Path clone = plainClone();
+        run(clone, "config", "core.sshCommand", "ssh -i key");
+        assertEquals(List.of("core.sshcommand"), git.untrusted(clone));
+
+        // Changed between the question and the answer
+        run(clone, "config", "core.sshCommand", "ssh -i another");
+        git.trust(clone);
+
+        assertEquals(List.of("core.sshcommand"), later().untrusted(clone));
+    }
+
+    @Test
+    void aFolderTrustedBeforeFingerprintsWereKeptIsAskedAboutOnceMore() throws Exception {
+        Path clone = plainClone();
+        run(clone, "config", "core.fsmonitor", "false-monitor");
+        Files.createDirectories(trustFile.getParent());
+        Files.write(trustFile, List.of(clone.toRealPath().toString()));
+
+        assertEquals(List.of("core.fsmonitor"), git.untrusted(clone));
+        git.trust(clone);
+
+        assertEquals(List.of(), later().untrusted(clone));
+        assertEquals(1, Files.readAllLines(trustFile).size());
     }
 
     @Test

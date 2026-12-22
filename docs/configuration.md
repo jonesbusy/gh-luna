@@ -186,12 +186,19 @@ cannot answer, the saved copy stays on screen with a notice that gives the time 
 
 When a clone's own git config can run a program or work on another folder (see
 [a folder's own git config](features.md#local-clones)), gh-luna asks before it runs git there. The folders you trust are
-kept, one real path per line, in a file outside every repository:
+kept in a file outside every repository, one per line: a fingerprint, a space, then the folder's real path:
 
 - Linux: `$XDG_CONFIG_HOME/gh-luna/trusted-folders`, or `~/.config/gh-luna/trusted-folders` when `XDG_CONFIG_HOME` is
   not set
 - macOS: `~/Library/Application Support/gh-luna/trusted-folders`
 - Windows: `%APPDATA%\gh-luna\trusted-folders`
+
+The fingerprint is a SHA-256 digest of what the folder held when you trusted it: each risky setting with its value,
+and each hook with a digest of its content. It is checked each time the folder is opened. When a setting is added, a
+value changes (another `core.sshCommand`, say) or a hook is added or edited, the folder is no longer trusted and
+gh-luna asks again, naming the settings. Only the digest is kept and only the names are shown, never a value, which
+may hold a secret. A line with a path and no fingerprint, written by an earlier version, does not count: gh-luna asks
+once more and replaces it.
 
 Delete a line to be asked again for that folder. A plain clone is never asked about and never written there.
 

@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +45,10 @@ public class Git {
     private final TrustedFolders trusted;
 
     /** What each folder's own configuration holds, read once per run and again by {@link #untrusted}. */
-    private final Map<Path, List<String>> inspected = new ConcurrentHashMap<>();
+    private final Map<Path, Inspection> inspected = new ConcurrentHashMap<>();
+
+    /** The risky settings and hooks of a folder, by name, and the fingerprint of their values and contents. */
+    private record Inspection(List<String> settings, String fingerprint) {}
 
     @Inject
     public Git() {
@@ -67,39 +71,47 @@ public class Git {
 
     /**
      * What the repository's own configuration or hooks set that makes git run a program or work on another folder,
-     * read afresh; empty for a plain clone or a folder the user trusts. It only reads the configuration: until the
-     * folder is trusted, every other git command here is refused with {@link UntrustedFolderException}.
+     * read afresh; empty for a plain clone, or for a folder the user trusted while it held the same settings, values
+     * and hooks. It only reads the configuration: until the folder is trusted, every other git command here is refused
+     * with {@link UntrustedFolderException}.
      */
     public List<String> untrusted(Path repository) throws IOException {
         Path folder = realFolder(repository);
-        if (trusted.contains(folder)) {
-            return List.of();
-        }
-        List<String> found = inspect(folder);
+        Inspection found = inspect(folder);
         inspected.put(folder, found);
-        return found;
+        return allowed(folder, found) ? List.of() : found.settings();
     }
 
-    /** Runs git in the folder from now on, in this run and the next ones, whatever its own configuration says. */
+    /**
+     * Runs git in the folder from now on, in this run and the next ones, as long as its configuration and hooks stay
+     * as {@link #untrusted} last read them: what the user was shown.
+     */
     public void trust(Path repository) throws IOException {
         Path folder = realFolder(repository);
-        inspected.remove(folder);
-        trusted.add(folder);
+        Inspection seen = inspected.get(folder);
+        if (seen == null) {
+            seen = inspect(folder);
+            inspected.put(folder, seen);
+        }
+        if (!seen.settings().isEmpty()) {
+            trusted.add(folder, seen.fingerprint());
+        }
+    }
+
+    private boolean allowed(Path folder, Inspection found) {
+        return found.settings().isEmpty() || trusted.contains(folder, found.fingerprint());
     }
 
     /** Refuses to run git where the repository's own configuration could run a program the user never chose. */
     private void guard(Path directory) throws IOException {
         Path folder = realFolder(directory);
-        if (trusted.contains(folder)) {
-            return;
-        }
-        List<String> found = inspected.get(folder);
+        Inspection found = inspected.get(folder);
         if (found == null) {
             found = inspect(folder);
             inspected.put(folder, found);
         }
-        if (!found.isEmpty()) {
-            throw new UntrustedFolderException(found);
+        if (!allowed(folder, found)) {
+            throw new UntrustedFolderException(found.settings());
         }
     }
 
@@ -115,14 +127,15 @@ public class Git {
      * Reads the repository's own configuration, never the user's or the system's, and its hooks. These commands run no
      * program the configuration names: {@code config} and {@code rev-parse} start no fsmonitor, filter or ssh.
      */
-    private List<String> inspect(Path folder) throws IOException {
-        List<String> names = new ArrayList<>(
-                LocalConfig.names(read(folder, "config", "--local", "--includes", "--name-only", "--list", "-z")));
-        if (LocalConfig.perWorktree(names)) {
-            names.addAll(LocalConfig.names(
-                    read(folder, "config", "--worktree", "--includes", "--name-only", "--list", "-z")));
+    private Inspection inspect(Path folder) throws IOException {
+        List<LocalConfig.Entry> entries =
+                new ArrayList<>(LocalConfig.entries(read(folder, "config", "--local", "--includes", "--list", "-z")));
+        if (LocalConfig.perWorktree(names(entries))) {
+            entries.addAll(LocalConfig.entries(read(folder, "config", "--worktree", "--includes", "--list", "-z")));
         }
-        List<String> found = new ArrayList<>(LocalConfig.risky(names));
+        List<LocalConfig.Entry> risky = new ArrayList<>(entries.stream()
+                .filter(entry -> LocalConfig.risky(entry.name()))
+                .toList());
         List<String> places = read(folder, "rev-parse", "--show-toplevel", "--git-common-dir")
                 .lines()
                 .filter(line -> !line.isBlank())
@@ -131,31 +144,53 @@ public class Git {
             throw new IOException("Not a git work tree: " + folder);
         }
         // A submodule names its own folder as its work tree: only another folder is a risk
-        if (LocalConfig.movesWorkTree(found)
+        if (LocalConfig.movesWorkTree(names(risky))
                 && realFolder(Path.of(places.get(0))).equals(folder)) {
-            found.removeIf(name -> name.equalsIgnoreCase("core.worktree"));
+            risky.removeIf(entry -> entry.name().equalsIgnoreCase("core.worktree"));
         }
-        if (found.stream().noneMatch(name -> name.equalsIgnoreCase("core.hookspath"))) {
-            found.addAll(hooks(folder.resolve(places.get(1)).resolve("hooks")));
-        }
-        return List.copyOf(found);
+        Map<String, String> hooks = names(risky).stream().anyMatch(name -> name.equalsIgnoreCase("core.hookspath"))
+                ? Map.of()
+                : hooks(folder.resolve(places.get(1)).resolve("hooks"));
+        List<String> found = new ArrayList<>(LocalConfig.risky(names(risky)));
+        hooks.keySet().stream().sorted().map(hook -> "hook " + hook).forEach(found::add);
+        return new Inspection(List.copyOf(found), LocalConfig.fingerprint(risky, hooks));
     }
 
-    /** The hooks git would run: a file in the hooks folder, not one of the samples git puts there. */
-    private static List<String> hooks(Path folder) throws IOException {
+    private static List<String> names(List<LocalConfig.Entry> entries) {
+        return entries.stream().map(LocalConfig.Entry::name).toList();
+    }
+
+    /**
+     * The hooks git would run, each with a digest of its content: a file in the hooks folder, not one of the samples
+     * git puts there.
+     */
+    private static Map<String, String> hooks(Path folder) throws IOException {
         if (!Files.isDirectory(folder)) {
-            return List.of();
+            return Map.of();
         }
         boolean windows =
                 System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        List<Path> found;
         try (var entries = Files.list(folder)) {
-            return entries.filter(Files::isRegularFile)
+            found = entries.filter(Files::isRegularFile)
                     .filter(hook -> !hook.getFileName().toString().endsWith(".sample"))
                     // Git for Windows runs a hook whatever its permissions
                     .filter(hook -> windows || Files.isExecutable(hook))
-                    .map(hook -> "hook " + hook.getFileName())
-                    .sorted()
                     .toList();
+        }
+        Map<String, String> hooks = new HashMap<>();
+        for (Path hook : found) {
+            hooks.put(hook.getFileName().toString(), digest(hook));
+        }
+        return hooks;
+    }
+
+    private static String digest(Path file) {
+        try {
+            return HexFormat.of().formatHex(LocalConfig.sha256().digest(Files.readAllBytes(file)));
+        } catch (IOException unreadable) {
+            // Git cannot run a hook it cannot read either: it still counts, as a hook whose content is unknown
+            return "unreadable";
         }
     }
 

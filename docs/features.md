@@ -248,7 +248,8 @@ the background.
   `includeIf.*`, `protocol.*`, `remote.*.uploadpack`, `remote.*.receivepack`, `remote.*.vcs`, `diff.*.command`,
   `diff.*.textconv` or `merge.*.driver`, or the hooks folder holds a hook that is not a sample, no git command runs in
   the folder: the overview names what it found and asks to trust the folder. Enter trusts it and reads it, `Esc` leaves
-  it unread and `r` asks again. The answer is remembered outside the repository (see
+  it unread and `r` asks again. The answer is remembered outside the repository with a fingerprint of those settings,
+  their values and the hooks' content: when one is added or changed, gh-luna asks again (see
   [trusted folders](configuration.md#trusted-folders)). Your own and the system's git config are used as they are.
   Open only folders you trust: once trusted, git runs what their config names, on a fetch, a commit or a push.
 - **File navigator:** for a cloned repository, the overview shows the working tree as git lists it (tracked and

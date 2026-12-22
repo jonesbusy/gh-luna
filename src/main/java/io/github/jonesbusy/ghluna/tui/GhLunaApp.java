@@ -1205,7 +1205,7 @@ public final class GhLunaApp extends ToolkitApp {
                             operation.requestId(),
                             RepoOperation.TRUST,
                             true,
-                            "Trusted " + clone + ": git runs there from now on",
+                            "Trusted " + clone + ": git runs there until its own config or hooks change",
                             Optional.empty());
                 }
                 case STAR, UNSTAR -> {

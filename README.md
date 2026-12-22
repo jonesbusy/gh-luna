@@ -153,8 +153,8 @@ gh-luna --repo owner/name  # open one repository
 
 > [!CAUTION]
 > Git runs programs that a repository's own `.git/config` names. A folder that arrived with its `.git` (an archive, a
-> shared drive) and whose config can run a program is not read until you trust it: see
-> [trusted folders](docs/configuration.md#trusted-folders). Open only folders you trust.
+> shared drive) and whose config can run a program is not read until you trust it, and again after that config
+> changes: see [trusted folders](docs/configuration.md#trusted-folders). Open only folders you trust.
 
 ## Documentation
 

@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.git;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -16,28 +17,65 @@ class TrustedFoldersTest {
     @TempDir
     Path dir;
 
+    private static final String ONE = "sha256:" + "1".repeat(64);
+
+    private static final String TWO = "sha256:" + "2".repeat(64);
+
     @Test
-    void aTrustedFolderIsRememberedForTheNextRun() throws Exception {
+    void aTrustedFolderIsRememberedForTheNextRunWithItsFingerprint() throws Exception {
         Path file = dir.resolve("config").resolve("trusted-folders");
         Path folder = Files.createDirectories(dir.resolve("clone")).toRealPath();
         TrustedFolders first = TrustedFolders.at(file);
-        assertFalse(first.contains(folder));
+        assertFalse(first.contains(folder, ONE));
 
-        first.add(folder);
-        first.add(folder);
+        first.add(folder, ONE);
+        first.add(folder, ONE);
 
-        assertTrue(first.contains(folder));
-        assertTrue(TrustedFolders.at(file).contains(folder));
-        assertEquals(List.of(folder.toString()), Files.readAllLines(file));
-        assertFalse(TrustedFolders.at(file).contains(folder.resolve("inner")));
+        assertTrue(first.contains(folder, ONE));
+        assertFalse(first.contains(folder, TWO), "a changed config is not trusted");
+        assertTrue(TrustedFolders.at(file).contains(folder, ONE));
+        assertFalse(TrustedFolders.at(file).contains(folder, TWO));
+        assertEquals(List.of(ONE + " " + folder), Files.readAllLines(file));
+        assertFalse(TrustedFolders.at(file).contains(folder.resolve("inner"), ONE));
+    }
+
+    @Test
+    void trustedAgainTheFolderKeepsOneLineAndTheOthersStay() throws Exception {
+        Path file = dir.resolve("trusted-folders");
+        Path folder = Files.createDirectories(dir.resolve("clone")).toRealPath();
+        Files.write(file, List.of("/older/clone", ONE + " " + folder, "/another"));
+
+        TrustedFolders.at(file).add(folder, TWO);
+
+        assertEquals(List.of("/older/clone", "/another", TWO + " " + folder), Files.readAllLines(file));
+        assertTrue(TrustedFolders.at(file).contains(folder, TWO));
+        assertFalse(TrustedFolders.at(file).contains(folder, ONE));
+    }
+
+    @Test
+    void aLineWithoutAFingerprintFromAnOlderVersionIsAskedAgain() throws Exception {
+        Path file = dir.resolve("trusted-folders");
+        Path folder = Files.createDirectories(dir.resolve("clone")).toRealPath();
+        Files.write(file, List.of(folder.toString()));
+
+        assertFalse(TrustedFolders.at(file).contains(folder, ONE));
+
+        TrustedFolders.at(file).add(folder, ONE);
+        assertEquals(List.of(ONE + " " + folder), Files.readAllLines(file), "the older line is replaced");
     }
 
     @Test
     void withoutAFileTheTrustLastsForThisRun() throws Exception {
         TrustedFolders folders = TrustedFolders.none();
         Path folder = dir.toRealPath();
-        folders.add(folder);
-        assertTrue(folders.contains(folder));
+        folders.add(folder, ONE);
+        assertTrue(folders.contains(folder, ONE));
+        assertFalse(folders.contains(folder, TWO));
+    }
+
+    @Test
+    void onlyAFingerprintIsKept() {
+        assertThrows(IllegalArgumentException.class, () -> TrustedFolders.none().add(dir, "ssh -i key"));
     }
 
     @Test

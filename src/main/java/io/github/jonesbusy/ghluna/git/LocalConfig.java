@@ -1,9 +1,15 @@
 package io.github.jonesbusy.ghluna.git;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -33,15 +39,61 @@ final class LocalConfig {
 
     private LocalConfig() {}
 
-    /** The names listed by {@code git config -z --name-only --list}: one per NUL, or per line without {@code -z}. */
-    static List<String> names(String output) {
-        List<String> names = new ArrayList<>();
-        for (String name : output.split("[\0\n]")) {
+    /** One setting as {@code git config --list -z} writes it: a key given without {@code =} has no value. */
+    record Entry(String name, Optional<String> value) {}
+
+    /**
+     * The settings listed by {@code git config -z --list}: each ends with a NUL, and a line break parts the name from
+     * the value.
+     */
+    static List<Entry> entries(String output) {
+        List<Entry> entries = new ArrayList<>();
+        for (String record : Git.splitRecords(output)) {
+            int newline = record.indexOf('\n');
+            String name = newline < 0 ? record : record.substring(0, newline);
             if (!name.isBlank()) {
-                names.add(name.strip());
+                entries.add(new Entry(
+                        name.strip(), newline < 0 ? Optional.empty() : Optional.of(record.substring(newline + 1))));
             }
         }
-        return names;
+        return entries;
+    }
+
+    /**
+     * A digest of the risky settings, values included, and of the hooks with a digest of each one's content: what the
+     * user saw when trusting the folder. Order does not count. Only the digest is kept, never a value, which may hold a
+     * secret.
+     */
+    static String fingerprint(List<Entry> settings, Map<String, String> hooks) {
+        List<List<String>> items = new ArrayList<>();
+        for (Entry entry : settings) {
+            items.add(List.of(
+                    "config",
+                    entry.name(),
+                    entry.value().isPresent() ? "=" : "",
+                    entry.value().orElse("")));
+        }
+        hooks.forEach((name, digest) -> items.add(List.of("hook", name, digest)));
+        // Each field carries its length, so no two different sets of settings write the same bytes
+        List<String> encoded = items.stream()
+                .map(fields -> fields.stream()
+                        .map(field -> field.length() + ":" + field)
+                        .reduce("", String::concat))
+                .sorted()
+                .toList();
+        MessageDigest digest = sha256();
+        for (String item : encoded) {
+            digest.update((item.length() + ";" + item).getBytes(StandardCharsets.UTF_8));
+        }
+        return "sha256:" + HexFormat.of().formatHex(digest.digest());
+    }
+
+    static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException missing) {
+            throw new IllegalStateException("SHA-256 is part of every Java runtime", missing);
+        }
     }
 
     /** The risky names among {@code names}, each once, in their order. */
