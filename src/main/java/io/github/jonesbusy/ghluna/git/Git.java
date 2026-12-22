@@ -401,6 +401,66 @@ public class Git {
     }
 
     /**
+     * The lines of the working tree's files that hold {@code text}, tracked or not, without the ignored files and the
+     * binary ones: the files {@link #files} lists. The text is matched as typed, not as a pattern, and case is ignored
+     * unless it holds a capital. At most {@code limit} lines are read: git is stopped past them.
+     */
+    public GrepMatch.Found grep(Path repository, String text, int limit) throws IOException {
+        if (text.isBlank()) {
+            return new GrepMatch.Found(List.of(), false);
+        }
+        List<String> command = new ArrayList<>(List.of(
+                executable,
+                "-c",
+                "core.quotePath=false",
+                "grep",
+                "--untracked",
+                "--full-name",
+                "--no-color",
+                "-I",
+                "-n",
+                "-z",
+                "-F"));
+        if (text.equals(text.toLowerCase(java.util.Locale.ROOT))) {
+            command.add("-i");
+        }
+        command.addAll(List.of("-e", text, "--"));
+        Map<String, String> environment = new HashMap<>(this.environment);
+        environment.put("GIT_TERMINAL_PROMPT", "0");
+        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        Processes.Head head;
+        try {
+            head = Processes.head(command, Optional.of(repository), environment, limit, TIMEOUT);
+        } catch (Processes.TimedOut late) {
+            throw new IOException("git grep did not finish in time", late);
+        }
+        // git grep exits with 1 when nothing matches, and above that when it failed
+        if (!head.cut() && head.exitCode() > 1) {
+            throw new IOException("git grep failed");
+        }
+        return new GrepMatch.Found(parseGrep(head.lines()), head.cut());
+    }
+
+    /** Reads lines of {@code git grep -n -z}: the path, a NUL, the line's number, a NUL, then the line. */
+    static List<GrepMatch> parseGrep(List<String> lines) {
+        List<GrepMatch> matches = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            int first = line.indexOf('\0');
+            int second = first < 0 ? -1 : line.indexOf('\0', first + 1);
+            if (second < 0) {
+                continue;
+            }
+            try {
+                int number = Integer.parseInt(line.substring(first + 1, second));
+                matches.add(new GrepMatch(line.substring(0, first), number, line.substring(second + 1)));
+            } catch (NumberFormatException unreadable) {
+                // A path with a line break in it: the rest of its line is skipped
+            }
+        }
+        return matches;
+    }
+
+    /**
      * Creates {@code branch} from the checked-out commit and switches to it. Changes not committed come along. Git
      * refuses a name it would not take, or one a branch already has.
      */

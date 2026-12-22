@@ -908,4 +908,53 @@ class GitTest {
         run(empty, "init", "--quiet");
         assertEquals(java.util.Optional.empty(), git.lastMessage(empty));
     }
+
+    @Test
+    void grepFindsTheTextInTrackedAndUntrackedFilesButNotIgnoredOnes() throws Exception {
+        Path clone = Files.createDirectories(dir.resolve("grep"));
+        run(clone, "init");
+        Files.writeString(clone.resolve(".gitignore"), "ignored.txt\n");
+        Files.writeString(clone.resolve("tracked.txt"), "one\nHello there\nthree\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "-m", "first");
+        Files.writeString(clone.resolve("untracked.txt"), "hello again\n");
+        Files.writeString(clone.resolve("ignored.txt"), "hello hidden\n");
+
+        GrepMatch.Found found = git.grep(clone, "hello", 100);
+
+        assertEquals(
+                List.of(
+                        new GrepMatch("tracked.txt", 2, "Hello there"),
+                        new GrepMatch("untracked.txt", 1, "hello again")),
+                found.matches().stream()
+                        .sorted(java.util.Comparator.comparing(GrepMatch::path))
+                        .toList());
+        assertFalse(found.cut());
+        assertEquals(
+                List.of(new GrepMatch("tracked.txt", 2, "Hello there")),
+                git.grep(clone, "Hello", 100).matches(),
+                "a capital makes the search match case");
+        assertEquals(List.of(), git.grep(clone, "nowhere", 100).matches(), "no match is no failure");
+        assertEquals(
+                List.of(), git.grep(clone, "h.llo", 100).matches(), "the text is matched as typed, not as a pattern");
+    }
+
+    @Test
+    void grepStopsAtTheLimitAndSaysThereIsMore() throws Exception {
+        Path clone = Files.createDirectories(dir.resolve("many"));
+        run(clone, "init");
+        Files.writeString(clone.resolve("lines.txt"), "match\n".repeat(50));
+
+        GrepMatch.Found found = git.grep(clone, "match", 10);
+
+        assertEquals(10, found.matches().size());
+        assertTrue(found.cut());
+    }
+
+    @Test
+    void parseGrepReadsPathsWithColonsAndSkipsBrokenLines() {
+        assertEquals(
+                List.of(new GrepMatch("a:b.txt", 12, "x: y")),
+                Git.parseGrep(List.of("a:b.txt\u000012\u0000x: y", "broken line")));
+    }
 }

@@ -736,4 +736,10 @@ class KeyMapTest {
                 KeyMap.matching("inbox").stream().map(KeyMap.HelpSection::title).toList();
         assertEquals(List.of("Move around", "Inbox"), titles);
     }
+
+    @Test
+    void minusClosesEveryFolderAndIsTypedInAFilter() {
+        assertEquals(Command.COLLAPSE_ALL, KeyMap.actionFor(KeyEvent.ofChar('-'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('-'), KeyMap.actionFor(KeyEvent.ofChar('-'), KeyMap.Mode.FILTER));
+    }
 }

@@ -23,6 +23,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `Home` `End` | First or last row |
 | `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it). In the file viewer: shift long lines |
+| `-` | Overview: close every folder of the file tree |
 | `1` – `5` | Repository overview, pull requests, issues, actions, releases |
 | `d` | Dashboard |
 | `N` | Inbox |
@@ -42,7 +43,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 
 | Key | Action |
 | --- | --- |
-| `/` | Filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing, except on a repository's pull requests or issues tab that holds only part of GitHub's list, where it ends typing and searches GitHub for the keyword (see [Searching GitHub](configuration.md#searching-github)), and on the repository list, where it ends typing and searches every repository on GitHub (see [Repositories of any owner](configuration.md#repositories-of-any-owner)); `Esc` clears |
+| `/` | Overview, cloned or not: find a file by name, filtered as you type (the letters in order, ignoring case). `Enter` shows it and leaves the tree on it, `Esc` clears, then closes. Elsewhere: filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing, except on a repository's pull requests or issues tab that holds only part of GitHub's list, where it ends typing and searches GitHub for the keyword (see [Searching GitHub](configuration.md#searching-github)), and on the repository list, where it ends typing and searches every repository on GitHub (see [Repositories of any owner](configuration.md#repositories-of-any-owner)); `Esc` clears |
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20. In a diff: start a range of lines at the cursor, or drop it |
@@ -62,7 +63,7 @@ on the marked items, or the one under the cursor.
 | `x` | Close pull requests without merging, or issues as completed. On the proposal, `x` again switches an issue between completed and not planned; on an issue's screen, `x` on not planned asks for the issue it duplicates instead. On a closed issue or a closed, unmerged pull request (or marks that are all closed), reopen instead. On a merged pull request's screen, open a pull request that reverts it |
 | `b` | Open pull request: update its branch with the base branch, with a merge commit or by rebasing. Merged pull request: propose deleting its branch on GitHub. `Enter` sends it |
 | `t` | Mark drafts ready for review, or convert pull requests to drafts. In a list, the marked pull requests must be all drafts or all ready |
-| `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive) |
+| `g` | Open pull request: ask Copilot for a review at the effort you choose (default, lite, balanced, max or adaptive). Overview of a clone: search the text of the files with git; `Enter` searches the text typed, then shows the file of the match under the cursor at its line (`Esc` comes back to the matches) |
 | `i` / `u` | Add / remove yourself as an assignee. Other assignees stay |
 | `I` | Edit assignees among the users the repository lets be assigned: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked assignees. In the inbox, `I` marks read |
 | `Q` | Pull request: choose who is asked to review it among the users the repository lets be assigned and its teams: `↑` `↓` choose, `space` ticks (a request is made) or unticks (the request is withdrawn), `/` filters or types a login or `org/team` the list lacks, `Enter` proposes the change. Open pull requests only. Anywhere else, `Q` quits as `q` does |
@@ -160,7 +161,9 @@ browser either: `o` does.
 - **Topics (`l` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change
   waits for `Enter` in the confirmation (`Esc` clears the filter, then closes).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
-  opens it in your editor). The README and any other Markdown file (`.md`, `.MD`, …) show laid out from Markdown, as
+  opens it in your editor). In the diff of the clone (`v`), on a line of a patch: show the file at that line (`Esc`
+  goes back to the diff). In the file finder (`/`), show the file under the cursor; in the text search (`g`), search
+  the text typed, then show the file of the match under the cursor at its line. The README and any other Markdown file (`.md`, `.MD`, …) show laid out from Markdown, as
   on GitHub; `e` still edits them and `b` blames their source lines.
 - **Overview of a repository that is not cloned:** the same on the files of the branch on GitHub. The README and any
   other Markdown file show laid out from Markdown; `o` opens the file on GitHub.

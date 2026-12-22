@@ -70,8 +70,10 @@ public sealed interface Action {
         WATCH,
         /** *: stars the repository on its overview, or unstars it. */
         STAR,
-        /** g: the Copilot popup on a pull request, to ask Copilot for a review. */
+        /** g: the Copilot popup on a pull request, to ask Copilot for a review; on the overview, search the files. */
         COPILOT,
+        /** -: on the overview, close every folder of the file tree. */
+        COLLAPSE_ALL,
         /** t: on a pull request, mark a draft ready for review, or convert it back to a draft. */
         DRAFT,
         /** T: on the overview, the tags of the repository, to create one or push it in a clone; t elsewhere. */

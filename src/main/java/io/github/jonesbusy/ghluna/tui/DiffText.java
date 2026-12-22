@@ -233,6 +233,41 @@ public final class DiffText {
         }
 
         /**
+         * The line of the file as it is now that the row {@code row} stands for, on the new side. A removed line has none
+         * there: it stands for the next line the file still has in its hunk, or else the last one before it.
+         */
+        public Optional<Anchor> fileLineAt(int row) {
+            Optional<Anchor> at = anchorAt(row);
+            if (at.isEmpty() || at.get().side() == Side.RIGHT) {
+                return at;
+            }
+            Anchor removed = at.get();
+            for (int next = row + 1; next < anchors.size(); next++) {
+                Optional<Anchor> below = anchors.get(next);
+                if (below.isEmpty()
+                        || !below.get().path().equals(removed.path())
+                        || below.get().hunk() != removed.hunk()) {
+                    break;
+                }
+                if (below.get().side() == Side.RIGHT) {
+                    return below;
+                }
+            }
+            for (int previous = row - 1; previous >= 0; previous--) {
+                Optional<Anchor> above = anchors.get(previous);
+                if (above.isEmpty()
+                        || !above.get().path().equals(removed.path())
+                        || above.get().hunk() != removed.hunk()) {
+                    break;
+                }
+                if (above.get().side() == Side.RIGHT) {
+                    return above;
+                }
+            }
+            return Optional.empty();
+        }
+
+        /**
          * The lines from {@code mark} to {@code cursor}, or the line under the cursor without a mark. Empty when the
          * cursor or the mark is not on a line of a patch, or when the range leaves its hunk: GitHub comments on the lines
          * of one hunk only.

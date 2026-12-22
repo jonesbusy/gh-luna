@@ -475,6 +475,31 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /** The file finder: typing filters the files, Enter shows the one under the cursor, Esc clears, then closes. */
+    public static List<Hint> findFileHints(boolean typed) {
+        return List.of(
+                new Hint("type", "a name"),
+                new Hint("enter", "open"),
+                new Hint("↑↓", "choose"),
+                new Hint("esc", typed ? "clear" : "close"));
+    }
+
+    /** The text search: Enter searches the text typed, then shows the file of the match under the cursor. */
+    public static List<Hint> searchHints(boolean current, boolean typed) {
+        return List.of(
+                new Hint("type", "the text"),
+                new Hint("enter", current ? "open at line" : "search"),
+                new Hint("↑↓", "choose"),
+                new Hint("esc", typed ? "clear" : "close"));
+    }
+
+    /** The file viewer opened from the search or a diff: Esc goes back there instead of closing. */
+    public static List<Hint> withBack(List<Hint> hints) {
+        return hints.stream()
+                .map(hint -> hint.key().equals("esc") ? new Hint("esc", "back") : hint)
+                .toList();
+    }
+
     public static List<Hint> topicHints(boolean add, boolean remove) {
         List<Hint> hints = new ArrayList<>();
         if (add) {
@@ -499,6 +524,7 @@ public final class KeyMap {
             new Hint("↑↓", "line"),
             new Hint("space", "range"),
             new Hint("←→", "file"),
+            new Hint("enter", "open file"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
@@ -1092,6 +1118,8 @@ public final class KeyMap {
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
             hints.add(new Hint("enter", "open"));
+            hints.add(new Hint("/", "find file"));
+            hints.add(new Hint("g", "search"));
             hints.add(new Hint("e", "edit"));
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("←→", "fold"));
@@ -1542,6 +1570,12 @@ public final class KeyMap {
                             new Hint("/ S h", "Filter, sort, or show items idle a month"),
                             new Hint("space C", "Mark for a bulk change or a commit; commit"))),
             new HelpSection(
+                    "Files",
+                    List.of(
+                            new Hint("/ g", "Overview: find a file; search text in a clone"),
+                            new Hint("-", "Overview: close every folder of the tree"),
+                            new Hint("enter", "Diff of a clone: show the file at the line"))),
+            new HelpSection(
                     "Pull requests and issues",
                     List.of(
                             new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
@@ -1812,6 +1846,9 @@ public final class KeyMap {
         }
         if (event.isChar('g') || event.isChar('G')) {
             return Command.COPILOT;
+        }
+        if (event.isChar('-')) {
+            return Command.COLLAPSE_ALL;
         }
         if (event.isChar('t')) {
             return Command.DRAFT;

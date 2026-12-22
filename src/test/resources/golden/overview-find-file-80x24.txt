@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ ╭ Find a file ─────────────────────────────────────────────────────────────╮ │
+╰─│ file  appv▏  3 of 5 files                                                │─╯
+╭ │› src/main/java/demo/AppView.java                                         │─╮
+│ │  src/main/java/demo/App.java                                             │ │
+│ │  src/test/java/demo/AppTest.java                                         │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  type  a name  enter  open  ↑↓  choose  esc  clear                     ✓ 13:00
