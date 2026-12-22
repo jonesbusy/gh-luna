@@ -586,8 +586,8 @@ public final class KeyMap {
             new Hint("y", "copy report"),
             new Hint("q", "quit"));
 
-    public static final List<Hint> UPSTREAM_HINTS =
-            List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
+    public static final List<Hint> UPSTREAM_HINTS = List.of(
+            new Hint("↑↓", "choose"), new Hint("pgup/dn", "page"), new Hint("enter", "open"), new Hint("esc", "close"));
 
     /**
      * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a change
@@ -1506,7 +1506,7 @@ public final class KeyMap {
                             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
                             new Hint("c", "Comment; scope, clone, or show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
-                            new Hint("s f F", "Sync the fork, open its upstream, or your fork"),
+                            new Hint("s f F", "Sync the fork, open its upstream, or a fork"),
                             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
                             new Hint("a v", "List: archive, or change visibility"))),
             new HelpSection(

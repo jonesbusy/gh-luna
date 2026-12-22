@@ -10,9 +10,13 @@ import dev.tamboui.style.Modifier;
 import dev.tamboui.style.Style;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.RepoForks;
+import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +46,34 @@ class ColourTest {
             }
         }
         throw new AssertionError("Not on screen: " + text + "\n" + Frames.toPlainText(buffer));
+    }
+
+    @Test
+    void theUsersAndTheirOrganisationsForksStandOutInThePopup() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        long id = ((AppModel.Effect.Load) model.start()).requestId();
+        model.onLocals(id, List.of());
+        model.onOwners(id, new RepoListing.Owners("octocat", "GH_TOKEN", List.of("my-org")));
+        model.onRemote(
+                id,
+                new RepoListing.Listed("octocat", "GH_TOKEN", List.of(new RepoRef("octocat", "gh-luna")), Map.of()));
+        model.update(Command.MOVE_DOWN);
+        AppModel.Effect.FindForks find = (AppModel.Effect.FindForks) model.update(Command.FORKS);
+        model.onForks(
+                find.requestId(),
+                RepoForks.of(List.of(
+                        new RepoRef("stranger", "gh-luna"),
+                        new RepoRef("my-org", "gh-luna"),
+                        new RepoRef("octocat", "gh-luna-fork"))));
+        Buffer buffer = render(model);
+
+        Style organisation = styleOf(buffer, "my-org/gh-luna");
+        assertEquals(Optional.of(THEME.accent()), organisation.fg());
+        assertTrue(organisation.addModifiers().contains(Modifier.BOLD), "it stands out without colour too");
+        Style other = styleOf(buffer, "stranger/gh-luna");
+        assertEquals(Optional.empty(), other.fg());
+        assertFalse(other.addModifiers().contains(Modifier.BOLD));
     }
 
     private static AppModel withFiles() {

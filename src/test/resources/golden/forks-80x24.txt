@@ -6,14 +6,14 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork                                     fork                    │
-│   ○ octoca╭ Forks ───────────────────────────────────────────────╮           │
-│   ○ octoca│Forks of octocat/fork                                 │           │
-│           │› yours          octocat/gh-luna-fork                 │           │
-│           │  yours          OctoCat/gh-luna-2                    │           │
-│           │enter open · esc close                                │           │
-│           ╰──────────────────────────────────────────────────────╯           │
-│                                                                              │
+│ › ○ octocat/fork  ╭ Forks ───────────────────────────────╮                   │
+│   ○ octocat/gh-lun│Forks of octocat/fork · 4             │                   │
+│   ○ octocat/old   │› octocat/gh-luna-fork                │ved                │
+│                   │  OctoCat/gh-luna-2                   │                   │
+│                   │  my-org/gh-luna                      │                   │
+│                   │  stranger/gh-luna                    │                   │
+│                   │enter open · esc close                │                   │
+│                   ╰──────────────────────────────────────╯                   │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  choose  enter  open  esc  close                                 ✓ 3 repos
+  ↑↓  choose  pgup/dn  page  enter  open  esc  close                  ✓ 3 repos

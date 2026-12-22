@@ -533,6 +533,11 @@ public record PickerState(
         return found().map(RepoListing.Found::login).or(() -> owners.map(RepoListing.Owners::login));
     }
 
+    /** The signed-in user's organisations, empty until GitHub was asked. */
+    public List<String> organisations() {
+        return owners.map(RepoListing.Owners::organisations).orElse(List.of());
+    }
+
     /** The GitHub answer, when it has an owner and a list (partial or final). */
     public Optional<RepoListing.Found> found() {
         return remote.filter(RepoListing.Found.class::isInstance).map(RepoListing.Found.class::cast);

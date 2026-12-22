@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  choose  enter  open  esc  close                                 ✓ 3 repos
+  ↑↓  choose  pgup/dn  page  enter  open  esc  close                  ✓ 3 repos

@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ✓ signed in as oct╭ Forks ───────────────────────────────╮ken from GH_TOKEN  │
+│ Scope     personal│Forks of octocat/fork · 50            │                   │
+│ Folder    /work · │  user23/gh-luna                      │                   │
+╰───────────────────│  user24/gh-luna                      │───────────────────╯
+╭ Repositories 3 ───│  user25/gh-luna                      │───────────────────╮
+│   ▾ Personal (3)  │  user26/gh-luna                      │                   │
+│ › ○ octocat/fork  │  user27/gh-luna                      │                   │
+│   ○ octocat/gh-lun│  user28/gh-luna                      │                   │
+│   ○ octocat/old   │  user29/gh-luna                      │ved                │
+│                   │  user30/gh-luna                      │                   │
+│                   │› user31/gh-luna                      │                   │
+│                   │  user32/gh-luna                      │                   │
+│                   │  user33/gh-luna                      │                   │
+│                   │  user34/gh-luna                      │                   │
+│                   │  user35/gh-luna                      │                   │
+│                   │  user36/gh-luna                      │                   │
+│                   │  user37/gh-luna                      │                   │
+│                   │  user38/gh-luna                      │                   │
+│                   │enter open · esc close                │                   │
+│                   ╰──────────────────────────────────────╯                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  pgup/dn  page  enter  open  esc  close                  ✓ 3 repos
