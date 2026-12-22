@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -116,7 +117,8 @@ class LinkedNavigationTest {
 
         PullScreen pull = model.state().open().work().pull().orElseThrow();
         assertEquals(
-                "This pull request closes no issue", pull.note().orElseThrow().text());
+                "This pull request closes no issue, and no issue or pull request mentions it",
+                pull.note().orElseThrow().text());
         assertTrue(model.state().detailPopup().isEmpty());
     }
 
@@ -203,5 +205,162 @@ class LinkedNavigationTest {
 
     private static Linked relation(Linked item, Linked.Relation relation) {
         return new Linked(item.kind(), item.repo(), item.number(), item.title(), item.state(), item.url(), relation);
+    }
+
+    private static Linked mentioned(Linked item) {
+        return new Linked(
+                item.kind(),
+                item.repo(),
+                item.number(),
+                item.title(),
+                item.state(),
+                item.url(),
+                Linked.Relation.MENTIONS);
+    }
+
+    /** #42 with its head and reviews in, waiting for its comments and linked issues. */
+    private static AppModel waitingForComments() {
+        AppModel model = PullFixtures.openingPull(PullFixtures.clean());
+        long id = model.state().open().work().pull().orElseThrow().loading().get(PullScreen.Part.COMMENTS);
+        assertEquals(Effect.NONE, model.onPullReviews(id, 42, List.of()), "the comments are still on their way");
+        return model;
+    }
+
+    /** Every part still on its way answered, so r reads the pull request again. */
+    private static void answerTheRest(AppModel model, List<Linked> links) {
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        pull.loading().forEach((part, id) -> {
+            switch (part) {
+                case LINKED -> model.onPullLinked(id, 42, links);
+                case CHECKS -> model.onPullChecks(id, 42, io.github.jonesbusy.ghluna.github.PullDetail.Checks.none());
+                default -> throw new AssertionError("Still waiting for " + part);
+            }
+        });
+    }
+
+    private static long pullRead(AppModel model) {
+        return model.state().open().work().pull().orElseThrow().loading().get(PullScreen.Part.COMMENTS);
+    }
+
+    @Test
+    void jListsWhatTheConversationMentionsAfterTheLinkedIssues() {
+        AppModel model = waitingForComments();
+        long id = pullRead(model);
+        List<io.github.jonesbusy.ghluna.github.Comment> comments = List.of(PullFixtures.comment(
+                "alice", "Same as #9 and octocat/other#3, see #9; this is #42. Not `#5`.", "2026-12-01T10:00:00Z"));
+
+        Effect.ResolveMentions resolve =
+                assertInstanceOf(Effect.ResolveMentions.class, model.onPullComments(id, 42, comments));
+
+        RepoRef other = new RepoRef("octocat", "other");
+        assertEquals(
+                List.of(new ItemRef(PullFixtures.GH_LUNA, 9), new ItemRef(other, 3)),
+                resolve.references(),
+                "each reference once, without the pull request itself or code");
+        model.onPullLinked(id, 42, List.of(CRASH));
+        Linked upstream = new Linked(
+                WorkItem.Kind.ISSUE,
+                other,
+                3,
+                "Upstream",
+                WorkItem.State.OPEN,
+                "https://github.com/octocat/other/issues/3",
+                Linked.Relation.MENTIONS);
+        model.onMentions(resolve.requestId(), List.of(mentioned(LOOP), upstream));
+
+        assertEquals(Effect.NONE, model.update(Command.LINKED));
+
+        PullPopup.Links links = assertInstanceOf(
+                PullPopup.Links.class, model.state().detailPopup().orElseThrow());
+        assertEquals(
+                List.of("CLOSES 7", "MENTIONS 3", "MENTIONS 9"),
+                links.items().stream()
+                        .map(item -> item.relation() + " " + item.number())
+                        .toList(),
+                "the linked issue first, then the mentions, open ones first");
+    }
+
+    @Test
+    void theSameConversationReadAgainAsksNothingNew() {
+        AppModel model = waitingForComments();
+        long id = pullRead(model);
+        List<io.github.jonesbusy.ghluna.github.Comment> comments =
+                List.of(PullFixtures.comment("alice", "See #9", "2026-12-01T10:00:00Z"));
+        Effect.ResolveMentions resolve =
+                assertInstanceOf(Effect.ResolveMentions.class, model.onPullComments(id, 42, comments));
+        model.onMentions(resolve.requestId(), List.of(mentioned(LOOP)));
+        answerTheRest(model, List.of());
+
+        Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, model.update(Command.REFRESH));
+        assertTrue(reload.parts().contains(PullScreen.Part.HEAD));
+        assertEquals(Effect.NONE, model.onPullHead(reload.requestId(), PullFixtures.clean()));
+        model.onPullReviews(reload.requestId(), 42, List.of());
+
+        assertEquals(Effect.NONE, model.onPullComments(reload.requestId(), 42, comments));
+        assertEquals(
+                List.of(9),
+                model.state().open().work().pull().orElseThrow().mentions().items().orElseThrow().stream()
+                        .map(Linked::number)
+                        .toList(),
+                "what GitHub said stays");
+    }
+
+    @Test
+    void anAnswerForAnOlderConversationIsDropped() {
+        AppModel model = waitingForComments();
+        long id = pullRead(model);
+        Effect.ResolveMentions first = assertInstanceOf(
+                Effect.ResolveMentions.class,
+                model.onPullComments(id, 42, List.of(PullFixtures.comment("alice", "See #9", "2026-12-01T10:00:00Z"))));
+        answerTheRest(model, List.of());
+        Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, model.update(Command.REFRESH));
+        assertTrue(reload.parts().contains(PullScreen.Part.HEAD));
+        assertEquals(Effect.NONE, model.onPullHead(reload.requestId(), PullFixtures.clean()));
+        model.onPullReviews(reload.requestId(), 42, List.of());
+        Effect.ResolveMentions second = assertInstanceOf(
+                Effect.ResolveMentions.class,
+                model.onPullComments(
+                        reload.requestId(),
+                        42,
+                        List.of(PullFixtures.comment("alice", "See #7", "2026-12-02T10:00:00Z"))));
+
+        model.onMentions(first.requestId(), List.of(mentioned(LOOP)));
+
+        assertTrue(model.state()
+                .open()
+                .work()
+                .pull()
+                .orElseThrow()
+                .mentions()
+                .items()
+                .isEmpty());
+        model.onMentions(second.requestId(), List.of(mentioned(CRASH)));
+        assertEquals(
+                7,
+                model.state()
+                        .open()
+                        .work()
+                        .pull()
+                        .orElseThrow()
+                        .mentions()
+                        .items()
+                        .orElseThrow()
+                        .getFirst()
+                        .number());
+    }
+
+    @Test
+    void oneMentionAloneOpensWithJAndTheHintShowsIt() {
+        AppModel model = waitingForComments();
+        long id = pullRead(model);
+        Effect.ResolveMentions resolve = assertInstanceOf(
+                Effect.ResolveMentions.class,
+                model.onPullComments(id, 42, List.of(PullFixtures.comment("alice", "See #9", "2026-12-01T10:00:00Z"))));
+        model.onPullLinked(id, 42, List.of());
+        model.onMentions(resolve.requestId(), List.of(mentioned(LOOP)));
+
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("J", "linked")));
+        Effect.LoadIssue load = assertInstanceOf(Effect.LoadIssue.class, model.update(Command.LINKED));
+        assertEquals(9, load.number());
     }
 }

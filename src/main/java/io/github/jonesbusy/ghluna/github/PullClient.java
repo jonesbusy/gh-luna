@@ -85,6 +85,19 @@ public class PullClient {
     /** The fields read of each linked item. */
     private static final String LINKED_FIELDS = "number title state url repository { nameWithOwner }";
 
+    /** The fields read of an issue or a pull request that is either, with the kind it is. */
+    private static final String EITHER_FIELDS =
+            "__typename ... on Issue { " + LINKED_FIELDS + " } ... on PullRequest { " + LINKED_FIELDS + " }";
+
+    /** The fields read of each event of the timeline where another item mentions this one. */
+    private static final String MENTION_FIELDS = "... on CrossReferencedEvent { source { " + EITHER_FIELDS + " } }";
+
+    /** The timeline's events that are mentions: GitHub's "mentioned this" entries. */
+    private static final String MENTION_ARGUMENTS = ", itemTypes: [CROSS_REFERENCED_EVENT]";
+
+    /** References a conversation names that one read asks GitHub about at most: the first ones, in reading order. */
+    public static final int MENTIONS_LIMIT = 50;
+
     private static final ObjectMapper JSON = GitHubHttp.JSON;
 
     private static final String PULLS = "pulls";
@@ -1074,15 +1087,109 @@ public class PullClient {
      */
     public List<Linked> closingIssues(RepoRef repo, int number) throws IOException {
         List<Linked> links = new ArrayList<>();
-        connection(repo, number, "pullRequest", "closingIssuesReferences", "", null)
+        connection(repo, number, "pullRequest", "closingIssuesReferences", "", null, LINKED_FIELDS)
                 .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.CLOSES)
                         .ifPresent(links::add));
         return links;
     }
 
     /**
+     * Blocking. What J lists from the pull request: the issues it closes, then the pull requests and issues that mention
+     * it, as GitHub's timeline shows them.
+     */
+    public List<Linked> pullLinks(RepoRef repo, int number) throws IOException {
+        List<Linked> links = closingIssues(repo, number);
+        return Linked.merged(
+                links,
+                mentionsOf(
+                        repo,
+                        number,
+                        connection(
+                                repo,
+                                number,
+                                "pullRequest",
+                                "timelineItems",
+                                MENTION_ARGUMENTS,
+                                null,
+                                MENTION_FIELDS)));
+    }
+
+    /**
+     * The items that mention #{@code number} from the events of its timeline, each once and in the order GitHub gave,
+     * without the item itself.
+     */
+    private static List<Linked> mentionsOf(RepoRef repo, int number, List<JsonNode> events) {
+        List<Linked> links = new ArrayList<>();
+        for (JsonNode event : events) {
+            either(event.path("source"), Linked.Relation.MENTIONED_IN)
+                    .filter(item -> !(item.repo().equals(repo) && item.number() == number))
+                    .ifPresent(links::add);
+        }
+        return Linked.merged(List.of(), links);
+    }
+
+    /**
+     * Blocking. The pull requests and issues behind short references, such as {@code #12} or {@code owner/name#12},
+     * each as one a conversation mentions: the first {@link #MENTIONS_LIMIT}, in one GraphQL query. A reference to
+     * nothing GitHub shows the user, or to a discussion, is left out. Read-only.
+     */
+    public List<Linked> mentioned(List<ItemRef> references) throws IOException {
+        List<ItemRef> asked =
+                references.stream().distinct().limit(MENTIONS_LIMIT).toList();
+        if (asked.isEmpty()) {
+            return List.of();
+        }
+        ObjectNode variables = JSON.createObjectNode();
+        StringBuilder parameters = new StringBuilder();
+        StringBuilder fields = new StringBuilder();
+        for (int index = 0; index < asked.size(); index++) {
+            ItemRef reference = asked.get(index);
+            variables.put("o" + index, reference.repo().owner());
+            variables.put("n" + index, reference.repo().name());
+            variables.put("k" + index, reference.number());
+            parameters
+                    .append(index == 0 ? "" : ", ")
+                    .append("$o")
+                    .append(index)
+                    .append(": String!, $n")
+                    .append(index)
+                    .append(": String!, $k")
+                    .append(index)
+                    .append(": Int!");
+            fields.append(" m")
+                    .append(index)
+                    .append(": repository(owner: $o")
+                    .append(index)
+                    .append(", name: $n")
+                    .append(index)
+                    .append(") { issueOrPullRequest(number: $k")
+                    .append(index)
+                    .append(") { ")
+                    .append(EITHER_FIELDS)
+                    .append(" } }");
+        }
+        JsonNode data = partialGraphql("query(" + parameters + ") {" + fields + " }", variables);
+        List<Linked> links = new ArrayList<>();
+        for (int index = 0; index < asked.size(); index++) {
+            either(data.path("m" + index).path("issueOrPullRequest"), Linked.Relation.MENTIONS)
+                    .ifPresent(links::add);
+        }
+        return links;
+    }
+
+    /** An issue or a pull request read with {@link #EITHER_FIELDS}, or empty when it is neither. */
+    private static Optional<Linked> either(JsonNode node, Linked.Relation relation) {
+        return switch (text(node, "__typename")) {
+            case "Issue" -> linkOf(node, WorkItem.Kind.ISSUE, relation);
+            case "PullRequest" -> linkOf(node, WorkItem.Kind.PULL_REQUEST, relation);
+            default -> Optional.empty();
+        };
+    }
+
+    /**
      * Blocking. What GitHub links to the issue: its parent, its sub-issues, the issues it is blocked by and the ones it
-     * blocks, the issue it was closed as a duplicate of, then the pull requests that close it, open, merged or closed.
+     * blocks, the issue it was closed as a duplicate of, the pull requests that close it, open, merged or closed, then
+     * the pull requests and issues that mention it, as GitHub's timeline shows them.
      * All of them: one query reads the first {@link #LINKED_LIMIT} of each kind, and a kind with more reads the rest
      * after it.
      */
@@ -1103,6 +1210,9 @@ public class PullClient {
                                 + " duplicateOf { " + LINKED_FIELDS + " }"
                                 + " closedByPullRequestsReferences"
                                 + page.replace("(first: $limit)", "(first: $limit, includeClosedPrs: true)")
+                                + " timelineItems"
+                                + page.replace("(first: $limit)", "(first: $limit" + MENTION_ARGUMENTS + ")")
+                                        .replace(LINKED_FIELDS, MENTION_FIELDS)
                                 + " } } }",
                         variables)
                 .path("data")
@@ -1114,7 +1224,7 @@ public class PullClient {
                 Map.entry("subIssues", Linked.Relation.SUB_ISSUE),
                 Map.entry("blockedBy", Linked.Relation.BLOCKED_BY),
                 Map.entry("blocking", Linked.Relation.BLOCKING))) {
-            connection(repo, number, "issue", kind.getKey(), "", item.path(kind.getKey()))
+            connection(repo, number, "issue", kind.getKey(), "", item.path(kind.getKey()), LINKED_FIELDS)
                     .forEach(node ->
                             linkOf(node, WorkItem.Kind.ISSUE, kind.getValue()).ifPresent(links::add));
         }
@@ -1126,19 +1236,33 @@ public class PullClient {
                         "issue",
                         "closedByPullRequestsReferences",
                         ", includeClosedPrs: true",
-                        item.path("closedByPullRequestsReferences"))
+                        item.path("closedByPullRequestsReferences"),
+                        LINKED_FIELDS)
                 .forEach(node -> linkOf(node, WorkItem.Kind.PULL_REQUEST, Linked.Relation.CLOSED_BY)
                         .ifPresent(links::add));
-        return links;
+        return Linked.merged(
+                links,
+                mentionsOf(
+                        repo,
+                        number,
+                        connection(
+                                repo,
+                                number,
+                                "issue",
+                                "timelineItems",
+                                MENTION_ARGUMENTS,
+                                item.path("timelineItems"),
+                                MENTION_FIELDS)));
     }
 
     /**
      * Blocking. Every node of one connection of a pull request or an issue ({@code item} names which), page after page
      * from {@code read}, its first page when one query read it already: GraphQL gives a cursor to the next page only
-     * once the one before is in. Up to {@link #LINKED_PAGES} pages.
+     * once the one before is in. Up to {@link #LINKED_PAGES} pages, each node with {@code fields}.
      */
     private List<JsonNode> connection(
-            RepoRef repo, int number, String item, String field, String arguments, JsonNode read) throws IOException {
+            RepoRef repo, int number, String item, String field, String arguments, JsonNode read, String fields)
+            throws IOException {
         List<JsonNode> nodes = new ArrayList<>();
         JsonNode page = read;
         String cursor = null;
@@ -1159,7 +1283,7 @@ public class PullClient {
                                         + " repository(owner: $owner, name: $name) { item: " + item
                                         + "(number: $number) { links: " + field
                                         + "(first: $limit, after: $after" + arguments
-                                        + ") { pageInfo { hasNextPage endCursor } nodes { " + LINKED_FIELDS
+                                        + ") { pageInfo { hasNextPage endCursor } nodes { " + fields
                                         + " } } } } }",
                                 variables)
                         .path("data")
@@ -1860,6 +1984,7 @@ public class PullClient {
             case BLOCKED_BY -> blockedBy(repo, number, otherId, add);
             case BLOCKING -> blockedBy(otherRepo, other, self, add);
             case CLOSES, CLOSED_BY -> throw new IllegalArgumentException("GitHub links a pull request by its keywords");
+            case MENTIONED_IN, MENTIONS -> throw new IllegalArgumentException("A mention is made in a comment");
             case DUPLICATE_OF -> throw new IllegalStateException("A duplicate closes the issue");
         }
     }
@@ -2478,6 +2603,23 @@ public class PullClient {
             throw new IOException(message.isEmpty() ? "GitHub refused the change" : message);
         }
         return reply;
+    }
+
+    /**
+     * A query whose parts may fail on their own, such as one reference to nothing: its data, the missing parts null.
+     * Only a query with no data at all is refused.
+     */
+    private JsonNode partialGraphql(String query, ObjectNode variables) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("query", query);
+        body.set("variables", variables);
+        JsonNode reply = send("POST", "/graphql", body);
+        JsonNode data = reply.path("data");
+        if (!data.isObject()) {
+            String message = reply.path("errors").path(0).path("message").asText("");
+            throw new IOException(message.isEmpty() ? "GitHub sent no answer" : message);
+        }
+        return data;
     }
 
     private JsonNode send(String method, String path, ObjectNode body) throws IOException {

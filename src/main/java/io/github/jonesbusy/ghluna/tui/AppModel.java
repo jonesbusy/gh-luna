@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
@@ -272,6 +273,16 @@ public final class AppModel {
          * {@link #onReference}. Read-only.
          */
         record ResolveReference(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /**
+         * What the references of a conversation are, issues or pull requests with their titles and states, reported
+         * through {@link #onMentions}. Read-only.
+         */
+        record ResolveMentions(long requestId, List<ItemRef> references) implements Effect {
+            public ResolveMentions {
+                references = List.copyOf(references);
+            }
+        }
 
         /**
          * The changed files of a pull request, reported through {@link #onDiff}. Read-only.
@@ -974,6 +985,56 @@ public final class AppModel {
         answeredReference(requestId)
                 .ifPresent(read -> updateDetail(current -> current.withNote(
                         Optional.of(new Note(false, "Cannot open #" + read.number() + ": " + message)))));
+    }
+
+    /**
+     * Asks GitHub what the pull requests and issues the conversation on screen mentions are, once the item and its
+     * conversation are in, and again only when the references changed: J lists them with the linked items.
+     */
+    private Effect askMentions() {
+        if (state.open() == null) {
+            return Effect.NONE;
+        }
+        Optional<DetailScreen> shown = state.open().work().detail();
+        if (shown.isEmpty() || !shown.get().conversationRead()) {
+            return Effect.NONE;
+        }
+        DetailScreen detail = shown.get();
+        RepoRef repo = state.open().repo();
+        List<ItemRef> references = detail.conversation().stream()
+                .flatMap(comment -> CommentText.mentions(comment.body(), repo.fullName()).stream())
+                .map(numbered -> RepoRef.parse(numbered.repo()).map(owner -> new ItemRef(owner, numbered.number())))
+                .flatMap(Optional::stream)
+                .filter(reference -> !(reference.repo().equals(repo) && reference.number() == detail.number()))
+                .distinct()
+                .limit(PullClient.MENTIONS_LIMIT)
+                .toList();
+        if (detail.mentions().covers(references)) {
+            return Effect.NONE;
+        }
+        if (references.isEmpty()) {
+            updateDetail(current -> current.withMentions(new Mentions(references, 0, Optional.of(List.of()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        updateDetail(current -> current.withMentions(
+                new Mentions(references, id, current.mentions().items())));
+        return new Effect.ResolveMentions(id, references);
+    }
+
+    /** GitHub said what the references of the conversation are: kept unless the user has left the item since. */
+    public void onMentions(long requestId, List<Linked> mentioned) {
+        if (state.open() != null && state.open().work().detail().isPresent()) {
+            updateDetail(current -> current.withMentions(current.mentions().answered(requestId, mentioned)));
+        }
+    }
+
+    /** The references could not be read: J lists the linked items alone, and a later read of the item tries again. */
+    public void onMentionsFailure(long requestId) {
+        if (state.open() != null && state.open().work().detail().isPresent()) {
+            updateDetail(current ->
+                    current.mentions().requestId() == requestId ? current.withMentions(Mentions.NONE) : current);
+        }
     }
 
     private Optional<ReferenceRead> answeredReference(long requestId) {
@@ -3401,8 +3462,8 @@ public final class AppModel {
     }
 
     /**
-     * The key J: the one linked item in this repository opens at once; several, or one elsewhere, open the list to
-     * choose from. Nothing changes on GitHub.
+     * The key J: the one linked or mentioned item in this repository opens at once; several, or one elsewhere, open the
+     * list to choose from. Nothing changes on GitHub.
      */
     private Effect openLinked() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
@@ -3414,7 +3475,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         boolean pull = detail instanceof PullScreen;
-        Optional<List<Linked>> linked = detail.linked();
+        Optional<List<Linked>> linked = detail.reachable();
         if (linked.isEmpty()) {
             String part = pull ? "the linked issues" : "the linked issues and pull requests";
             String reason = (pull
@@ -3429,8 +3490,8 @@ public final class AppModel {
         if (items.isEmpty()) {
             updateDetail(current -> current.withNote(Optional.of(Note.info(
                     pull
-                            ? "This pull request closes no issue"
-                            : "No parent, sub-issue, dependency or pull request is linked to this issue"))));
+                            ? "This pull request closes no issue, and no issue or pull request mentions it"
+                            : "No issue or pull request is linked to or mentioned by this issue"))));
             return Effect.NONE;
         }
         if (items.size() == 1 && items.getFirst().repo().equals(state.open().repo())) {
@@ -9742,7 +9803,7 @@ public final class AppModel {
                 (PullScreen) onSameComment(requestId, pull, pull.withDetail(requestId, detail)));
     }
 
-    public void onPullHead(long requestId, PullRequest head) {
+    public Effect onPullHead(long requestId, PullRequest head) {
         Optional<PullRequest> before = state.open().work().pull().flatMap(PullScreen::head);
         updatePullPart(head.number(), pull -> pull.withHead(requestId, head));
         if (state.open()
@@ -9760,6 +9821,7 @@ public final class AppModel {
                 askedOnDashboard(head.number(), old.reviewRequests(), head.reviewRequests());
             });
         }
+        return askMentions();
     }
 
     /**
@@ -9809,14 +9871,16 @@ public final class AppModel {
                         item -> item.number() == number && item.repo().equals(repo) ? change.apply(item) : item));
     }
 
-    public void onPullReviews(long requestId, int number, List<Review> reviews) {
+    public Effect onPullReviews(long requestId, int number, List<Review> reviews) {
         updatePullPart(
                 number, pull -> (PullScreen) onSameComment(requestId, pull, pull.withReviews(requestId, reviews)));
+        return askMentions();
     }
 
-    public void onPullComments(long requestId, int number, List<Comment> comments) {
+    public Effect onPullComments(long requestId, int number, List<Comment> comments) {
         updatePullPart(
                 number, pull -> (PullScreen) onSameComment(requestId, pull, pull.withComments(requestId, comments)));
+        return askMentions();
     }
 
     /**
@@ -9860,8 +9924,9 @@ public final class AppModel {
         onPullFailure(requestId, number, PullScreen.Part.HEAD, message);
     }
 
-    public void onPullFailure(long requestId, int number, PullScreen.Part part, String message) {
+    public Effect onPullFailure(long requestId, int number, PullScreen.Part part, String message) {
         updatePullPart(number, pull -> pull.withFailure(requestId, part, message));
+        return askMentions();
     }
 
     /**
@@ -10132,7 +10197,7 @@ public final class AppModel {
         return new Effect.RunIssue(id, operation, open.repo(), issue.number(), edit ? change : Optional.empty());
     }
 
-    public void onIssueHead(long requestId, Issue head) {
+    public Effect onIssueHead(long requestId, Issue head) {
         Optional<Issue> before = state.open().work().issue().flatMap(IssueScreen::head);
         updateIssuePart(head.number(), issue -> issue.withHead(requestId, head));
         if (state.open()
@@ -10148,11 +10213,13 @@ public final class AppModel {
             before.filter(old -> old.number() == head.number())
                     .ifPresent(old -> movedOnDashboard(head.number(), old.assignees(), head.assignees()));
         }
+        return askMentions();
     }
 
-    public void onIssueComments(long requestId, int number, List<Comment> comments) {
+    public Effect onIssueComments(long requestId, int number, List<Comment> comments) {
         updateIssuePart(number, issue ->
                 (IssueScreen) onSameComment(requestId, issue, issue.withComments(requestId, comments)));
+        return askMentions();
     }
 
     private Effect postedCommentRead(Effect read) {
@@ -10168,8 +10235,9 @@ public final class AppModel {
         updateIssuePart(number, issue -> issue.withLinked(requestId, linked));
     }
 
-    public void onIssueFailure(long requestId, int number, IssueScreen.Part part, String message) {
+    public Effect onIssueFailure(long requestId, int number, IssueScreen.Part part, String message) {
         updateIssuePart(number, issue -> issue.withFailure(requestId, part, message));
+        return askMentions();
     }
 
     /**

@@ -27,6 +27,7 @@ import java.util.Set;
  * @param updatedAt when the last read of the screen finished: every part it asked for had answered
  * @param linked the pull requests that close the issue, open, merged or closed
  * @param back the pull request or issue J left for this one: Esc goes back to it
+ * @param mentions the pull requests and issues the conversation mentions
  */
 public record IssueScreen(
         int number,
@@ -42,7 +43,8 @@ public record IssueScreen(
         boolean fromDashboard,
         Optional<Instant> updatedAt,
         Optional<List<Linked>> linked,
-        Optional<DetailScreen> back)
+        Optional<DetailScreen> back,
+        Mentions mentions)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. */
@@ -78,7 +80,8 @@ public record IssueScreen(
                 fromDashboard,
                 Optional.empty(),
                 Optional.empty(),
-                Optional.empty());
+                Optional.empty(),
+                Mentions.NONE);
     }
 
     /** Why the issue itself could not be read: the screen has nothing to show then. */
@@ -181,7 +184,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -219,7 +223,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     public IssueScreen withComments(long requestId, List<Comment> value) {
@@ -240,7 +245,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     public IssueScreen withLinked(long requestId, List<Linked> value) {
@@ -261,7 +267,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 Optional.of(value),
-                back);
+                back,
+                mentions);
     }
 
     @Override
@@ -280,7 +287,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                value);
+                value,
+                mentions);
     }
 
     /** A part could not be read. What was shown before stays, with the reason next to it. */
@@ -304,7 +312,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     public IssueScreen withUpdatedAt(Instant value) {
@@ -322,7 +331,8 @@ public record IssueScreen(
                 fromDashboard,
                 Optional.of(value),
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     @Override
@@ -341,7 +351,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     @Override
@@ -360,7 +371,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     public IssueScreen withRunning(Optional<PullOperation> value) {
@@ -378,7 +390,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     @Override
@@ -397,7 +410,8 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
     }
 
     @Override
@@ -416,6 +430,32 @@ public record IssueScreen(
                 fromDashboard,
                 updatedAt,
                 linked,
-                back);
+                back,
+                mentions);
+    }
+
+    @Override
+    public IssueScreen withMentions(Mentions value) {
+        return new IssueScreen(
+                number,
+                head,
+                comments,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                back,
+                value);
+    }
+
+    @Override
+    public boolean conversationRead() {
+        return head.isPresent() && !loading.containsKey(Part.HEAD) && !loading.containsKey(Part.COMMENTS);
     }
 }

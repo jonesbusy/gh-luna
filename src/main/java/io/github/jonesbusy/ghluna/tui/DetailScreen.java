@@ -57,11 +57,33 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
 
     DetailScreen withPopup(Optional<PullPopup> value);
 
-    /** What J may open from here: the issues a pull request closes, or the pull requests that close an issue. */
+    /**
+     * What GitHub links to the item: the issues a pull request closes, or an issue's parent, sub-issues, dependencies and
+     * the pull requests that close it, then the items that mention it.
+     */
     Optional<List<Linked>> linked();
 
     /** The pull request or issue J left for this one, which Esc goes back to. */
     Optional<DetailScreen> back();
 
     DetailScreen withBack(Optional<DetailScreen> value);
+
+    /** The pull requests and issues the conversation mentions, once GitHub said what they are. */
+    Mentions mentions();
+
+    DetailScreen withMentions(Mentions value);
+
+    /** Whether the item and its conversation are in, none of them on its way: what the mentions are read from. */
+    boolean conversationRead();
+
+    /**
+     * What J lists: the linked items, then those the conversation mentions. Empty while the linked items are not read,
+     * unless the conversation mentions some.
+     */
+    default Optional<List<Linked>> reachable() {
+        List<Linked> mentioned = mentions().items().orElse(List.of());
+        return linked().map(items -> Linked.merged(items, mentioned))
+                .or(() -> mentioned.isEmpty() ? Optional.empty() : Optional.of(Linked.merged(List.of(), mentioned)))
+                .map(Linked::openFirst);
+    }
 }

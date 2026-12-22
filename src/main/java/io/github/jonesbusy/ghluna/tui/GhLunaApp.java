@@ -554,6 +554,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.ResolveReference resolve ->
                 Thread.ofVirtual().name("gh-luna-reference").start(() -> resolveReference(resolve));
+            case AppModel.Effect.ResolveMentions resolve ->
+                Thread.ofVirtual().name("gh-luna-mentions").start(() -> resolveMentions(resolve));
             case AppModel.Effect.LoadDiff load -> {
                 Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
                 AppModel.Effect.LoadReviewThreads threads =
@@ -1191,22 +1193,22 @@ public final class GhLunaApp extends ToolkitApp {
             part(
                     () -> {
                         var reviews = pulls.reviews(load.repo(), number);
-                        return () -> model.onPullReviews(id, number, reviews);
+                        return () -> run(model.onPullReviews(id, number, reviews));
                     },
-                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.REVIEWS, message));
+                    message -> () -> run(model.onPullFailure(id, number, PullScreen.Part.REVIEWS, message)));
         }
         if (parts.contains(PullScreen.Part.COMMENTS)) {
             part(
                     () -> {
                         var comments = pulls.comments(load.repo(), number);
-                        return () -> model.onPullComments(id, number, comments);
+                        return () -> run(model.onPullComments(id, number, comments));
                     },
-                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message));
+                    message -> () -> run(model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message)));
         }
         if (parts.contains(PullScreen.Part.LINKED)) {
             part(
                     () -> {
-                        var linked = pulls.closingIssues(load.repo(), number);
+                        var linked = pulls.pullLinks(load.repo(), number);
                         return () -> model.onPullLinked(id, number, linked);
                     },
                     message -> () -> model.onPullFailure(id, number, PullScreen.Part.LINKED, message));
@@ -1226,7 +1228,7 @@ public final class GhLunaApp extends ToolkitApp {
                     });
                     return;
                 }
-                post(() -> model.onPullHead(id, head));
+                post(() -> run(model.onPullHead(id, head)));
                 if (parts.contains(PullScreen.Part.CHECKS)) {
                     loadChecks(load, head.headSha());
                 }
@@ -1246,9 +1248,9 @@ public final class GhLunaApp extends ToolkitApp {
             part(
                     () -> {
                         Issue issue = issueHead(load.repo(), number);
-                        return () -> model.onIssueHead(id, issue);
+                        return () -> run(model.onIssueHead(id, issue));
                     },
-                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message));
+                    message -> () -> run(model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message)));
         }
         if (load.parts().contains(IssueScreen.Part.LINKED)) {
             part(
@@ -1262,9 +1264,9 @@ public final class GhLunaApp extends ToolkitApp {
             part(
                     () -> {
                         var comments = pulls.issueComments(load.repo(), number);
-                        return () -> model.onIssueComments(id, number, comments);
+                        return () -> run(model.onIssueComments(id, number, comments));
                     },
-                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.COMMENTS, message));
+                    message -> () -> run(model.onIssueFailure(id, number, IssueScreen.Part.COMMENTS, message)));
         }
     }
 
@@ -1553,6 +1555,15 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReferenceFailure(resolve.requestId(), message));
+        }
+    }
+
+    private void resolveMentions(AppModel.Effect.ResolveMentions resolve) {
+        try {
+            var mentioned = pulls.mentioned(resolve.references());
+            post(() -> model.onMentions(resolve.requestId(), mentioned));
+        } catch (IOException | RuntimeException failure) {
+            post(() -> model.onMentionsFailure(resolve.requestId()));
         }
     }
 

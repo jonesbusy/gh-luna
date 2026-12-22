@@ -375,9 +375,16 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   found; the diff says so when it finds none.
 - **Linked issues:** every issue the pull request closes when it merges shows under its title, with its state:
   those GitHub links from a closing keyword in the description (`Fixes #12`) or by hand in the sidebar. A bare `#12`
-  mention is not a link. The open ones come first, the closed ones last. `J` opens the linked issue; with several, or
-  one in another repository, it lists them to choose from (`o` there opens one on GitHub). `Esc` comes back to the
-  pull request. An issue in another repository opens on GitHub only.
+  mention is not a link (`J` lists it with the mentions, below). The open ones come first, the closed ones last. `J`
+  opens the linked issue; with several, or one in another repository, it lists them to choose from (`o` there opens
+  one on GitHub). `Esc` comes back to the pull request. An issue in another repository opens on GitHub only.
+- **Mentions:** `J` also lists the mentions, which GitHub shows as their own entries in the timeline rather than in the
+  sidebar: each pull request or issue that mentions this one (`mentioned in`, GitHub's "mentioned this" entries, read
+  with the linked items from its timeline), then each one the description or a comment mentions (`mentions`: a short
+  reference such as `#12` or `owner/name#12`, or a link to its page, outside code). Once the conversation is in, one
+  GraphQL read asks GitHub what its references are, at most the first 50, and it asks again only when they change; one
+  that names nothing you can see is left out. An item already linked is listed once, under its link. With mentions the
+  list names the relation of each row, as on an issue.
 - **Commits:** `Tab` in the diff lists the commits of the pull request, newest first (the newest 100), with their short
   hash, signature, headline, how many review comments the threads started on it hold (`✎ 2`, a column shown only
   when some commit has any), author and age. Enter on a commit shows its own diff, laid out as the whole diff is;
@@ -470,7 +477,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
   with its state, the issue it was closed as a duplicate of (`Duplicate`), and the pull requests that close it, open,
   merged or closed. `J` opens the one linked item; with several it lists them, each named `parent`, `sub-issue`,
-  `blocked by`, `blocking`, `duplicates` or `closed by`, as on a
+  `blocked by`, `blocking`, `duplicates` or `closed by`, then the mentions (`mentioned in`, `mentions`), as on a
   [pull request](#pull-requests). In each relation the open items come first, the closed and merged ones last.
   `Esc` comes back to the issue. Every linked item is read, past the first 100 of
   each kind, so the sub-issue progress counts them all.

@@ -2550,7 +2550,8 @@ public final class AppView {
             lines.add(field("Labels", labelSpans(request.labels(), request.labelColors())));
         }
         lockLine(request.lock()).ifPresent(lines::add);
-        linkedLine("Closes", pull.linked(), request.repo()).ifPresent(lines::add);
+        linkedLine("Closes", related(pull.linked(), Linked.Relation.CLOSES), request.repo())
+                .ifPresent(lines::add);
         // The same link the list's detail shows, so it can be opened from here too
         lines.add(link(request.url()));
         // A failed refresh keeps the last answer on screen, and says why it is not newer
@@ -2763,7 +2764,7 @@ public final class AppView {
     private static List<KeyMap.Hint> linkedHints(DetailScreen detail, List<KeyMap.Hint> hints) {
         boolean idle = detail.running().isEmpty();
         boolean linked =
-                idle && detail.linked().filter(items -> !items.isEmpty()).isPresent();
+                idle && detail.reachable().filter(items -> !items.isEmpty()).isPresent();
         Optional<PullOperation> lock = idle ? detail.lock().map(PullPlan::lockToggle) : Optional.empty();
         Optional<PullOperation> subscription =
                 idle ? detail.subscription().map(PullPlan::subscriptionToggle) : Optional.empty();
@@ -7528,6 +7529,14 @@ public final class AppView {
                 .map(item -> from == null ? "#" + item.number() : item.reference(from))
                 .toList();
         int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
+        // A pull request that only closes issues says so in the title: the word would say the same on every row
+        boolean closesOnly = detail instanceof PullScreen
+                && links.items().stream().allMatch(item -> item.relation() == Linked.Relation.CLOSES);
+        int relationWidth = links.items().stream()
+                        .mapToInt(item -> relationWord(item.relation()).length())
+                        .max()
+                        .orElse(0)
+                + 1;
         List<Line> rows = new ArrayList<>();
         for (int index = 0; index < links.items().size(); index++) {
             Linked item = links.items().get(index);
@@ -7535,9 +7544,9 @@ public final class AppView {
             String reference = pad(references.get(index), referenceWidth + 1);
             List<Span> spans =
                     new ArrayList<>(List.of(marker(selected), Span.styled(linkedIcon(item), linkedStyle(item))));
-            // A pull request only lists the issues it closes: the word would say the same on every row
-            if (detail instanceof IssueScreen) {
-                spans.add(Span.styled(pad(relationWord(item.relation()), RELATION_WIDTH), theme.label()));
+            if (!closesOnly) {
+                spans.add(Span.styled(
+                        pad(relationWord(item.relation()), Math.max(RELATION_WIDTH, relationWidth)), theme.label()));
             }
             spans.add(Span.styled(reference, referenceStyle()));
             spans.add(Span.raw(" " + item.title()));
@@ -7554,9 +7563,7 @@ public final class AppView {
                 Span.styled(" browser   ", theme.keyLabel()),
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" close", theme.keyLabel())))));
-        String title = detail instanceof PullScreen
-                ? " Issues #" + detail.number() + " closes "
-                : " Linked to #" + detail.number() + " ";
+        String title = closesOnly ? " Issues #" + detail.number() + " closes " : " Linked to #" + detail.number() + " ";
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -7687,6 +7694,8 @@ public final class AppView {
             case BLOCKED_BY -> "blocked by";
             case BLOCKING -> "blocking";
             case DUPLICATE_OF -> "duplicates";
+            case MENTIONED_IN -> "mentioned in";
+            case MENTIONS -> "mentions";
         };
     }
 

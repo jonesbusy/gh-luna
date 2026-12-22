@@ -20,7 +20,7 @@ final class RelationText {
                 case BLOCKED_BY -> "Mark " + self + " as blocked by " + other + "?";
                 case BLOCKING -> "Mark " + self + " as blocking " + other + "?";
                 case DUPLICATE_OF -> "Close " + self + " as a duplicate of " + other + "?";
-                case CLOSES, CLOSED_BY -> "Link " + other + " to " + self + "?";
+                case CLOSES, CLOSED_BY, MENTIONED_IN, MENTIONS -> "Link " + other + " to " + self + "?";
             };
         }
         return switch (change.other().relation()) {
@@ -29,7 +29,7 @@ final class RelationText {
             case BLOCKED_BY -> "Mark " + self + " as no longer blocked by " + other + "?";
             case BLOCKING -> "Mark " + self + " as no longer blocking " + other + "?";
             case DUPLICATE_OF -> "Reopen " + self + " to take back the duplicate of " + other + "?";
-            case CLOSES, CLOSED_BY -> "Unlink " + other + " from " + self + "?";
+            case CLOSES, CLOSED_BY, MENTIONED_IN, MENTIONS -> "Unlink " + other + " from " + self + "?";
         };
     }
 
@@ -44,7 +44,7 @@ final class RelationText {
                 case BLOCKED_BY -> "Marked " + self + " as blocked by " + other;
                 case BLOCKING -> "Marked " + self + " as blocking " + other;
                 case DUPLICATE_OF -> "Closed " + self + " as a duplicate of " + other;
-                case CLOSES, CLOSED_BY -> "Linked " + other + " to " + self;
+                case CLOSES, CLOSED_BY, MENTIONED_IN, MENTIONS -> "Linked " + other + " to " + self;
             };
         }
         return switch (change.other().relation()) {
@@ -53,7 +53,7 @@ final class RelationText {
             case BLOCKED_BY -> "Marked " + self + " as no longer blocked by " + other;
             case BLOCKING -> "Marked " + self + " as no longer blocking " + other;
             case DUPLICATE_OF -> "Took back the duplicate of " + other + " on " + self;
-            case CLOSES, CLOSED_BY -> "Unlinked " + other + " from " + self;
+            case CLOSES, CLOSED_BY, MENTIONED_IN, MENTIONS -> "Unlinked " + other + " from " + self;
         };
     }
 }

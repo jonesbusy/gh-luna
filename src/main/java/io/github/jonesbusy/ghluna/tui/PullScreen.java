@@ -31,6 +31,7 @@ import java.util.Set;
  * @param updatedAt when the last read of the screen finished: every part it asked for had answered
  * @param linked the issues the pull request closes when it merges
  * @param back the pull request or issue J left for this one: Esc goes back to it
+ * @param mentions the pull requests and issues the conversation mentions
  * @param pending the line comments of the user's review, kept here until {@code w} submits them with it
  */
 public record PullScreen(
@@ -50,7 +51,8 @@ public record PullScreen(
         Optional<Instant> updatedAt,
         Optional<List<Linked>> linked,
         Optional<DetailScreen> back,
-        List<PendingComment> pending)
+        List<PendingComment> pending,
+        Mentions mentions)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. The checks need the head commit, so they follow the head. */
@@ -93,7 +95,8 @@ public record PullScreen(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                List.of());
+                List.of(),
+                Mentions.NONE);
     }
 
     /**
@@ -137,7 +140,8 @@ public record PullScreen(
                 Optional.of(value),
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withPending(List<PendingComment> value) {
@@ -158,7 +162,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                value);
+                value,
+                mentions);
     }
 
     /** Whether GitHub has been asked for the part and has not answered yet. What was shown before stays meanwhile. */
@@ -206,7 +211,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -248,7 +254,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withReviews(long requestId, List<Review> value) {
@@ -272,7 +279,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
@@ -297,7 +305,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withChecks(long requestId, Checks value) {
@@ -321,7 +330,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     /** Every part at once, as one answer to {@code requestId}. A detail carries no link: it closes no issue. */
@@ -355,7 +365,8 @@ public record PullScreen(
                 updatedAt,
                 Optional.of(value),
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     @Override
@@ -377,7 +388,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 value,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withFailure(long requestId, Part part, String message) {
@@ -403,7 +415,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     @Override
@@ -425,7 +438,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
@@ -446,7 +460,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
@@ -467,7 +482,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withNote(Optional<Note> value) {
@@ -488,7 +504,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     public PullScreen withPopup(Optional<PullPopup> value) {
@@ -509,7 +526,8 @@ public record PullScreen(
                 updatedAt,
                 linked,
                 back,
-                pending);
+                pending,
+                mentions);
     }
 
     /**
@@ -592,5 +610,36 @@ public record PullScreen(
     /** Whether the row is the description rather than a comment. */
     public boolean isDescription(int row) {
         return row == 0 && head.isPresent();
+    }
+
+    @Override
+    public PullScreen withMentions(Mentions value) {
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                back,
+                pending,
+                value);
+    }
+
+    @Override
+    public boolean conversationRead() {
+        return head.isPresent()
+                && !loading.containsKey(Part.HEAD)
+                && !loading.containsKey(Part.COMMENTS)
+                && !loading.containsKey(Part.REVIEWS);
     }
 }

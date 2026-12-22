@@ -16,6 +16,27 @@ import org.junit.jupiter.api.Test;
 
 class CommentTextTest {
 
+    @Test
+    void mentionsAreTheIssuesAndPullRequestsATextNamesOnceEachOutsideCode() {
+        String body = """
+                Follows #12 and tamboui/tamboui#659, see GH-12 again.
+                Also https://github.com/octocat/other/pull/3 and [the plan](https://github.com/octocat/gh-luna/issues/5).
+                Not `#99`, not the commit octocat@abc1234, not [#77](https://example.com).
+
+                ```
+                #98
+                ```
+                """;
+
+        assertEquals(
+                List.of(
+                        new CommentText.Numbered("octocat/gh-luna", 12),
+                        new CommentText.Numbered("tamboui/tamboui", 659),
+                        new CommentText.Numbered("octocat/other", 3),
+                        new CommentText.Numbered("octocat/gh-luna", 5)),
+                CommentText.mentions(body, "octocat/gh-luna"));
+    }
+
     private static List<String> texts(List<Row> rows) {
         return rows.stream().map(Row::text).toList();
     }
