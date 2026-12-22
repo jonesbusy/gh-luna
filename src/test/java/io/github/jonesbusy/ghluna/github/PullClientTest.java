@@ -1447,6 +1447,71 @@ class PullClientTest {
     }
 
     @Test
+    void commitReadsTheMessageThePeopleTheParentsAndTheSignatureWithTheFiles() throws IOException {
+        reply("GET", "/repos/octocat/gh-luna/commits/0123456789abcdef", 200, """
+                {"sha":"0123456789abcdef",
+                 "commit":{"message":"Fix the parser\\n\\nIt failed on empty input.\\n\\nCo-authored-by: Bob <bob@example.com>",
+                   "author":{"name":"Alice","email":"alice@example.com","date":"2026-12-01T10:00:00Z"},
+                   "committer":{"name":"GitHub","email":"noreply@github.com","date":"2026-12-02T11:00:00Z"},
+                   "verification":{"verified":true,"reason":"valid","signature":"-----BEGIN PGP"}},
+                 "author":{"login":"alice"},"committer":{"login":"web-flow"},
+                 "parents":[{"sha":"aaaaaaa1111"},{"sha":"bbbbbbb2222"}],
+                 "files":[{"filename":"a.txt","status":"added","additions":1,"deletions":0,"patch":"@@ -0,0 +1 @@\\n+x"}]}
+                """);
+        PullClient.CommitRead read = client(Optional.of(TOKEN)).commit(REPO, "0123456789abcdef");
+        CommitDetail detail = read.detail();
+        assertEquals("Fix the parser", detail.headline());
+        assertEquals("It failed on empty input.\n\nCo-authored-by: Bob <bob@example.com>", detail.body());
+        assertEquals(
+                new CommitDetail.Person("Alice", "alice@example.com", "alice", Instant.parse("2026-12-01T10:00:00Z")),
+                detail.author());
+        assertEquals("web-flow", detail.committer().login());
+        assertTrue(detail.committedByAnother());
+        assertEquals(List.of("aaaaaaa1111", "bbbbbbb2222"), detail.parents());
+        assertEquals(Optional.of(Signature.VERIFIED), detail.signature());
+        assertEquals(
+                List.of("Bob <bob@example.com>"),
+                detail.coAuthors().stream().map(CommitDetail.Person::words).toList());
+        assertEquals(1, read.files().size());
+    }
+
+    @Test
+    void commitChecksReadTheChecksAndThePullRequestsThatContainTheCommit() {
+        reply("GET", "/repos/octocat/gh-luna/commits/abc/check-runs", 200, """
+                {"total_count":1,"check_runs":[{"id":7,"name":"build","status":"completed","conclusion":"failure"}]}""");
+        reply("GET", "/repos/octocat/gh-luna/commits/abc/status", 200, """
+                {"total_count":1,"statuses":[{"context":"ci/lint","state":"success","description":"fine"}]}""");
+        reply("GET", "/repos/octocat/gh-luna/commits/abc/pulls", 200, """
+                [{"number":12,"title":"Fix the parser","state":"closed","merged_at":"2026-12-03T00:00:00Z"},
+                 {"number":13,"title":"Try again","state":"open","merged_at":null}]""");
+        CommitChecks read = client(Optional.of(TOKEN)).commitChecks(REPO, "abc");
+        assertEquals(
+                List.of("build", "ci/lint"),
+                read.checks().items().stream().map(Check::name).toList());
+        assertEquals(
+                List.of(
+                        new CommitChecks.Pull(12, "Fix the parser", WorkItem.State.MERGED),
+                        new CommitChecks.Pull(13, "Try again", WorkItem.State.OPEN)),
+                read.pulls());
+        assertEquals(Optional.empty(), read.pullsFailure());
+        assertTrue(requests.contains("GET /repos/octocat/gh-luna/commits/abc/pulls"), requests.toString());
+    }
+
+    @Test
+    void commitChecksKeepTheChecksWhenThePullRequestsCannotBeRead() {
+        reply("GET", "/repos/octocat/gh-luna/commits/abc/check-runs", 200, """
+                {"total_count":1,"check_runs":[{"id":7,"name":"build","status":"completed","conclusion":"success"}]}""");
+        reply("GET", "/repos/octocat/gh-luna/commits/abc/status", 200, "{\"total_count\":0,\"statuses\":[]}");
+        reply("GET", "/repos/octocat/gh-luna/commits/abc/pulls", 403, "{\"message\":\"Resource not accessible\"}");
+        CommitChecks read = client(Optional.of(TOKEN)).commitChecks(REPO, "abc");
+        assertEquals(1, read.checks().items().size());
+        assertEquals(List.of(), read.pulls());
+        assertTrue(
+                read.pullsFailure().orElseThrow().contains("Resource not accessible"),
+                read.pullsFailure().toString());
+    }
+
+    @Test
     void commitCommentsListTheCommentsOfOneCommitOldestFirst() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/commits/0123456789abcdef/comments", 200, """
                 [{"id":2,"user":{"login":"bob"},"created_at":"2026-01-02T00:00:00Z","body":"Why?",

@@ -19,6 +19,6 @@
 ╭ │  Source code (zip)                                                       │─╮
 │ │  Source code (tar.gz)                                                    │ │
 │ │ https://github.com/octocat/gh-luna/releases/download/v1.2.0/gh-luna-li...│ │
-│ │ ↑↓ scroll · y copy link · tab files · o browser · esc close              │ │
+│ │ ↑↓ scroll · O copy link · tab files · o browser · esc close              │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  tab  files  o  browser  O  copy  esc  close  q  quit      ✓ 13:00

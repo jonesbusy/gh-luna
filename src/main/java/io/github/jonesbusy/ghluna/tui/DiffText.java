@@ -3,14 +3,19 @@ package io.github.jonesbusy.ghluna.tui;
 import dev.tamboui.text.CharWidth;
 import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
+import io.github.jonesbusy.ghluna.github.CommitDetail;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -48,7 +53,19 @@ public final class DiffText {
         /** Who wrote a comment on the commit, and when. */
         COMMENT_HEAD,
         /** A line of a comment on the commit. */
-        COMMENT
+        COMMENT,
+        /** The first line of the commit's message. */
+        HEADLINE,
+        /** A line of the commit's message after its first. */
+        MESSAGE,
+        /** A fact about the commit: who wrote it, its parents, a pull request that contains it. */
+        FACT,
+        /** A verified signature, or a check that passed. */
+        PASSED,
+        /** An unverified signature, or a check still running. */
+        PENDING,
+        /** A check that failed. */
+        FAILED
     }
 
     public record Row(String text, Kind kind) {}
@@ -260,6 +277,7 @@ public final class DiffText {
         return layout(
                 diff.files().orElse(List.of()),
                 diff.conflicts(),
+                diff.about(),
                 diff.comments(),
                 diff.threads(),
                 diff.viewed(),
@@ -272,6 +290,7 @@ public final class DiffText {
     private record Laid(
             List<FileDiff> files,
             Optional<PullPopup.Conflicts> conflicts,
+            Optional<PullPopup.About> about,
             Optional<PullPopup.CommitComments> comments,
             Optional<PullPopup.ReviewThreads> threads,
             Optional<PullPopup.Viewed> viewed,
@@ -285,6 +304,7 @@ public final class DiffText {
     private static Layout layout(
             List<FileDiff> files,
             Optional<PullPopup.Conflicts> conflicts,
+            Optional<PullPopup.About> about,
             Optional<PullPopup.CommitComments> comments,
             Optional<PullPopup.ReviewThreads> threads,
             Optional<PullPopup.Viewed> viewed,
@@ -295,6 +315,7 @@ public final class DiffText {
         if (cached != null
                 && cached.files() == files
                 && cached.conflicts() == conflicts
+                && cached.about() == about
                 && cached.comments() == comments
                 && cached.threads() == threads
                 && sameFiles(cached.viewed(), viewed)
@@ -303,8 +324,8 @@ public final class DiffText {
                 && cached.onGitHub() == onGitHub) {
             return cached.layout();
         }
-        Layout layout = laidOut(files, conflicts, comments, threads, viewed, sha, width, onGitHub);
-        last = new Laid(files, conflicts, comments, threads, viewed, sha, width, onGitHub, layout);
+        Layout layout = laidOut(files, conflicts, about, comments, threads, viewed, sha, width, onGitHub);
+        last = new Laid(files, conflicts, about, comments, threads, viewed, sha, width, onGitHub, layout);
         return layout;
     }
 
@@ -325,6 +346,7 @@ public final class DiffText {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                Optional.empty(),
                 width,
                 onGitHub);
     }
@@ -336,6 +358,7 @@ public final class DiffText {
     private static Layout laidOut(
             List<FileDiff> files,
             Optional<PullPopup.Conflicts> conflicts,
+            Optional<PullPopup.About> about,
             Optional<PullPopup.CommitComments> comments,
             Optional<PullPopup.ReviewThreads> threads,
             Optional<PullPopup.Viewed> viewed,
@@ -360,6 +383,7 @@ public final class DiffText {
         Map<Integer, CommitComment> notes = new HashMap<>();
         Spoken spoken = new Spoken();
         conflicts.ifPresent(value -> conflictSummary(value, room, rows));
+        about.ifPresent(value -> about(value, room, rows));
         comments.ifPresent(value -> commitComments(
                 value, all.stream().filter(comment -> !placed.contains(comment)).toList(), room, rows, notes));
         threads.ifPresent(value -> reviewThreads(
@@ -552,6 +576,162 @@ public final class DiffText {
             case VIEWED -> VIEWED;
             case DISMISSED -> CHANGED_SINCE;
             case UNVIEWED -> "";
+        };
+    }
+
+    /** The width of the names before the facts of a commit, so the facts line up. */
+    private static final int FACT_NAME = 11;
+
+    /**
+     * What GitHub says about the commit, above its files: the whole message, who wrote and committed it, its parents,
+     * its signature, its checks and the pull requests that contain it.
+     */
+    private static void about(PullPopup.About about, int room, List<Row> rows) {
+        if (about.detail().isEmpty()) {
+            return;
+        }
+        CommitDetail detail = about.detail().get();
+        CommentText.wrap(detail.headline().isEmpty() ? "(no message)" : detail.headline(), "", "", room)
+                .forEach(part -> rows.add(new Row(part, Kind.HEADLINE)));
+        if (!detail.body().isEmpty()) {
+            rows.add(new Row("", Kind.CONTEXT));
+            for (String line : detail.body().split("\n", -1)) {
+                CommentText.wrap(line.replace("\t", "    "), "", "", room)
+                        .forEach(part -> rows.add(new Row(part, Kind.MESSAGE)));
+            }
+        }
+        rows.add(new Row("", Kind.CONTEXT));
+        fact("Commit", detail.sha(), Kind.FACT, room, rows);
+        fact("Author", person(detail.author()), Kind.FACT, room, rows);
+        if (detail.committedByAnother()) {
+            fact("Committer", person(detail.committer()), Kind.FACT, room, rows);
+        }
+        detail.coAuthors().forEach(person -> fact("Co-author", person.words(), Kind.FACT, room, rows));
+        fact(
+                detail.parents().size() == 1 ? "Parent" : "Parents",
+                detail.parents().isEmpty()
+                        ? "none: the first commit"
+                        : String.join(
+                                " ",
+                                detail.parents().stream()
+                                        .map(parent -> parent.length() > 7 ? parent.substring(0, 7) : parent)
+                                        .toList()),
+                Kind.FACT,
+                room,
+                rows);
+        detail.signature()
+                .ifPresent(signature -> fact(
+                        "Signature",
+                        switch (signature.state()) {
+                                    case VERIFIED -> "✓ ";
+                                    case UNVERIFIED -> "! ";
+                                    case UNSIGNED -> "· ";
+                                }
+                                + signature.describe(),
+                        switch (signature.state()) {
+                            case VERIFIED -> Kind.PASSED;
+                            case UNVERIFIED -> Kind.PENDING;
+                            case UNSIGNED -> Kind.FACT;
+                        },
+                        room,
+                        rows));
+        if (about.checks().isEmpty()) {
+            fact("Checks", "⋯ Reading the checks and the pull requests", Kind.NOTE, room, rows);
+        } else {
+            checks(about.checks().get(), room, rows);
+        }
+        rows.add(new Row("", Kind.CONTEXT));
+    }
+
+    /** The checks of the commit, worst first, then the pull requests that contain it. */
+    private static void checks(CommitChecks read, int room, List<Row> rows) {
+        List<Check> items = read.checks().items();
+        if (items.isEmpty()) {
+            fact(
+                    "Checks",
+                    read.checks()
+                            .failure()
+                            .map(message -> "Cannot read them: " + message)
+                            .orElse("none"),
+                    read.checks().failure().isPresent() ? Kind.NOTE : Kind.FACT,
+                    room,
+                    rows);
+        } else {
+            String name = "Checks";
+            for (Check check : items) {
+                String state = check.state().isBlank() ? "" : " · " + check.state();
+                fact(
+                        name,
+                        checkSymbol(check.outcome()) + " " + check.name() + state,
+                        checkKind(check.outcome()),
+                        room,
+                        rows);
+                name = "";
+            }
+            read.checks()
+                    .failure()
+                    .ifPresent(message -> fact("", "Cannot read them all: " + message, Kind.NOTE, room, rows));
+        }
+        if (read.pulls().isEmpty()) {
+            fact(
+                    "Pulls",
+                    read.pullsFailure()
+                            .map(message -> "Cannot read them: " + message)
+                            .orElse("none"),
+                    read.pullsFailure().isPresent() ? Kind.NOTE : Kind.FACT,
+                    room,
+                    rows);
+            return;
+        }
+        String name = "Pulls";
+        for (CommitChecks.Pull pull : read.pulls()) {
+            String state = switch (pull.state()) {
+                case OPEN -> "open";
+                case CLOSED -> "closed";
+                case MERGED -> "merged";
+            };
+            fact(name, "#" + pull.number() + " " + pull.title() + " · " + state, Kind.FACT, room, rows);
+            name = "";
+        }
+    }
+
+    /** A fact under its name, the wrapped lines lined up after the names. */
+    private static void fact(String name, String text, Kind kind, int room, List<Row> rows) {
+        int width = Math.min(FACT_NAME, Math.max(0, room / 3));
+        String first = name.isEmpty() ? " ".repeat(width) : padded(name, width);
+        CommentText.wrap(text, first, " ".repeat(width), room).forEach(part -> rows.add(new Row(part, kind)));
+    }
+
+    private static String padded(String name, int width) {
+        String cut = name.length() >= width ? name.substring(0, Math.max(0, width - 1)) : name;
+        return cut + " ".repeat(width - cut.length());
+    }
+
+    /** A person on the commit, with the day and the time they wrote or committed it, as GitHub says. */
+    private static String person(CommitDetail.Person person) {
+        if (Instant.EPOCH.equals(person.at())) {
+            return person.words();
+        }
+        return person.words() + " · " + WHEN.format(person.at().atZone(ZoneOffset.UTC));
+    }
+
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'");
+
+    private static String checkSymbol(Check.Outcome outcome) {
+        return switch (outcome) {
+            case FAILING -> "✗";
+            case PENDING -> "⋯";
+            case PASSING -> "✓";
+            case NEUTRAL -> "–";
+        };
+    }
+
+    private static Kind checkKind(Check.Outcome outcome) {
+        return switch (outcome) {
+            case FAILING -> Kind.FAILED;
+            case PENDING -> Kind.PENDING;
+            case PASSING -> Kind.PASSED;
+            case NEUTRAL -> Kind.FACT;
         };
     }
 

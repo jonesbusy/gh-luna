@@ -31,6 +31,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `Esc` | Close help (clearing its typed word first) or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
 | `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (in a run, the job under the cursor; in a log, its job; in the viewer of a file read from GitHub, the file). On the overview: the repository itself, its website being a click on the `Website` line. In the repository list: the repository under the cursor |
 | `O` | Copy to the clipboard the link `o` would open, without opening it. The status line says it was copied. In a release, the download link of the chosen file instead |
+| `y` | A commit, its view or a list of commits (a pull request's, the history, a comparison): copy the commit's full hash to the clipboard |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
 | `?` | Show or hide help. In the help, `/` filters its shortcuts by a typed word (see above) |
 | `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
@@ -142,7 +143,8 @@ browser either: `o` does.
   repository under the cursor, without cloning it.
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
   `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes).
-- **Commit history (`L`):** show the diff of the commit under the cursor (`Esc` goes back to the commits).
+- **Commit history (`L`):** show the commit under the cursor, its message, people, parents, signature, checks and the
+  pull requests that contain it above its diff (`Esc` goes back to the commits).
 - **Branches on GitHub (`b`):** list the commits of the branch under the cursor, or of the full name typed (`Esc`
   clears the filter, then goes back).
 - **Compare (`c` in the commit history):** in the picker, compare with the branch or tag under the cursor, or the full

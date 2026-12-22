@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ↑↓ line · space range · o browser · ←→ file · esc back                   │─╯
+╰─│ ↑↓ line · space range · o browser · y copy sha · ←→ file · esc back      │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   ↑↓  line  space  range  o  browser  O  copy  esc  back  q  quit       ✓ 13:00
