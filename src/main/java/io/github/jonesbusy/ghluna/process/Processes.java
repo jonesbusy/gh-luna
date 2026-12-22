@@ -10,8 +10,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -22,11 +24,27 @@ import java.util.concurrent.TimeoutException;
 /**
  * Runs a local command (git, gh) with a deadline. The output is read on its own thread, so a command that hangs
  * without closing its output still times out, and a command past its deadline is stopped with its child processes.
+ * Git's repository variables are never passed on, so a command acts on the folder it is given.
  */
 public final class Processes {
 
     /** How long a stopped command has to clean up (lock files, partial clones) before it is killed. */
     static final Duration GRACE = Duration.ofSeconds(3);
+
+    /**
+     * Git's variables that pick a repository over the working directory or {@code -C}. Git sets {@code GIT_DIR} for an
+     * alias or {@code rebase --exec} run in a worktree, so an inherited one would point every git call at that
+     * repository instead of the folder gh-luna names.
+     */
+    static final Set<String> GIT_REPOSITORY_VARIABLES = Set.of(
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_NAMESPACE",
+            "GIT_PREFIX");
 
     private static final Executor READERS = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -67,7 +85,7 @@ public final class Processes {
             throws IOException {
         ProcessBuilder builder = new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.from(nullDevice()));
         directory.ifPresent(dir -> builder.directory(dir.toFile()));
-        builder.environment().putAll(environment);
+        environment(builder, environment);
         if (mergeErrors) {
             builder.redirectErrorStream(true);
         } else {
@@ -126,7 +144,7 @@ public final class Processes {
                 .redirectInput(ProcessBuilder.Redirect.from(nullDevice()))
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
         directory.ifPresent(dir -> builder.directory(dir.toFile()));
-        builder.environment().putAll(environment);
+        environment(builder, environment);
         Process process = builder.start();
         CompletableFuture<List<String>> output =
                 CompletableFuture.supplyAsync(() -> readLines(process, limit), READERS);
@@ -205,6 +223,15 @@ public final class Processes {
             stop(process);
             throw new IOException(name + " was interrupted", e);
         }
+    }
+
+    /** Adds {@code environment}, then drops git's repository variables: the folder alone picks the repository. */
+    private static void environment(ProcessBuilder builder, Map<String, String> environment) {
+        builder.environment().putAll(environment);
+        // Windows names are case-insensitive: Git_Dir is GIT_DIR there
+        builder.environment()
+                .keySet()
+                .removeIf(name -> GIT_REPOSITORY_VARIABLES.contains(name.toUpperCase(Locale.ROOT)));
     }
 
     /** Asks the process and its children to stop, so git can clean up, then kills what is left. */

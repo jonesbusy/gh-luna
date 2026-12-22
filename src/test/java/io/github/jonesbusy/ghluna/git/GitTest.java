@@ -266,6 +266,26 @@ class GitTest {
     }
 
     @Test
+    void resetActsOnTheFolderGivenEvenWithAnInheritedGitDir() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        Path other = dir.resolve("other");
+        git.clone(source.toString(), clone);
+        git.clone(source.toString(), other);
+        Files.writeString(clone.resolve("README.md"), "changed\n");
+        Files.writeString(other.resolve("README.md"), "precious\n");
+        // git sets GIT_DIR for an alias run in a worktree: it must not pick the repository gh-luna acts on
+        Map<String, String> inherited = new java.util.HashMap<>(environment);
+        inherited.put("GIT_DIR", other.resolve(".git").toString());
+        inherited.put("GIT_WORK_TREE", other.toString());
+
+        new Git("git", inherited).reset(clone);
+
+        assertEquals("one\n", Files.readString(clone.resolve("README.md")).replace("\r\n", "\n"));
+        assertEquals("precious\n", Files.readString(other.resolve("README.md")));
+    }
+
+    @Test
     void resetWithoutAnUpstreamIsRefusedByGit() throws Exception {
         Path source = source();
         assertThrows(IOException.class, () -> git.reset(source));

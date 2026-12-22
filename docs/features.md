@@ -76,7 +76,9 @@ the background.
 
 ## Repositories
 
-- **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
+- **Repository list:** local clones found on disk (a folder whose `.git` git does not read as the top of its own
+  repository, such as an interrupted clone inside another one, is left out), merged with every repository your token
+  can reach on GitHub. Choose
   the `local` scope (`c`) to see the clones only, which asks GitHub for nothing and works without a token. A clone that
   GitHub's list leaves out is asked about once the list is in, and marked `✗ not on GitHub` when GitHub cannot find
   its repository. Each row marks a private repository with `private`, a fork with `fork` and an archived repository
@@ -338,8 +340,10 @@ the background.
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
   repository's full name. Just before deleting, gh-luna asks GitHub again and checks that git cannot reach the clone's
   remote either; any doubt keeps the clone. Only a real clone folder strictly inside the scanned folder is deleted:
-  never a link to one, a worktree, a submodule, the scanned folder itself or a clone you started gh-luna in. Links
-  inside the clone are removed as links, never followed.
+  never a link to one, a worktree, a submodule, a folder git does not read as the top of its own repository, the
+  scanned folder itself or a clone you started gh-luna in. Links inside the clone are removed as links, never
+  followed. Git's repository variables (`GIT_DIR`, `GIT_WORK_TREE` and the like, which git sets for an alias run in a
+  worktree) are never passed on to git, so every git call acts on the folder shown.
 
 ## Pull requests
 
