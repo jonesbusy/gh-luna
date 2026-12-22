@@ -330,12 +330,14 @@ the background.
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the
   error says how to fix it.
-- **Git on a clone:** `u` updates the branch, or switches to the default branch and updates it, without merge
-  commits. `U` updates the default branch from its upstream while you stay on your branch, with your changes left as
-  they are: a fast-forward only, refused when the default branch has commits its upstream lacks. `B` pulls the
-  branch you are on from its upstream, without a merge commit: on a feature branch, it brings in what was pushed
-  there (a merge commit from GitHub's *Update branch*, for example). It waits until no file is changed, and the
-  status bar leads with `B pull` when the branch is behind. `b` picks any local or remote branch, filtered as you
+- **Git on a clone:** `u` pulls the branch you are on from its upstream, without a merge commit: on a feature branch,
+  it brings in what was pushed there (a merge commit from GitHub's *Update branch*, for example), and on the default
+  branch it updates it. On a detached commit, it switches to the default branch and updates it. It waits until no file
+  is changed, and the status bar leads with `u pull` when a feature branch is behind. `B` is the same key, kept for
+  the hands that learnt it. `U`, on a branch other than the default one, opens a two-line choice: *switch to the
+  default branch and update it* (first, so `U` `Enter` `Enter` does it), or *update the default branch and stay on
+  your branch*, with your changes left as they are: a fast-forward only, refused when the default branch has commits
+  its upstream lacks. Either line goes through the usual confirmation, and `Esc` there goes back to the choice. `b` picks any local or remote branch, filtered as you
   type, to switch to and update. `w` resets the branch
   to its upstream (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped,
   untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, or a path
@@ -345,7 +347,9 @@ the background.
   created from the current one with your changes. `space` marks changed files in the file tree (on a folder, all of
   its changed files); `C` writes the commit message and commits the marked files, or every change when none is
   marked, with git's own hooks. `P` pushes the branch: to its upstream, or as a new branch on the remote that names
-  the repository (else `origin`), which it then tracks. `n`, on the overview or the pull requests tab, opens a pull
+  the repository (else `origin`), which it then tracks. With more than one remote, a popup picks the remote first,
+  the default one on top; pushed to another remote than its upstream's, the branch goes there under its own name and
+  keeps its upstream. A remote blocked against pushes is listed but refused. `n`, on the overview or the pull requests tab, opens a pull
   request from the pushed branch: into the fork's parent by default, or the repository itself (`←` `→` on *Into*),
   with the last commit's title and the pull request template of the clone (else the rest of the commit's message).
   Each step waits for `Ctrl+S`, then `Enter` in the confirmation, and a refusal says what to do first. The status
@@ -364,6 +368,29 @@ the background.
   it. A remote branch goes first: when the remote refuses, the local branch stays.
   One branch that fails does not stop the others, and the note says which are left. The picker opens again
   afterwards.
+- **Stashes:** `z` lists the clone's stashes, newest first, each with the branch it was made on, its message and its
+  age. When the clone has changes, the first row stashes them (`git stash push`): type a message or none, and `Tab`
+  takes the untracked files too (`--include-untracked`, the default) or leaves them. `Enter` on a stash shows its diff,
+  untracked files included; `a` applies it (`git stash apply`), `p` pops it (applies, then drops it), `Delete` drops
+  it, and the confirmation says a dropped stash is lost. When an apply or a pop conflicts, git keeps the stash, even
+  on a pop, and the popup says how many files are in conflict. A refusal for changed files (an update, a pull, a
+  switch, a pull request's check-out) points at `z`.
+- **Remotes:** `E` lists the clone's remotes: the fetch address, the push address when it is another, and `✗ blocked`
+  on a remote blocked against pushes. The remotes worth adding follow: your fork of a repository that is not yours,
+  and the parent of a fork as `upstream`, in the address form the clone already uses (SSH or HTTPS). `a` types a
+  name and an address, `Enter` on a suggestion fills them in, and once confirmed gh-luna runs `git remote add`, then
+  fetches the new remote so the branch picker lists its branches. `Delete` removes a remote (`git remote remove`),
+  never the one that names the repository nor the only one. `x` blocks pushes to a remote, or unblocks it: the
+  block lives in the clone's own git config (see [blocked remotes](configuration.md#blocked-remotes)), so a `git
+  push` from a terminal is refused too, while fetches still work. gh-luna refuses early, saying how to unblock it, a
+  push (`P`), a tag's push and a branch deletion on a blocked remote.
+- **Worktrees:** `Y` lists the clone's worktrees, the main one first: the branch (or the detached commit), `locked`,
+  `✗ gone` when the folder was deleted by hand, the path, and `●` on the one the overview shows. `Enter` opens one on
+  the overview, as the same repository. `a` types a branch, which `Tab` completes, and adds a worktree for it in
+  `<clone>.worktrees/<branch>` (a `/` becomes `-`), beside the clone, so the scan lists the clone once; a name no
+  branch has creates the branch from the checked-out commit. `Delete` removes a worktree (`git worktree remove`,
+  never forced): refused for the main worktree, the one on screen, a locked one, or one with changes. `P` prunes the
+  worktrees whose folder is gone (`git worktree prune`).
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
   for example), the overview says so and `x` offers to delete the clone from the disk. The popup lists what is lost
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
@@ -771,7 +798,11 @@ The full list of writes:
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, check out a pull
   request (fetch its branch, or `refs/pull/<number>/head` into the local branch `pr/<number>`, whose last commit fetched
   is kept in the clone's `refs/gh-luna/pull/<number>` until the branch is deleted), commit the
-  marked files or every change (git's hooks run), push the branch, create a tag (annotated or lightweight) and push
+  marked files or every change (git's hooks run), push the branch (to the remote you pick when there are several),
+  stash the changes, apply, pop or drop a stash (`git stash push`, `apply`, `pop`, `drop`), add a remote and fetch
+  it, remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
+  [blocked remotes](configuration.md#blocked-remotes)), add a worktree beside the clone (with a new branch when the
+  name has none), remove a worktree without changes, prune the worktrees whose folder is gone, create a tag (annotated or lightweight) and push
   one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote
   (`git push <remote> :refs/tags/<tag>`), or both, reset a clone to its upstream, fast-forward the
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote

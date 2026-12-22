@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -61,7 +62,7 @@ class RepoPlanTest {
         RepoPlan plan = RepoPlan.of(cloned(onMain(0, 3, 2, 1)));
         assertFalse(plan.update().isPresent());
         assertEquals(
-                "2 changed files, 1 untracked file: commit them (C) or stash them to update",
+                "2 changed files, 1 untracked file: commit them (C) or stash them (z) to update",
                 plan.blocked().orElseThrow());
     }
 
@@ -95,16 +96,84 @@ class RepoPlanTest {
     }
 
     @Test
-    void aFeatureBranchIsSwitchedToTheDefaultBranchWhenClean() {
+    void uOnAFeatureBranchPullsItFromItsUpstream() {
         AppState.OpenRepo open = cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 1, 0, 0))
                 .withInfo(details(false));
         RepoPlan plan = RepoPlan.of(open);
+        assertEquals(RepoOperation.PULL, plan.update().orElseThrow().operation());
+        assertEquals(
+                "Update feat/x with 1 new commit from origin/feat/x",
+                plan.update().orElseThrow().text());
+    }
+
+    @Test
+    void uOnAFeatureBranchKeepsEachRefusal() {
+        AppState.OpenRepo upToDate = cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 0, 0))
+                .withInfo(details(false));
+        RepoPlan settled = RepoPlan.of(upToDate);
+        assertTrue(settled.update().isEmpty());
+        assertTrue(settled.settled(), "up to date is information");
+        assertEquals(
+                "feat/x is up to date with origin/feat/x", settled.blocked().orElseThrow());
+
+        RepoPlan unpushed = RepoPlan.of(
+                cloned(new GitStatus("feat/x", Optional.empty(), 0, 0, 0, 0)).withInfo(details(false)));
+        assertEquals(
+                "feat/x has no upstream branch to update from: P pushes it",
+                unpushed.blocked().orElseThrow());
+
+        RepoPlan diverged = RepoPlan.of(cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 1, 2, 0, 0))
+                .withInfo(details(false)));
+        assertTrue(diverged.blocked().orElseThrow().contains("diverged"));
+
+        RepoPlan ahead = RepoPlan.of(cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 2, 0, 0, 0))
+                .withInfo(details(false)));
+        assertTrue(ahead.blocked().orElseThrow().contains("P pushes them"));
+
+        RepoPlan changed = RepoPlan.of(cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 1, 1, 0))
+                .withInfo(details(false)));
+        assertEquals(
+                "1 changed file: commit it (C) or stash it (z) to pull",
+                changed.blocked().orElseThrow());
+    }
+
+    @Test
+    void capitalUOnAFeatureBranchOffersTheSwitchFirstThenTheUpdateInPlace() {
+        AppState.OpenRepo open = cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 1, 0, 0))
+                .withInfo(details(false));
+        List<RepoPlan.Offer> choices = RepoPlan.defaultBranchChoices(open);
+        assertEquals(
+                List.of(RepoOperation.SWITCH_AND_UPDATE, RepoOperation.UPDATE_DEFAULT),
+                choices.stream().map(RepoPlan.Offer::operation).toList());
+        // The 1 commit belongs to feat/x, not to main: the offer gives no count it does not know
+        assertEquals("Switch from feat/x to main and update it", choices.get(0).text());
+        assertEquals(
+                "Update main from its upstream and stay on feat/x",
+                choices.get(1).text());
+        assertTrue(RepoPlan.switchAndUpdateRefusal(open).isEmpty());
+    }
+
+    @Test
+    void capitalUOnTheDefaultBranchOffersNoChoice() {
+        assertTrue(RepoPlan.defaultBranchChoices(cloned(onMain(0, 1, 0, 0)).withInfo(details(false)))
+                .isEmpty());
+    }
+
+    @Test
+    void theSwitchToTheDefaultBranchWaitsForAClone() {
+        AppState.OpenRepo changed = cloned(new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 1, 1))
+                .withInfo(details(false));
+        assertEquals(
+                "1 changed file, 1 untracked file: commit them (C) or stash them (z) to switch",
+                RepoPlan.switchAndUpdateRefusal(changed).orElseThrow());
+    }
+
+    @Test
+    void aDetachedHeadIsSwitchedToTheDefaultBranch() {
+        RepoPlan plan = RepoPlan.of(cloned(new GitStatus(GitStatus.DETACHED, Optional.empty(), 0, 0, 0, 0))
+                .withInfo(details(false)));
         assertEquals(
                 RepoOperation.SWITCH_AND_UPDATE, plan.update().orElseThrow().operation());
-        // The 1 commit belongs to feat/x, not to main: the offer gives no count it does not know
-        assertEquals(
-                "Switch from feat/x to main and update it",
-                plan.update().orElseThrow().text());
     }
 
     @Test

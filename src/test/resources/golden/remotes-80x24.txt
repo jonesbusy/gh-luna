@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      fork of jenkins-infra/gh-luna                                      │
+│ ╭ Remotes ─────────────────────────────────────────────────────────────────╮ │
+│ │› origin   git@github.com:octocat/gh-luna.git                             │ │
+╰─│  work     https://github.com/work/gh-luna.git                            │─╯
+╭ │   push git@github.com:work/gh-luna.git                                   │─╮
+│ │  release  ✗ blocked git@github.com:release/gh-luna.git                   │ │
+│ │  + upstream the parent of this fork                                      │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  a  add  x  block  del  remove  o  GitHub  esc  close  q  quit         ✓ 13:00

@@ -300,6 +300,429 @@ public sealed interface RepoPopup {
         }
     }
 
+    /**
+     * A line of text typed in a popup, in one field or more: Tab moves to the next field. The fields are short, single
+     * lines: a name, an address, a message.
+     *
+     * @param labels what each field is, shown before it
+     * @param values what was typed in each field
+     * @param field the field the keys type into
+     */
+    record LineInput(List<String> labels, List<String> values, int field) {
+
+        public LineInput {
+            labels = List.copyOf(labels);
+            values = List.copyOf(values);
+            field = Math.min(Math.max(field, 0), Math.max(0, values.size() - 1));
+        }
+
+        static LineInput of(String label) {
+            return new LineInput(List.of(label), List.of(""), 0);
+        }
+
+        static LineInput of(List<String> labels, List<String> values) {
+            return new LineInput(labels, values, 0);
+        }
+
+        LineInput typed(int codePoint) {
+            return withValue(values.get(field) + Character.toString(codePoint));
+        }
+
+        LineInput typed(String text) {
+            return withValue(values.get(field) + text.replaceAll("[\\r\\n\\t]", ""));
+        }
+
+        LineInput erased() {
+            return withValue(AppModel.withoutLast(values.get(field)));
+        }
+
+        LineInput withValue(String value) {
+            List<String> changed = new ArrayList<>(values);
+            changed.set(field, value);
+            return new LineInput(labels, changed, field);
+        }
+
+        LineInput next() {
+            return new LineInput(labels, values, (field + 1) % values.size());
+        }
+
+        public String value(int index) {
+            return values.get(index).strip();
+        }
+    }
+
+    /**
+     * U on a branch other than the default one: switch to the default branch and update it, or update it and stay. The
+     * row chosen is proposed, and the popup waits behind the confirmation.
+     */
+    record DefaultBranch(List<RepoPlan.Offer> choices, int cursor) implements RepoPopup {
+
+        public DefaultBranch {
+            choices = List.copyOf(choices);
+            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+        }
+
+        DefaultBranch moved(int delta) {
+            return new DefaultBranch(choices, cursor + delta);
+        }
+
+        public RepoPlan.Offer chosen() {
+            return choices.get(cursor);
+        }
+    }
+
+    /**
+     * The remote a push goes to, among the clone's remotes: the branch checked out (P), or a tag ({@code tag}, Enter in
+     * the tags popup, which is kept to go back to). A blocked remote is listed but refused.
+     *
+     * @param remotes the clone's remotes, the one a push goes to by default first
+     * @param blocked the names of the remotes blocked against pushes
+     * @param tag the tag to push and the tags popup it came from, empty for the branch
+     * @param chosen the remote picked, while its push waits for Enter
+     * @param running the push of a tag, while git runs it
+     * @param note why the remote under the cursor was refused
+     */
+    record PushTarget(
+            List<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> remotes,
+            Set<String> blocked,
+            int cursor,
+            Optional<Tag> tag,
+            Optional<Tags> back,
+            Optional<String> chosen,
+            Optional<AppState.OpenRepo.Note> note)
+            implements RepoPopup {
+
+        public PushTarget {
+            remotes = List.copyOf(remotes);
+            blocked = Set.copyOf(blocked);
+            cursor = Math.min(Math.max(cursor, 0), Math.max(0, remotes.size() - 1));
+        }
+
+        /** The remotes with {@code first} on top, where the cursor starts. */
+        static PushTarget of(
+                List<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> remotes,
+                Set<String> blocked,
+                String first,
+                Optional<Tag> tag,
+                Optional<Tags> back) {
+            List<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> ordered = new ArrayList<>();
+            remotes.stream().filter(remote -> remote.name().equals(first)).forEach(ordered::add);
+            remotes.stream().filter(remote -> !remote.name().equals(first)).forEach(ordered::add);
+            return new PushTarget(ordered, blocked, 0, tag, back, Optional.empty(), Optional.empty());
+        }
+
+        PushTarget moved(int delta) {
+            return new PushTarget(remotes, blocked, cursor + delta, tag, back, Optional.empty(), Optional.empty());
+        }
+
+        PushTarget choosing(Optional<String> value) {
+            return new PushTarget(remotes, blocked, cursor, tag, back, value, Optional.empty());
+        }
+
+        PushTarget withNote(AppState.OpenRepo.Note value) {
+            return new PushTarget(remotes, blocked, cursor, tag, back, Optional.empty(), Optional.of(value));
+        }
+
+        public Optional<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> selected() {
+            return remotes.isEmpty() ? Optional.empty() : Optional.of(remotes.get(cursor));
+        }
+    }
+
+    /**
+     * The state shared by the stash, remotes and worktrees popups: what git listed, the cursor, a line being typed, the
+     * change waiting for Enter and the one git runs.
+     *
+     * @param requestId the id of the read of the list
+     * @param items what git listed, empty until it answers
+     * @param failure why git could not list them
+     * @param note what the last change did, or why a key was refused
+     * @param input the line being typed, while the keys are text
+     * @param proposed the change the confirmation asks about
+     * @param running the id of the change git runs
+     */
+    record ListState<T>(
+            long requestId,
+            Optional<List<T>> items,
+            int cursor,
+            Optional<String> failure,
+            Optional<AppState.OpenRepo.Note> note,
+            Optional<LineInput> input,
+            Optional<io.github.jonesbusy.ghluna.git.CloneChange> proposed,
+            Optional<Long> running) {
+
+        public ListState {
+            items = items.map(List::copyOf);
+        }
+
+        static <T> ListState<T> loading(long requestId) {
+            return new ListState<>(
+                    requestId,
+                    Optional.empty(),
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        /** The list read again after a change: the old one stays until the answer, with the change's note. */
+        ListState<T> rereading(long id, AppState.OpenRepo.Note value) {
+            return new ListState<>(
+                    id,
+                    items,
+                    cursor,
+                    Optional.empty(),
+                    Optional.of(value),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        ListState<T> withItems(List<T> value) {
+            return new ListState<>(
+                    requestId, Optional.of(value), cursor, Optional.empty(), note, input, proposed, running);
+        }
+
+        ListState<T> withFailure(String value) {
+            return new ListState<>(requestId, items, cursor, Optional.of(value), note, input, proposed, running);
+        }
+
+        ListState<T> withNote(AppState.OpenRepo.Note value) {
+            return new ListState<>(
+                    requestId, items, cursor, failure, Optional.of(value), input, Optional.empty(), Optional.empty());
+        }
+
+        ListState<T> movedTo(int value) {
+            return new ListState<>(requestId, items, value, failure, Optional.empty(), input, proposed, running);
+        }
+
+        ListState<T> withInput(Optional<LineInput> value) {
+            return new ListState<>(requestId, items, cursor, failure, Optional.empty(), value, proposed, running);
+        }
+
+        ListState<T> proposing(Optional<io.github.jonesbusy.ghluna.git.CloneChange> value) {
+            return new ListState<>(requestId, items, cursor, failure, Optional.empty(), input, value, running);
+        }
+
+        ListState<T> started(long id) {
+            return new ListState<>(
+                    requestId,
+                    items,
+                    cursor,
+                    failure,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(id));
+        }
+
+        public List<T> list() {
+            return items.orElse(List.of());
+        }
+
+        /** Whether the keys are commands: nothing typed, proposed or running. */
+        public boolean browsing() {
+            return input.isEmpty() && proposed.isEmpty() && running.isEmpty();
+        }
+    }
+
+    /**
+     * The stashes of the clone (z): the first row stashes the changes when there are any, then the stashes, the newest
+     * first. Enter on a stash shows its diff, held in {@code diff}.
+     *
+     * @param changes the files the clone changes, which the first row stashes
+     * @param untracked whether a new stash takes the untracked files too
+     */
+    record Stashes(
+            ListState<io.github.jonesbusy.ghluna.git.GitStash> list,
+            int changes,
+            boolean untracked,
+            Optional<PullPopup.Diff> diff)
+            implements RepoPopup {
+
+        static Stashes loading(long requestId, int changes) {
+            return new Stashes(ListState.loading(requestId), changes, true, Optional.empty());
+        }
+
+        Stashes with(ListState<io.github.jonesbusy.ghluna.git.GitStash> value) {
+            return new Stashes(value, changes, untracked, diff);
+        }
+
+        Stashes withChanges(int value) {
+            return new Stashes(list, value, untracked, diff);
+        }
+
+        Stashes toggledUntracked() {
+            return new Stashes(list, changes, !untracked, diff);
+        }
+
+        Stashes withDiff(Optional<PullPopup.Diff> value) {
+            return new Stashes(list, changes, untracked, value);
+        }
+
+        /** Whether the first row stashes the changes. */
+        public boolean offersStash() {
+            return changes > 0;
+        }
+
+        public int rows() {
+            return list.list().size() + (offersStash() ? 1 : 0);
+        }
+
+        public int cursor() {
+            return Math.min(Math.max(list.cursor(), 0), Math.max(0, rows() - 1));
+        }
+
+        public boolean onNew() {
+            return offersStash() && cursor() == 0;
+        }
+
+        public Optional<io.github.jonesbusy.ghluna.git.GitStash> selected() {
+            int index = cursor() - (offersStash() ? 1 : 0);
+            return index < 0 || index >= list.list().size()
+                    ? Optional.empty()
+                    : Optional.of(list.list().get(index));
+        }
+    }
+
+    /**
+     * A remote the remotes popup offers to add: the user's fork, or the parent of a fork.
+     *
+     * @param why what it is, in words
+     */
+    record RemoteSuggestion(String name, String url, String why) {}
+
+    /**
+     * The remotes of the clone (E): each with its addresses and whether pushes to it are blocked, then the remotes worth
+     * adding.
+     *
+     * @param named the remote that names the repository, which is never removed
+     */
+    record Remotes(
+            ListState<io.github.jonesbusy.ghluna.git.GitRemote> list,
+            List<RemoteSuggestion> suggestions,
+            Optional<String> named)
+            implements RepoPopup {
+
+        public Remotes {
+            suggestions = List.copyOf(suggestions);
+        }
+
+        static Remotes loading(long requestId, List<RemoteSuggestion> suggestions, Optional<String> named) {
+            return new Remotes(ListState.loading(requestId), suggestions, named);
+        }
+
+        Remotes with(ListState<io.github.jonesbusy.ghluna.git.GitRemote> value) {
+            return new Remotes(value, suggestions, named);
+        }
+
+        /** The suggestions no remote has yet, by name or by address. */
+        public List<RemoteSuggestion> offered() {
+            return suggestions.stream()
+                    .filter(suggestion -> list.list().stream()
+                            .noneMatch(remote -> remote.name().equals(suggestion.name())
+                                    || sameRepo(remote.url(), suggestion.url())))
+                    .toList();
+        }
+
+        private static boolean sameRepo(String one, String other) {
+            Optional<RepoRef> repo = io.github.jonesbusy.ghluna.repo.GitHubRemotes.fromUrl(one);
+            return repo.isPresent() && repo.equals(io.github.jonesbusy.ghluna.repo.GitHubRemotes.fromUrl(other));
+        }
+
+        public int rows() {
+            return list.list().size() + offered().size();
+        }
+
+        public int cursor() {
+            return Math.min(Math.max(list.cursor(), 0), Math.max(0, rows() - 1));
+        }
+
+        public Optional<io.github.jonesbusy.ghluna.git.GitRemote> selected() {
+            return cursor() < list.list().size() ? Optional.of(list.list().get(cursor())) : Optional.empty();
+        }
+
+        public Optional<RemoteSuggestion> suggestion() {
+            int index = cursor() - list.list().size();
+            List<RemoteSuggestion> offered = offered();
+            return index >= 0 && index < offered.size() ? Optional.of(offered.get(index)) : Optional.empty();
+        }
+    }
+
+    /**
+     * The worktrees of the clone (Y), the main one first. {@code branches} are the clone's branch names, so a typed name
+     * that has none creates a branch, and Tab completes one.
+     *
+     * @param here the folder the overview shows, which is never removed
+     */
+    record Worktrees(
+            ListState<io.github.jonesbusy.ghluna.git.GitWorktree> list, List<String> branches, java.nio.file.Path here)
+            implements RepoPopup {
+
+        public Worktrees {
+            branches = List.copyOf(branches);
+        }
+
+        static Worktrees loading(long requestId, java.nio.file.Path here) {
+            return new Worktrees(ListState.loading(requestId), List.of(), here);
+        }
+
+        Worktrees with(ListState<io.github.jonesbusy.ghluna.git.GitWorktree> value) {
+            return new Worktrees(value, branches, here);
+        }
+
+        Worktrees withBranches(List<String> value) {
+            return new Worktrees(list, value, here);
+        }
+
+        public int cursor() {
+            return Math.min(Math.max(list.cursor(), 0), Math.max(0, list.list().size() - 1));
+        }
+
+        public Optional<io.github.jonesbusy.ghluna.git.GitWorktree> selected() {
+            return list.list().isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(list.list().get(cursor()));
+        }
+
+        /** Whether {@code worktree} is the folder on screen. */
+        public boolean isHere(io.github.jonesbusy.ghluna.git.GitWorktree worktree) {
+            return same(worktree.path(), here);
+        }
+
+        static boolean same(java.nio.file.Path one, java.nio.file.Path other) {
+            try {
+                return one.toRealPath().equals(other.toRealPath());
+            } catch (java.io.IOException | RuntimeException unreadable) {
+                return one.toAbsolutePath()
+                        .normalize()
+                        .equals(other.toAbsolutePath().normalize());
+            }
+        }
+
+        /** Where a new worktree for {@code branch} goes: beside the main worktree, in its own folder. */
+        public Optional<java.nio.file.Path> folderFor(String branch) {
+            return list.list().stream()
+                    .filter(io.github.jonesbusy.ghluna.git.GitWorktree::main)
+                    .findFirst()
+                    .map(main -> {
+                        java.nio.file.Path folder = main.path().toAbsolutePath().normalize();
+                        String name = folder.getFileName() == null
+                                ? "clone"
+                                : folder.getFileName().toString();
+                        return folder.resolveSibling(name + ".worktrees").resolve(branch.replace('/', '-'));
+                    });
+        }
+
+        /** The first branch whose name starts with what was typed, for Tab. */
+        public Optional<String> completion(String typed) {
+            return branches.stream()
+                    .filter(branch -> branch.startsWith(typed) && !branch.equals(typed))
+                    .findFirst();
+        }
+    }
+
     /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
     default boolean readOnly() {
         return this instanceof File

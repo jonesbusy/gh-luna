@@ -7,10 +7,10 @@
 ╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
-│ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
-╰───────│ ? Update main from its upstream, staying on feature?         │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
+│ Topics    asking GitHub                                                      │
+╰───────╭ Default branch ──────────────────────────────────────────────╮───────╯
+╭ Files │› Switch from feature to main and update it                   │───────╮
+│ ▶ src/│  Update main from its upstream and stay on feature           │       │
 │ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
@@ -19,6 +19,6 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00
+ feature is up to date with origin/feature
+  enter  choose  ↑↓  move  esc  close  q  quit                          ✓ 13:00

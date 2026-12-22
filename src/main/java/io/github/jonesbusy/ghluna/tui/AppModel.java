@@ -1,8 +1,12 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
+import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitRemote;
+import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.PullCheckout;
@@ -55,6 +59,7 @@ import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.Readmes;
@@ -613,6 +618,28 @@ public final class AppModel {
         /** Asks GitHub for the forks of a repository, reported through {@link #onForks}. Read-only. */
         record FindForks(long requestId, RepoRef repo, Optional<String> login) implements Effect {}
 
+        /**
+         * Lists the clone's stashes, remotes or worktrees for their popup, reported through {@link #onStashes}, {@link
+         * #onRemotes} or {@link #onWorktrees}, or {@link #onCloneReadFailure}. Read-only.
+         */
+        record ReadClone(long requestId, Path checkout, CloneList list) implements Effect {}
+
+        /** What the stash, remotes and worktrees popups list. */
+        enum CloneList {
+            STASHES,
+            REMOTES,
+            WORKTREES
+        }
+
+        /** The diff of a stash, reported through {@link #onStashDiff}. Read-only. */
+        record LoadStashDiff(long requestId, Path checkout, GitStash stash) implements Effect {}
+
+        /**
+         * A change to the clone the user confirmed in the stash, remotes or worktrees popup, reported through {@link
+         * #onCloneChanged}.
+         */
+        record ChangeClone(long requestId, Path checkout, CloneChange change) implements Effect {}
+
         /** Lists the clone's branches for the branch picker, reported through {@link #onBranches}. Read-only. */
         record LoadBranches(long requestId, Path checkout) implements Effect {}
 
@@ -748,11 +775,24 @@ public final class AppModel {
                 Path root,
                 String defaultBranch,
                 Optional<String> branch,
-                List<BranchDeletion> deletions)
+                List<BranchDeletion> deletions,
+                Optional<String> remote)
                 implements Effect {
 
             public Run {
                 deletions = List.copyOf(deletions);
+            }
+
+            Run(
+                    long requestId,
+                    RepoOperation operation,
+                    RepoRef repo,
+                    Optional<Path> path,
+                    Path root,
+                    String defaultBranch,
+                    Optional<String> branch,
+                    List<BranchDeletion> deletions) {
+                this(requestId, operation, repo, path, root, defaultBranch, branch, deletions, Optional.empty());
             }
 
             Run(
@@ -1238,6 +1278,10 @@ public final class AppModel {
         if (command == Command.REVIEWERS && !reviewersKey()) {
             command = Command.QUIT;
         }
+        // E lists the remotes on the overview of a clone, and is e everywhere else
+        if (command == Command.REMOTES && !(remotesKey())) {
+            command = Command.EDIT_TITLE;
+        }
         if (state.quitAsked()) {
             return quitCommand(command);
         }
@@ -1531,13 +1575,16 @@ public final class AppModel {
                             .map(IssuePlan::pinToggle)
                             .orElse(PullOperation.PIN));
                 }
-                yield state.screen() == Screen.REPOSITORY ? repositoryCommand(RepoOperation.PUSH) : showPicker();
+                yield state.screen() == Screen.REPOSITORY ? proposePush() : showPicker();
             }
             case COPILOT ->
                 popupAllowed() && pullOpen()
                         ? openCopilot()
                         : onFiles() && !state.helpVisible() ? openSearch() : Effect.NONE;
-            case LOCK -> popupAllowed() && detailOpen() ? lockOrUnlock() : Effect.NONE;
+            case LOCK ->
+                popupAllowed() && detailOpen()
+                        ? lockOrUnlock()
+                        : onOverview() && !state.helpVisible() ? openStashes() : Effect.NONE;
             case WATCH -> {
                 if (detailOpen()) {
                     yield popupAllowed() ? subscribeOrUnsubscribe() : Effect.NONE;
@@ -1554,10 +1601,13 @@ public final class AppModel {
                                         ? openBranches()
                                         : openGitHubBranches(Optional.empty())
                                 : Effect.NONE;
+            // B is an alias of u on the overview, kept for the hands that learnt it
             case PULL_BRANCH ->
                 popupAllowed() && pullOpen()
                         ? branchOfPull()
-                        : onOverview() && !state.helpVisible() ? propose(RepoOperation.PULL) : Effect.NONE;
+                        : onOverview() && !state.helpVisible() ? proposeUpdate() : Effect.NONE;
+            case WORKTREES -> onOverview() && !state.helpVisible() ? openWorktrees() : Effect.NONE;
+            case REMOTES -> onOverview() && !state.helpVisible() ? openRemotes() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
             case UNFOLD -> fold(false);
@@ -4746,6 +4796,10 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.FindFile find) {
             return setRepoPopup(Optional.of(find.withFilter(find.filter() + text)));
         }
+        Optional<RepoPopup.LineInput> input = AppState.lineInput(state.repoPopup());
+        if (input.isPresent()) {
+            return setLineInput(input.get().typed(codePoint));
+        }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Search search) {
             return setRepoPopup(Optional.of(search.withQuery(search.query() + text)));
         }
@@ -6546,7 +6600,10 @@ public final class AppModel {
         return open.proposed().map(this::start).orElse(Effect.NONE);
     }
 
-    /** The key u proposes whichever update the plan offers: a pull, or a switch to the default branch and a pull. */
+    /**
+     * The key u proposes whichever update the plan offers: a pull of the branch checked out, or on a detached HEAD a
+     * switch to the default branch and a pull.
+     */
     private Effect proposeUpdate() {
         if (state.screen() != Screen.REPOSITORY || state.open().work().section() != Section.OVERVIEW) {
             return Effect.NONE;
@@ -6565,8 +6622,8 @@ public final class AppModel {
     }
 
     /**
-     * The key U: brings the default branch up to its upstream without leaving the branch checked out. On the default
-     * branch itself, it is the update u proposes.
+     * The key U: on a branch other than the default one, the choice between switching to the default branch to update it
+     * and updating it while staying. On the default branch itself, it is the update u proposes.
      */
     private Effect proposeUpdateDefault() {
         if (state.screen() != Screen.REPOSITORY || state.open().work().section() != Section.OVERVIEW) {
@@ -6576,12 +6633,22 @@ public final class AppModel {
         Optional<String> defaultBranch = RepoPlan.defaultBranch(open);
         if (defaultBranch.isPresent()
                 && open.git()
+                        .filter(git -> !git.detached())
                         .map(GitStatus::branch)
                         .filter(defaultBranch.get()::equals)
                         .isPresent()) {
             return proposeUpdate();
         }
-        return propose(RepoOperation.UPDATE_DEFAULT);
+        if (open.running().isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        List<RepoPlan.Offer> choices = RepoPlan.defaultBranchChoices(open);
+        if (choices.isEmpty()) {
+            return propose(RepoOperation.UPDATE_DEFAULT);
+        }
+        setOpen(open.withNote(Optional.empty()));
+        return setRepoPopup(Optional.of(new RepoPopup.DefaultBranch(choices, 0)));
     }
 
     /** The key t: runs a workflow on the actions tab, or proposes a draft toggle on a pull request or a list. */
@@ -6650,7 +6717,9 @@ public final class AppModel {
                 .filter(RepoInfo.Details.class::isInstance)
                 .map(info -> ((RepoInfo.Details) info).defaultBranch())
                 .orElse("");
-        return new Effect.Run(id, operation, open.repo(), open.path(), open.root(), defaultBranch, branch, deletions);
+        Optional<String> remote = operation == RepoOperation.PUSH ? RepoPlan.chosenRemote(open) : Optional.empty();
+        return new Effect.Run(
+                id, operation, open.repo(), open.path(), open.root(), defaultBranch, branch, deletions, remote);
     }
 
     /** The branch picked in the picker, while its switch waits for Enter. */
@@ -6681,6 +6750,598 @@ public final class AppModel {
                 && state.open().work().section() == Section.OVERVIEW
                 && !state.open().work().detailOpen()
                 && state.upstream().isEmpty();
+    }
+
+    // The default branch choice, the push target, and the stash, remotes and worktrees popups
+
+    /** Whether E lists the remotes: on the overview of a clone, with no popup open. */
+    private boolean remotesKey() {
+        return onOverview()
+                && !state.helpVisible()
+                && state.open().path().isPresent()
+                && state.repoPopup().isEmpty()
+                && state.open().proposed().isEmpty();
+    }
+
+    private Set<String> blockedRemotes() {
+        return state.open().git().map(GitStatus::blocked).orElse(Set.of());
+    }
+
+    /** The U choice: Enter proposes the row, and the popup waits behind the confirmation. */
+    private Effect defaultBranchCommand(RepoPopup.DefaultBranch choice, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(choice.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(choice.moved(1)));
+            case HOME -> setRepoPopup(Optional.of(choice.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(choice.moved(FAR)));
+            case OPEN -> propose(choice.chosen().operation());
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * P on the overview: with more than one remote, the push popup picks where the branch goes, the remote it pushes
+     * to by default first. With one, the push is proposed at once.
+     */
+    private Effect proposePush() {
+        if (!onOverview() || state.helpVisible()) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        List<Remote> remotes = open.git().map(GitStatus::remotes).orElse(List.of());
+        if (remotes.size() < 2 || open.running().isPresent()) {
+            return propose(RepoOperation.PUSH);
+        }
+        // Detached, a pull request's branch: no remote would take it, so the refusal comes first
+        GitStatus git = open.git().orElseThrow();
+        if (git.detached() || git.pull().isPresent()) {
+            return propose(RepoOperation.PUSH);
+        }
+        setOpen(open.withNote(Optional.empty()));
+        return setRepoPopup(Optional.of(RepoPopup.PushTarget.of(
+                remotes, git.blocked(), RepoPlan.pushRemote(open), Optional.empty(), Optional.empty())));
+    }
+
+    /**
+     * The push popup: Enter on a remote proposes the push there, and Enter in the confirmation runs it. A blocked remote
+     * is refused with the way to unblock it. Esc goes back to the tags it came from, or closes.
+     */
+    private Effect pushTargetCommand(RepoPopup.PushTarget target, Command command) {
+        if (target.tag().isPresent() && target.chosen().isPresent()) {
+            return switch (command) {
+                case QUIT -> Effect.QUIT;
+                case OPEN -> startTargetTagPush(target);
+                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(target.choosing(Optional.empty())));
+                default -> Effect.NONE;
+            };
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(target.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(target.moved(1)));
+            case HOME -> setRepoPopup(Optional.of(target.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(target.moved(FAR)));
+            case CLOSE_OVERLAY ->
+                target.back().isPresent() ? setRepoPopup(target.back()) : setRepoPopup(Optional.empty());
+            case OPEN -> {
+                Optional<Remote> remote = target.selected();
+                if (remote.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                String name = remote.get().name();
+                if (target.blocked().contains(name)) {
+                    yield setRepoPopup(Optional.of(target.withNote(new Note(false, RepoPlan.blockedWords(name)))));
+                }
+                if (target.tag().isPresent()) {
+                    Tag tag = target.tag().get();
+                    // Whether the remote has the tag was read for one remote only
+                    Optional<String> refusal = target.back()
+                            .filter(tags -> tags.remote().equals(name))
+                            .flatMap(tags -> RepoPlan.tagPushRefusal(tag, name));
+                    yield refusal.isPresent()
+                            ? setRepoPopup(Optional.of(target.withNote(Note.info(refusal.get()))))
+                            : setRepoPopup(Optional.of(target.choosing(Optional.of(name))));
+                }
+                setRepoPopup(Optional.of(target.choosing(Optional.of(name))));
+                Effect proposed = propose(RepoOperation.PUSH);
+                // A refusal leaves the popup on screen, with the reason in it and no remote waiting
+                if (state.open().proposed().isEmpty()) {
+                    Optional<Note> refused = state.open().note();
+                    setOpen(state.open().withNote(Optional.empty()));
+                    setRepoPopup(Optional.of(refused.map(target::withNote).orElse(target)));
+                }
+                yield proposed;
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the confirmation of a tag's push: the tags come back, waiting for git. */
+    private Effect startTargetTagPush(RepoPopup.PushTarget target) {
+        Optional<Path> checkout = state.open().path();
+        if (checkout.isEmpty() || target.back().isEmpty()) {
+            return setRepoPopup(Optional.of(target.choosing(Optional.empty())));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(target.back().get().started(id)));
+        return new Effect.PushTag(
+                id,
+                checkout.get(),
+                target.chosen().orElseThrow(),
+                target.tag().orElseThrow().name());
+    }
+
+    /** z on the overview of a clone: the stashes, read from git each time the popup opens. */
+    private Effect openStashes() {
+        OpenRepo open = state.open();
+        Optional<String> refusal = RepoPlan.createBranchRefusal(open);
+        if (refusal.isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        int changes = open.git().map(git -> git.changed() + git.untracked()).orElse(0);
+        setOpen(open.withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.Stashes.loading(id, changes)));
+        return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.STASHES);
+    }
+
+    /** E on the overview of a clone: its remotes, and the ones worth adding. */
+    private Effect openRemotes() {
+        OpenRepo open = state.open();
+        Optional<String> refusal = RepoPlan.createBranchRefusal(open);
+        if (refusal.isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.Remotes.loading(
+                id, RepoPlan.remoteSuggestions(open, state.picker().login()), RepoPlan.namedRemote(open))));
+        return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.REMOTES);
+    }
+
+    /** Y on the overview of a clone: its worktrees. */
+    private Effect openWorktrees() {
+        OpenRepo open = state.open();
+        Optional<String> refusal = RepoPlan.createBranchRefusal(open);
+        if (refusal.isPresent()) {
+            setOpen(open.withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setOpen(open.withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.Worktrees.loading(id, open.path().orElseThrow())));
+        return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.WORKTREES);
+    }
+
+    /** Puts {@code list} back in whichever of the three popups is open. */
+    private Effect setList(RepoPopup popup, RepoPopup.ListState<?> list) {
+        return setRepoPopup(Optional.of(withList(popup, list)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static RepoPopup withList(RepoPopup popup, RepoPopup.ListState<?> list) {
+        return switch (popup) {
+            case RepoPopup.Stashes stashes -> stashes.with((RepoPopup.ListState<GitStash>) list);
+            case RepoPopup.Remotes remotes -> remotes.with((RepoPopup.ListState<GitRemote>) list);
+            case RepoPopup.Worktrees worktrees -> worktrees.with((RepoPopup.ListState<GitWorktree>) list);
+            default -> popup;
+        };
+    }
+
+    private Effect setLineInput(RepoPopup.LineInput input) {
+        RepoPopup popup = state.repoPopup().orElseThrow();
+        return setList(popup, AppState.listOf(popup).orElseThrow().withInput(Optional.of(input)));
+    }
+
+    /**
+     * The keys every one of the three popups shares: while a change waits, Enter runs it and Esc takes it back; while
+     * git runs it, only q answers; while a line is typed, Backspace erases and Esc stops typing. Empty when the popup
+     * takes the key itself.
+     */
+    private Optional<Effect> listCommon(RepoPopup popup, RepoPopup.ListState<?> list, Command command) {
+        if (command == Command.QUIT && list.input().isEmpty()) {
+            return Optional.of(Effect.QUIT);
+        }
+        if (list.running().isPresent()) {
+            return Optional.of(Effect.NONE);
+        }
+        if (list.proposed().isPresent()) {
+            return Optional.of(
+                    switch (command) {
+                        case OPEN -> startCloneChange(popup, list);
+                        case CLOSE_OVERLAY -> setList(popup, list.proposing(Optional.empty()));
+                        default -> Effect.NONE;
+                    });
+        }
+        if (list.input().isPresent()) {
+            RepoPopup.LineInput input = list.input().get();
+            return switch (command) {
+                case BACKSPACE -> Optional.of(setList(popup, list.withInput(Optional.of(input.erased()))));
+                case CLOSE_OVERLAY -> Optional.of(setList(popup, list.withInput(Optional.empty())));
+                default -> Optional.empty();
+            };
+        }
+        int rows = switch (popup) {
+            case RepoPopup.Stashes stashes -> stashes.rows();
+            case RepoPopup.Remotes remotes -> remotes.rows();
+            default -> list.list().size();
+        };
+        int cursor = Math.min(Math.max(list.cursor(), 0), Math.max(0, rows - 1));
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case MOVE_UP -> Optional.of(setList(popup, list.movedTo(Math.max(0, cursor - 1))));
+            case MOVE_DOWN -> Optional.of(setList(popup, list.movedTo(Math.min(rows - 1, cursor + 1))));
+            case PAGE_UP -> Optional.of(setList(popup, list.movedTo(Math.max(0, cursor - page))));
+            case PAGE_DOWN -> Optional.of(setList(popup, list.movedTo(Math.min(rows - 1, cursor + page))));
+            case HOME -> Optional.of(setList(popup, list.movedTo(0)));
+            case END -> Optional.of(setList(popup, list.movedTo(Math.max(0, rows - 1))));
+            case CLOSE_OVERLAY -> Optional.of(setRepoPopup(Optional.empty()));
+            default -> Optional.empty();
+        };
+    }
+
+    private Effect propose(RepoPopup popup, RepoPopup.ListState<?> list, CloneChange change) {
+        if (state.open().running().isPresent()) {
+            return setList(popup, list.withNote(new Note(false, WAIT)));
+        }
+        return setList(popup, list.withInput(Optional.empty()).proposing(Optional.of(change)));
+    }
+
+    private Effect refuse(RepoPopup popup, RepoPopup.ListState<?> list, String reason) {
+        return setList(popup, list.withNote(new Note(false, reason)));
+    }
+
+    /** Enter in the confirmation: the only place a stash, a remote or a worktree changes. */
+    private Effect startCloneChange(RepoPopup popup, RepoPopup.ListState<?> list) {
+        Optional<Path> checkout = state.open().path();
+        if (checkout.isEmpty() || list.proposed().isEmpty()) {
+            return setList(popup, list.proposing(Optional.empty()));
+        }
+        long id = nextId();
+        CloneChange change = list.proposed().get();
+        setList(popup, list.started(id));
+        return new Effect.ChangeClone(id, checkout.get(), change);
+    }
+
+    /**
+     * The stashes: Enter on the first row types the new stash's message (Tab takes the untracked files or leaves
+     * them), Enter on a stash shows its diff, a applies it, p pops it, Delete drops it. Each change asks first.
+     */
+    private Effect stashesCommand(RepoPopup.Stashes stashes, Command command) {
+        if (stashes.diff().isPresent()) {
+            PullPopup.Diff diff = stashes.diff().get();
+            return switch (command) {
+                case NEXT_TAB, PREVIOUS_TAB, OPEN_BROWSER, OPEN -> Effect.NONE;
+                default ->
+                    diffCommand(
+                            diff,
+                            command,
+                            false,
+                            changed -> setRepoPopup(Optional.of(stashes.withDiff(Optional.of(changed)))),
+                            () -> setRepoPopup(Optional.of(stashes.withDiff(Optional.empty()))));
+            };
+        }
+        RepoPopup.ListState<GitStash> list = stashes.list();
+        Optional<Effect> common = listCommon(stashes, list, command);
+        if (common.isPresent()) {
+            return common.get();
+        }
+        if (list.input().isPresent()) {
+            return switch (command) {
+                case COMPLETE, NEXT_TAB -> setRepoPopup(Optional.of(stashes.toggledUntracked()));
+                case OPEN ->
+                    propose(
+                            stashes,
+                            list,
+                            new CloneChange.Stash(list.input().get().value(0), stashes.untracked()));
+                default -> Effect.NONE;
+            };
+        }
+        Optional<GitStash> selected = stashes.selected();
+        return switch (command) {
+            case OPEN -> {
+                if (stashes.onNew()) {
+                    yield setList(stashes, list.withInput(Optional.of(RepoPopup.LineInput.of("Message"))));
+                }
+                if (selected.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                setRepoPopup(Optional.of(stashes.withDiff(Optional.of(PullPopup.Diff.loading(id)))));
+                yield new Effect.LoadStashDiff(id, state.open().path().orElseThrow(), selected.get());
+            }
+            case APPROVE, SHOW_PICKER -> {
+                if (selected.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                boolean pop = command == Command.SHOW_PICKER;
+                // git refuses an apply over changes to the same files: it is still offered, git says which
+                yield propose(stashes, list, new CloneChange.ApplyStash(selected.get(), pop));
+            }
+            case DELETE ->
+                selected.isEmpty() ? Effect.NONE : propose(stashes, list, new CloneChange.DropStash(selected.get()));
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * The remotes: a types a new remote's name and address (Enter on a suggestion fills them in), Delete removes the
+     * remote under the cursor, x blocks or unblocks its pushes, o opens it on GitHub and y copies its address.
+     */
+    private Effect remotesCommand(RepoPopup.Remotes remotes, Command command) {
+        RepoPopup.ListState<GitRemote> list = remotes.list();
+        Optional<Effect> common = listCommon(remotes, list, command);
+        if (common.isPresent()) {
+            return common.get();
+        }
+        if (list.input().isPresent()) {
+            RepoPopup.LineInput input = list.input().get();
+            return switch (command) {
+                case COMPLETE, NEXT_TAB -> setList(remotes, list.withInput(Optional.of(input.next())));
+                case OPEN -> {
+                    String name = input.value(0);
+                    String url = input.value(1);
+                    if (!GitRemote.validName(name)) {
+                        yield setList(
+                                remotes,
+                                list.withInput(Optional.of(input))
+                                        .withNote(new Note(false, "Type a name: letters, digits, - _ or .")));
+                    }
+                    if (!GitRemote.validUrl(url)) {
+                        yield setList(
+                                remotes,
+                                list.withNote(new Note(false, "Type the remote's address, without spaces"))
+                                        .withInput(Optional.of(input.next())));
+                    }
+                    if (list.list().stream().anyMatch(remote -> remote.name().equals(name))) {
+                        yield refuse(remotes, list.withInput(Optional.of(input)), "The clone already has " + name);
+                    }
+                    yield propose(remotes, list, new CloneChange.AddRemote(name, url));
+                }
+                default -> Effect.NONE;
+            };
+        }
+        Optional<GitRemote> selected = remotes.selected();
+        return switch (command) {
+            case APPROVE ->
+                setList(
+                        remotes,
+                        list.withInput(
+                                Optional.of(RepoPopup.LineInput.of(List.of("Name", "Address"), List.of("", "")))));
+            case OPEN ->
+                remotes.suggestion()
+                        .map(suggestion -> setList(
+                                remotes,
+                                list.withInput(Optional.of(RepoPopup.LineInput.of(
+                                        List.of("Name", "Address"), List.of(suggestion.name(), suggestion.url()))))))
+                        .orElse(Effect.NONE);
+            case DELETE -> {
+                if (selected.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                String name = selected.get().name();
+                if (remotes.named().filter(name::equals).isPresent()) {
+                    yield refuse(
+                            remotes,
+                            list,
+                            name + " names " + state.open().repo().fullName() + ": gh-luna does not remove it");
+                }
+                if (list.list().size() < 2) {
+                    yield refuse(remotes, list, name + " is the only remote: gh-luna does not remove it");
+                }
+                yield propose(remotes, list, new CloneChange.RemoveRemote(name));
+            }
+            case CLOSE ->
+                selected.isEmpty()
+                        ? Effect.NONE
+                        : propose(
+                                remotes,
+                                list,
+                                new CloneChange.BlockRemote(
+                                        selected.get(), !selected.get().blocked()));
+            case OPEN_BROWSER ->
+                selected.flatMap(remote -> GitHubRemotes.fromUrl(remote.url()))
+                        .map(repo -> browse("https://github.com/" + repo.fullName()))
+                        .orElse(Effect.NONE);
+            case COPY_SHA ->
+                selected.<Effect>map(remote -> new Effect.Copy(remote.url(), remote.url()))
+                        .orElse(Effect.NONE);
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * The worktrees: Enter opens the one under the cursor on the overview, a types a branch to add one for (Tab
+     * completes it), Delete removes one, P prunes the ones whose folder is gone. Each change asks first.
+     */
+    private Effect worktreesCommand(RepoPopup.Worktrees worktrees, Command command) {
+        RepoPopup.ListState<GitWorktree> list = worktrees.list();
+        Optional<Effect> common = listCommon(worktrees, list, command);
+        if (common.isPresent()) {
+            return common.get();
+        }
+        if (list.input().isPresent()) {
+            RepoPopup.LineInput input = list.input().get();
+            return switch (command) {
+                case COMPLETE, NEXT_TAB ->
+                    worktrees
+                            .completion(input.value(0))
+                            .map(branch -> setList(worktrees, list.withInput(Optional.of(input.withValue(branch)))))
+                            .orElse(Effect.NONE);
+                case OPEN -> {
+                    String branch = input.value(0);
+                    if (branch.isEmpty()
+                            || branch.startsWith("-")
+                            || branch.chars().anyMatch(Character::isWhitespace)) {
+                        yield refuse(worktrees, list.withInput(Optional.of(input)), "Type a branch name");
+                    }
+                    Optional<GitWorktree> holder = list.list().stream()
+                            .filter(worktree ->
+                                    worktree.branch().filter(branch::equals).isPresent())
+                            .findFirst();
+                    if (holder.isPresent()) {
+                        yield refuse(
+                                worktrees,
+                                list,
+                                branch + " is already checked out in "
+                                        + holder.get().path());
+                    }
+                    Optional<Path> folder = worktrees.folderFor(branch);
+                    if (folder.isEmpty()) {
+                        yield Effect.NONE;
+                    }
+                    yield propose(
+                            worktrees,
+                            list,
+                            new CloneChange.AddWorktree(
+                                    folder.get(), branch, !worktrees.branches().contains(branch)));
+                }
+                default -> Effect.NONE;
+            };
+        }
+        Optional<GitWorktree> selected = worktrees.selected();
+        return switch (command) {
+            case APPROVE -> setList(worktrees, list.withInput(Optional.of(RepoPopup.LineInput.of("Branch"))));
+            case OPEN -> {
+                if (selected.isEmpty() || worktrees.isHere(selected.get())) {
+                    yield selected.isEmpty() ? Effect.NONE : setRepoPopup(Optional.empty());
+                }
+                if (selected.get().prunable().isPresent()) {
+                    yield refuse(worktrees, list, selected.get().path() + " is gone: P prunes it");
+                }
+                yield openWorktree(selected.get());
+            }
+            case DELETE -> {
+                if (selected.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                GitWorktree worktree = selected.get();
+                if (worktree.main()) {
+                    yield refuse(worktrees, list, "The main worktree is the clone itself: gh-luna does not remove it");
+                }
+                if (worktrees.isHere(worktree)) {
+                    yield refuse(worktrees, list, "The overview shows this worktree: open another one first");
+                }
+                if (worktree.locked().isPresent()) {
+                    yield refuse(
+                            worktrees,
+                            list,
+                            worktree.path() + " is locked"
+                                    + (worktree.locked().get().isBlank()
+                                            ? ""
+                                            : " (" + worktree.locked().get() + ")")
+                                    + ": unlock it with git worktree unlock first");
+                }
+                yield propose(worktrees, list, new CloneChange.RemoveWorktree(worktree));
+            }
+            case PUSH ->
+                list.list().stream().anyMatch(worktree -> worktree.prunable().isPresent())
+                        ? propose(worktrees, list, new CloneChange.PruneWorktrees())
+                        : refuse(worktrees, list, "No worktree has lost its folder: nothing to prune");
+            case COPY_SHA ->
+                selected.<Effect>map(worktree -> new Effect.Copy(
+                                worktree.path().toString(), worktree.path().toString()))
+                        .orElse(Effect.NONE);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The overview moves to another worktree of the same repository, and reads it. */
+    private Effect openWorktree(GitWorktree worktree) {
+        OpenRepo open = state.open();
+        setOpen(open.withPath(Optional.of(worktree.path()))
+                .withGit(Optional.empty())
+                .withProposed(Optional.empty())
+                .withNote(Optional.of(Note.info("On the worktree " + worktree.path())))
+                .withWork(open.work().withPopup(Optional.empty())));
+        return reloadRepo();
+    }
+
+    public void onStashes(long requestId, List<GitStash> stashes) {
+        int changes = state.open() == null
+                ? 0
+                : state.open().git().map(git -> git.changed() + git.untracked()).orElse(0);
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Stashes.class,
+                popup -> popup.with(popup.list().withItems(stashes)).withChanges(changes));
+    }
+
+    public void onRemotes(long requestId, List<GitRemote> remotes) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Remotes.class,
+                popup -> popup.with(popup.list().withItems(remotes)));
+    }
+
+    public void onWorktrees(long requestId, List<GitWorktree> worktrees, List<String> branches) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Worktrees.class,
+                popup -> popup.with(popup.list().withItems(worktrees)).withBranches(branches));
+    }
+
+    public void onCloneReadFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Stashes.class,
+                popup -> popup.with(popup.list().withFailure(message)));
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Remotes.class,
+                popup -> popup.with(popup.list().withFailure(message)));
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Worktrees.class,
+                popup -> popup.with(popup.list().withFailure(message)));
+    }
+
+    public void onStashDiff(long requestId, List<FileDiff> files) {
+        stashDiff(requestId, diff -> diff.withFiles(files));
+    }
+
+    public void onStashDiffFailure(long requestId, String message) {
+        stashDiff(requestId, diff -> diff.withFailure(message));
+    }
+
+    private void stashDiff(long requestId, UnaryOperator<PullPopup.Diff> change) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Stashes stashes
+                && stashes.diff().filter(diff -> diff.requestId() == requestId).isPresent()) {
+            setRepoPopup(Optional.of(stashes.withDiff(stashes.diff().map(change))));
+        }
+    }
+
+    /**
+     * git ran the change, or refused it: the popup stays with what it said and its list read again, and the clone is
+     * read again, since a stash, a worktree or a remote changes what the overview shows.
+     */
+    public Effect onCloneChanged(long requestId, boolean ok, String message) {
+        if (state.open() == null) {
+            return Effect.NONE;
+        }
+        Optional<RepoPopup> popup = state.open().work().popup();
+        Optional<RepoPopup.ListState<?>> list = AppState.listOf(popup.orElse(null));
+        if (list.isEmpty() || list.get().running().filter(id -> id == requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        Effect.CloneList kind = switch (popup.get()) {
+            case RepoPopup.Stashes ignored -> Effect.CloneList.STASHES;
+            case RepoPopup.Remotes ignored -> Effect.CloneList.REMOTES;
+            default -> Effect.CloneList.WORKTREES;
+        };
+        setList(popup.get(), list.get().rereading(id, new Note(ok, message)));
+        List<Effect> effects = new ArrayList<>();
+        effects.add(new Effect.ReadClone(id, state.open().path().orElseThrow(), kind));
+        if (!isBusy(state.open())) {
+            effects.add(reloadRepo());
+        }
+        return new Effect.Batch(effects);
     }
 
     // Branch picker and file viewer
@@ -7474,6 +8135,11 @@ public final class AppModel {
                     case RepoPopup.Topics topics -> topics.requestId() == requestId;
                     case RepoPopup.FindFile ignored -> false;
                     case RepoPopup.Search search -> search.requestId() == requestId;
+                    case RepoPopup.DefaultBranch ignored -> false;
+                    case RepoPopup.PushTarget ignored -> false;
+                    case RepoPopup.Stashes stashes -> stashes.list().requestId() == requestId;
+                    case RepoPopup.Remotes remotes -> remotes.list().requestId() == requestId;
+                    case RepoPopup.Worktrees worktrees -> worktrees.list().requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -7508,6 +8174,11 @@ public final class AppModel {
             case RepoPopup.Topics topics -> topicsCommand(topics, command);
             case RepoPopup.FindFile find -> findFileCommand(find, command);
             case RepoPopup.Search search -> searchCommand(search, command);
+            case RepoPopup.DefaultBranch choice -> defaultBranchCommand(choice, command);
+            case RepoPopup.PushTarget target -> pushTargetCommand(target, command);
+            case RepoPopup.Stashes stashes -> stashesCommand(stashes, command);
+            case RepoPopup.Remotes remotes -> remotesCommand(remotes, command);
+            case RepoPopup.Worktrees worktrees -> worktreesCommand(worktrees, command);
         };
     }
 
@@ -7889,6 +8560,16 @@ public final class AppModel {
                 Optional<Tag> chosen = tags.selected().filter(ignored -> tags.local());
                 if (chosen.isEmpty()) {
                     yield Effect.NONE;
+                }
+                List<Remote> remotes =
+                        state.open().git().map(GitStatus::remotes).orElse(List.of());
+                if (remotes.size() > 1) {
+                    yield setRepoPopup(Optional.of(RepoPopup.PushTarget.of(
+                            remotes, blockedRemotes(), tags.remote(), chosen, Optional.of(tags))));
+                }
+                if (blockedRemotes().contains(tags.remote())) {
+                    yield setRepoPopup(
+                            Optional.of(tags.withNote(new Note(false, RepoPlan.blockedWords(tags.remote())))));
                 }
                 Optional<String> refusal = RepoPlan.tagPushRefusal(chosen.get(), tags.remote());
                 yield refusal.isPresent()
@@ -9907,6 +10588,9 @@ public final class AppModel {
         if (operation == RepoOperation.UPDATE_DEFAULT) {
             return RepoPlan.updateDefaultRefusal(open);
         }
+        if (operation == RepoOperation.SWITCH_AND_UPDATE) {
+            return RepoPlan.switchAndUpdateRefusal(open);
+        }
         if (operation == RepoOperation.PULL) {
             return RepoPlan.pullBranchRefusal(open);
         }
@@ -9914,7 +10598,15 @@ public final class AppModel {
             return RepoPlan.createBranchRefusal(open)
                     .or(() -> chosenDeletion(open).isPresent()
                             ? Optional.empty()
-                            : Optional.of("Pick a branch to delete first: press b, then Delete"));
+                            : Optional.of("Pick a branch to delete first: press b, then Delete"))
+                    .or(() -> chosenDeletion(open).stream()
+                            .flatMap(choice -> choice.deletions().stream())
+                            .flatMap(deletion -> deletion.remote().stream())
+                            .filter(remote -> open.git()
+                                    .filter(git -> git.blocked().contains(remote))
+                                    .isPresent())
+                            .findFirst()
+                            .map(RepoPlan::blockedWords));
         }
         if (operation == RepoOperation.SWITCH_BRANCH) {
             return RepoPlan.switchRefusal(open)

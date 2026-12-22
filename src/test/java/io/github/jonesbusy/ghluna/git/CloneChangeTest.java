@@ -1,0 +1,273 @@
+package io.github.jonesbusy.ghluna.git;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The stash, remote and worktree changes, on real repositories in a temporary folder. */
+class CloneChangeTest {
+
+    @TempDir
+    Path dir;
+
+    private Map<String, String> environment;
+
+    private Git git;
+
+    @BeforeEach
+    void isolateGit() throws IOException {
+        Path config =
+                Files.writeString(Files.createDirectories(dir.resolve("home")).resolve(".gitconfig"), """
+                [user]
+                	name = test
+                	email = test@example.com
+                [commit]
+                	gpgsign = false
+                [init]
+                	defaultBranch = main
+                [core]
+                	hooksPath = /dev/null
+                """);
+        environment = Map.of(
+                "GIT_AUTHOR_NAME", "test",
+                "GIT_AUTHOR_EMAIL", "test@example.com",
+                "GIT_COMMITTER_NAME", "test",
+                "GIT_COMMITTER_EMAIL", "test@example.com",
+                "GIT_CONFIG_GLOBAL", config.toString(),
+                "GIT_CONFIG_NOSYSTEM", "1",
+                "HOME", config.getParent().toString(),
+                "XDG_CONFIG_HOME", config.getParent().toString());
+        git = new Git("git", environment);
+    }
+
+    private String run(Path where, String... arguments) throws Exception {
+        List<String> command = new java.util.ArrayList<>(List.of("git"));
+        command.addAll(List.of(arguments));
+        ProcessBuilder builder =
+                new ProcessBuilder(command).directory(where.toFile()).redirectErrorStream(true);
+        builder.environment().putAll(environment);
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes());
+        assertEquals(0, process.waitFor(), "git " + List.of(arguments) + ": " + output);
+        return output;
+    }
+
+    /** A clone of a bare repository with one commit, so pushes have somewhere to go. */
+    private Path aClone() throws Exception {
+        Path source = Files.createDirectories(dir.resolve("source"));
+        run(source, "init", "--quiet");
+        Files.writeString(source.resolve("README.md"), "one\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "first");
+        run(
+                dir,
+                "clone",
+                "--quiet",
+                "--bare",
+                source.toString(),
+                dir.resolve("origin.git").toString());
+        Path clone = dir.resolve("clone");
+        git.clone(dir.resolve("origin.git").toString(), clone);
+        return clone;
+    }
+
+    @Test
+    void aStashTakesTheUntrackedFilesAndAnApplyKeepsIt() throws Exception {
+        Path clone = aClone();
+        Files.writeString(clone.resolve("README.md"), "two\n");
+        Files.writeString(clone.resolve("new.txt"), "new\n");
+
+        assertEquals("Stashed the changes as stash@{0}.", git.change(clone, new CloneChange.Stash("half done", true)));
+
+        assertEquals(0, git.worktreeChanges(clone));
+        List<GitStash> stashes = git.stashes(clone);
+        assertEquals(1, stashes.size());
+        assertEquals("stash@{0}", stashes.getFirst().ref());
+        assertEquals(Optional.of("main"), stashes.getFirst().branch());
+        assertEquals("half done", stashes.getFirst().message());
+        List<String> paths = git.stashDiff(clone, stashes.getFirst()).stream()
+                .map(io.github.jonesbusy.ghluna.github.FileDiff::path)
+                .sorted()
+                .toList();
+        assertTrue(paths.contains("README.md"), paths.toString());
+
+        git.change(clone, new CloneChange.ApplyStash(stashes.getFirst(), false));
+        assertEquals("two\n", Files.readString(clone.resolve("README.md")));
+        assertTrue(Files.exists(clone.resolve("new.txt")));
+        assertEquals(1, git.stashes(clone).size(), "apply keeps the stash");
+
+        git.change(clone, new CloneChange.DropStash(git.stashes(clone).getFirst()));
+        assertEquals(List.of(), git.stashes(clone));
+    }
+
+    @Test
+    void aPopThatConflictsKeepsTheStashAndSaysSo() throws Exception {
+        Path clone = aClone();
+        Files.writeString(clone.resolve("README.md"), "mine\n");
+        git.change(clone, new CloneChange.Stash("", false));
+        Files.writeString(clone.resolve("README.md"), "theirs\n");
+        git.commit(clone, "theirs", List.of());
+
+        IOException conflict = assertThrows(
+                IOException.class,
+                () -> git.change(
+                        clone, new CloneChange.ApplyStash(git.stashes(clone).getFirst(), true)));
+
+        assertTrue(conflict.getMessage().startsWith("conflicts in 1 file, the stash was kept"), conflict.getMessage());
+        assertEquals(1, git.stashes(clone).size());
+    }
+
+    @Test
+    void nothingToStashIsSaid() throws Exception {
+        Path clone = aClone();
+        assertEquals("No local changes to stash.", git.change(clone, new CloneChange.Stash("", true)));
+    }
+
+    @Test
+    void aRemoteIsAddedFetchedBlockedAndRemoved() throws Exception {
+        Path clone = aClone();
+        run(
+                dir,
+                "clone",
+                "--quiet",
+                "--bare",
+                dir.resolve("origin.git").toString(),
+                dir.resolve("fork.git").toString());
+
+        String added = git.change(
+                clone, new CloneChange.AddRemote("fork", dir.resolve("fork.git").toString()));
+        assertEquals("Added the remote fork and fetched its branches.", added);
+        assertEquals(
+                List.of("origin", "fork"),
+                git.remotes(clone).stream().map(GitRemote::name).toList());
+        assertTrue(
+                git.branches(clone).stream().anyMatch(branch -> branch.remotes().contains("fork")));
+
+        GitRemote fork = git.remotes(clone).get(1);
+        git.change(clone, new CloneChange.BlockRemote(fork, true));
+        GitRemote blocked = git.remotes(clone).get(1);
+        assertTrue(blocked.blocked());
+        // git itself refuses the push: a terminal is protected too
+        assertThrows(IOException.class, () -> git.push(clone, "fork", true));
+        // and fetches still work
+        git.fetch(clone);
+
+        git.change(clone, new CloneChange.BlockRemote(blocked, false));
+        assertFalse(git.remotes(clone).get(1).blocked());
+        assertTrue(git.push(clone, "fork", true).contains("fork"));
+
+        git.change(clone, new CloneChange.RemoveRemote("fork"));
+        assertEquals(
+                List.of("origin"),
+                git.remotes(clone).stream().map(GitRemote::name).toList());
+    }
+
+    @Test
+    void anUnblockPutsBackThePushAddressARemoteHad() throws Exception {
+        Path clone = aClone();
+        run(
+                clone,
+                "config",
+                "remote.origin.pushurl",
+                dir.resolve("elsewhere.git").toString());
+        GitRemote origin = git.remotes(clone).getFirst();
+        assertEquals(Optional.of(dir.resolve("elsewhere.git").toString()), origin.pushUrl());
+
+        git.change(clone, new CloneChange.BlockRemote(origin, true));
+        assertTrue(git.remotes(clone).getFirst().blocked());
+        git.change(clone, new CloneChange.BlockRemote(git.remotes(clone).getFirst(), false));
+
+        assertEquals(
+                Optional.of(dir.resolve("elsewhere.git").toString()),
+                git.remotes(clone).getFirst().pushUrl());
+        assertFalse(git.remotes(clone).getFirst().blocked());
+    }
+
+    @Test
+    void aRemoteNameOrAddressGitWouldReadAsAnOptionIsRefused() throws Exception {
+        Path clone = aClone();
+        assertThrows(IOException.class, () -> git.change(clone, new CloneChange.AddRemote("-x", "https://x")));
+        assertThrows(IOException.class, () -> git.change(clone, new CloneChange.AddRemote("x", "--upload-pack=y")));
+        assertThrows(IOException.class, () -> git.change(clone, new CloneChange.AddRemote("x", "ext::sh -c y")));
+    }
+
+    @Test
+    void aWorktreeIsAddedForANewBranchListedAndRemovedOnlyWhenClean() throws Exception {
+        Path clone = aClone();
+        Path folder = dir.resolve("clone.worktrees").resolve("feat-x");
+
+        git.change(clone, new CloneChange.AddWorktree(folder, "feat/x", true));
+
+        List<GitWorktree> worktrees = git.worktrees(clone);
+        assertEquals(2, worktrees.size());
+        assertTrue(worktrees.getFirst().main());
+        assertEquals(Optional.of("feat/x"), worktrees.get(1).branch());
+        assertEquals(folder.toRealPath(), worktrees.get(1).path().toRealPath());
+
+        Files.writeString(folder.resolve("work.txt"), "x\n");
+        IOException dirty = assertThrows(
+                IOException.class,
+                () -> git.change(
+                        clone,
+                        new CloneChange.RemoveWorktree(git.worktrees(clone).get(1))));
+        assertTrue(dirty.getMessage().contains("has changes"), dirty.getMessage());
+        Files.delete(folder.resolve("work.txt"));
+
+        git.change(clone, new CloneChange.RemoveWorktree(git.worktrees(clone).get(1)));
+        assertEquals(1, git.worktrees(clone).size());
+        assertThrows(
+                IOException.class,
+                () -> git.change(
+                        clone,
+                        new CloneChange.RemoveWorktree(git.worktrees(clone).getFirst())));
+    }
+
+    @Test
+    void aWorktreeWhoseFolderIsGoneIsPruned() throws Exception {
+        Path clone = aClone();
+        run(clone, "branch", "side");
+        Path folder = dir.resolve("side");
+        git.change(clone, new CloneChange.AddWorktree(folder, "side", false));
+        try (var files = Files.walk(folder)) {
+            files.sorted(java.util.Comparator.reverseOrder())
+                    .forEach(path -> path.toFile().delete());
+        }
+        assertTrue(git.worktrees(clone).get(1).prunable().isPresent());
+
+        git.change(clone, new CloneChange.PruneWorktrees());
+
+        assertEquals(1, git.worktrees(clone).size());
+    }
+
+    @Test
+    void aBranchTrackingOneRemoteIsPushedToAnotherAndKeepsItsUpstream() throws Exception {
+        Path clone = aClone();
+        run(
+                dir,
+                "clone",
+                "--quiet",
+                "--bare",
+                dir.resolve("origin.git").toString(),
+                dir.resolve("fork.git").toString());
+        run(clone, "remote", "add", "fork", dir.resolve("fork.git").toString());
+        Files.writeString(clone.resolve("README.md"), "two\n");
+        git.commit(clone, "second", List.of());
+
+        String message = git.push(clone, "fork", true);
+
+        assertEquals("Pushed main to fork; it still tracks origin.", message);
+        assertEquals(Optional.of("origin/main"), git.status(clone).upstream());
+        assertEquals(1, git.status(clone).ahead(), "origin has not got it");
+    }
+}

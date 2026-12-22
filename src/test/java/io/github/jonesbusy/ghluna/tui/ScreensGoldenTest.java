@@ -1004,11 +1004,122 @@ class ScreensGoldenTest {
     }
 
     @Test
-    void updateDefaultBranchAwaitingEnter80x24() throws IOException {
+    void capitalUOnAFeatureBranchChoosesHowToUpdateTheDefaultBranch80x24() throws IOException {
         AppModel model =
                 CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 0, 0, 0));
         model.update(Command.UPDATE_DEFAULT);
         assertGolden("overview-update-default-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void stashes80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 2, 1));
+        AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.LOCK);
+        model.onStashes(
+                read.requestId(),
+                List.of(
+                        new io.github.jonesbusy.ghluna.git.GitStash(
+                                "stash@{0}",
+                                Optional.of("main"),
+                                "half done",
+                                Optional.of(TestClock.FIXED.instant().minusSeconds(7200))),
+                        new io.github.jonesbusy.ghluna.git.GitStash(
+                                "stash@{1}",
+                                Optional.of("feat/y"),
+                                "Try another layout",
+                                Optional.of(TestClock.FIXED.instant().minusSeconds(3 * 86400)))));
+        model.update(Command.OPEN);
+        "wip".codePoints().forEach(point -> model.update(new Action.Type(point)));
+        assertGolden("stashes-80x24.txt", model, 80, 24);
+        assertSmall(model);
+    }
+
+    @Test
+    void remotes80x24() throws IOException {
+        GitStatus status = CloneFixtures.clean()
+                .withRemotes(List.of(new io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote(
+                        "origin", "git@github.com:octocat/gh-luna.git")));
+        AppModel model = CloneFixtures.insideAClone(
+                status,
+                new RepoInfo.Details(
+                        PullFixtures.GH_LUNA,
+                        true,
+                        Optional.of(new io.github.jonesbusy.ghluna.repo.RepoRef("jenkins-infra", "gh-luna")),
+                        "main"));
+        AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.REMOTES);
+        model.onRemotes(
+                read.requestId(),
+                List.of(
+                        new io.github.jonesbusy.ghluna.git.GitRemote(
+                                "origin", "git@github.com:octocat/gh-luna.git", Optional.empty(), false),
+                        new io.github.jonesbusy.ghluna.git.GitRemote(
+                                "work",
+                                "https://github.com/work/gh-luna.git",
+                                Optional.of("git@github.com:work/gh-luna.git"),
+                                false),
+                        new io.github.jonesbusy.ghluna.git.GitRemote(
+                                "release", "git@github.com:release/gh-luna.git", Optional.empty(), true)));
+        assertGolden("remotes-80x24.txt", model, 80, 24);
+        assertSmall(model);
+    }
+
+    @Test
+    void worktrees80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.WORKTREES);
+        model.onWorktrees(
+                read.requestId(),
+                List.of(
+                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                                CloneFixtures.CLONE,
+                                Optional.of("main"),
+                                "a".repeat(40),
+                                true,
+                                Optional.empty(),
+                                Optional.empty()),
+                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                                java.nio.file.Path.of("/work/gh-luna.worktrees/feat-x"),
+                                Optional.of("feat/x"),
+                                "b".repeat(40),
+                                false,
+                                Optional.of(""),
+                                Optional.empty()),
+                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                                java.nio.file.Path.of("/tmp/old"),
+                                Optional.empty(),
+                                "c".repeat(40),
+                                false,
+                                Optional.empty(),
+                                Optional.of("gitdir file points to non-existent location"))),
+                List.of("main", "feat/x", "feat/new"));
+        model.update(Command.APPROVE);
+        "feat/n".codePoints().forEach(point -> model.update(new Action.Type(point)));
+        model.update(Command.COMPLETE);
+        assertGolden("worktrees-80x24.txt", model, 80, 24);
+        assertSmall(model);
+    }
+
+    @Test
+    void pushTarget80x24() throws IOException {
+        GitStatus status = new GitStatus("feat/x", Optional.of("origin/feat/x"), 2, 0, 0, 0)
+                .withRemotes(List.of(
+                        new io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote(
+                                "origin", "git@github.com:octocat/gh-luna.git"),
+                        new io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote(
+                                "upstream", "git@github.com:jenkins-infra/gh-luna.git")))
+                .withBlocked(java.util.Set.of("upstream"));
+        AppModel model = CloneFixtures.insideAClone(status);
+        model.update(Command.PUSH);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertGolden("push-target-80x24.txt", model, 80, 24);
+        assertSmall(model);
+    }
+
+    /** The popup still draws at the smallest size the layout supports. */
+    private static void assertSmall(AppModel model) {
+        String small = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
+        assertTrue(small.contains("╭"), small);
     }
 
     @Test

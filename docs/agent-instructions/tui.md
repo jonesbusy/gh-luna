@@ -160,6 +160,18 @@
   `onGitHubTagFree` stores the commit in `NewTag.commit` and proposes, and Enter runs `Effect.CreateGitHubTag`;
   its refusals come back through `onTagRefused`, as git's do. Enter on a tag `RepoPlan.tagPushRefusal`
   accepts sets `Tags.pushing` for `confirmDialog`; Enter there runs `Effect.PushTag`.
+- On the overview of a clone, `z` (`Command.LOCK`, which locks a conversation elsewhere), `E` (`Command.REMOTES`,
+  which `AppModel.command` turns into `EDIT_TITLE` wherever `remotesKey()` is false) and `Y` (`Command.WORKTREES`) open
+  `RepoPopup.Stashes`, `Remotes` and `Worktrees`. The three share a `RepoPopup.ListState` (the list read with
+  `Effect.ReadClone`, the cursor, a `LineInput` being typed, which `AppState.filtering` reads through
+  `AppState.lineInput`, the `CloneChange` proposed and the one running) and `AppModel.listCommon` for the keys they
+  share. Enter in the confirmation runs `Effect.ChangeClone` (`Git.change`), and `onCloneChanged` keeps the popup
+  with git's answer, reads its list again and reloads the repository. `CloneChangeText` words each question.
+  `RepoPopup.DefaultBranch` is the `U` choice: Enter proposes its row through `propose`, so the popup waits behind
+  the confirmation. `RepoPopup.PushTarget` picks a remote for `P` (`RepoPlan.chosenRemote`, carried in
+  `Effect.Run.remote`) or for a tag (`PushTarget.back` holds the tags, and Enter in its own confirmation puts them
+  back running `Effect.PushTag`). A remote blocked against pushes (`GitStatus.blocked`, `GitRemote.BLOCKED_URL`) is
+  refused by `RepoPlan.pushRefusal`, the tag push and the branch deletion, with `RepoPlan.blockedWords`.
 - `l` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
   `Effect.LoadTopics`. It follows the tags: letters type the filter while `Topics.typing()`, Enter on
   `Topics.newName()` and Delete on `Topics.selected()` set `Topics.proposed` for `confirmDialog`, and Enter there runs

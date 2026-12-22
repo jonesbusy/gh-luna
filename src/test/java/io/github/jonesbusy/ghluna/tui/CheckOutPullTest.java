@@ -140,7 +140,7 @@ class CheckOutPullTest {
                 PullFixtures.openPull(PullFixtures.detail(from(FORK))),
                 "Checking out #42 needs a clone: press 1, then c to clone octocat/gh-luna");
         GitStatus changed = new GitStatus("main", Optional.of("origin/main"), 0, 0, 2, 0).withRemotes(List.of(ORIGIN));
-        refused(open(changed, from(FORK)), "2 changed files: commit (C) or stash them on the overview (1) first");
+        refused(open(changed, from(FORK)), "2 changed files: commit (C) or stash them (z) on the overview (1) first");
         refused(
                 open(on(new Remote("origin", "https://example.com/x.git")), from(FORK)),
                 "No remote of the clone is octocat/gh-luna: #42 cannot be fetched");
