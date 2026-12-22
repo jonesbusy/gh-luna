@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.CloseReason;
@@ -458,6 +459,10 @@ public final class GhLunaApp extends ToolkitApp {
         if (remote.isEmpty() || !remote.get().repo().equals(delete.repo())) {
             throw new IOException(
                     delete.folder() + " is not a clone of " + delete.repo().fullName() + " any more");
+        }
+        List<String> untrusted = git.untrusted(delete.folder());
+        if (!untrusted.isEmpty()) {
+            throw new IOException(UntrustedFolderException.message(untrusted) + ": open it and trust it first");
         }
         if (git.reachable(delete.folder(), remote.get().remote().name())) {
             throw new IOException(
@@ -960,6 +965,19 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** The clone's git status, files and README, after a fetch so ahead and behind count against GitHub now. */
     private void readClone(long requestId, Path path) {
+        // Before any fetch or status: those run what the folder's own config names. A failed read is left to the
+        // commands below, which refuse to run with the same reason
+        try {
+            List<String> untrusted = git.untrusted(path);
+            if (!untrusted.isEmpty()) {
+                String message = UntrustedFolderException.message(untrusted);
+                post(() -> model.onUntrusted(requestId, message));
+                post(() -> model.onLocalReadmeFailure(requestId, message));
+                return;
+            }
+        } catch (IOException | RuntimeException unread) {
+            // Reported by the fetch and the status, which fail for the same reason
+        }
         // A failed fetch is shown, and the local state is still read
         try {
             git.fetch(path);
@@ -1168,6 +1186,16 @@ public final class GhLunaApp extends ToolkitApp {
                     String message = infos.syncFork(operation.repo(), operation.defaultBranch());
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.SYNC_FORK, true, message, Optional.empty());
+                }
+                case TRUST -> {
+                    Path clone = operation.path().orElseThrow();
+                    git.trust(clone);
+                    yield new OperationResult(
+                            operation.requestId(),
+                            RepoOperation.TRUST,
+                            true,
+                            "Trusted " + clone + ": git runs there from now on",
+                            Optional.empty());
                 }
                 case STAR, UNSTAR -> {
                     boolean starring = operation.operation() == RepoOperation.STAR;
