@@ -193,7 +193,12 @@ public final class AppView {
         return Math.max(1, height - CHROME_ROWS - PICKER_HEAD_ROWS);
     }
 
+    /** The whole screen for {@code state}, with every control character from outside removed before it is drawn. */
     public Element render(AppState state, int width, int height) {
+        return new Scrubbed(screen(state, width, height));
+    }
+
+    private Element screen(AppState state, int width, int height) {
         if (width < MIN_WIDTH || height < MIN_HEIGHT) {
             return tooSmall(width, height);
         }

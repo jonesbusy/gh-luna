@@ -13,6 +13,7 @@
 - [Releases](#releases)
 - [Bulk changes](#bulk-changes)
 - [Doctor](#doctor)
+- [Text from outside](#text-from-outside)
 - [What gh-luna writes](#what-gh-luna-writes)
 
 ## Dashboard
@@ -652,8 +653,8 @@ the background.
   request from the fork's branch, then asks for confirmation with the same warning as the
   [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull
   request matches, the confirmation says so.
-- **Job logs:** opened at the first error. Timestamps and terminal colours are removed, a group (usually a step)
-  starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
+- **Job logs:** opened at the first error. Timestamps, terminal colours and every other escape sequence are removed,
+  a group (usually a step) starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
   GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
   last 50,000 lines. gh-luna never cancels a workflow, and re-runs only the one job or check you confirm.
 
@@ -723,6 +724,13 @@ the token:
 
 `r` reads it all again, keeping the last answer on screen until the new one arrives. `y` copies it as plain text, to
 paste into a bug report. `Esc` or `!` closes it.
+
+## Text from outside
+
+Files, READMEs, diffs, job logs, comments, names and error messages are shown without their control characters: C0
+controls other than line breaks and tabs, DEL, C1 controls, and the bidirectional overrides and isolates (U+202A to
+U+202E, U+2066 to U+2069) that can make code in a diff read in another order than it runs. Such text cannot move the
+cursor, change the window title or ask the terminal a question. The text itself is never changed: only what is drawn.
 
 ## What gh-luna writes
 
