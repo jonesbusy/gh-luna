@@ -28,7 +28,8 @@ public final class CloneRemover {
     /**
      * Deletes {@code clone}, a folder under {@code root} whose GitHub remote names {@code repo}. Refused before anything
      * is deleted when the folder is a link, is not strictly inside {@code root}, is the home folder, is not the main
-     * clone of a repository (a worktree or a submodule), or names another repository.
+     * clone of a repository (a worktree or a submodule), is not the top of its own repository to git, or names another
+     * repository.
      */
     public void remove(Path clone, Path root, RepoRef repo) throws IOException {
         Path folder = check(clone, root, repo);

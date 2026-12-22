@@ -7,10 +7,12 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -131,19 +133,46 @@ public final class CloneFinder {
         return Files.isDirectory(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS);
     }
 
-    /** Runs {@code git -C dir remote -v}. Git applies {@code url.<base>.insteadOf} rewrites, which a config read would miss. */
+    /**
+     * Runs {@code git -C dir remote -v}. Git applies {@code url.<base>.insteadOf} rewrites, which a config read would
+     * miss. A folder that is not the top of its own repository has no remotes: a broken {@code .git} makes git walk up
+     * to a parent clone, whose remotes would name the wrong folder.
+     */
     static List<Remote> gitRemotes(Path clone) {
+        return gitRemotes(clone, Map.of());
+    }
+
+    static List<Remote> gitRemotes(Path clone, Map<String, String> environment) {
+        Map<String, String> git = new HashMap<>(environment);
+        git.put("GIT_OPTIONAL_LOCKS", "0");
         try {
-            Processes.Result result = Processes.run(
-                    List.of("git", "-C", clone.toString(), "remote", "-v"),
+            Processes.Result top = Processes.run(
+                    List.of("git", "-C", clone.toString(), "rev-parse", "--show-toplevel"),
                     Optional.empty(),
-                    Map.of("GIT_OPTIONAL_LOCKS", "0"),
+                    git,
                     false,
                     GIT_TIMEOUT);
+            if (!top.ok() || !sameFolder(clone, top.output().strip())) {
+                return List.of();
+            }
+            Processes.Result result = Processes.run(
+                    List.of("git", "-C", clone.toString(), "remote", "-v"), Optional.empty(), git, false, GIT_TIMEOUT);
             return result.ok() ? parseRemoteVerbose(result.output()) : List.of();
         } catch (IOException e) {
             // git is not installed or did not answer: the clone has no readable remote, so it is not listed
             return List.of();
+        }
+    }
+
+    /** Whether git's top-level folder is {@code clone} itself, once links (a macOS /tmp, a Windows 8.3 name) resolve. */
+    static boolean sameFolder(Path clone, String topLevel) {
+        if (topLevel.isEmpty()) {
+            return false;
+        }
+        try {
+            return clone.toRealPath().equals(Path.of(topLevel).toRealPath());
+        } catch (IOException | InvalidPathException e) {
+            return false;
         }
     }
 
