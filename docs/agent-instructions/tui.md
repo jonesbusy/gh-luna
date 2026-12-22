@@ -18,7 +18,7 @@
   `Labels.newName`, and Enter on it or Delete on a label sets `Labels.proposed`, a `RepoLabel` that `confirmDialog`
   asks; a deletion first counts the items that lose it with `Effect.CountLabelUses`, and Enter runs
   `Effect.CreateLabel` or `Effect.DeleteLabel`), the comment composer (`PullPopup.Compose`: `c` for a new
-  comment, `R` for a reply that quotes the row under the cursor) and the merge popup (`m`, `PullPopup.Merge`). The
+  comment, `R` for a reply that quotes the row under the cursor; Ctrl+P sets `Compose.preview`, a read-only view of the text laid out by `CommentText`) and the merge popup (`m`, `PullPopup.Merge`). The
   merge popup lists `PullPlan.mergeChoices` (method × merge, auto-merge, admin merge, or auto-merge off) and is its own
   confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a
   reason, unhide or delete. `+` opens the reaction popup (`PullPopup.React`) on the description or a comment: it

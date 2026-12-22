@@ -49,6 +49,8 @@ public sealed interface Action {
         BACKSPACE,
         DELETE,
         SAVE,
+        /** Ctrl+P: in the comment composer, switches between the Markdown source and the laid-out comment. */
+        PREVIEW,
         EDIT_TITLE,
         EDIT_LABELS,
         /** L: on the overview, the commits of the default branch; elsewhere, as l. */

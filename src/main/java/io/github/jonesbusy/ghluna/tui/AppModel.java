@@ -1477,7 +1477,7 @@ public final class AppModel {
             case SORT -> sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE -> Effect.NONE;
+            case DELETE, SAVE, PREVIEW -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -2000,6 +2000,8 @@ public final class AppModel {
             case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
             case PullPopup.Body body ->
                 setPopup(Optional.of(body.with(body.edit().typed(text))));
+            // The preview is read-only: Ctrl+P or Esc goes back to the source first
+            case PullPopup.Compose compose when compose.previewing() -> Effect.NONE;
             case PullPopup.Compose compose -> typing(compose.with(compose.edit().typed(text)));
             case PullPopup.ReviewCompose compose
             when compose.writing() ->
@@ -2096,6 +2098,9 @@ public final class AppModel {
      * with unsent text asks first.
      */
     private Effect composeCommand(PullPopup.Compose compose, Command command) {
+        if (compose.previewing()) {
+            return previewCommand(compose, command);
+        }
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
@@ -2112,20 +2117,47 @@ public final class AppModel {
             case BACKSPACE -> typing(compose.with(edit.backspace()));
             case DELETE -> typing(compose.with(edit.delete()));
             case OPEN -> typing(compose.with(edit.newline()));
-            case SAVE -> {
-                // Nothing to post keeps the composer open, so the reason shows beside the text it is about
-                if (compose.change().isEmpty()) {
-                    updateDetail(detail -> detail.withNote(Optional.of(new Note(false, compose.nothingToPost()))));
-                    yield Effect.NONE;
-                }
-                yield proposeDetail(PullOperation.COMMENT);
-            }
+            case PREVIEW -> setPopup(Optional.of(compose.previewToggled()));
+            case SAVE -> proposeComment(compose);
             case CLOSE_OVERLAY ->
                 compose.changed() && !compose.discarding()
                         ? setPopup(Optional.of(compose.askingToDiscard()))
                         : setPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The composer showing the comment laid out as the conversation shows it: the arrows scroll, Ctrl+S proposes it as
+     * from the source, and Ctrl+P or Esc goes back to the source.
+     */
+    private Effect previewCommand(PullPopup.Compose compose, Command command) {
+        int visible = AppView.readerRows(height);
+        int last = CommentText.layout(
+                                compose.edit().text(),
+                                AppView.readerTextWidth(width),
+                                state.open().textLinks())
+                        .size()
+                - visible;
+        OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
+        if (moved.isPresent()) {
+            return setPopup(Optional.of(compose.previewAt(compose.preview().orElse(0) + moved.getAsInt(), last)));
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case PREVIEW, CLOSE_OVERLAY -> setPopup(Optional.of(compose.previewToggled()));
+            case SAVE -> proposeComment(compose);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Ctrl+S in the composer: nothing to post keeps it open, so the reason shows beside the text it is about. */
+    private Effect proposeComment(PullPopup.Compose compose) {
+        if (compose.change().isEmpty()) {
+            updateDetail(detail -> detail.withNote(Optional.of(new Note(false, compose.nothingToPost()))));
+            return Effect.NONE;
+        }
+        return proposeDetail(PullOperation.COMMENT);
     }
 
     /** An edit in the composer: the reason an earlier Ctrl+S gave goes, since the text changed. */

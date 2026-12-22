@@ -57,6 +57,8 @@ confirm it.
   On a pull request or an issue, `J` also lists what mentions it and what its conversation mentions, as GitHub's
   "mentioned this" entries in the timeline.
   On a large repository the newest issues show at once, the tab counts every one, and the list grows as you scroll.
+- **Comment preview:** `Ctrl+P` in the comment composer of a pull request or an issue switches between the Markdown
+  source and the comment laid out as the conversation will show it.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
 - **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links.
