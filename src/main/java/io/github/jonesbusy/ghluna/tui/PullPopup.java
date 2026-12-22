@@ -112,8 +112,18 @@ public sealed interface PullPopup {
      * @param original the text GitHub has, which Ctrl+S compares the edit with
      * @param discarding whether Esc was pressed once with unsaved edits: a second Esc drops them
      * @param comment the comment being edited; empty for the description
+     * @param completion the mentions and references offered as they are typed
      */
-    record Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment) implements PullPopup {
+    record Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment, Completion completion)
+            implements PullPopup {
+
+        Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment) {
+            this(original, edit, discarding, comment, Completion.NONE);
+        }
+
+        Body(String original, TextEdit edit, boolean discarding) {
+            this(original, edit, discarding, Optional.empty());
+        }
 
         static Body of(String description) {
             return new Body(description, TextEdit.of(description), false, Optional.empty());
@@ -138,11 +148,15 @@ public sealed interface PullPopup {
         }
 
         Body with(TextEdit value) {
-            return new Body(original, value, false, comment);
+            return new Body(original, value, false, comment, completion.edited());
         }
 
         Body askingToDiscard() {
-            return new Body(original, edit, true, comment);
+            return new Body(original, edit, true, comment, completion);
+        }
+
+        Body withCompletion(Completion value) {
+            return new Body(original, edit, discarding, comment, value);
         }
 
         /** What Ctrl+S proposes: the comment's new text, or the description's. */
@@ -173,9 +187,24 @@ public sealed interface PullPopup {
      * @param start the text the composer opened with, which Esc and Ctrl+S compare the edit with
      * @param discarding whether Esc was pressed once with unsent text: a second Esc drops it
      * @param preview the first row of the laid-out comment on view while Ctrl+P shows it, or empty for the source
+     * @param completion the mentions and references offered as they are typed
      */
-    record Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview)
+    record Compose(
+            Optional<String> replyTo,
+            String start,
+            TextEdit edit,
+            boolean discarding,
+            OptionalInt preview,
+            Completion completion)
             implements PullPopup {
+
+        Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview) {
+            this(replyTo, start, edit, discarding, preview, Completion.NONE);
+        }
+
+        Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) {
+            this(replyTo, start, edit, discarding, OptionalInt.empty());
+        }
 
         /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
         static final int QUOTED_LINES = 8;
@@ -222,11 +251,15 @@ public sealed interface PullPopup {
 
         /** An edit of the text, which shows the source again. */
         Compose with(TextEdit value) {
-            return new Compose(replyTo, start, value, false, OptionalInt.empty());
+            return new Compose(replyTo, start, value, false, OptionalInt.empty(), completion.edited());
         }
 
         Compose askingToDiscard() {
-            return new Compose(replyTo, start, edit, true, preview);
+            return new Compose(replyTo, start, edit, true, preview, completion);
+        }
+
+        Compose withCompletion(Completion value) {
+            return new Compose(replyTo, start, edit, discarding, preview, value);
         }
 
         /** Whether the laid-out comment is on view instead of its Markdown source. */
@@ -236,12 +269,14 @@ public sealed interface PullPopup {
 
         /** Ctrl+P: the laid-out comment from its top, or the source again. */
         Compose previewToggled() {
-            return new Compose(replyTo, start, edit, false, previewing() ? OptionalInt.empty() : OptionalInt.of(0));
+            return new Compose(
+                    replyTo, start, edit, false, previewing() ? OptionalInt.empty() : OptionalInt.of(0), completion);
         }
 
         /** The preview scrolled to {@code row}, kept between its top and {@code last}. */
         Compose previewAt(int row, int last) {
-            return new Compose(replyTo, start, edit, false, OptionalInt.of(Math.max(0, Math.min(row, last))));
+            return new Compose(
+                    replyTo, start, edit, false, OptionalInt.of(Math.max(0, Math.min(row, last))), completion);
         }
 
         /**

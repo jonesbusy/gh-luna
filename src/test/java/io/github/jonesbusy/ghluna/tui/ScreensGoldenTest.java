@@ -887,6 +887,25 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void mentionChoices80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(PullFixtures.comment("dave", "Why a loop here?", "2026-12-12T09:00:00Z")),
+                List.of()));
+        model.update(Command.CHANGE_SCOPE);
+        long id = 0;
+        for (int codePoint : "Thanks @".codePoints().toArray()) {
+            if (model.update(new Action.Type(codePoint)) instanceof Effect.LoadAssignees load) {
+                id = load.requestId();
+            }
+        }
+        model.onAssignees(id, List.of("carol", "dan", "erin"));
+        model.update(new Action.Type('d'));
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-mention-choices-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void emptyCommentRefused80x24() throws IOException {
         AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
         model.update(Command.CHANGE_SCOPE);

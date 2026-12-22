@@ -264,6 +264,12 @@ public final class AppModel {
         record LoadReviewers(long requestId, RepoRef repo, String author) implements Effect {}
 
         /**
+         * The repository's most recently updated issues and pull requests, for the references offered while a comment
+         * or a description is written, reported through {@link #onReferences}. Read-only.
+         */
+        record LoadReferences(long requestId, RepoRef repo) implements Effect {}
+
+        /**
          * The reactions on the description of #{@code number}, or on the comment {@code commentNodeId}, reported
          * through {@link #onReactions}. Read-only.
          */
@@ -2036,8 +2042,7 @@ public final class AppModel {
         }
         return switch (state.detailPopup().orElse(null)) {
             case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
-            case PullPopup.Body body ->
-                setPopup(Optional.of(body.with(body.edit().typed(text))));
+            case PullPopup.Body body -> bodyEdited(body.with(body.edit().typed(text)));
             // The preview is read-only: Ctrl+P or Esc goes back to the source first
             case PullPopup.Compose compose when compose.previewing() -> Effect.NONE;
             case PullPopup.Compose compose -> typing(compose.with(compose.edit().typed(text)));
@@ -2109,6 +2114,21 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = body.edit();
+        Optional<Effect> picked = completionKey(
+                edit,
+                body.completion(),
+                command,
+                (text, completion) -> body.with(text).withCompletion(completion),
+                this::bodyEdited);
+        if (picked.isPresent()) {
+            return picked.get();
+        }
+        Effect effect = bodyKey(body, command, width, page);
+        return effect == Effect.NONE ? readCompletion() : effect;
+    }
+
+    private Effect bodyKey(PullPopup.Body body, Command command, int width, int page) {
+        TextEdit edit = body.edit();
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setPopup(Optional.of(body.with(edit.up(width))));
@@ -2150,6 +2170,15 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
+        Optional<Effect> picked = completionKey(
+                edit,
+                compose.completion(),
+                command,
+                (text, completion) -> compose.with(text).withCompletion(completion),
+                popup -> typing((PullPopup.Compose) popup));
+        if (picked.isPresent()) {
+            return picked.get();
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> typing(compose.with(edit.up(width)));
@@ -2209,7 +2238,109 @@ public final class AppModel {
     /** An edit in the composer: the reason an earlier Ctrl+S gave goes, since the text changed. */
     private Effect typing(PullPopup.Compose compose) {
         updateDetail(detail -> detail.withPopup(Optional.of(compose)).withNote(Optional.empty()));
-        return Effect.NONE;
+        return readCompletion();
+    }
+
+    /** An edit in the description editor. */
+    private Effect bodyEdited(PullPopup body) {
+        setPopup(Optional.of(body));
+        return readCompletion();
+    }
+
+    /**
+     * The keys the offered mentions or references take while a word is typed: the arrows choose, Enter or Tab puts the
+     * choice in place of the word, and Esc closes the choices, leaving the editor open. Empty for the editor's own keys.
+     */
+    private Optional<Effect> completionKey(
+            TextEdit edit,
+            Completion completion,
+            Command command,
+            BiFunction<TextEdit, Completion, PullPopup> rebuild,
+            Function<PullPopup, Effect> apply) {
+        Optional<Completion.Offer> shown = state.completionOffer();
+        if (shown.isEmpty()) {
+            return Optional.empty();
+        }
+        Completion.Offer offer = shown.get();
+        int size = offer.choices().size();
+        return switch (command) {
+            case MOVE_UP, MOVE_DOWN ->
+                offer.picking()
+                        ? Optional.of(setPopup(Optional.of(
+                                rebuild.apply(edit, completion.moved(command == Command.MOVE_UP ? -1 : 1, size)))))
+                        : Optional.empty();
+            case OPEN, NEXT_TAB -> {
+                if (!offer.picking()) {
+                    yield Optional.empty();
+                }
+                Completion.Choice choice = offer.choices().get(Math.min(completion.cursor(), size - 1));
+                yield Optional.of(apply.apply(
+                        rebuild.apply(Completion.accepted(edit, offer.word(), choice), completion.edited())));
+            }
+            case CLOSE_OVERLAY ->
+                Optional.of(setPopup(Optional.of(rebuild.apply(edit, completion.dismissing(offer.word())))));
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * Asks for the list a mention or a reference needs, the first time its sign is typed in the editor: the assignable
+     * users for {@code @}, the issues and pull requests for {@code #}. Each is read once per editor.
+     */
+    private Effect readCompletion() {
+        if (state.open() == null) {
+            return Effect.NONE;
+        }
+        PullPopup popup = state.detailPopup().orElse(null);
+        TextEdit edit;
+        Completion completion;
+        if (popup instanceof PullPopup.Compose compose) {
+            edit = compose.edit();
+            completion = compose.completion();
+        } else if (popup instanceof PullPopup.Body body) {
+            edit = body.edit();
+            completion = body.completion();
+        } else {
+            return Effect.NONE;
+        }
+        Optional<Completion.Word> word = completion.active(edit).filter(completion::unread);
+        if (word.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        boolean mention = word.get().sign() == '@';
+        Completion asking = mention ? completion.askingPeople(id) : completion.askingItems(id);
+        setPopup(Optional.of(
+                popup instanceof PullPopup.Compose compose
+                        ? compose.withCompletion(asking)
+                        : ((PullPopup.Body) popup).withCompletion(asking)));
+        RepoRef repo = state.open().repo();
+        return mention ? new Effect.LoadAssignees(id, repo) : new Effect.LoadReferences(id, repo);
+    }
+
+    /** Applies a change to the completion of the editor that {@code asked} for it, if it is still open. */
+    private void updateCompletion(Predicate<Completion> asked, UnaryOperator<Completion> change) {
+        if (state.open() == null) {
+            return;
+        }
+        PullPopup popup =
+                state.open().work().detail().flatMap(DetailScreen::popup).orElse(null);
+        if (popup instanceof PullPopup.Compose compose && asked.test(compose.completion())) {
+            setPopup(Optional.of(compose.withCompletion(change.apply(compose.completion()))));
+        } else if (popup instanceof PullPopup.Body body && asked.test(body.completion())) {
+            setPopup(Optional.of(body.withCompletion(change.apply(body.completion()))));
+        }
+    }
+
+    /** The issues and pull requests offered after {@code #}, for the editor that asked for them. */
+    public void onReferences(long requestId, List<WorkItem> items) {
+        updateCompletion(completion -> completion.itemsId() == requestId, c -> c.withItems(items));
+    }
+
+    public void onReferencesFailure(long requestId, String message) {
+        updateCompletion(
+                completion -> completion.itemsId() == requestId,
+                c -> c.withFailure("Cannot read the issues and pull requests: " + message));
     }
 
     /**
@@ -4012,6 +4143,7 @@ public final class AppModel {
     public void onAssignees(long requestId, List<String> logins) {
         updateLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
         updateBulkLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
+        updateCompletion(completion -> completion.peopleId() == requestId, c -> c.withPeople(logins));
     }
 
     /**
@@ -4035,6 +4167,9 @@ public final class AppModel {
     public void onAssigneesFailure(long requestId, String message) {
         updateLabels(requestId, picker -> picker.withFailure("Cannot read the assignable users: " + message));
         updateBulkLabels(requestId, picker -> picker.withFailure("Cannot read the assignable users: " + message));
+        updateCompletion(
+                completion -> completion.peopleId() == requestId,
+                c -> c.withFailure("Cannot read the assignable users: " + message));
     }
 
     public void onLabelsFailure(long requestId, String message) {

@@ -67,6 +67,8 @@ confirm it.
 - **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links.
   A click on one opens it in gh-luna, in this repository or another (`Esc` comes back), a commit opens in the browser;
   in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in the browser.
+- **Mentions and references while writing:** in a comment or a description, `@` lists the conversation's participants
+  and the users who can be assigned, and `#` the repository's issues and pull requests, filtered as you type.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.

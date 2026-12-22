@@ -1041,6 +1041,21 @@ class WorkClientTest {
     }
 
     @Test
+    void theReferencesOfARepositoryAreOneSearchOfItsLatestItems() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":1,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + "]}");
+
+        List<WorkItem> found = client(Optional.of(TOKEN)).references(new RepoRef("octocat", "gh-luna"));
+
+        assertEquals(List.of(42), found.stream().map(WorkItem::number).toList());
+        assertEquals(1, asked.size(), "one request, without the reviews");
+        String query = java.net.URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
+        assertEquals("q=repo:octocat/gh-luna&sort=updated&order=desc&per_page=" + WorkClient.FOUND, query);
+    }
+
+    @Test
     void aSpentSearchLimitSaysWhenGitHubSearchesAgain() {
         searchSpent = true;
 

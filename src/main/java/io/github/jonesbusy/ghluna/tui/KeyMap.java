@@ -106,6 +106,13 @@ public final class KeyMap {
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
 
+    /** A mention or a reference typed in the comment composer or the description editor, with choices offered. */
+    public static final List<Hint> COMPLETION_HINTS = List.of(
+            new Hint("enter", "pick"),
+            new Hint("↑↓", "choose"),
+            new Hint("ctrl+s", "done"),
+            new Hint("esc", "close list"));
+
     /** The review comment composer where Tab sends the comment to the review, or back to posting it on its own. */
     public static final List<Hint> REVIEW_COMPOSE_HINTS = List.of(
             new Hint("ctrl+s", "done"),

@@ -578,6 +578,23 @@ public class WorkClient {
                 reporter);
     }
 
+    /**
+     * Blocking. The repository's {@link #FOUND} most recently updated issues and pull requests, open or closed, from
+     * GitHub's search, for the references offered while a comment is written. One request, not saved, and without the
+     * reviews the lists read.
+     *
+     * @throws SearchLimited when the search rate limit is spent
+     */
+    public List<WorkItem> references(RepoRef repo) throws IOException {
+        String path = "/search/issues?q=" + URLEncoder.encode("repo:" + repo.fullName(), StandardCharsets.UTF_8)
+                + "&sort=updated&order=desc&per_page=" + FOUND;
+        GitHubHttp.Response response = http.get(path);
+        if (!response.ok()) {
+            throw GitHubHttp.searchFailure(response, path);
+        }
+        return itemsOf(response.json(), Optional.of(repo), Listing.SEARCH);
+    }
+
     /** Blocking. The first page of what GitHub's search finds for {@code terms}: {@code find(terms, 1, 1)}. */
     public Listed find(String terms) throws IOException {
         return find(terms, 1, 1);
