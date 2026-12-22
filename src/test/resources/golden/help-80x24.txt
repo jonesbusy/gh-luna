@@ -16,7 +16,7 @@
 ╭ Reviewed│u U B b w P Update, default, pull, branch, reset, push    │─────────╮
 │   ● #100│c           Comment; scope, clone, or show closed         │s     3h │
 ╰─────────│r R H +     Refresh; reply, manage, react; README         │─────────╯
-╭ Selected│s f F       Sync the fork, open its upstream, or a fork   │─────────╮
+╭ Selected│s f F       Sync fork or check out a PR; upstream; a fork │─────────╮
 │ #42  Cha│n x         Fork, new issue or PR; delete forks or clones │         │
 │ open · p│a v         List: archive, or change visibility           │go       │
 │ https://│Lists                                                     │         │

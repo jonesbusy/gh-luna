@@ -997,6 +997,23 @@ class PullClientTest {
     }
 
     @Test
+    void thePullRequestNamesTheRepositoryOfItsHeadBranchUnlessTheForkIsDeleted() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","user":{"login":"alice"},
+                 "head":{"ref":"feature","sha":"abc123","repo":{"full_name":"alice/gh-luna"}},"base":{"ref":"main"}}
+                """);
+        assertEquals(
+                Optional.of(new RepoRef("alice", "gh-luna")),
+                client(Optional.of(TOKEN)).pull(REPO, 42).headRepo());
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","user":{"login":"alice"},
+                 "head":{"ref":"feature","sha":"abc123","repo":null},"base":{"ref":"main"}}
+                """);
+        assertEquals(
+                Optional.empty(), client(Optional.of(TOKEN)).pull(REPO, 42).headRepo());
+    }
+
+    @Test
     void thePullRequestCarriesItsDescription() throws IOException {
         reply("GET", PULL, 200, """
                 {"number":42,"title":"Add the thing","state":"open","user":{"login":"alice"},

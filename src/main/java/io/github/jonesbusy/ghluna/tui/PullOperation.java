@@ -23,6 +23,8 @@ public enum PullOperation {
      * popup.
      */
     UPDATE_BRANCH("Update branch", "Updating the branch", "updated with its base branch"),
+    /** Fetches the pull request into the clone and switches to its branch. Nothing changes on GitHub. */
+    CHECK_OUT("Check out", "Checking it out", "checked out"),
     /**
      * Deletes the head branch of a merged pull request, as GitHub's "Delete branch" does. GitHub can restore it from the
      * pull request.

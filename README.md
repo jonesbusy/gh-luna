@@ -48,7 +48,7 @@ confirm it.
   repositories GitHub no longer has, archive, change visibility, star or unstar, on one repository or up to 20 marked
   ones.
 - **Pull requests:** the author's association with the repository (first-time contributor, member, ...), reviews and who is asked for one, checks, diff (with the files in conflict with the base branch, and a cursor that opens a line or a range on GitHub with `o`, review threads under their lines, `c` to post a review comment on a line or a range, or `e` and `Delete` on your own, `R` to reply in a thread, `x` to resolve it, and `v` to mark a file as viewed), commits (each with its own diff and whether GitHub verifies its signature), comments (`e` edits your own), and the issues they close. Write a review (`w`: comment, approve or request changes, with a summary and the line comments kept for it), approve (or withdraw your approval or change request), merge (with auto-merge),
-  ask users and teams to review it or withdraw a request (`Q`), update the branch (merge commit or rebase), delete it once merged, revert it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
+  ask users and teams to review it or withdraw a request (`Q`), check it out in your clone, from a fork too (`s`), update the branch (merge commit or rebase), delete it once merged, revert it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
 - **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with
   a reason (off-topic, too heated, resolved, spam) or none, or unlocks it.

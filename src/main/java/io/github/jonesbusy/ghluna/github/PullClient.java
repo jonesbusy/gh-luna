@@ -2756,7 +2756,8 @@ public class PullClient {
                 MergeSettings.UNKNOWN);
         return pull.withLock(lock(node))
                 .withAssociation(Association.of(text(node, "author_association")))
-                .withReviewRequests(reviewRequests(repo, node));
+                .withReviewRequests(reviewRequests(repo, node))
+                .withHeadRepo(RepoRef.parse(text(node.path("head").path("repo"), "full_name")));
     }
 
     /**

@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -221,6 +222,9 @@ public final class AppModel {
                 String headSha,
                 Optional<PullChange> change)
                 implements Effect {}
+
+        /** Checks a pull request out in the clone, once confirmed, reported through {@link #onPullActionDone}. */
+        record CheckOutPull(long requestId, Path path, PullCheckout checkout) implements Effect {}
 
         /**
          * Parts of one issue, each read on its own and reported as it arrives: {@link #onIssueHead}, {@link
@@ -1404,7 +1408,9 @@ public final class AppModel {
             case SYNC_FORK ->
                 state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.SYNC)
-                        : repositoryCommand(RepoOperation.SYNC_FORK);
+                        : popupAllowed() && pullOpen()
+                                ? proposePull(PullOperation.CHECK_OUT)
+                                : repositoryCommand(RepoOperation.SYNC_FORK);
             // w resets the clone on the overview, picks a workflow on the actions tab and writes a review on a pull
             // request
             case RESET -> {
@@ -10225,8 +10231,7 @@ public final class AppModel {
             updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
-        Optional<String> refusal = PullPlan.refusal(
-                open.work().pull().get().detail(), operation, state.picker().login());
+        Optional<String> refusal = pullRefusal(open, operation);
         // Another proposal drops a rename or label change waiting behind the confirm line, so Esc does not bring it
         // back
         boolean edit = operation.edit();
@@ -10237,6 +10242,15 @@ public final class AppModel {
                     : kept.withProposed(Optional.of(operation)).withNote(Optional.empty());
         });
         return Effect.NONE;
+    }
+
+    /** Why {@code operation} must wait on the open pull request: a check-out depends on the clone too. */
+    private Optional<String> pullRefusal(OpenRepo open, PullOperation operation) {
+        PullScreen pull = open.work().pull().orElseThrow();
+        return PullPlan.refusal(pull.detail(), operation, state.picker().login())
+                .or(() -> operation == PullOperation.CHECK_OUT
+                        ? RepoPlan.checkOutRefusal(open, pull.head().orElseThrow())
+                        : Optional.empty());
     }
 
     /** Enter confirms a proposal on the pull request. The change is checked again, since GitHub may have moved on. */
@@ -10261,8 +10275,7 @@ public final class AppModel {
     private Effect startPull(PullOperation operation) {
         OpenRepo open = state.open();
         PullScreen pull = open.work().pull().orElseThrow();
-        Optional<String> refusal =
-                PullPlan.refusal(pull.detail(), operation, state.picker().login());
+        Optional<String> refusal = pullRefusal(open, operation);
         if (refusal.isPresent()) {
             updatePull(current ->
                     current.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
@@ -10282,6 +10295,11 @@ public final class AppModel {
                 .withPopup(keptWhileRunning(current, operation))
                 .withRunning(Optional.of(operation))
                 .withNote(Optional.empty()));
+        if (operation == PullOperation.CHECK_OUT) {
+            PullCheckout checkout =
+                    RepoPlan.checkOut(open, pull.head().orElseThrow()).orElseThrow();
+            return new Effect.CheckOutPull(id, open.path().orElseThrow(), checkout);
+        }
         // The head sha the user was shown: GitHub refuses the merge if a newer commit has arrived since
         String headSha = pull.detail().orElseThrow().pull().headSha();
         return new Effect.RunPull(id, operation, open.repo(), pull.number(), headSha, edit ? change : Optional.empty());
@@ -10447,6 +10465,10 @@ public final class AppModel {
                 setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
             }
         }
+        // The overview shows the branch checked out. A failure may come after the switch, so it reads the clone too
+        if (result.operation() == PullOperation.CHECK_OUT) {
+            return reloadRepo();
+        }
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
         }
@@ -10467,6 +10489,8 @@ public final class AppModel {
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
             // A new head commit: its checks start again, and GitHub works out the merge state anew
             case UPDATE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
+            // Read again above, whether it worked or not
+            case CHECK_OUT -> Effect.NONE;
             // The head says the branch is gone, so b is no longer offered
             case DELETE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The merged pull request stays as it is: the new one is listed in the pull requests tab, and joins the
@@ -10533,6 +10557,7 @@ public final class AppModel {
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
+                    CHECK_OUT,
                     DELETE_BRANCH,
                     REVERT,
                     MARK_READY,

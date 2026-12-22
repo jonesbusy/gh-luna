@@ -3714,6 +3714,7 @@ public final class AppView {
                     REACT,
                     COPILOT_REVIEW,
                     UPDATE_BRANCH,
+                    CHECK_OUT,
                     DELETE_BRANCH,
                     REVERT,
                     APPROVE_RUNS,
@@ -4724,8 +4725,15 @@ public final class AppView {
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
             if (open.work().pull().isPresent()) {
+                PullScreen pull = open.work().pull().get();
+                boolean checkOut = pull.proposed().isEmpty()
+                        && pull.running().isEmpty()
+                        && pull.head()
+                                .filter(head ->
+                                        RepoPlan.checkOutRefusal(open, head).isEmpty())
+                                .isPresent();
                 List<KeyMap.Hint> hints =
-                        pullHints(open.work().pull().get(), state.picker().login());
+                        KeyMap.withCheckOut(pullHints(pull, state.picker().login()), checkOut);
                 return state.home() == Screen.INBOX ? KeyMap.backToInbox(hints) : hints;
             }
             if (open.work().issue().isPresent()) {
@@ -5613,7 +5621,9 @@ public final class AppView {
                 question.add(questionLine(pull.change()
                         .filter(ignored -> proposed.edit())
                         .map(change -> PullPlan.question(pull.detail().get(), change))
-                        .orElseGet(() -> PullPlan.question(pull.detail().get(), proposed))));
+                        .orElseGet(() -> proposed == PullOperation.CHECK_OUT
+                                ? RepoPlan.checkOutWords(open, pull.head().get()) + "?"
+                                : PullPlan.question(pull.detail().get(), proposed))));
                 if (pull.change().orElse(null) instanceof PullChange.ApproveRuns runs
                         && proposed == PullOperation.APPROVE_RUNS) {
                     question.addAll(approvalCautions(runs.approval(), true));

@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.git;
 
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,8 @@ import java.util.Optional;
  * @param untracked new files git does not track yet
  * @param files the change of each file that differs from the last commit, by its path relative to the clone
  * @param origins the path each renamed file had before, by its new path
+ * @param pull the pull request the checked-out branch was made for, which has no branch to push to
+ * @param remotes the clone's remotes, empty until they are read
  */
 public record GitStatus(
         String branch,
@@ -25,7 +28,9 @@ public record GitStatus(
         int changed,
         int untracked,
         Map<String, FileChange> files,
-        Map<String, String> origins) {
+        Map<String, String> origins,
+        Optional<Integer> pull,
+        List<Remote> remotes) {
 
     /** Branch name git prints for a detached HEAD. */
     public static final String DETACHED = "(detached)";
@@ -34,6 +39,20 @@ public record GitStatus(
         upstream = upstream == null ? Optional.empty() : upstream;
         files = files == null ? Map.of() : Map.copyOf(files);
         origins = origins == null ? Map.of() : Map.copyOf(origins);
+        pull = pull == null ? Optional.empty() : pull;
+        remotes = remotes == null ? List.of() : List.copyOf(remotes);
+    }
+
+    public GitStatus(
+            String branch,
+            Optional<String> upstream,
+            int ahead,
+            int behind,
+            int changed,
+            int untracked,
+            Map<String, FileChange> files,
+            Map<String, String> origins) {
+        this(branch, upstream, ahead, behind, changed, untracked, files, origins, Optional.empty(), List.of());
     }
 
     public GitStatus(
@@ -49,6 +68,14 @@ public record GitStatus(
 
     public GitStatus(String branch, Optional<String> upstream, int ahead, int behind, int changed, int untracked) {
         this(branch, upstream, ahead, behind, changed, untracked, Map.of());
+    }
+
+    public GitStatus withPull(Optional<Integer> value) {
+        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins, value, remotes);
+    }
+
+    public GitStatus withRemotes(List<Remote> value) {
+        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, value);
     }
 
     public Optional<FileChange> change(String path) {

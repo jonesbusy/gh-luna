@@ -957,4 +957,191 @@ class GitTest {
                 List.of(new GrepMatch("a:b.txt", 12, "x: y")),
                 Git.parseGrep(List.of("a:b.txt\u000012\u0000x: y", "broken line")));
     }
+
+    /** #7 of {@code source}, as GitHub keeps a pull request from a fork: only {@code refs/pull/7/head} has it. */
+    private String pullSeven(Path source, String file) throws Exception {
+        run(source, "switch", "--quiet", "--force-create", "work", "main");
+        Files.writeString(source.resolve(file), "from the fork\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", file);
+        String sha = head(source);
+        run(source, "update-ref", "refs/pull/7/head", sha);
+        run(source, "switch", "--quiet", "main");
+        run(source, "branch", "--quiet", "-D", "work");
+        return sha;
+    }
+
+    private static final PullCheckout SEVEN = new PullCheckout(7, "origin", Optional.empty());
+
+    private static PullCheckout onBranch(String remote) {
+        return new PullCheckout(42, remote, Optional.of("feature"));
+    }
+
+    @Test
+    void aForksPullRequestGetsABranchThatTracksNothingAndSurvivesAFetch() throws Exception {
+        Path source = source();
+        String sha = pullSeven(source, "a.txt");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+
+        assertEquals("On pr/7, a new branch with the commits of #7.", git.checkOut(clone, SEVEN));
+        git.fetch(clone);
+
+        GitStatus status = git.status(clone);
+        assertEquals("pr/7", status.branch());
+        assertEquals(Optional.empty(), status.upstream());
+        assertEquals(Optional.of(7), status.pull());
+        assertEquals(sha, head(clone));
+        assertEquals("On pr/7, up to date with #7.", git.checkOut(clone, SEVEN));
+    }
+
+    @Test
+    void aPullRequestsBranchFollowsAForcePush() throws Exception {
+        Path source = source();
+        pullSeven(source, "a.txt");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.checkOut(clone, SEVEN);
+        run(clone, "switch", "--quiet", "main");
+
+        String forced = pullSeven(source, "b.txt");
+        assertEquals("On pr/7, updated to the latest commits of #7.", git.checkOut(clone, SEVEN));
+        assertEquals(forced, head(clone));
+        assertFalse(Files.exists(clone.resolve("a.txt")));
+    }
+
+    @Test
+    void commitsMadeOnAPullRequestsBranchAreKept() throws Exception {
+        Path source = source();
+        pullSeven(source, "a.txt");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.checkOut(clone, SEVEN);
+        Files.writeString(clone.resolve("mine.txt"), "mine\n");
+        git.commit(clone, "Mine", List.of());
+        String mine = head(clone);
+        assertEquals("On pr/7, up to date with #7.", git.checkOut(clone, SEVEN));
+
+        pullSeven(source, "b.txt");
+        String message = "On pr/7, not updated: it has commits of its own, and #7 has moved on.";
+        assertEquals(message, git.checkOut(clone, SEVEN));
+        assertEquals(message, git.checkOut(clone, SEVEN), "asking twice drops nothing either");
+        assertEquals(mine, head(clone));
+    }
+
+    @Test
+    void anUntrackedFileInTheWayStopsTheUpdateAndTheNextOneStillWorks() throws Exception {
+        Path source = source();
+        pullSeven(source, "a.txt");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.checkOut(clone, SEVEN);
+        String forced = pullSeven(source, "b.txt");
+        Path inTheWay = Files.writeString(clone.resolve("b.txt"), "mine\n");
+
+        assertThrows(IOException.class, () -> git.checkOut(clone, SEVEN));
+        assertEquals("mine\n", Files.readString(inTheWay));
+
+        Files.delete(inTheWay);
+        git.checkOut(clone, SEVEN);
+        assertEquals(forced, head(clone));
+    }
+
+    @Test
+    void aBranchTheUserNamedLikeAPullRequestIsLeftAlone() throws Exception {
+        Path source = source();
+        pullSeven(source, "a.txt");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "pr/7");
+
+        IOException refused = assertThrows(IOException.class, () -> git.checkOut(clone, SEVEN));
+        assertTrue(refused.getMessage().contains("was not made by gh-luna"), refused.getMessage());
+        assertEquals("main", git.status(clone).branch());
+        run(clone, "switch", "--quiet", "pr/7");
+        assertEquals(Optional.empty(), git.status(clone).pull());
+    }
+
+    @Test
+    void aPullRequestsBranchIsNeverPushedButABranchFromItIs() throws Exception {
+        Path source = source();
+        pullSeven(source, "a.txt");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.checkOut(clone, SEVEN);
+
+        IOException refused = assertThrows(IOException.class, () -> git.push(clone, "origin"));
+        assertEquals(Git.noPush("pr/7", 7), refused.getMessage());
+
+        git.createBranch(clone, "mine");
+        assertEquals("Pushed to origin, which the branch now tracks.", git.push(clone, "origin"));
+    }
+
+    @Test
+    void aDeletedPullRequestsBranchLeavesNothingBehind() throws Exception {
+        Path source = source();
+        pullSeven(source, "a.txt");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.checkOut(clone, SEVEN);
+        git.switchTo(clone, "main");
+        git.deleteBranch(clone, new BranchDeletion("pr/7", true, Optional.empty()));
+
+        run(clone, "branch", "pr/7");
+        git.switchTo(clone, "pr/7");
+        assertEquals(Optional.empty(), git.status(clone).pull(), "the name is the user's again");
+    }
+
+    @Test
+    void aPullRequestsOwnBranchIsTrackedOnTheRemoteNamedWhenTwoHaveIt() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "remote", "add", "fork", source.toString());
+        run(clone, "fetch", "--quiet", "fork");
+
+        assertEquals("On feature, a new branch that tracks fork/feature.", git.checkOut(clone, onBranch("fork")));
+        assertEquals(Optional.of("fork/feature"), git.status(clone).upstream());
+
+        run(source, "switch", "--quiet", "feature");
+        Files.writeString(source.resolve("new.txt"), "new\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "new");
+        run(clone, "switch", "--quiet", "main");
+        assertEquals("On feature, updated from fork/feature.", git.checkOut(clone, onBranch("fork")));
+        assertEquals(head(source), head(clone));
+        assertEquals("On feature, up to date with fork/feature.", git.checkOut(clone, onBranch("fork")));
+
+        IOException refused = assertThrows(IOException.class, () -> git.checkOut(clone, onBranch("origin")));
+        assertTrue(refused.getMessage().contains("does not track origin/feature"), refused.getMessage());
+    }
+
+    @Test
+    void aPullRequestsOwnBranchThatDivergedIsCheckedOutAsItIs() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "-c", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(clone.resolve("mine.txt"), "mine\n");
+        git.commit(clone, "Mine", List.of());
+        String mine = head(clone);
+        Files.writeString(source.resolve("theirs.txt"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "theirs");
+
+        assertEquals(
+                "On feature, not updated: it and origin/feature each have commits the other lacks.",
+                git.checkOut(clone, onBranch("origin")));
+        assertEquals(mine, head(clone));
+    }
+
+    @Test
+    void aCheckoutRefusesNamesGitCouldReadAsOptions() throws Exception {
+        Path clone = source();
+        assertThrows(
+                IOException.class, () -> git.checkOut(clone, new PullCheckout(7, "--upload-pack=x", Optional.empty())));
+        assertThrows(
+                IOException.class, () -> git.checkOut(clone, new PullCheckout(7, "origin", Optional.of("--force"))));
+    }
 }

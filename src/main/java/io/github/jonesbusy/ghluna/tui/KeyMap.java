@@ -793,6 +793,17 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /** The status bar of a pull request with s, before the comments, where its clone can check it out now. */
+    public static List<Hint> withCheckOut(List<Hint> hints, boolean checkOut) {
+        if (!checkOut) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        int comments = next.stream().map(Hint::key).toList().indexOf("↑↓");
+        next.add(comments < 0 ? next.size() : comments, new Hint("s", "switch"));
+        return List.copyOf(next);
+    }
+
     /** O after o, wherever o opens a link and the bar does not offer O already: O copies the link o opens. */
     public static List<Hint> withCopyLink(List<Hint> hints) {
         List<String> keys = hints.stream().map(Hint::key).toList();
@@ -1561,7 +1572,7 @@ public final class KeyMap {
                             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
                             new Hint("c", "Comment; scope, clone, or show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
-                            new Hint("s f F", "Sync the fork, open its upstream, or a fork"),
+                            new Hint("s f F", "Sync fork or check out a PR; upstream; a fork"),
                             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
                             new Hint("a v", "List: archive, or change visibility"))),
             new HelpSection(

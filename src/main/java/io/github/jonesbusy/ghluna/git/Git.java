@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -53,7 +54,7 @@ public class Git {
 
     /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
     public GitStatus status(Path repository) throws IOException {
-        return GitStatus.parse(run(
+        GitStatus status = GitStatus.parse(run(
                 repository,
                 List.of(
                         "-c",
@@ -62,6 +63,7 @@ public class Git {
                         "--porcelain=v2",
                         "--branch",
                         "--untracked-files=all")));
+        return status.upstream().isPresent() ? status : status.withPull(pullOf(repository, status.branch()));
     }
 
     /**
@@ -127,6 +129,136 @@ public class Git {
             throw new IOException("Not a branch name: " + branch);
         }
         return lastLine(run(repository, List.of("switch", "--", branch)), "Switched to " + branch + ".");
+    }
+
+    /** The branch of a pull request made by {@link #checkOut}, by its name. */
+    private static final Pattern PULL_BRANCH = Pattern.compile("pr/([1-9][0-9]{0,8})");
+
+    /**
+     * The commit {@link #checkOut} last put the branch of a pull request on. It tells that branch from one the user
+     * named the same way, and a branch without work of its own from one with some. Kept out of {@code refs/remotes},
+     * where a fetch prunes what the remote's branches lack.
+     */
+    private static String pullRef(int number) {
+        return "refs/gh-luna/pull/" + number;
+    }
+
+    /** The pull request {@code branch} was made for by {@link #checkOut}. */
+    private Optional<Integer> pullOf(Path repository, String branch) {
+        Matcher matcher = PULL_BRANCH.matcher(branch);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        int number = Integer.parseInt(matcher.group(1));
+        return commit(repository, pullRef(number)).map(ignored -> number);
+    }
+
+    /** The commit {@code ref} points to, empty when the clone has no such ref. */
+    private Optional<String> commit(Path repository, String ref) {
+        try {
+            return Optional.of(lastLine(run(repository, List.of("rev-parse", "--verify", "--quiet", ref)), ""))
+                    .filter(sha -> !sha.isEmpty());
+        } catch (IOException missing) {
+            return Optional.empty();
+        }
+    }
+
+    private boolean ancestor(Path repository, String older, String newer) {
+        try {
+            run(repository, List.of("merge-base", "--is-ancestor", older, newer));
+            return true;
+        } catch (IOException notAnAncestor) {
+            return false;
+        }
+    }
+
+    /**
+     * Fetches a pull request and switches to it. Commits made here are never dropped: a branch that has some, and no
+     * longer follows the pull request, is checked out as it is.
+     */
+    public String checkOut(Path repository, PullCheckout pull) throws IOException {
+        if (pull.remote().isBlank() || pull.remote().startsWith("-")) {
+            throw new IOException("Not a remote: " + pull.remote());
+        }
+        return pull.branch().isPresent()
+                ? checkOutBranch(repository, pull.remote(), pull.branch().get())
+                : checkOutPull(repository, pull.remote(), pull.number());
+    }
+
+    private String checkOutBranch(Path repository, String remote, String branch) throws IOException {
+        if (!offered(branch)) {
+            throw new IOException("Not a branch name: " + branch);
+        }
+        String local = "refs/heads/" + branch;
+        String tracked = "refs/remotes/" + remote + "/" + branch;
+        String upstream = remote + "/" + branch;
+        Optional<String> here = commit(repository, local);
+        if (here.isPresent()) {
+            String from = config(repository, "branch." + branch + ".remote");
+            String merge = config(repository, "branch." + branch + ".merge");
+            if (!from.equals(remote) || !merge.equals(local)) {
+                throw new IOException("the local branch " + branch + " does not track " + upstream
+                        + ": rename it, or set its upstream, first");
+            }
+        }
+        run(repository, List.of("fetch", "--quiet", remote, "+" + local + ":" + tracked), NETWORK_TIMEOUT);
+        if (here.isEmpty()) {
+            // The remote is named: git refuses a bare branch name that two remotes have
+            run(repository, List.of("switch", "--quiet", "--create", branch, "--track", tracked));
+            return "On " + branch + ", a new branch that tracks " + upstream + ".";
+        }
+        switchTo(repository, branch);
+        if (ancestor(repository, tracked, local)) {
+            return "On " + branch + ", up to date with " + upstream + ".";
+        }
+        if (!ancestor(repository, local, tracked)) {
+            return "On " + branch + ", not updated: it and " + upstream + " each have commits the other lacks.";
+        }
+        run(repository, List.of("merge", "--quiet", "--ff-only", tracked));
+        return "On " + branch + ", updated from " + upstream + ".";
+    }
+
+    /**
+     * The branch of a pull request whose head branch is on no remote of the clone. It tracks nothing, since GitHub
+     * takes no push to {@code refs/pull}.
+     */
+    private String checkOutPull(Path repository, String remote, int number) throws IOException {
+        String branch = PullCheckout.localBranch(number);
+        String ref = pullRef(number);
+        String fetched = "refs/gh-luna/fetched/" + number;
+        Optional<String> here = commit(repository, "refs/heads/" + branch);
+        Optional<String> before = commit(repository, ref);
+        if (here.isPresent() && before.isEmpty()) {
+            throw new IOException(
+                    "the local branch " + branch + " was not made by gh-luna for #" + number + ": rename it first");
+        }
+        run(
+                repository,
+                List.of("fetch", "--quiet", remote, "+refs/pull/" + number + "/head:" + fetched),
+                NETWORK_TIMEOUT);
+        String head = commit(repository, fetched)
+                .orElseThrow(() -> new IOException("git did not fetch #" + number + " from " + remote));
+        // Only pr/<number> and its own ref stay: a fetch that is not used leaves nothing behind
+        run(repository, List.of("update-ref", "-d", fetched));
+        String message;
+        if (here.isEmpty()) {
+            run(repository, List.of("switch", "--quiet", "--no-track", "--create", branch, head));
+            message = "On " + branch + ", a new branch with the commits of #" + number + ".";
+        } else {
+            // First as it is: git refuses here when another worktree has the branch
+            switchTo(repository, branch);
+            if (ancestor(repository, head, here.get())) {
+                message = "On " + branch + ", up to date with #" + number + ".";
+            } else if (here.equals(before) || ancestor(repository, here.get(), head)) {
+                // Nothing of the user's is on it, so it follows a force-push too
+                run(repository, List.of("switch", "--quiet", "--no-track", "--force-create", branch, head));
+                message = "On " + branch + ", updated to the latest commits of #" + number + ".";
+            } else {
+                return "On " + branch + ", not updated: it has commits of its own, and #" + number + " has moved on.";
+            }
+        }
+        run(repository, List.of("update-ref", ref, head));
+        return message;
     }
 
     /**
@@ -359,6 +491,10 @@ public class Git {
         }
         if (deletion.local()) {
             run(repository, List.of("branch", "--quiet", "-D", "--", deletion.branch()));
+            Optional<Integer> pull = pullOf(repository, deletion.branch());
+            if (pull.isPresent()) {
+                run(repository, List.of("update-ref", "-d", pullRef(pull.get())));
+            }
         }
         return "Deleted " + deletion.branch() + " " + deletion.where() + ".";
     }
@@ -504,6 +640,11 @@ public class Git {
         return lastLine(run(repository, List.of("rev-parse", "--short", "HEAD")), "");
     }
 
+    /** Why the branch of a pull request is not pushed: it would be a new branch, not a change to the pull request. */
+    public static String noPush(String branch, int number) {
+        return branch + " holds #" + number + " and a push would not reach it: create a branch with b to push yours";
+    }
+
     /**
      * Pushes the checked-out branch: to its upstream when it has one, otherwise to a branch of the same name on {@code
      * remote}, which becomes its upstream.
@@ -515,6 +656,10 @@ public class Git {
         }
         if (remote.isBlank() || remote.startsWith("-")) {
             throw new IOException("Not a remote: " + remote);
+        }
+        GitStatus status = status(repository);
+        if (status.pull().isPresent()) {
+            throw new IOException(noPush(status.branch(), status.pull().get()));
         }
         run(repository, List.of("push", "--quiet", "--set-upstream", remote, "HEAD"), NETWORK_TIMEOUT);
         return "Pushed to " + remote + ", which the branch now tracks.";
