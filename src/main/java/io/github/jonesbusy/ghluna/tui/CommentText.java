@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * width. Headings, lists, quotes and fenced code keep their shape; links read as their text and address; HTML comments,
  * which bots use to hide metadata, are dropped. Fenced code in a language the highlighter knows carries its tokens, and a
  * {@code diff} block its added and removed lines, for the view to colour. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
- * behind a heavy bar, so they stand apart from a quote without colour. Nothing of the visible text is lost: a word or a
+ * behind a heavy bar, so they stand apart from a quote without colour. Tables read as a grid ({@link MarkdownTable}). Nothing of the visible text is lost: a word or a
  * code line wider than the width is split, never cut.
  */
 public final class CommentText {
@@ -37,7 +37,11 @@ public final class CommentText {
         /** A row inside an alert, behind its bar. */
         ALERT,
         /** The summary of a {@code <details>} block, behind its {@link #DISCLOSURE}. */
-        SUMMARY
+        SUMMARY,
+        /** A row of a table's header, its cells set apart from the body's. */
+        TABLE_HEAD,
+        /** A row of a table's body, or one of its borders. */
+        TABLE
     }
 
     /** GitHub's five alerts, each with the label it shows. */
@@ -92,7 +96,9 @@ public final class CommentText {
         /** A GitHub Actions badge whose workflow passed. */
         BADGE_PASSING,
         /** A GitHub Actions badge whose workflow failed. */
-        BADGE_FAILING
+        BADGE_FAILING,
+        /** A table's borders, drawn apart from its cells' text. */
+        BORDER
     }
 
     /**
@@ -241,7 +247,7 @@ public final class CommentText {
     private static final Pattern HTML_BLOCK =
             Pattern.compile("<(/?)(details|summary|blockquote)\\b[^>]*>", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern BREAK = Pattern.compile("<br\\s*/?>", Pattern.CASE_INSENSITIVE);
+    static final Pattern BREAK = Pattern.compile("<br\\s*/?>", Pattern.CASE_INSENSITIVE);
     private static final Pattern SUMMARY_END = Pattern.compile("</summary\\s*>", Pattern.CASE_INSENSITIVE);
     /** The HTML tags a summary's text drops, all but an image, which reads as its alt text. */
     private static final Pattern INLINE_TAG = Pattern.compile("</?(?!img\\b)[A-Za-z][^>]*>");
@@ -312,7 +318,7 @@ public final class CommentText {
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index).replace("\t", "    ");
             Matcher broken = BREAK.matcher(line);
-            if (fence.isEmpty() && broken.find()) {
+            if (fence.isEmpty() && !MarkdownTable.starts(line, lines, index) && broken.find()) {
                 // A line break goes on as the next line, so a list item's text stays under its item
                 lines.add(index + 1, line.substring(broken.end()));
                 line = line.substring(0, broken.start());
@@ -400,7 +406,12 @@ public final class CommentText {
                 boolean under = hang.isPresent() && (!blank || line.startsWith("  "));
                 blank = false;
                 Optional<Item> item;
-                if ((matcher = HEADING.matcher(line.strip())).matches()) {
+                if (MarkdownTable.starts(line, lines, index)) {
+                    hang = Optional.empty();
+                    int length = MarkdownTable.length(lines, index);
+                    rows.addAll(MarkdownTable.layout(line, lines.subList(index + 1, index + length), room, links));
+                    index += length - 1;
+                } else if ((matcher = HEADING.matcher(line.strip())).matches()) {
                     hang = Optional.empty();
                     rows.addAll(flow(matcher.group(1), "", "", room, Kind.HEADING, Optional.empty(), links));
                 } else if (RULE.matcher(line).matches()) {
@@ -647,7 +658,7 @@ public final class CommentText {
      * A line of Markdown text as wrapped rows of one kind: links, images and badges laid out by {@link #marked}, each
      * row carrying the runs of the links and badges it shows.
      */
-    private static List<Row> flow(
+    static List<Row> flow(
             String line, String first, String rest, int room, Kind kind, Optional<Alert> alert, Links links) {
         Marked marked = marked(line, links);
         List<Row> rows = new ArrayList<>();
@@ -658,7 +669,7 @@ public final class CommentText {
     }
 
     /** The runs of a wrapped row, from the marks of the text it shows; none when it shows no link nor badge. */
-    private static List<Run> runs(int[] source, List<Mark> marks) {
+    static List<Run> runs(int[] source, List<Mark> marks) {
         List<Run> runs = new ArrayList<>();
         boolean marked = false;
         for (int at : source) {
@@ -928,16 +939,16 @@ public final class CommentText {
     }
 
     /** Characters {@code start} to {@code end} of a laid out text, in one tone, opening {@code target} on a click. */
-    private record Mark(int start, int end, Tone tone, String target) {}
+    record Mark(int start, int end, Tone tone, String target) {}
 
-    private record Marked(String text, List<Mark> marks) {}
+    record Marked(String text, List<Mark> marks) {}
 
     /**
      * A line's inline Markdown laid out: emphasis and code marks go; a link to a GitHub page reads as its text, which a
      * click opens, and any other link as its text then its address; an image reads as its alt text, as a link to
      * itself or to the link around it; a badge reads as a chip, its label then what it says, when that is known.
      */
-    private static Marked marked(String line, Links links) {
+    static Marked marked(String line, Links links) {
         String ticked = EMPHASIS.matcher(htmlImages(line)).replaceAll("$2");
         BitSet code = new BitSet();
         String text = unticked(ticked, code);
@@ -1286,9 +1297,9 @@ public final class CommentText {
     }
 
     /** A wrapped row and, for each of its characters, where it was in the text: -1 for the hang in front. */
-    private record Wrapped(String text, int[] source) {}
+    record Wrapped(String text, int[] source) {}
 
-    private static List<Wrapped> wrapped(String text, String first, String rest, int width) {
+    static List<Wrapped> wrapped(String text, String first, String rest, int width) {
         List<Wrapped> rows = new ArrayList<>();
         StringBuilder current = new StringBuilder(first);
         List<Integer> source = new ArrayList<>(Collections.nCopies(first.length(), -1));

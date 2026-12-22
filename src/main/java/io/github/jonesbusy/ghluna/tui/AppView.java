@@ -3234,8 +3234,8 @@ public final class AppView {
             case HEADING -> Style.EMPTY.bold().fg(theme.accent());
             case CODE -> theme.label();
             case QUOTE -> Style.EMPTY.italic();
-            case SUMMARY -> Style.EMPTY.bold();
-            case TEXT, ALERT_TITLE, ALERT -> Style.EMPTY;
+            case SUMMARY, TABLE_HEAD -> Style.EMPTY.bold();
+            case TEXT, ALERT_TITLE, ALERT, TABLE -> Style.EMPTY;
         };
     }
 
@@ -3339,6 +3339,7 @@ public final class AppView {
             case BADGE_VALUE -> Style.EMPTY.fg(theme.accent()).reversed().bold();
             case BADGE_PASSING -> Style.EMPTY.fg(theme.success()).reversed().bold();
             case BADGE_FAILING -> Style.EMPTY.fg(theme.error()).reversed().bold();
+            case BORDER -> theme.label();
             default -> base;
         };
         if (chosen) {
@@ -3363,7 +3364,7 @@ public final class AppView {
             case REMOVED -> diffStyle(DiffText.Kind.REMOVED);
             case HUNK -> diffStyle(DiffText.Kind.HUNK);
             case META -> Style.EMPTY.bold();
-            case LINK, BADGE, BADGE_VALUE, BADGE_PASSING, BADGE_FAILING -> plain;
+            case LINK, BADGE, BADGE_VALUE, BADGE_PASSING, BADGE_FAILING, BORDER -> plain;
         };
     }
 

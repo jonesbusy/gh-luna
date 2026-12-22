@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ KEYS.md ─────────────────────────────────────────────────────────────────╮─╮
+│ │ KEYS.md · read-only                                                      │ │
+│ │ Keys                                                                     │ │
+│ │                                                                          │ │
+╰─│ ┌─────┬────────────────────────────────────────────┬────────────┐        │─╯
+╭ │ │ Key │ Action                                     │      Where │        │─╮
+│ │ ╞═════╪════════════════════════════════════════════╪════════════╡        │ │
+│ │ │  q  │ Quit, after asking when a write is running │ everywhere │        │ │
+│ │ │  R  │ Read the README                            │   overview │        │ │
+╰─│ │  |  │ A pipe, escaped                            │    nowhere │        │─╯
+╭ │ └─────┴────────────────────────────────────────────┴────────────┘        │─╮
+│ │                                                                          │ │
+│ │ ┌──────┬───────┐                                                         │ │
+│ │ │ Name │ Value │                                                         │ │
+│ │ ╞══════╪═══════╡                                                         │ │
+│ │ │ bold │ docs  │                                                         │ │
+│ │ └──────┴───────┘                                                         │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ scroll · e edit · b blame · esc close                                 │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit     ✓ 13:00

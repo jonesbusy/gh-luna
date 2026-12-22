@@ -1273,6 +1273,28 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void markdownFileWithTables80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("KEYS.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                # Keys
+
+                | Key | Action | Where |
+                | :-: | :----- | ----: |
+                | `q` | Quit, after asking when a write is running | everywhere |
+                | `R` | Read the README | overview |
+                | `\\|` | A pipe, escaped | nowhere |
+
+                | Name | Value |
+                |------|-------|
+                | **bold** | [docs](https://github.com/jonesbusy/gh-luna) |
+                """);
+        assertGolden("markdown-tables-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void markdownFileWithDetails80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.onFiles(model.state().open().requestId(), List.of("DASHBOARD.md", "src/App.java"));
