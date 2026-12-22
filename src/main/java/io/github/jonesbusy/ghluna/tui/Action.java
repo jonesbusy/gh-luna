@@ -61,7 +61,7 @@ public sealed interface Action {
         MODERATE,
         /** +: the reaction popup on the description or the comment under the cursor of a pull request or an issue. */
         REACT,
-        /** z: on a pull request or an issue, lock its conversation for a reason, or unlock it. */
+        /** z: on a pull request or an issue, lock its conversation for a reason, or unlock it; the stashes of a clone. */
         LOCK,
         /**
          * W: on a pull request or an issue, subscribe to it or unsubscribe; elsewhere in a repository, the watch popup
@@ -87,6 +87,10 @@ public sealed interface Action {
         CHECKS,
         /** P: pushes the clone's branch on the overview; the repository list elsewhere, as p. */
         PUSH,
+        /** E: the remotes of a clone on its overview; e elsewhere. */
+        REMOTES,
+        /** Y: the worktrees of a clone on its overview. */
+        WORKTREES,
         /** b: the branch picker on the overview; on a pull request, the popup that updates its branch. */
         BRANCHES,
         SHOW_PICKER,

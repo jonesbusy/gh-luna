@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- 2 changed files, 1 untracked file: commit them (C) or stash them to update
+ 2 changed files, 1 untracked file: commit them (C) or stash them (z) to update
   enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

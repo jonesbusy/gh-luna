@@ -17,7 +17,10 @@ import dev.tamboui.tui.event.PasteEvent;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitRemote;
+import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
@@ -643,6 +646,12 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-new-tag").start(() -> createTag(create));
             case AppModel.Effect.PushTag push ->
                 Thread.ofVirtual().name("gh-luna-push-tag").start(() -> pushTag(push));
+            case AppModel.Effect.ReadClone read ->
+                Thread.ofVirtual().name("gh-luna-read-clone").start(() -> readClone(read));
+            case AppModel.Effect.LoadStashDiff load ->
+                Thread.ofVirtual().name("gh-luna-stash-diff").start(() -> loadStashDiff(load));
+            case AppModel.Effect.ChangeClone change ->
+                Thread.ofVirtual().name("gh-luna-change-clone").start(() -> changeClone(change));
             case AppModel.Effect.CheckGitHubTag check ->
                 Thread.ofVirtual().name("gh-luna-check-tag").start(() -> checkGitHubTag(check));
             case AppModel.Effect.CreateGitHubTag create ->
@@ -998,7 +1007,8 @@ public final class GhLunaApp extends ToolkitApp {
         }
         Set<String> deleted = Set.of();
         try {
-            GitStatus status = git.status(path).withRemotes(finder.remotes().read(path));
+            GitStatus status =
+                    git.status(path).withRemotes(finder.remotes().read(path)).withBlocked(blockedRemotes(path));
             deleted = Set.copyOf(status.deleted());
             post(() -> model.onGitStatus(requestId, status));
         } catch (IOException | RuntimeException failure) {
@@ -1189,7 +1199,9 @@ public final class GhLunaApp extends ToolkitApp {
                 }
                 case PUSH -> {
                     Path clone = operation.path().orElseThrow();
-                    String message = git.push(clone, pushRemote(clone, operation.repo()));
+                    String message = operation.remote().isPresent()
+                            ? git.push(clone, operation.remote().get(), true)
+                            : git.push(clone, pushRemote(clone, operation.repo()));
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.PUSH, true, message, Optional.empty());
                 }
@@ -1472,6 +1484,18 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = "GitHub did not open the pull request: " + messageOf(failure);
             post(() -> model.onPullRefused(create.requestId(), message));
+        }
+    }
+
+    /** The remotes gh-luna blocked against pushes: none when the configuration cannot be read. */
+    private Set<String> blockedRemotes(Path clone) {
+        try {
+            return git.remotes(clone).stream()
+                    .filter(GitRemote::blocked)
+                    .map(GitRemote::name)
+                    .collect(java.util.stream.Collectors.toSet());
+        } catch (IOException | RuntimeException unreadable) {
+            return Set.of();
         }
     }
 
@@ -1971,6 +1995,56 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             post(() -> model.onTagRefused(create.requestId(), "GitHub refused the tag: " + message));
         }
+    }
+
+    private void readClone(AppModel.Effect.ReadClone read) {
+        try {
+            switch (read.list()) {
+                case STASHES -> {
+                    List<GitStash> stashes = git.stashes(read.checkout());
+                    post(() -> model.onStashes(read.requestId(), stashes));
+                }
+                case REMOTES -> {
+                    List<GitRemote> remotes = git.remotes(read.checkout());
+                    post(() -> model.onRemotes(read.requestId(), remotes));
+                }
+                case WORKTREES -> {
+                    List<GitWorktree> worktrees = git.worktrees(read.checkout());
+                    List<String> branches = git.branches(read.checkout()).stream()
+                            .map(GitBranch::name)
+                            .toList();
+                    post(() -> model.onWorktrees(read.requestId(), worktrees, branches));
+                }
+            }
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCloneReadFailure(read.requestId(), message));
+        }
+    }
+
+    private void loadStashDiff(AppModel.Effect.LoadStashDiff load) {
+        try {
+            List<FileDiff> files = git.stashDiff(load.checkout(), load.stash());
+            post(() -> model.onStashDiff(load.requestId(), files));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onStashDiffFailure(load.requestId(), message));
+        }
+    }
+
+    private void changeClone(AppModel.Effect.ChangeClone change) {
+        boolean ok;
+        String message;
+        try {
+            message = git.change(change.checkout(), change.change());
+            ok = true;
+        } catch (IOException | RuntimeException failure) {
+            message = "Not done: " + messageOf(failure);
+            ok = false;
+        }
+        boolean done = ok;
+        String text = message;
+        post(() -> run(model.onCloneChanged(change.requestId(), done, text)));
     }
 
     private void pushTag(AppModel.Effect.PushTag push) {

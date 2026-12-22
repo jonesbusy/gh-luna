@@ -1065,7 +1065,7 @@ public final class KeyMap {
         if (section == Section.OVERVIEW) {
             // The next git step first: the bar keeps its first hints when it is cut
             if (git.behind()) {
-                hints.add(new Hint("B", "pull"));
+                hints.add(new Hint("u", "pull"));
             }
             if (git.commit()) {
                 hints.add(new Hint("C", git.marked() > 0 ? "commit " + git.marked() + " marked" : "commit all"));
@@ -1079,8 +1079,10 @@ public final class KeyMap {
             if (git.commit() && files) {
                 hints.add(new Hint("space", "mark"));
             }
-            update.ifPresent(
-                    operation -> hints.add(new Hint("u", operation.label().toLowerCase())));
+            // Behind, u leads the bar already
+            update.filter(ignored -> !git.behind())
+                    .ifPresent(operation ->
+                            hints.add(new Hint("u", operation.label().toLowerCase())));
             if (clone) {
                 hints.add(new Hint("c", "clone"));
             }
@@ -1102,6 +1104,10 @@ public final class KeyMap {
                 hints.add(new Hint("L", "history"));
             }
             hints.add(new Hint("T", "tags"));
+            // Changes are what a stash takes: E and Y, the remotes and worktrees, are in the help
+            if (git.commit() && files) {
+                hints.add(new Hint("z", "stash"));
+            }
             hints.add(new Hint("l", "topics"));
         }
         // The actions and releases tabs' own keys go before refresh: the bar is cut from its end
@@ -1517,6 +1523,80 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** A popup of rows where Enter proposes the one under the cursor: the U choice, the push target. */
+    public static final List<Hint> CHOICE_HINTS = List.of(
+            new Hint("enter", "choose"), new Hint("↑↓", "move"), new Hint("esc", "close"), new Hint("q", "quit"));
+
+    /** The push target of a tag, which goes back to the tags. */
+    public static final List<Hint> PUSH_TARGET_BACK_HINTS = List.of(
+            new Hint("enter", "choose"), new Hint("↑↓", "move"), new Hint("esc", "back"), new Hint("q", "quit"));
+
+    /** The diff of a stash. */
+    public static final List<Hint> STASH_DIFF_HINTS =
+            List.of(new Hint("↑↓", "line"), new Hint("←→", "file"), new Hint("esc", "back"), new Hint("q", "quit"));
+
+    /** A line typed in a popup: {@code tab} says what Tab does there. */
+    public static List<Hint> inputHints(String tab) {
+        return List.of(new Hint("enter", "propose"), new Hint("tab", tab), new Hint("esc", "stop typing"));
+    }
+
+    /** The stashes: the row that stashes the changes, or a stash. */
+    public static List<Hint> stashHints(boolean onNew, boolean onStash) {
+        List<Hint> hints = new ArrayList<>();
+        if (onNew) {
+            hints.add(new Hint("enter", "stash"));
+        }
+        if (onStash) {
+            hints.add(new Hint("enter", "diff"));
+            hints.add(new Hint("a", "apply"));
+            hints.add(new Hint("p", "pop"));
+            hints.add(new Hint("del", "drop"));
+        }
+        hints.add(new Hint("↑↓", "move"));
+        hints.add(new Hint("esc", "close"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
+    /** The remotes: a remote, or a suggestion to add one. */
+    public static List<Hint> remoteHints(boolean onRemote, boolean onSuggestion, boolean blocked) {
+        List<Hint> hints = new ArrayList<>();
+        if (onSuggestion) {
+            hints.add(new Hint("enter", "add"));
+        }
+        hints.add(new Hint("a", "add"));
+        if (onRemote) {
+            hints.add(new Hint("x", blocked ? "unblock" : "block"));
+            hints.add(new Hint("del", "remove"));
+            hints.add(new Hint("o", "GitHub"));
+            hints.add(new Hint("y", "copy"));
+        }
+        hints.add(new Hint("esc", "close"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
+    /** The worktrees. */
+    public static List<Hint> worktreeHints(boolean onWorktree, boolean prunable) {
+        List<Hint> hints = new ArrayList<>();
+        if (onWorktree) {
+            hints.add(new Hint("enter", "open"));
+        }
+        hints.add(new Hint("a", "add"));
+        if (onWorktree) {
+            hints.add(new Hint("del", "remove"));
+        }
+        if (prunable) {
+            hints.add(new Hint("P", "prune"));
+        }
+        if (onWorktree) {
+            hints.add(new Hint("y", "copy path"));
+        }
+        hints.add(new Hint("esc", "close"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     /** The watch popup while GitHub is asked how the user watches the repository. */
     public static final List<Hint> WATCH_LOADING_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
 
@@ -1569,7 +1649,8 @@ public final class KeyMap {
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
                             new Hint("y", "Copy the full hash of a commit"),
-                            new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
+                            new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
+                            new Hint("z E Y", "Stashes, remotes, worktrees of a clone"),
                             new Hint("c", "Comment; scope, clone, or show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
                             new Hint("s f F", "Sync fork or check out a PR; upstream; a fork"),
@@ -1769,8 +1850,8 @@ public final class KeyMap {
         if (event.isChar('/')) {
             return Command.START_FILTER;
         }
-        // u updates the clone on the overview, and unassigns on a pull request or the dashboard: the model tells them
-        // apart. U updates the default branch on the overview, and unassigns elsewhere as u does
+        // u pulls the branch checked out on the overview, and unassigns on a pull request or the dashboard: the model
+        // tells them apart. U switches to the default branch or updates it on the overview, and unassigns elsewhere
         if (event.isChar('u')) {
             return Command.UPDATE;
         }
@@ -1868,8 +1949,15 @@ public final class KeyMap {
         if (event.isChar('T')) {
             return Command.TAGS;
         }
-        if (event.isChar('e') || event.isChar('E')) {
+        if (event.isChar('e')) {
             return Command.EDIT_TITLE;
+        }
+        // E lists the remotes on the overview of a clone; the model treats it as e everywhere else
+        if (event.isChar('E')) {
+            return Command.REMOTES;
+        }
+        if (event.isChar('Y')) {
+            return Command.WORKTREES;
         }
         // l edits the topics on the overview, and the labels elsewhere: the model tells them apart
         if (event.isChar('l')) {
@@ -1888,7 +1976,7 @@ public final class KeyMap {
         if (event.isChar('b')) {
             return Command.BRANCHES;
         }
-        // B pulls the checked-out branch on the overview, and opens the update popup on a pull request as b does
+        // B is u on the overview, and opens the update popup on a pull request as b does
         if (event.isChar('B')) {
             return Command.PULL_BRANCH;
         }

@@ -237,6 +237,203 @@ public class Git {
         run(repository, List.of("fetch", "--quiet", "--prune", "--no-recurse-submodules"), NETWORK_TIMEOUT);
     }
 
+    // Stashes, remotes and worktrees
+
+    /** The stashes of the clone, the newest first. */
+    public List<GitStash> stashes(Path repository) throws IOException {
+        return GitStash.parse(run(repository, List.of("stash", "list", "--format=%gd%x09%ct%x09%gs")));
+    }
+
+    /** What a stash holds against the commit it was made on, its untracked files included. */
+    public List<FileDiff> stashDiff(Path repository, GitStash stash) throws IOException {
+        List<String> arguments = new ArrayList<>(List.of(
+                "-c",
+                "core.quotePath=false",
+                "stash",
+                "show",
+                "--patch",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames"));
+        // Older git has no --include-untracked for show: the tracked changes are still worth showing
+        try {
+            List<String> withUntracked = new ArrayList<>(arguments);
+            withUntracked.add("--include-untracked");
+            withUntracked.add(stash.ref());
+            return LocalDiff.parse(run(repository, withUntracked));
+        } catch (IOException older) {
+            arguments.add(stash.ref());
+            return LocalDiff.parse(run(repository, arguments));
+        }
+    }
+
+    /** The remotes of the clone, with their fetch and push addresses and whether gh-luna blocked them. */
+    public List<GitRemote> remotes(Path repository) throws IOException {
+        List<String> lines;
+        try {
+            lines = run(repository, List.of("config", "--get-regexp", "^remote\\."));
+        } catch (IOException none) {
+            // git config exits 1 when nothing matches: a clone without a remote
+            return List.of();
+        }
+        return GitRemote.parse(lines);
+    }
+
+    /** The worktrees of the clone, the main one first. */
+    public List<GitWorktree> worktrees(Path repository) throws IOException {
+        return GitWorktree.parse(run(repository, List.of("worktree", "list", "--porcelain")));
+    }
+
+    /** Whether the worktree at {@code folder} has changes to tracked files or untracked files. */
+    public int worktreeChanges(Path folder) throws IOException {
+        return (int) run(folder, List.of("status", "--porcelain", "--untracked-files=normal")).stream()
+                .filter(line -> !line.isBlank())
+                .count();
+    }
+
+    /** Runs a change the user confirmed, and says what it did. */
+    public String change(Path repository, CloneChange change) throws IOException {
+        return switch (change) {
+            case CloneChange.Stash stash -> stash(repository, stash);
+            case CloneChange.ApplyStash apply -> applyStash(repository, apply);
+            case CloneChange.DropStash drop -> {
+                run(repository, List.of("stash", "drop", "--quiet", drop.stash().ref()));
+                yield "Dropped " + drop.stash().ref() + ".";
+            }
+            case CloneChange.AddRemote add -> addRemote(repository, add);
+            case CloneChange.RemoveRemote remove -> {
+                if (!GitRemote.validName(remove.name())) {
+                    throw new IOException("Not a remote name: " + remove.name());
+                }
+                run(repository, List.of("remote", "remove", remove.name()));
+                yield "Removed the remote " + remove.name() + ".";
+            }
+            case CloneChange.BlockRemote block -> blockRemote(repository, block);
+            case CloneChange.AddWorktree add -> addWorktree(repository, add);
+            case CloneChange.RemoveWorktree remove -> removeWorktree(repository, remove.worktree());
+            case CloneChange.PruneWorktrees ignored -> {
+                run(repository, List.of("worktree", "prune"));
+                yield "Pruned the worktrees whose folders are gone.";
+            }
+        };
+    }
+
+    private String stash(Path repository, CloneChange.Stash stash) throws IOException {
+        List<String> arguments = new ArrayList<>(List.of("stash", "push", "--quiet"));
+        if (stash.untracked()) {
+            arguments.add("--include-untracked");
+        }
+        if (!stash.message().isBlank()) {
+            arguments.addAll(List.of("--message", stash.message().strip()));
+        }
+        int before = stashes(repository).size();
+        run(repository, arguments);
+        return stashes(repository).size() > before ? "Stashed the changes as stash@{0}." : "No local changes to stash.";
+    }
+
+    /** Git keeps a stash whose apply conflicts, even on a pop: the user then fixes the files and drops it. */
+    private String applyStash(Path repository, CloneChange.ApplyStash apply) throws IOException {
+        String ref = apply.stash().ref();
+        try {
+            run(repository, List.of("stash", apply.pop() ? "pop" : "apply", "--quiet", ref));
+        } catch (IOException failure) {
+            long conflicts = run(repository, List.of("diff", "--name-only", "--diff-filter=U")).stream()
+                    .filter(line -> !line.isBlank())
+                    .count();
+            if (conflicts > 0) {
+                throw new IOException(
+                        "conflicts in " + conflicts + (conflicts == 1 ? " file" : " files")
+                                + ", the stash was kept: fix them, then commit, or drop the stash",
+                        failure);
+            }
+            throw failure;
+        }
+        return apply.pop() ? "Applied and dropped " + ref + "." : "Applied " + ref + "; the stash is kept.";
+    }
+
+    private String addRemote(Path repository, CloneChange.AddRemote add) throws IOException {
+        if (!GitRemote.validName(add.name())) {
+            throw new IOException("Not a remote name: " + add.name());
+        }
+        if (!GitRemote.validUrl(add.url())) {
+            throw new IOException("Not a remote address: " + add.url());
+        }
+        run(repository, List.of("remote", "add", "--", add.name(), add.url()));
+        try {
+            run(repository, List.of("fetch", "--quiet", "--no-recurse-submodules", add.name()), NETWORK_TIMEOUT);
+        } catch (IOException unreachable) {
+            return "Added the remote " + add.name() + ", but could not fetch it: " + unreachable.getMessage();
+        }
+        return "Added the remote " + add.name() + " and fetched its branches.";
+    }
+
+    /** The push address of a blocked remote is git's, so a plain git push from a terminal is refused too. */
+    private String blockRemote(Path repository, CloneChange.BlockRemote block) throws IOException {
+        String name = block.remote().name();
+        if (!GitRemote.validName(name)) {
+            throw new IOException("Not a remote name: " + name);
+        }
+        String push = "remote." + name + ".pushurl";
+        String saved = "remote." + name + "." + GitRemote.SAVED_PUSH_URL;
+        if (block.block()) {
+            String current = config(repository, push);
+            if (current.equals(GitRemote.BLOCKED_URL)) {
+                return name + " is already blocked against pushes.";
+            }
+            if (!current.isEmpty()) {
+                run(repository, List.of("config", "--replace-all", saved, current));
+            }
+            unset(repository, push);
+            run(repository, List.of("config", "--add", push, GitRemote.BLOCKED_URL));
+            return "Blocked pushes to " + name + ": a push there, from here or a terminal, is refused.";
+        }
+        String previous = config(repository, saved);
+        unset(repository, push);
+        if (!previous.isEmpty()) {
+            run(repository, List.of("config", "--add", push, previous));
+            unset(repository, saved);
+        }
+        return "Unblocked " + name + ": pushes go there again.";
+    }
+
+    private void unset(Path repository, String key) {
+        try {
+            run(repository, List.of("config", "--unset-all", key));
+        } catch (IOException unset) {
+            // Already unset: nothing to remove
+        }
+    }
+
+    private String addWorktree(Path repository, CloneChange.AddWorktree add) throws IOException {
+        if (!offered(add.branch()) || add.branch().chars().anyMatch(Character::isWhitespace)) {
+            throw new IOException("Not a branch name: " + add.branch());
+        }
+        if (Files.exists(add.path(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException(add.path() + " already exists: remove it or pick another branch");
+        }
+        String folder = add.path().toAbsolutePath().normalize().toString();
+        if (add.create()) {
+            run(repository, List.of("check-ref-format", "--branch", add.branch()));
+            run(repository, List.of("worktree", "add", "--quiet", "-b", add.branch(), "--", folder));
+        } else {
+            run(repository, List.of("worktree", "add", "--quiet", "--", folder, add.branch()));
+        }
+        return "Added a worktree for " + add.branch() + " in " + folder + ".";
+    }
+
+    /** Never forced: git refuses a worktree with changes or a lock, and the message says so. */
+    private String removeWorktree(Path repository, GitWorktree worktree) throws IOException {
+        if (worktree.main()) {
+            throw new IOException("The main worktree is the clone itself: gh-luna does not remove it");
+        }
+        if (Files.isDirectory(worktree.path()) && worktreeChanges(worktree.path()) > 0) {
+            throw new IOException(worktree.path() + " has changes: commit or stash them there first");
+        }
+        run(repository, List.of("worktree", "remove", "--", worktree.path().toString()));
+        return "Removed the worktree " + worktree.path() + ".";
+    }
+
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
     public String pull(Path repository) throws IOException {
         return lastLine(
@@ -849,6 +1046,28 @@ public class Git {
      * remote}, which becomes its upstream.
      */
     public String push(Path repository, String remote) throws IOException {
+        return push(repository, remote, false);
+    }
+
+    /**
+     * As {@link #push(Path, String)}, but with {@code chosen} the user picked {@code remote}: a branch that tracks
+     * another remote is pushed there under its own name, and keeps tracking the one it had.
+     */
+    public String push(Path repository, String remote, boolean chosen) throws IOException {
+        if (chosen && hasUpstream(repository)) {
+            String branch = status(repository).branch();
+            String tracked = config(repository, "branch." + branch + ".remote");
+            if (!tracked.equals(remote)) {
+                if (remote.isBlank() || remote.startsWith("-")) {
+                    throw new IOException("Not a remote: " + remote);
+                }
+                run(
+                        repository,
+                        List.of("push", "--quiet", "--no-recurse-submodules", remote, "HEAD:refs/heads/" + branch),
+                        NETWORK_TIMEOUT);
+                return "Pushed " + branch + " to " + remote + "; it still tracks " + tracked + ".";
+            }
+        }
         if (hasUpstream(repository)) {
             run(repository, List.of("push", "--quiet", "--no-recurse-submodules"), NETWORK_TIMEOUT);
             return "Pushed.";

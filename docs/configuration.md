@@ -202,6 +202,24 @@ once more and replaces it.
 
 Delete a line to be asked again for that folder. A plain clone is never asked about and never written there.
 
+## Blocked remotes
+
+gh-luna has no configuration file of its own for remotes: `x` in the remotes popup (`E` on the overview of a clone)
+writes the block in the clone's own git config, so it protects a plain `git push` from a terminal too:
+
+```ini
+[remote "upstream"]
+	url = git@github.com:octocat/gh-luna.git
+	pushurl = no_push://blocked-by-gh-luna
+	gh-luna-pushurl = git@github.com:octocat/push-here.git
+```
+
+git knows no `no_push` transport, so every push to the remote fails, while a fetch, which reads `url`, still works.
+A push address the remote had before is kept in `gh-luna-pushurl` and put back when you unblock it. gh-luna reads the
+block when it reads the clone, shows `✗ blocked` in the remotes and push popups, and refuses a push, a tag's push or
+a branch deletion on that remote before git is asked. To unblock by hand, run
+`git config --unset remote.<name>.pushurl`.
+
 ## Pull request screen
 
 The pull request, its reviews, its comments, its timeline, its checks and the issues it closes are read side by side, and each tile fills in as its

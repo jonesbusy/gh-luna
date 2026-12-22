@@ -532,6 +532,24 @@ public record AppState(
                 .filter(popup -> popup.readOnly() || open.proposed().isEmpty());
     }
 
+    /** The list state of the stash, remotes or worktrees popup, when {@code popup} is one of them. */
+    static Optional<RepoPopup.ListState<?>> listOf(RepoPopup popup) {
+        return Optional.ofNullable(
+                switch (popup) {
+                    case RepoPopup.Stashes stashes -> stashes.list();
+                    case RepoPopup.Remotes remotes -> remotes.list();
+                    case RepoPopup.Worktrees worktrees -> worktrees.list();
+                    case null, default -> null;
+                });
+    }
+
+    /** The line typed in the stash, remotes or worktrees popup on screen, while the keys are text. */
+    static Optional<RepoPopup.LineInput> lineInput(Optional<RepoPopup> popup) {
+        return popup.flatMap(AppState::listOf)
+                .filter(list -> list.proposed().isEmpty() && list.running().isEmpty())
+                .flatMap(RepoPopup.ListState::input);
+    }
+
     /** Whether the branch picker is open: the keys then type its filter. */
     public boolean pickingBranch() {
         return repoPopup().filter(RepoPopup.Branches.class::isInstance).isPresent();
@@ -599,6 +617,7 @@ public record AppState(
                 || repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()
                 || repoPopup().orElse(null) instanceof RepoPopup.FindFile
                 || repoPopup().orElse(null) instanceof RepoPopup.Search
+                || lineInput(repoPopup()).isPresent()
                 || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
             return true;
         }

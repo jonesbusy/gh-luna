@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- 1 changed file: commit it (C) or stash it to update
+ 1 changed file: commit it (C) or stash it (z) to pull
   esc  back  C  commit all  P  push  space  mark  ?  help  q  quit      ✓ 13:00

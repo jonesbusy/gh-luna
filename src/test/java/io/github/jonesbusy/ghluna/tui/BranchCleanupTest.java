@@ -216,6 +216,8 @@ class BranchCleanupTest {
                 CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 0, 3, 0));
 
         model.update(Command.UPDATE_DEFAULT);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
         assertEquals(
                 Optional.of(RepoOperation.UPDATE_DEFAULT), model.state().open().proposed());
 
@@ -261,7 +263,7 @@ class BranchCleanupTest {
         model.update(Command.PULL_BRANCH);
         assertTrue(model.state().open().proposed().isEmpty());
         assertEquals(
-                "2 changed files: commit them (C) or stash them to pull",
+                "2 changed files: commit them (C) or stash them (z) to pull",
                 model.state().open().note().orElseThrow().text());
     }
 

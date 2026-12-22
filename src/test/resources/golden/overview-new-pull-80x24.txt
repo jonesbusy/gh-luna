@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │ Into  octocat/gh-luna                                                    │ │
 │ │ Base  main  from feat/x                                                  │ │
-│ │ ctrl+s done, then enter to open · tab next field · esc back              │ │
-╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+╰─│ ctrl+s done, then enter to open · tab next field · esc back              │─╯
+ f╰──────────────────────────────────────────────────────────────────────────╯
   ctrl+s  done  tab  next field  esc  back                              ✓ 13:00

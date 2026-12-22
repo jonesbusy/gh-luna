@@ -21,9 +21,13 @@ import dev.tamboui.toolkit.elements.Panel;
 import dev.tamboui.widgets.syntax.SyntaxTheme;
 import dev.tamboui.widgets.syntax.TokenType;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
+import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitRemote;
+import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
@@ -70,6 +74,7 @@ import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -290,6 +295,25 @@ public final class AppView {
                             watchDialog(watch, state.open().repo(), width);
                         case RepoPopup.ReleasePage page ->
                             releaseDialog(page, state.open().textLinks(), width, height, now);
+                        case RepoPopup.DefaultBranch choice -> defaultBranchDialog(choice, width);
+                        case RepoPopup.PushTarget target -> pushTargetDialog(target, width, height);
+                        case RepoPopup.Stashes stashes ->
+                            stashes.diff().isPresent()
+                                    ? diffDialog(
+                                            stashes.diff().get(),
+                                            " "
+                                                    + stashes.selected()
+                                                            .map(GitStash::ref)
+                                                            .orElse("the stash"),
+                                            " Stash ",
+                                            List.of("↑↓ line", "←→ file", "esc back"),
+                                            false,
+                                            "Asking git for the stash",
+                                            width,
+                                            height)
+                                    : stashesDialog(stashes, width, height, now);
+                        case RepoPopup.Remotes remotes -> remotesDialog(remotes, width, height);
+                        case RepoPopup.Worktrees worktrees -> worktreesDialog(worktrees, width, height);
                     });
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
@@ -1905,6 +1929,285 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(rows.size() + 2);
+    }
+
+    /** The hints of the stash, remotes and worktrees popups: their own while they browse, or the typing's. */
+    private static List<KeyMap.Hint> listHints(RepoPopup.ListState<?> list, String tab, List<KeyMap.Hint> browsing) {
+        if (list.proposed().isPresent()) {
+            return KeyMap.CONFIRM_HINTS;
+        }
+        if (list.running().isPresent()) {
+            return List.of(new KeyMap.Hint("q", "quit"));
+        }
+        if (list.input().isPresent()) {
+            return KeyMap.inputHints(tab);
+        }
+        return browsing;
+    }
+
+    /** The U choice on a branch other than the default one: two rows, the switch first. */
+    private Element defaultBranchDialog(RepoPopup.DefaultBranch choice, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        for (int index = 0; index < choice.choices().size(); index++) {
+            boolean selected = index == choice.cursor();
+            RepoPlan.Offer offer = choice.choices().get(index);
+            List<Line> wrapped = wrap(Line.from(Span.raw(offer.text())), inner - 2);
+            for (int line = 0; line < wrapped.size(); line++) {
+                List<Span> spans = new ArrayList<>();
+                spans.add(line == 0 ? marker(selected) : Span.raw("  "));
+                spans.addAll(wrapped.get(line).spans());
+                rows.add(lineElement(selectable(spans, selected, inner)));
+            }
+        }
+        return dialog(" Default branch ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /** The remotes a push may go to: each with its address and whether it is blocked. */
+    private Element pushTargetDialog(RepoPopup.PushTarget target, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 72);
+        List<Element> rows = new ArrayList<>();
+        int longest = target.remotes().stream()
+                .mapToInt(remote -> CharWidth.of(remote.name()))
+                .max()
+                .orElse(4);
+        int nameWidth = Math.min(longest + 1, Math.max(4, inner / 3));
+        for (int index = 0; index < target.remotes().size(); index++) {
+            GitHubRemotes.Remote remote = target.remotes().get(index);
+            boolean selected = index == target.cursor();
+            boolean blocked = target.blocked().contains(remote.name());
+            List<Span> spans = new ArrayList<>(List.of(
+                    marker(selected), Span.styled(fit(remote.name(), nameWidth), Style.EMPTY.fg(theme.reference()))));
+            if (blocked) {
+                spans.add(Span.styled(" ✗ blocked", Style.EMPTY.fg(theme.error())));
+            }
+            spans.add(Span.styled(
+                    " " + fit(remote.url(), Math.max(4, inner - nameWidth - (blocked ? 13 : 3))), theme.label()));
+            rows.add(lineElement(selectable(spans, selected, inner)));
+        }
+        target.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
+        String title =
+                target.tag().map(tag -> " Push the tag " + tag.name() + " to ").orElse(" Push to ");
+        return dialog(title, rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** The line being typed in a popup: each field after its label, the one typed into with the cursor. */
+    private List<Element> inputRows(RepoPopup.LineInput input, int inner) {
+        List<Element> rows = new ArrayList<>();
+        int labelWidth = input.labels().stream().mapToInt(String::length).max().orElse(0) + 2;
+        for (int index = 0; index < input.values().size(); index++) {
+            boolean here = index == input.field();
+            String value = input.values().get(index);
+            int room = Math.max(4, inner - labelWidth - 3);
+            // The end of a long value is where the cursor is, so it is the part shown
+            String shown =
+                    CharWidth.of(value) > room ? "…" + value.substring(Math.max(0, value.length() - room + 1)) : value;
+            rows.add(lineElement(Line.from(
+                    Span.styled(" " + fit(input.labels().get(index), labelWidth), theme.label()),
+                    Span.styled(
+                            shown + (here ? "▏" : ""),
+                            here ? Style.EMPTY.fg(theme.accent()).bold() : Style.EMPTY))));
+        }
+        return rows;
+    }
+
+    private void listFooter(RepoPopup.ListState<?> list, String running, List<Element> rows, int inner) {
+        if (list.running().isPresent()) {
+            rows.add(lineElement(pending(running)));
+        }
+        list.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
+    }
+
+    private Element listDialog(String title, List<Element> rows, int inner, int width, int height) {
+        return dialog(title, rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** The stashes, the newest first, under the row that stashes the changes. */
+    private Element stashesDialog(RepoPopup.Stashes stashes, int width, int height, Instant now) {
+        int inner = Math.min(readerTextWidth(width), 72);
+        RepoPopup.ListState<GitStash> list = stashes.list();
+        List<Element> rows = new ArrayList<>();
+        list.failure().ifPresent(message -> rows.add(lineElement(failure("Cannot list the stashes: " + message))));
+        if (list.items().isEmpty() && list.failure().isEmpty()) {
+            rows.add(lineElement(pending("Asking git for the stashes")));
+        } else if (list.items().isPresent()) {
+            List<Line> lines = new ArrayList<>();
+            int cursor = stashes.cursor();
+            if (stashes.offersStash()) {
+                lines.add(selectable(
+                        List.of(
+                                marker(cursor == 0),
+                                Span.styled("+ stash ", Style.EMPTY.fg(theme.success())),
+                                Span.raw(plural(String.valueOf(stashes.changes()), "changed file"))),
+                        cursor == 0,
+                        inner));
+            }
+            int offset = stashes.offersStash() ? 1 : 0;
+            for (int index = 0; index < list.list().size(); index++) {
+                GitStash stash = list.list().get(index);
+                boolean selected = cursor == index + offset;
+                String branch = stash.branch().map(name -> " " + name).orElse("");
+                String age = stash.date().map(date -> " " + age(date, now)).orElse("");
+                int room = Math.max(4, inner - CharWidth.of(stash.ref()) - CharWidth.of(branch) - age.length() - 4);
+                lines.add(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.styled(stash.ref(), Style.EMPTY.fg(theme.reference())),
+                                Span.styled(branch, Style.EMPTY.fg(theme.accent())),
+                                Span.raw(" " + fit(stash.message(), room)),
+                                Span.styled(age, theme.label())),
+                        selected,
+                        inner));
+            }
+            if (lines.isEmpty()) {
+                lines.add(line(" No stash, and no change to stash.", theme.label()));
+            }
+            window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
+        }
+        list.input().ifPresent(input -> {
+            rows.add(lineElement(Line.empty()));
+            rows.addAll(inputRows(input, inner));
+            rows.add(lineElement(
+                    line(" " + (stashes.untracked() ? "☑" : "☐") + " untracked files too (tab)", theme.label())));
+        });
+        listFooter(list, "Asking git to change the stashes", rows, inner);
+        return listDialog(" Stashes ", rows, inner, width, height);
+    }
+
+    /** The remotes, each with its addresses, then the remotes worth adding. */
+    private Element remotesDialog(RepoPopup.Remotes remotes, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 80);
+        RepoPopup.ListState<GitRemote> list = remotes.list();
+        List<Element> rows = new ArrayList<>();
+        list.failure().ifPresent(message -> rows.add(lineElement(failure("Cannot list the remotes: " + message))));
+        if (list.items().isEmpty() && list.failure().isEmpty()) {
+            rows.add(lineElement(pending("Asking git for the remotes")));
+        } else if (list.items().isPresent()) {
+            List<Line> lines = new ArrayList<>();
+            int cursor = remotes.cursor();
+            int longest = list.list().stream()
+                    .mapToInt(remote -> CharWidth.of(remote.name()))
+                    .max()
+                    .orElse(4);
+            int nameWidth = Math.min(longest + 1, Math.max(6, inner / 4));
+            for (int index = 0; index < list.list().size(); index++) {
+                GitRemote remote = list.list().get(index);
+                boolean selected = index == cursor;
+                List<Span> spans = new ArrayList<>(List.of(
+                        marker(selected),
+                        Span.styled(fit(remote.name(), nameWidth), Style.EMPTY.fg(theme.reference()))));
+                int room = inner - nameWidth - 3;
+                if (remote.blocked()) {
+                    spans.add(Span.styled(" ✗ blocked", Style.EMPTY.fg(theme.error())));
+                    room -= 10;
+                }
+                spans.add(Span.styled(" " + fit(remote.url(), Math.max(4, room)), theme.label()));
+                lines.add(selectable(spans, selected, inner));
+                remote.pushUrl()
+                        .ifPresent(push ->
+                                lines.add(line("   push " + fit(push, Math.max(4, inner - 9)), theme.label())));
+            }
+            List<RepoPopup.RemoteSuggestion> offered = remotes.offered();
+            for (int index = 0; index < offered.size(); index++) {
+                RepoPopup.RemoteSuggestion suggestion = offered.get(index);
+                boolean selected = cursor == list.list().size() + index;
+                lines.add(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.styled("+ " + suggestion.name(), Style.EMPTY.fg(theme.success())),
+                                Span.styled(
+                                        " "
+                                                + fit(
+                                                        suggestion.why(),
+                                                        Math.max(
+                                                                4,
+                                                                inner
+                                                                        - suggestion
+                                                                                .name()
+                                                                                .length()
+                                                                        - 6)),
+                                        theme.label())),
+                        selected,
+                        inner));
+            }
+            if (lines.isEmpty()) {
+                lines.add(line(" No remote: a adds one.", theme.label()));
+            }
+            // The cursor's row is counted among the remotes' rows, a push address under one takes a line of its own
+            int cursorLine = 0;
+            for (int index = 0; index < Math.min(cursor, list.list().size()); index++) {
+                cursorLine += list.list().get(index).pushUrl().isPresent() ? 2 : 1;
+            }
+            cursorLine += Math.max(0, cursor - list.list().size());
+            window(lines, cursorLine, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
+        }
+        list.input().ifPresent(input -> {
+            rows.add(lineElement(Line.empty()));
+            rows.addAll(inputRows(input, inner));
+        });
+        listFooter(list, "Asking git to change the remotes", rows, inner);
+        return listDialog(" Remotes ", rows, inner, width, height);
+    }
+
+    /** The worktrees, the main one first: the one on screen is marked. */
+    private Element worktreesDialog(RepoPopup.Worktrees worktrees, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 80);
+        RepoPopup.ListState<GitWorktree> list = worktrees.list();
+        List<Element> rows = new ArrayList<>();
+        list.failure().ifPresent(message -> rows.add(lineElement(failure("Cannot list the worktrees: " + message))));
+        if (list.items().isEmpty() && list.failure().isEmpty()) {
+            rows.add(lineElement(pending("Asking git for the worktrees")));
+        } else if (list.items().isPresent()) {
+            List<Line> lines = new ArrayList<>();
+            int cursor = worktrees.cursor();
+            int longest = list.list().stream()
+                    .mapToInt(worktree -> CharWidth.of(worktree.what()))
+                    .max()
+                    .orElse(4);
+            int branchWidth = Math.min(longest + 1, Math.max(8, inner / 3));
+            for (int index = 0; index < list.list().size(); index++) {
+                GitWorktree worktree = list.list().get(index);
+                boolean selected = index == cursor;
+                List<Span> spans = new ArrayList<>(List.of(
+                        marker(selected),
+                        Span.styled(worktrees.isHere(worktree) ? "● " : "  ", Style.EMPTY.fg(theme.accent())),
+                        Span.styled(fit(worktree.what(), branchWidth), Style.EMPTY.fg(theme.reference()))));
+                String tags = (worktree.main() ? " main" : "")
+                        + (worktree.locked().isPresent() ? " locked" : "")
+                        + (worktree.prunable().isPresent() ? " ✗ gone" : "");
+                spans.add(Span.styled(tags, theme.label()));
+                spans.add(Span.raw(
+                        " " + fit(worktree.path().toString(), Math.max(4, inner - branchWidth - tags.length() - 5))));
+                lines.add(selectable(spans, selected, inner));
+            }
+            window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
+        }
+        list.input().ifPresent(input -> {
+            rows.add(lineElement(Line.empty()));
+            rows.addAll(inputRows(input, inner));
+            String branch = input.value(0);
+            if (!branch.isEmpty()) {
+                String where = worktrees.folderFor(branch).map(Object::toString).orElse("");
+                rows.add(lineElement(line(
+                        fit(" " + (worktrees.branches().contains(branch) ? "" : "new branch · ") + where, inner),
+                        theme.label())));
+            }
+        });
+        listFooter(list, "Asking git to change the worktrees", rows, inner);
+        return listDialog(" Worktrees ", rows, inner, width, height);
     }
 
     private Element dispatchDialog(RepoPopup.Dispatch dispatch, int width, int height) {
@@ -4307,6 +4610,15 @@ public final class AppView {
         if (operation == RepoOperation.PULL) {
             return RepoPlan.pullBranch(open).map(RepoPlan.Offer::text).orElse("Pull the branch") + "?";
         }
+        if (operation == RepoOperation.SWITCH_AND_UPDATE && plan.update().isEmpty()) {
+            Optional<String> text = RepoPlan.defaultBranchChoices(open).stream()
+                    .filter(offer -> offer.operation() == operation)
+                    .map(RepoPlan.Offer::text)
+                    .findFirst();
+            if (text.isPresent()) {
+                return text.get() + "?";
+            }
+        }
         if (operation == RepoOperation.UPDATE_DEFAULT) {
             String branch = RepoPlan.defaultBranch(open).orElse("the default branch");
             String current = open.git().map(GitStatus::branch).orElse("the current branch");
@@ -4475,6 +4787,36 @@ public final class AppView {
         }
         if (state.repoPopup().isPresent()) {
             return switch (state.repoPopup().get()) {
+                case RepoPopup.DefaultBranch ignored -> KeyMap.CHOICE_HINTS;
+                case RepoPopup.PushTarget target ->
+                    target.tag().isPresent() && target.chosen().isPresent()
+                            ? KeyMap.CONFIRM_HINTS
+                            : target.back().isPresent() ? KeyMap.PUSH_TARGET_BACK_HINTS : KeyMap.CHOICE_HINTS;
+                case RepoPopup.Stashes stashes ->
+                    stashes.diff().isPresent()
+                            ? diffHints(width, KeyMap.STASH_DIFF_HINTS, stashes.diff())
+                            : listHints(
+                                    stashes.list(),
+                                    "untracked",
+                                    KeyMap.stashHints(
+                                            stashes.onNew(), stashes.selected().isPresent()));
+                case RepoPopup.Remotes remotes ->
+                    listHints(
+                            remotes.list(),
+                            "next field",
+                            KeyMap.remoteHints(
+                                    remotes.selected().isPresent(),
+                                    remotes.suggestion().isPresent(),
+                                    remotes.selected().map(GitRemote::blocked).orElse(false)));
+                case RepoPopup.Worktrees worktrees ->
+                    listHints(
+                            worktrees.list(),
+                            "complete",
+                            KeyMap.worktreeHints(
+                                    worktrees.selected().isPresent(),
+                                    worktrees.list().list().stream()
+                                            .anyMatch(worktree ->
+                                                    worktree.prunable().isPresent())));
                 case RepoPopup.Branches branches ->
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
@@ -5725,6 +6067,21 @@ public final class AppView {
                     && topics.proposed().isPresent()) {
                 question.add(questionLine(
                         topicQuestion(open.repo(), topics.proposed().get())));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.PushTarget target
+                    && target.tag().isPresent()
+                    && target.chosen().isPresent()) {
+                question.add(questionLine("Push the tag " + target.tag().get().name() + " to "
+                        + target.chosen().get()
+                        + "? Only this tag is pushed, and a workflow triggered by tags may start."));
+            } else if (AppState.listOf(work.popup().orElse(null))
+                    .flatMap(RepoPopup.ListState::proposed)
+                    .isPresent()) {
+                CloneChange change = AppState.listOf(work.popup().orElse(null))
+                        .flatMap(RepoPopup.ListState::proposed)
+                        .orElseThrow();
+                question.add(questionLine(CloneChangeText.question(change)));
+                CloneChangeText.caution(change).ifPresent(text -> question.add(line(text, theme.label())));
+                danger = CloneChangeText.dangerous(change);
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {
                 question.add(questionLine(watchQuestion(open.repo(), watch.chosen())));
             } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {

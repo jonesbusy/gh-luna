@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    feat/x, 2 ahead origin/feat/x                                      │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ ╭ Push to ─────────────────────────────────────────────────────────────────╮ │
+╰─│  origin    git@github.com:octocat/gh-luna.git                            │─╯
+╭ │› upstream  ✗ blocked git@github.com:jenkins-infra/gh-luna.git            │─╮
+│ │ ✗ upstream is blocked against pushes: E, then x on it, unblocks it       │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ 2 commits on feat/x not pushed to origin/feat/x: P pushes them
+  enter  choose  ↑↓  move  esc  close  q  quit                          ✓ 13:00

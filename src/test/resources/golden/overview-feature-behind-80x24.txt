@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back  B  pull  u  switch and update  b  branch  ?  help  q  quit ✓ 13:00
+  esc  back  u  pull  b  branch  tab  pull requests  ?  help  q  quit   ✓ 13:00

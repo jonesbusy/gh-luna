@@ -21,7 +21,8 @@ import java.util.Optional;
  * The operations the repository screen offers, worked out from what is known: the clone, its git state and GitHub's
  * answer. Pure, so the rules are tested without git or the network.
  *
- * @param update the u action on an existing clone, when a safe one exists
+ * @param update the u action on an existing clone, when a safe one exists: a pull of the branch checked out, or on a
+ *     detached HEAD a switch to the default branch
  * @param cloneOffer the c action, present only when there is no clone yet: so u never starts a clone
  * @param syncFork the fork sync, present only when GitHub says the repository is a fork
  * @param blocked why there is no {@code update}, in words for the user
@@ -85,20 +86,83 @@ public record RepoPlan(
                             "GitHub no longer has " + open.repo().fullName() + ": there is nothing to update from"));
         }
         GitStatus git = open.git().get();
+        String defaultBranch = details.map(RepoInfo.Details::defaultBranch).orElse(git.branch());
         if (!git.clean()) {
+            String what = git.detached() || defaultBranch.equals(git.branch()) ? "update" : "pull";
             return new RepoPlan(
                     Optional.empty(),
                     sync,
                     Optional.of(changesWords(git)
                             + (git.changed() + git.untracked() == 1
-                                    ? ": commit it (C) or stash it to update"
-                                    : ": commit them (C) or stash them to update")));
+                                    ? ": commit it (C) or stash it (z) to " + what
+                                    : ": commit them (C) or stash them (z) to " + what)));
         }
-        String defaultBranch = details.map(RepoInfo.Details::defaultBranch).orElse(git.branch());
-        if (git.detached() || !defaultBranch.equals(git.branch())) {
+        if (git.detached()) {
             return switchTo(defaultBranch, git, sync, details.isPresent());
         }
-        return updateCurrent(defaultBranch, git, sync);
+        // u brings in what was pushed to the branch you are on: U is the one that goes to the default branch
+        RepoPlan current = updateCurrent(git.branch(), git, sync);
+        if (!defaultBranch.equals(git.branch())) {
+            return new RepoPlan(
+                    current.update().map(offer -> new Offer(RepoOperation.PULL, offer.text())),
+                    Optional.empty(),
+                    sync,
+                    current.blocked(),
+                    current.settled());
+        }
+        return current;
+    }
+
+    /**
+     * The rows of the U choice on a branch other than the default one: switch to the default branch and update it
+     * first, so U then Enter does what u used to, then update the default branch and stay. Empty on the default branch,
+     * where U is u.
+     */
+    public static List<Offer> defaultBranchChoices(AppState.OpenRepo open) {
+        Optional<String> defaultBranch = defaultBranch(open);
+        if (open.git().isEmpty() || defaultBranch.isEmpty()) {
+            return List.of();
+        }
+        GitStatus git = open.git().get();
+        if (!git.detached() && git.branch().equals(defaultBranch.get())) {
+            return List.of();
+        }
+        String from = git.detached() ? "a detached HEAD" : git.branch();
+        return List.of(
+                new Offer(
+                        RepoOperation.SWITCH_AND_UPDATE,
+                        "Switch from " + from + " to " + defaultBranch.get() + " and update it"),
+                new Offer(
+                        RepoOperation.UPDATE_DEFAULT,
+                        "Update " + defaultBranch.get() + " from its upstream and stay on " + from));
+    }
+
+    /** Why the switch to the default branch and its update cannot run now: empty when it can. */
+    public static Optional<String> switchAndUpdateRefusal(AppState.OpenRepo open) {
+        Optional<String> clone = cloneRefusal(open);
+        if (clone.isPresent()) {
+            return clone;
+        }
+        if (cloneGone(open)) {
+            return Optional.of("GitHub no longer has " + open.repo().fullName() + ": there is nothing to update from");
+        }
+        GitStatus git = open.git().orElseThrow();
+        if (!git.clean()) {
+            return Optional.of(changesWords(git)
+                    + (git.changed() + git.untracked() == 1
+                            ? ": commit it (C) or stash it (z) to switch"
+                            : ": commit them (C) or stash them (z) to switch"));
+        }
+        if (open.info().isEmpty()) {
+            return Optional.of("Still asking GitHub for the default branch");
+        }
+        Optional<String> defaultBranch = defaultBranch(open);
+        if (defaultBranch.isEmpty()) {
+            return Optional.of("Not on a branch that GitHub knows: sign in to see the default branch");
+        }
+        return !git.detached() && git.branch().equals(defaultBranch.get())
+                ? Optional.of("Already on " + defaultBranch.get() + ": u updates it")
+                : Optional.empty();
     }
 
     /**
@@ -281,7 +345,8 @@ public record RepoPlan(
     }
 
     private static String commitOrStash(GitStatus git) {
-        return plural(git.changed(), "changed file") + ": commit (C) or stash " + (git.changed() == 1 ? "it" : "them");
+        return plural(git.changed(), "changed file") + ": commit (C) or stash " + (git.changed() == 1 ? "it" : "them")
+                + " (z)";
     }
 
     /**
@@ -452,7 +517,17 @@ public record RepoPlan(
         if (git.pull().isPresent()) {
             return Optional.of(Git.noPush(git.branch(), git.pull().get()));
         }
+        Optional<String> chosen = chosenRemote(open);
+        String target = chosen.orElse(pushRemote(open));
+        if (git.blocked().contains(target)) {
+            return Optional.of(blockedWords(target));
+        }
         if (git.upstream().isEmpty()) {
+            return Optional.empty();
+        }
+        if (chosen.isPresent()
+                && !git.upstreamRemote().filter(chosen.get()::equals).isPresent()) {
+            // Another remote than the upstream's: git tells whether it has the commits
             return Optional.empty();
         }
         if (git.behind() > 0) {
@@ -468,10 +543,75 @@ public record RepoPlan(
     /** What P will do, for its confirmation. */
     public static String pushWords(AppState.OpenRepo open) {
         GitStatus git = open.git().orElseThrow();
+        Optional<String> chosen = chosenRemote(open);
+        if (chosen.isPresent()) {
+            if (git.upstream().isEmpty()) {
+                return "Push the new branch " + git.branch() + " to " + chosen.get() + " and track it there";
+            }
+            if (!git.upstreamRemote().filter(chosen.get()::equals).isPresent()) {
+                return "Push " + git.branch() + " to " + chosen.get() + "; it keeps tracking "
+                        + git.upstream().get();
+            }
+        }
         return git.upstream()
                 .map(upstream -> "Push " + plural(git.ahead(), "commit") + " on " + git.branch() + " to " + upstream)
                 .orElse("Push the new branch " + git.branch() + " to "
                         + open.repo().fullName() + " and track it there");
+    }
+
+    /** The refusal of a push, or of a deletion on a remote, to a remote gh-luna blocked. */
+    public static String blockedWords(String remote) {
+        return remote + " is blocked against pushes: E, then x on it, unblocks it";
+    }
+
+    /** The remote picked in the push popup, while its push waits for Enter. */
+    public static Optional<String> chosenRemote(AppState.OpenRepo open) {
+        return open.work().popup().orElse(null) instanceof RepoPopup.PushTarget target
+                        && target.tag().isEmpty()
+                ? target.chosen()
+                : Optional.empty();
+    }
+
+    /**
+     * Where P pushes when nothing was picked: the remote of the upstream, else the remote that names the repository,
+     * else origin.
+     */
+    public static String pushRemote(AppState.OpenRepo open) {
+        GitStatus git = open.git().orElseThrow();
+        return git.upstreamRemote()
+                .or(() -> remoteOf(git.remotes(), open.repo()))
+                .orElse("origin");
+    }
+
+    /** The remote that names the repository on screen, the one never removed from the remotes popup. */
+    public static Optional<String> namedRemote(AppState.OpenRepo open) {
+        return remoteOf(open.git().map(GitStatus::remotes).orElse(List.of()), open.repo());
+    }
+
+    /**
+     * The remotes worth adding to the clone: the user's fork of a repository that is not theirs, and the parent of a
+     * fork. Each takes the address form the clone's remote already uses, SSH or HTTPS.
+     */
+    public static List<RepoPopup.RemoteSuggestion> remoteSuggestions(AppState.OpenRepo open, Optional<String> login) {
+        List<RepoPopup.RemoteSuggestion> suggestions = new ArrayList<>();
+        boolean ssh = open.git().map(GitStatus::remotes).orElse(List.of()).stream()
+                .map(GitHubRemotes.Remote::url)
+                .anyMatch(url -> url.startsWith("git@") || url.startsWith("ssh://"));
+        Optional<RepoInfo.Details> details =
+                open.info().filter(RepoInfo.Details.class::isInstance).map(RepoInfo.Details.class::cast);
+        details.filter(RepoInfo.Details::fork)
+                .flatMap(RepoInfo.Details::parent)
+                .ifPresent(parent -> suggestions.add(
+                        new RepoPopup.RemoteSuggestion("upstream", address(parent, ssh), "the parent of this fork")));
+        login.filter(name -> !name.equalsIgnoreCase(open.repo().owner()))
+                .map(name -> new RepoRef(name, open.repo().name()))
+                .ifPresent(fork -> suggestions.add(new RepoPopup.RemoteSuggestion(
+                        fork.owner().toLowerCase(Locale.ROOT), address(fork, ssh), "your fork, if you have one")));
+        return List.copyOf(suggestions);
+    }
+
+    private static String address(RepoRef repo, boolean ssh) {
+        return ssh ? "git@github.com:" + repo.fullName() + ".git" : "https://github.com/" + repo.fullName() + ".git";
     }
 
     /**
@@ -533,13 +673,13 @@ public record RepoPlan(
                 pushRefusal(open).isEmpty(),
                 // A fork's default branch may go to its parent, but n is offered where work happens: on another branch
                 pullRefusal(open).isEmpty() && !onDefaultBranch(open),
-                // On the default branch, u already offers the pull
+                // On the default branch, u updates it and says so
                 pullBranch(open).isPresent() && !onDefaultBranch(open));
     }
 
     /**
-     * The B action: bring the checked-out branch, whichever it is, up to its upstream without a merge commit, as u does
-     * on the default branch. Empty, with {@link #pullBranchRefusal} saying why, when there is nothing to pull.
+     * The u action, and B as its alias: bring the checked-out branch, whichever it is, up to its upstream without a
+     * merge commit. Empty, with {@link #pullBranchRefusal} saying why, when there is nothing to pull.
      */
     public static Optional<Offer> pullBranch(AppState.OpenRepo open) {
         if (pullBranchRefusal(open).isPresent()) {
@@ -551,7 +691,7 @@ public record RepoPlan(
                 .map(offer -> new Offer(RepoOperation.PULL, offer.text()));
     }
 
-    /** Why B cannot pull the checked-out branch now, in words: empty when it can. */
+    /** Why u cannot pull the checked-out branch now, in words: empty when it can. */
     public static Optional<String> pullBranchRefusal(AppState.OpenRepo open) {
         Optional<String> clone = cloneRefusal(open);
         if (clone.isPresent()) {
@@ -567,14 +707,14 @@ public record RepoPlan(
         if (!git.clean()) {
             return Optional.of(changesWords(git)
                     + (git.changed() + git.untracked() == 1
-                            ? ": commit it (C) or stash it to pull"
-                            : ": commit them (C) or stash them to pull"));
+                            ? ": commit it (C) or stash it (z) to pull"
+                            : ": commit them (C) or stash them (z) to pull"));
         }
         RepoPlan plan = updateCurrent(git.branch(), git, Optional.empty());
         return plan.update().isPresent() ? Optional.empty() : plan.blocked();
     }
 
-    /** Whether B has nothing to pull because the branch is already up to date: information, not an error. */
+    /** Whether u has nothing to pull because the branch is already up to date: information, not an error. */
     public static boolean alreadyPulled(AppState.OpenRepo open) {
         return open.git()
                 .filter(git -> git.clean() && !git.detached() && git.upstream().isPresent())

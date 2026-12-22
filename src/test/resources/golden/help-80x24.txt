@@ -13,12 +13,12 @@
 │   ● #9  │enter       Open, read, toggle a folder, or confirm       │      1d │
 │   … 1 mo│o O L T V   GitHub, copy its link, history, tags, select  │         │
 ╰─────────│y           Copy the full hash of a commit                │─────────╯
-╭ Reviewed│u U B b w P Update, default, pull, branch, reset, push    │─────────╮
-│   ● #100│c           Comment; scope, clone, or show closed         │s     3h │
-╰─────────│r R H +     Refresh; reply, manage, react; README         │─────────╯
-╭ Selected│s f F       Sync fork or check out a PR; upstream; a fork │─────────╮
-│ #42  Cha│n x         Fork, new issue or PR; delete forks or clones │         │
-│ open · p│a v         List: archive, or change visibility           │go       │
-│ https://│Lists                                                     │         │
-╰─────────│/ S h       Filter, sort, or show items idle a month      │─────────╯
+╭ Reviewed│u U b w P   Pull; default branch; branch, reset, push     │─────────╮
+│   ● #100│z E Y       Stashes, remotes, worktrees of a clone        │s     3h │
+╰─────────│c           Comment; scope, clone, or show closed         │─────────╯
+╭ Selected│r R H +     Refresh; reply, manage, react; README         │─────────╮
+│ #42  Cha│s f F       Sync fork or check out a PR; upstream; a fork │         │
+│ open · p│n x         Fork, new issue or PR; delete forks or clones │go       │
+│ https://│a v         List: archive, or change visibility           │         │
+╰─────────│Lists                                                     │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

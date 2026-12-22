@@ -588,21 +588,37 @@ class AppModelTest {
         model.update(Command.UPDATE);
         assertTrue(model.state().open().proposed().isEmpty());
         assertFalse(model.state().open().note().orElseThrow().ok());
-        assertTrue(model.state().open().note().orElseThrow().text().contains("(C) or stash it to update"));
+        assertTrue(model.state().open().note().orElseThrow().text().contains("(C) or stash it (z) to update"));
     }
 
     @Test
-    void aFeatureBranchIsOfferedAnSwitchToTheDefaultBranch() {
+    void uPullsAFeatureBranchAndCapitalUChoosesHowToUpdateTheDefaultBranch() {
         AppModel model = openRow(1);
         model.onRepoInfo(model.state().open().requestId(), details(GH_LUNA, false));
         model.onGitStatus(
-                model.state().open().requestId(), new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 0, 0));
+                model.state().open().requestId(), new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 2, 0, 0));
         model.update(Command.UPDATE);
+        assertEquals(Optional.of(RepoOperation.PULL), model.state().open().proposed());
+        model.update(Command.CLOSE_OVERLAY);
+
+        model.update(Command.UPDATE_DEFAULT);
+        RepoPopup.DefaultBranch choice = assertInstanceOf(
+                RepoPopup.DefaultBranch.class, model.state().repoPopup().orElseThrow());
+        assertEquals(RepoOperation.SWITCH_AND_UPDATE, choice.chosen().operation());
+        // U, Enter, Enter: what u did before
+        model.update(Command.OPEN);
         assertEquals(
                 Optional.of(RepoOperation.SWITCH_AND_UPDATE),
                 model.state().open().proposed());
+        // Esc goes back to the choice, not past it
+        model.update(Command.CLOSE_OVERLAY);
+        assertInstanceOf(
+                RepoPopup.DefaultBranch.class, model.state().repoPopup().orElseThrow());
+        model.update(Command.OPEN);
         AppModel.Effect.Run run = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        assertEquals(RepoOperation.SWITCH_AND_UPDATE, run.operation());
         assertEquals("main", run.defaultBranch());
+        assertTrue(model.state().repoPopup().isEmpty());
     }
 
     @Test
@@ -1078,11 +1094,11 @@ class AppModelTest {
     void helpScrollsToItsLastRowAndTypingStartsOver() {
         AppModel model = picker();
         model.update(Command.TOGGLE_HELP, 10, 80, 24);
-        // 33 rows (headings and shortcuts) and 22 fit in 80x24: the last eleven are below
+        // 34 rows (headings and shortcuts) and 22 fit in 80x24: the last twelve are below
         model.update(Command.END, 10, 80, 24);
-        assertEquals(11, model.state().help().scroll());
+        assertEquals(12, model.state().help().scroll());
         model.update(Command.MOVE_DOWN, 10, 80, 24);
-        assertEquals(11, model.state().help().scroll());
+        assertEquals(12, model.state().help().scroll());
         model.update(Command.HOME, 10, 80, 24);
         assertEquals(0, model.state().help().scroll());
         model.update(Command.PAGE_DOWN, 10, 80, 24);

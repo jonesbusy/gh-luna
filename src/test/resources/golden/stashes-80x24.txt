@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    feat/x, up to date with origin/feat/x                              │
+│ Changes   2 changed files, 1 untracked file, not committed                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ ╭ Stashes ─────────────────────────────────────────────────────────────────╮ │
+│ │› + stash 3 changed files                                                 │ │
+╰─│  stash@{0} main half done                                           2h   │─╯
+╭ │  stash@{1} feat/y Try another layout                                3d   │─╮
+│ │                                                                          │ │
+│ │ Message  wip▏                                                            │ │
+│ │ ☑ untracked files too (tab)                                              │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ 2 changed files, 1 untracked file: commit them (C) or stash them (z) to pull
+  enter  propose  tab  untracked  esc  stop typing                      ✓ 13:00

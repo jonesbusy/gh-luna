@@ -518,6 +518,16 @@ class KeyMapTest {
     }
 
     @Test
+    void zEAndYOpenTheStashesRemotesAndWorktreesOfAClone() {
+        assertEquals(Command.LOCK, KeyMap.actionFor(KeyEvent.ofChar('z'), KeyMap.Mode.BROWSE));
+        // E is e wherever the remotes popup cannot open: the model tells them apart
+        assertEquals(Command.REMOTES, KeyMap.actionFor(KeyEvent.ofChar('E'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.WORKTREES, KeyMap.actionFor(KeyEvent.ofChar('Y'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('E'), KeyMap.actionFor(KeyEvent.ofChar('E'), KeyMap.Mode.FILTER));
+        assertEquals(new Action.Type('Y'), KeyMap.actionFor(KeyEvent.ofChar('Y'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
     void inTheEditorLettersAreTextAndTheArrowsMoveInIt() {
         assertEquals(new Action.Type('q'), KeyMap.actionFor(KeyEvent.ofChar('q'), KeyMap.Mode.EDIT));
         assertEquals(new Action.Type(' '), KeyMap.actionFor(KeyEvent.ofChar(' '), KeyMap.Mode.EDIT));
