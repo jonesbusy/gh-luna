@@ -21,8 +21,9 @@ import java.util.regex.Pattern;
  * width. Headings, lists, quotes and fenced code keep their shape; links read as their text and address; HTML comments,
  * which bots use to hide metadata, are dropped. Fenced code in a language the highlighter knows carries its tokens, and a
  * {@code diff} block its added and removed lines, for the view to colour. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
- * behind a heavy bar, so they stand apart from a quote without colour. Nothing of the visible text is lost: a word or a
- * code line wider than the width is split, never cut.
+ * behind a heavy bar, so they stand apart from a quote without colour. A README's {@code <p>}, {@code <div>} and HTML
+ * headings read without their tags, aligned as their {@code align} attribute says ({@link HtmlBlocks}). Nothing of the
+ * visible text is lost: a word or a code line wider than the width is split, never cut.
  */
 public final class CommentText {
 
@@ -308,17 +309,30 @@ public final class CommentText {
         // The hang of the list item above, so a line indented under it, or right after it, stays inside it
         Optional<String> hang = Optional.empty();
         boolean blank = false;
-        List<String> lines = new ArrayList<>(List.of(text.replace("\r", "").split("\n", -1)));
+        List<String> lines =
+                new ArrayList<>(HtmlBlocks.split(List.of(text.replace("\r", "").split("\n", -1))));
+        HtmlBlocks html = new HtmlBlocks();
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index).replace("\t", "    ");
             Matcher broken = BREAK.matcher(line);
             if (fence.isEmpty() && broken.find()) {
                 // A line break goes on as the next line, so a list item's text stays under its item
-                lines.add(index + 1, line.substring(broken.end()));
+                String after = line.substring(broken.end());
                 line = line.substring(0, broken.start());
+                // The end of the line breaks it already: only a break alone on its line leaves a blank row
+                if (line.isBlank() || !after.isBlank()) {
+                    lines.add(index + 1, after);
+                }
                 if (line.isBlank()) {
                     continue;
                 }
+            }
+            if (fence.isEmpty()) {
+                Optional<String> shown = html.read(line);
+                if (shown.isEmpty()) {
+                    continue;
+                }
+                line = html.inside(shown.get());
             }
             if (fence.isEmpty() && !(alert.isPresent() && line.stripLeading().startsWith(">"))) {
                 Optional<String> rest = nesting.read(line, rows);
@@ -433,6 +447,7 @@ public final class CommentText {
                     rows.addAll(flow(paragraph.toString(), "", "", room, Kind.TEXT, Optional.empty(), links));
                 }
             } finally {
+                html.align(rows, from, room);
                 behind(rows, from, margin);
             }
         }

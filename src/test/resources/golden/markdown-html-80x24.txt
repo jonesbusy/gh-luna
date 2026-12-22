@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ README.md ───────────────────────────────────────────────────────────────╮─╮
+│ │ README.md · read-only                                                    │ │
+│ │                                 gh-luna                                  │ │
+│ │                                                                          │ │
+╰─│            A terminal UI for GitHub pull requests and issues.            │─╯
+╭ │                        Read-only, keyboard first.                        │─╮
+│ │                                                                          │ │
+│ │                              Install · Keys                              │ │
+│ │                                                                          │ │
+╰─│ gh-luna reads your pull requests, issues and checks.                     │─╯
+╭ │                                                                          │─╮
+│ │                                                        Made with Quarkus │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ scroll · e edit · b blame · esc close                                 │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit     ✓ 13:00

@@ -317,8 +317,11 @@ the background.
   the alert's colour, as on GitHub. Alerts read the same way in comments, descriptions and release notes. A
   `<details>` block, as a Renovate dependency dashboard or a pasted log uses it, reads open, since a terminal cannot
   fold it: its `<summary>` in bold behind `▾`, then its text indented under it. A `<blockquote>` reads behind a quote's
-  bar `│`, so nested blocks read as a tree. `<br>` starts a new row. HTML other than these and images, and tables, are
-  not laid out yet: they show as their text.
+  bar `│`, so nested blocks read as a tree. `<br>` starts a new row. `<p>` and `<div>` keep their text without their
+  tags, a paragraph set apart by a blank row, and `<h1>` to `<h6>` read as headings. Their `align="center"` or
+  `align="right"`, as a README's header uses it, puts each row of the block in the middle or at the right of the
+  width, which reads the same without colour; fenced code and alerts inside keep their left edge. HTML other than
+  these and images, and tables, are not laid out yet: they show as their text.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the

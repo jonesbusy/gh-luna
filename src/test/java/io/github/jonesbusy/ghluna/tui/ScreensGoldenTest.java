@@ -1313,6 +1313,32 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void markdownFileWithCentredHtml80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("README.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                <h1 align="center">gh-luna</h1>
+
+                <p align="center">
+                  A terminal UI for GitHub pull requests and issues.<br>
+                  Read-only, keyboard first.
+                </p>
+
+                <div align="center">
+
+                [Install](https://github.com/octocat/gh-luna#install) · [Keys](docs/keys.md)
+
+                </div>
+
+                <p>gh-luna reads your pull requests, issues and checks.</p>
+                <p align="right">Made with Quarkus</p>
+                """);
+        assertGolden("markdown-html-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void theNewPopupsStayReadableAtTheMinimumSize() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
