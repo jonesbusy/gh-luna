@@ -44,7 +44,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
   the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can. A thread marked
   read leaves the list too while only unread threads are listed. After a thread is marked read or done, the inbox is
-  read again, so the list matches GitHub's.
+  read again, so the list matches GitHub's. The line that counts what a change did goes when you leave the inbox.
 - **Unread first:** the inbox lists unread threads only at first, as GitHub's does. `c` lists the read ones too, and
   `c` again goes back to unread only. `/` filters and `S` sorts, see
   [Filtering and sorting](configuration.md#filtering-and-sorting).
@@ -584,6 +584,9 @@ marks.
   on the dashboard at once. A merged or closed item leaves it, an assigned one moves to the assigned tile, an approved
   pull request moves to the reviewed tile, and new labels, titles and draft states show on its row. GitHub's search
   takes a while to see a change, so `r` can briefly show the old rows again.
+- **The summary:** the line above the list counts what a change did once it ends. It stays until `Esc` or until you
+  leave the screen (open an item, switch tab, or go to another screen). A change still running when you leave reports
+  there when you come back.
 
 ## What gh-luna writes
 

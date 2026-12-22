@@ -819,13 +819,66 @@ public final class AppModel {
             mouseReleased = false;
             return new Effect.MouseCapture(true);
         }
+        Place before = place();
         Effect effect = act(action, pageRows);
+        if (!place().equals(before)) {
+            dropBulkNote(before);
+        }
         if (!recapture) {
             return effect;
         }
         mouseReleased = false;
         Effect capture = new Effect.MouseCapture(true);
         return effect instanceof Effect.Nothing ? capture : new Effect.Batch(List.of(capture, effect));
+    }
+
+    /** Where the user is: a bulk note belongs to the place it was given on. */
+    private record Place(Screen screen, Optional<RepoRef> repo, Optional<Section> section, boolean detail) {}
+
+    private Place place() {
+        if (state.screen() != Screen.REPOSITORY || state.open() == null) {
+            return new Place(state.screen(), Optional.empty(), Optional.empty(), false);
+        }
+        RepoWork work = state.open().work();
+        return new Place(
+                state.screen(), Optional.of(state.open().repo()), Optional.of(work.section()), work.detailOpen());
+    }
+
+    /**
+     * Leaving a screen drops what its last bulk change reported there, so the summary does not wait for the next visit.
+     * Only the screen left loses its note: a change still running elsewhere reports when the user comes back to it.
+     */
+    private void dropBulkNote(Place left) {
+        switch (left.screen()) {
+            case DASHBOARD -> {
+                Dashboard dashboard = state.dashboard();
+                if (dashboard.bulk().note().isPresent()) {
+                    setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.empty())));
+                }
+            }
+            case INBOX -> {
+                Inbox inbox = state.inbox();
+                if (inbox.triage().note().isPresent()) {
+                    setInbox(inbox.withTriage(inbox.triage().withNote(Optional.empty())));
+                }
+            }
+            case REPOSITORY -> {
+                // The note shows above the pull requests and the issues, not on an open item
+                OpenRepo open = state.open();
+                boolean list = left.section()
+                                .filter(section -> section == Section.PULLS || section == Section.ISSUES)
+                                .isPresent()
+                        && !left.detail();
+                if (list
+                        && open != null
+                        && left.repo().equals(Optional.of(open.repo()))
+                        && open.work().bulk().note().isPresent()) {
+                    setOpen(open.withWork(
+                            open.work().withBulk(open.work().bulk().withNote(Optional.empty()))));
+                }
+            }
+            case PICKER -> {}
+        }
     }
 
     private Effect act(Action action, int pageRows) {
