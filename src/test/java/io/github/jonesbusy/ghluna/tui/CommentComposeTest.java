@@ -280,4 +280,87 @@ class CommentComposeTest {
                 "Post your reply to dave on #42 (3 lines)?",
                 PullPlan.question(42, new PullChange.Comment("> a\n\nb", Optional.of("dave"))));
     }
+
+    @Test
+    void ctrlPShowsTheLaidOutCommentAndBackKeepingTheText() {
+        AppModel model = pullWithAComment();
+        model.update(Command.CHANGE_SCOPE);
+        type(model, "**Thanks**");
+        model.update(Command.PREVIEW);
+        assertTrue(compose(model).previewing());
+        assertTrue(model.state().editingText(), "Ctrl+P reaches the composer only as an editor key");
+        assertEquals(KeyMap.PREVIEW_HINTS, AppView.hintsFor(model.state()));
+
+        model.update(Command.PREVIEW);
+        assertFalse(compose(model).previewing());
+        assertEquals("**Thanks**", compose(model).edit().text());
+        assertEquals(KeyMap.COMMENT_COMPOSE_HINTS, AppView.hintsFor(model.state()));
+    }
+
+    @Test
+    void thePreviewIsReadOnlyAndEscGoesBackToTheSource() {
+        AppModel model = pullWithAComment();
+        model.update(Command.CHANGE_SCOPE);
+        type(model, "Draft");
+        model.update(Command.PREVIEW);
+        type(model, "x");
+        model.update(Command.BACKSPACE);
+        model.update(Command.OPEN);
+        model.update(new Action.Paste("pasted"));
+        assertEquals("Draft", compose(model).edit().text(), "nothing edits the text while it is previewed");
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(compose(model).previewing(), "Esc goes back one step: to the source, not out of the composer");
+        assertFalse(compose(model).discarding());
+        assertTrue(model.state().detailPopup().isPresent());
+    }
+
+    @Test
+    void ctrlSInThePreviewProposesTheComment() {
+        AppModel model = pullWithAComment();
+        model.update(Command.CHANGE_SCOPE);
+        type(model, "Looks good");
+        model.update(Command.PREVIEW);
+        model.update(Command.SAVE);
+        assertEquals(Optional.of(PullOperation.COMMENT), detail(model).proposed());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(compose(model).previewing(), "Esc on the proposal goes back to the preview it came from");
+    }
+
+    @Test
+    void anEmptyPreviewKeepsTheComposerOnCtrlS() {
+        AppModel model = pullWithAComment();
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.PREVIEW);
+        model.update(Command.SAVE);
+        assertTrue(detail(model).proposed().isEmpty());
+        assertEquals("The comment is empty", detail(model).note().orElseThrow().text());
+    }
+
+    @Test
+    void theArrowsScrollThePreviewWithinTheComment() {
+        AppModel model = pullWithAComment();
+        model.update(Command.CHANGE_SCOPE);
+        for (int line = 1; line <= 40; line++) {
+            type(model, "line " + line);
+            model.update(Command.OPEN);
+        }
+        model.update(Command.PREVIEW);
+        assertEquals(0, compose(model).preview().getAsInt());
+        model.update(Command.MOVE_UP);
+        assertEquals(0, compose(model).preview().getAsInt(), "the preview never scrolls above its top");
+        model.update(Command.MOVE_DOWN);
+        assertEquals(1, compose(model).preview().getAsInt());
+        model.update(Command.END);
+        int last = compose(model).preview().getAsInt();
+        assertEquals(40 - AppView.readerRows(24), last, "the last row of the comment ends the popup");
+        model.update(Command.MOVE_DOWN);
+        assertEquals(last, compose(model).preview().getAsInt());
+        String text = compose(model).edit().text();
+        model.update(Command.PREVIEW);
+        model.update(Command.PREVIEW);
+        assertEquals(0, compose(model).preview().getAsInt(), "the preview opens at its top again");
+        assertEquals(text, compose(model).edit().text());
+    }
 }

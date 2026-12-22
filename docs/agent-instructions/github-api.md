@@ -10,7 +10,10 @@
   newest pages kept past it): each thread reply is a review, and a decision older than the last pages must still count. Comments, of an issue and of a pull
   request's conversation and diff, are read whole (`GitHubHttp.every`: 100 a page, the pages after the first side by
   side, at most `GitHubHttp.MAX_CONCURRENT` at once, up to `PullClient.COMMENTS_PAGES`), so the conversation tile
-  counts them all. Their GraphQL moderation batches are bound the same way.
+  counts them all. Their GraphQL moderation batches are bound the same way. The timeline of a pull request or an
+  issue (`GET .../issues/{n}/timeline`, `PullClient.timeline`) is read whole the same way, and `Timeline.events` keeps
+  the events worth showing between comments, worded and grouped (one person's label changes within
+  `Timeline.TOGETHER`, a run of commits), newest first.
   Do not build another HTTP client.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork
@@ -79,7 +82,9 @@
   no pending review is ever left behind. A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
-  a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL
+  a diff comment). The user's own comment is edited with `PATCH .../issues/comments/{id}`, or `.../pulls/comments/{id}`
+  for a diff comment (`PullClient.editComment`, `body` only); the author is compared with the signed-in login, and a
+  review's text, which has no REST id there, is never offered. The user's own reactions on a description or a comment are added and removed with GraphQL
   `addReaction` and `removeReaction` (`PullClient.react`, by the subject's `node_id`), after `PullClient.reactions`
   reads the counts and the user's own (`reactionGroups`, `viewerCanReact`) as the reaction popup opens. The
   conversation shows the counts too (`ReactionTally`): REST's `reactions` summary on each comment and on an issue,
@@ -240,6 +245,8 @@
   list (with the pinned issues for the issues tab) and saved, so it shows at once. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows
   the latest 30 runs. Do not add paging to another list without asking for it. The actions and releases tabs read their lists the first time they are
   shown, not with the repository.
+- The references offered after `#` in an editor are one search, `GET /search/issues?q=repo:{repo}` sorted by update,
+  100 items, not saved (`WorkClient.references`); the mentions after `@` reuse `PullClient.assignable`.
 - Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `PagedList`
   reports the saved copy first, then GitHub's answer. Repository, pull request, issue and release lists send

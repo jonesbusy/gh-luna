@@ -107,15 +107,40 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The description being edited.
+     * The description being edited, or one of the user's own comments.
      *
-     * @param original the description GitHub has, which Ctrl+S compares the edit with
+     * @param original the text GitHub has, which Ctrl+S compares the edit with
      * @param discarding whether Esc was pressed once with unsaved edits: a second Esc drops them
+     * @param comment the comment being edited; empty for the description
+     * @param completion the mentions and references offered as they are typed
      */
-    record Body(String original, TextEdit edit, boolean discarding) implements PullPopup {
+    record Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment, Completion completion)
+            implements PullPopup {
+
+        Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment) {
+            this(original, edit, discarding, comment, Completion.NONE);
+        }
+
+        Body(String original, TextEdit edit, boolean discarding) {
+            this(original, edit, discarding, Optional.empty());
+        }
 
         static Body of(String description) {
-            return new Body(description, TextEdit.of(description), false);
+            return new Body(description, TextEdit.of(description), false, Optional.empty());
+        }
+
+        /** The editor of the user's own {@code comment}, filled with its text. */
+        static Body editing(Comment comment) {
+            return new Body(comment.body(), TextEdit.of(comment.body()), false, Optional.of(comment));
+        }
+
+        /**
+         * Whether {@code comment} can be edited by the signed-in {@code login}: their own, known to GitHub by its REST
+         * id. A review's text has none: GitHub edits it as a review.
+         */
+        static boolean editable(Comment comment, Optional<String> login) {
+            return comment.id() > 0
+                    && login.filter(comment.author()::equalsIgnoreCase).isPresent();
         }
 
         public boolean changed() {
@@ -123,16 +148,35 @@ public sealed interface PullPopup {
         }
 
         Body with(TextEdit value) {
-            return new Body(original, value, false);
+            return new Body(original, value, false, comment, completion.edited());
         }
 
         Body askingToDiscard() {
-            return new Body(original, edit, true);
+            return new Body(original, edit, true, comment, completion);
         }
 
-        /** The new description, or empty when it is what GitHub has. An empty description removes it. */
+        Body withCompletion(Completion value) {
+            return new Body(original, edit, discarding, comment, value);
+        }
+
+        /** What Ctrl+S proposes: the comment's new text, or the description's. */
+        PullOperation operation() {
+            return comment.isPresent() ? PullOperation.EDIT_COMMENT : PullOperation.EDIT_BODY;
+        }
+
+        /**
+         * The new text, or empty when it is what GitHub has. An empty description removes it; a comment cannot be
+         * blank.
+         */
         Optional<PullChange> change() {
-            return changed() ? Optional.of(new PullChange.Body(edit.text())) : Optional.empty();
+            if (!changed()) {
+                return Optional.empty();
+            }
+            return comment.<Optional<PullChange>>map(target -> edit.text().isBlank()
+                            ? Optional.empty()
+                            : Optional.of(new PullChange.EditComment(
+                                    target.id(), target.inline(), target.author(), edit.text())))
+                    .orElseGet(() -> Optional.of(new PullChange.Body(edit.text())));
         }
     }
 
@@ -142,14 +186,31 @@ public sealed interface PullPopup {
      * @param replyTo the author of the comment it replies to
      * @param start the text the composer opened with, which Esc and Ctrl+S compare the edit with
      * @param discarding whether Esc was pressed once with unsent text: a second Esc drops it
+     * @param preview the first row of the laid-out comment on view while Ctrl+P shows it, or empty for the source
+     * @param completion the mentions and references offered as they are typed
      */
-    record Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) implements PullPopup {
+    record Compose(
+            Optional<String> replyTo,
+            String start,
+            TextEdit edit,
+            boolean discarding,
+            OptionalInt preview,
+            Completion completion)
+            implements PullPopup {
+
+        Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview) {
+            this(replyTo, start, edit, discarding, preview, Completion.NONE);
+        }
+
+        Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) {
+            this(replyTo, start, edit, discarding, OptionalInt.empty());
+        }
 
         /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
         static final int QUOTED_LINES = 8;
 
         static Compose blank() {
-            return new Compose(Optional.empty(), "", TextEdit.of(""), false);
+            return new Compose(Optional.empty(), "", TextEdit.of(""), false, OptionalInt.empty());
         }
 
         /** A reply to {@code comment}, the cursor after the mention. The signed-in {@code login} is never mentioned. */
@@ -158,7 +219,7 @@ public sealed interface PullPopup {
             List<String> lines = List.of(start.split("\n", -1));
             TextEdit edit =
                     new TextEdit(lines, lines.size() - 1, lines.getLast().length());
-            return new Compose(Optional.of(comment.author()), start, edit, false);
+            return new Compose(Optional.of(comment.author()), start, edit, false, OptionalInt.empty());
         }
 
         /**
@@ -188,12 +249,34 @@ public sealed interface PullPopup {
             return !edit.text().equals(start);
         }
 
+        /** An edit of the text, which shows the source again. */
         Compose with(TextEdit value) {
-            return new Compose(replyTo, start, value, false);
+            return new Compose(replyTo, start, value, false, OptionalInt.empty(), completion.edited());
         }
 
         Compose askingToDiscard() {
-            return new Compose(replyTo, start, edit, true);
+            return new Compose(replyTo, start, edit, true, preview, completion);
+        }
+
+        Compose withCompletion(Completion value) {
+            return new Compose(replyTo, start, edit, discarding, preview, value);
+        }
+
+        /** Whether the laid-out comment is on view instead of its Markdown source. */
+        boolean previewing() {
+            return preview.isPresent();
+        }
+
+        /** Ctrl+P: the laid-out comment from its top, or the source again. */
+        Compose previewToggled() {
+            return new Compose(
+                    replyTo, start, edit, false, previewing() ? OptionalInt.empty() : OptionalInt.of(0), completion);
+        }
+
+        /** The preview scrolled to {@code row}, kept between its top and {@code last}. */
+        Compose previewAt(int row, int last) {
+            return new Compose(
+                    replyTo, start, edit, false, OptionalInt.of(Math.max(0, Math.min(row, last))), completion);
         }
 
         /**

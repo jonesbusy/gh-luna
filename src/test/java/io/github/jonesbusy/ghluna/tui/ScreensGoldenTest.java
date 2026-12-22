@@ -583,6 +583,7 @@ class ScreensGoldenTest {
                 id,
                 42,
                 List.of(PullFixtures.comment("alice", "Waits for tamboui/tamboui#659", "2026-12-01T10:00:00Z")));
+        model.onPullEvents(id, 42, List.of());
         model.onPullLinked(
                 id,
                 42,
@@ -865,6 +866,43 @@ class ScreensGoldenTest {
         model.update(Command.REPLY);
         "Fair point, done.".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
         assertGolden("pull-reply-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void commentPreview80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(PullFixtures.comment(
+                        "dave", "Why a loop here?\n\nA stream would read better.", "2026-12-12T09:00:00Z")),
+                List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.REPLY);
+        model.update(
+                new Action.Paste(
+                        "Fair point, done in #12.\n\n## Changes\n\n- [x] use a **stream**\n- [ ] `benchmark` it\n\n```java\nlist.stream().map(Item::name).toList();\n```"));
+        assertGolden("pull-comment-source-80x24.txt", model, 80, 24);
+        model.update(Command.PREVIEW);
+        assertGolden("pull-comment-preview-80x24.txt", model, 80, 24);
+        assertGolden("pull-comment-preview-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void mentionChoices80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(PullFixtures.comment("dave", "Why a loop here?", "2026-12-12T09:00:00Z")),
+                List.of()));
+        model.update(Command.CHANGE_SCOPE);
+        long id = 0;
+        for (int codePoint : "Thanks @".codePoints().toArray()) {
+            if (model.update(new Action.Type(codePoint)) instanceof Effect.LoadAssignees load) {
+                id = load.requestId();
+            }
+        }
+        model.onAssignees(id, List.of("carol", "dan", "erin"));
+        model.update(new Action.Type('d'));
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-mention-choices-80x24.txt", model, 80, 24);
     }
 
     @Test

@@ -589,6 +589,14 @@ class KeyMapTest {
     }
 
     @Test
+    void ctrlPPreviewsInTheEditorOnly() {
+        assertEquals(Command.PREVIEW, KeyMap.actionFor(KeyEvent.ofChar('p', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+        assertEquals(new Action.Type('p'), KeyMap.actionFor(KeyEvent.ofChar('p'), KeyMap.Mode.EDIT));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('p', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('p', KeyModifiers.CTRL), KeyMap.Mode.FILTER));
+    }
+
+    @Test
     void wResetsAndXDeletes() {
         assertEquals(Command.RESET, KeyMap.actionFor(KeyEvent.ofChar('w'), KeyMap.Mode.BROWSE));
         assertEquals(Command.CLOSE, KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.BROWSE));

@@ -472,6 +472,7 @@ public final class PullPlan {
             case REASSIGN -> "Change the assignees of #" + pull.number() + "?";
             case REQUEST_REVIEWS -> "Change who is asked to review #" + pull.number() + "?";
             case EDIT_BODY -> "Change the description of #" + pull.number() + "?";
+            case EDIT_COMMENT -> "Edit your comment on #" + pull.number() + "?";
             case COMMENT -> "Post a comment on #" + pull.number() + "?";
             case HIDE_COMMENT -> "Hide a comment on #" + pull.number() + "?";
             case UNHIDE_COMMENT -> "Unhide a comment on #" + pull.number() + "?";
@@ -546,6 +547,9 @@ public final class PullPlan {
                 yield "On #" + number + ", " + String.join(" and ", parts) + "?";
             }
             case PullChange.Moderation moderation -> moderationQuestion(number, moderation);
+            case PullChange.EditComment comment ->
+                "Replace the text of your " + (comment.inline() ? "diff comment" : "comment") + " on #" + number + " ("
+                        + lines(comment.body()) + ")?";
             case PullChange.Reactions reactions -> reactionQuestion(number, reactions);
             case PullChange.Merge merge ->
                 "Merge #" + number + " " + merge.method().words() + "?";

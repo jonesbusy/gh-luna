@@ -18,7 +18,7 @@
   `Labels.newName`, and Enter on it or Delete on a label sets `Labels.proposed`, a `RepoLabel` that `confirmDialog`
   asks; a deletion first counts the items that lose it with `Effect.CountLabelUses`, and Enter runs
   `Effect.CreateLabel` or `Effect.DeleteLabel`), the comment composer (`PullPopup.Compose`: `c` for a new
-  comment, `R` for a reply that quotes the row under the cursor) and the merge popup (`m`, `PullPopup.Merge`). The
+  comment, `R` for a reply that quotes the row under the cursor; Ctrl+P sets `Compose.preview`, a read-only view of the text laid out by `CommentText`) and the merge popup (`m`, `PullPopup.Merge`). The
   merge popup lists `PullPlan.mergeChoices` (method × merge, auto-merge, admin merge, or auto-merge off) and is its own
   confirmation: Enter starts the row under the cursor. `H` on a comment opens the comment popup (`PullPopup.Moderate`): hide with a
   reason, unhide or delete. `+` opens the reaction popup (`PullPopup.React`) on the description or a comment: it
@@ -57,11 +57,19 @@
   description, past `ENTRY_ROWS`, keeping its `… N more lines` hint while it is still cut; a conversation that does
   not fit keeps the cap. The cursor moves by entry and starts on the description, row 0 of
   `DetailScreen.conversation`; `AppView.entryWindow` keeps the cursor's entry whole when the conversation scrolls.
+  The timeline's events (`DetailScreen.events`, the `EVENTS` part, read again whenever `HEAD` is: `AppModel.withEvents`)
+  are lines between the entries, never rows of the cursor: `TimelineText.above` and `below` find the events of each gap
+  by halving, and they show once the comments are in, so they do not move when the comments arrive.
   An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and
   `u`, `x`. Code that both screens share goes through `DetailScreen`; `RepoWork` holds at most one of them. On the
-  description reader, `e` opens the description editor (`PullPopup.Body` over `TextEdit`). On the overview of a clone,
+  description reader, `e` opens the description editor (`PullPopup.Body` over `TextEdit`); on the reader of the user's
+  own comment, the same editor with `Body.comment` set, which proposes `EDIT_COMMENT`. The composer and that editor carry a
+  `Completion`: `Completion.wordAt` finds the `@` or `#` word under the cursor, `AppState.completionOffer` filters the
+  participants and the assignable users (`Effect.LoadAssignees`, answered by `onAssignees` with the completion's own
+  id) or the issues and pull requests (`Effect.LoadReferences`, `onReferences`), each read once per editor, and
+  `AppModel.completionKey` gives the arrows, Enter, Tab and Esc to the list while it has choices (none while the composer's Ctrl+P preview shows). On the overview of a clone,
   one popup at a time (`RepoPopup`): the branch picker (`b`, which offers a typed name no branch has as
   `CREATE_BRANCH`; `space` there marks branches in `Branches.marked`; `Delete` fills `Branches.deletion`
   with one `Branches.Choice` per way to delete the marked branches or the one under the cursor,

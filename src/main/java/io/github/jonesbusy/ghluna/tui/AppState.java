@@ -3,9 +3,11 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -459,6 +461,48 @@ public record AppState(
             return Optional.empty();
         }
         return open.work().detail().flatMap(DetailScreen::shownPopup);
+    }
+
+    /**
+     * The mentions or references offered in the comment composer or the description editor, while one is typed. The
+     * participants come from the conversation, and the open items the tabs hold join what GitHub's search found.
+     */
+    public Optional<Completion.Offer> completionOffer() {
+        Optional<DetailScreen> detail = detailPopup().isPresent() ? open.work().detail() : Optional.empty();
+        if (detail.isEmpty()) {
+            return Optional.empty();
+        }
+        TextEdit edit;
+        Completion completion;
+        switch (detail.get().shownPopup().orElseThrow()) {
+            // The preview is read-only: nothing is typed there, so nothing is offered
+            case PullPopup.Compose compose
+            when compose.previewing() -> {
+                return Optional.empty();
+            }
+            case PullPopup.Compose compose -> {
+                edit = compose.edit();
+                completion = compose.completion();
+            }
+            case PullPopup.Body body -> {
+                edit = body.edit();
+                completion = body.completion();
+            }
+            default -> {
+                return Optional.empty();
+            }
+        }
+        if (Completion.wordAt(edit).isEmpty()) {
+            return Optional.empty();
+        }
+        List<WorkItem> held = new ArrayList<>(open.work().pulls().allRows());
+        held.addAll(open.work().issues().allRows());
+        return completion.offer(
+                edit,
+                Completion.participants(detail.get().conversation()),
+                picker.login(),
+                held,
+                detail.get().number());
     }
 
     /** The bulk label picker over the dashboard or a repository's pull requests or issues tab, while it takes the keys. */

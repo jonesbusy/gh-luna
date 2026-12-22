@@ -184,13 +184,14 @@ cannot answer, the saved copy stays on screen with a notice that gives the time 
 
 ## Pull request screen
 
-The pull request, its reviews, its comments, its checks and the issues it closes are read side by side, and each tile fills in as its
+The pull request, its reviews, its comments, its timeline, its checks and the issues it closes are read side by side, and each tile fills in as its
 answer arrives: a slow check list does not hold back the rest. The checks wait only for the pull request itself,
 since they need its head commit. The diff is read only when you open it with `v`, each time you open it. A change
 reads again only what it changed: the assignees after an assignment, the reviews after an approval, the pull request
 and the lists after a rename or a label change, the pull request after auto-merge is turned on or off, and the pull
 request lists after a merge or a close. The repository's merge settings are read with the pull request itself, for the
-merge popup. While a part is read again, the previous answer stays on screen and its tile is marked `⋯`.
+merge popup. The timeline is read again with the pull request, since what changes one adds an event to the other. An
+issue reads its timeline the same way. While a part is read again, the previous answer stays on screen and its tile is marked `⋯`.
 
 ## Editor
 

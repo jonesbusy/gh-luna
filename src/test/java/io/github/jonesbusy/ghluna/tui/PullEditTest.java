@@ -259,7 +259,7 @@ class PullEditTest {
                 .map(Effect.LoadPull.class::cast)
                 .findFirst()
                 .orElseThrow();
-        assertEquals(java.util.Set.of(PullScreen.Part.HEAD), reload.parts());
+        assertEquals(java.util.Set.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), reload.parts());
         assertEquals("Renamed #42", pull(model).note().orElseThrow().text());
         assertTrue(pull(model).running().isEmpty());
     }

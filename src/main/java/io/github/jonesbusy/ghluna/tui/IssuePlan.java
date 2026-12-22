@@ -40,6 +40,7 @@ public final class IssuePlan {
                     RELABEL,
                     REASSIGN,
                     EDIT_BODY,
+                    EDIT_COMMENT,
                     COMMENT,
                     HIDE_COMMENT,
                     UNHIDE_COMMENT,

@@ -256,6 +256,7 @@ class LinkedNavigationTest {
             switch (part) {
                 case LINKED -> model.onPullLinked(id, 42, links);
                 case CHECKS -> model.onPullChecks(id, 42, io.github.jonesbusy.ghluna.github.PullDetail.Checks.none());
+                case EVENTS -> model.onPullEvents(id, 42, List.of());
                 default -> throw new AssertionError("Still waiting for " + part);
             }
         });

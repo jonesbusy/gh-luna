@@ -337,6 +337,14 @@ the background.
   scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙`
   before a bot) and age (a diff comment says "on the diff", a hidden one says why and folds its text), with its first
   lines laid out from Markdown.
+- **Timeline:** between the comments, one line each, the conversation shows what happened in between, as GitHub's
+  timeline does: a sign, who did it, what they did and when. Labels added or removed (`◇ alice labelled bug, docs`),
+  assignees (`@`), references from a commit or from another issue or pull request (`↗`), closes with their reason
+  (`✗`) and reopens (`↺`), renames (`✎`), review requests and reviews without a text (`◎`), pushed commits (`●`, a run
+  of them as one line) and force-pushes (`⇡`), merges (`✓`), and the rest GitHub records (milestones, a locked
+  conversation, a deleted branch, a draft marked ready) with `○`. Changes made together by one person are one line, as
+  GitHub groups them. The events take no place under the cursor, which moves from comment to comment. They are read
+  whole with the pull request or the issue, and again whenever it is, so a label change or a close shows at once.
   The tile is only as tall as the conversation, and a long one scrolls with the cursor. A long description takes the
   rows the conversation leaves free, so with few or no comments it fills the tile; in a busy conversation it shows its
   first lines, as a comment does. Enter on an entry shows it in full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
@@ -498,7 +506,8 @@ the background.
 ## Issues
 
 - **Issue screen:** its title, its state (open, or closed as completed, not planned or a duplicate), author, labels, assignees and
-  link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i`, `u` and `I` work as on a pull request,
+  link, then its description and every comment, as one conversation, newest first, with the
+  [timeline](#pull-requests) between the comments. `e`, `l`, `i`, `u` and `I` work as on a pull request,
   and so do the references in the conversation (see [References in the conversation](#pull-requests)).
 - **Parent, sub-issues, dependencies and linked pull requests:** under its labels, the issue shows its parent, its
   sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
@@ -548,8 +557,22 @@ the background.
 - **Comment and reply:** `c` writes a new comment. `R` replies to the description or the comment under the cursor:
   the reply starts with its first lines quoted and a mention of its author, as GitHub's quote reply does. You, bots and
   deleted accounts are not mentioned. Write Markdown; Enter breaks the line, `Ctrl+S` proposes the comment and a
-  second Enter posts it. A comment GitHub refuses comes back with your text. Comments on the diff are answered on
-  GitHub, in their thread; gh-luna never edits a comment.
+  second Enter posts it. `Ctrl+P` previews the comment: it shows it laid out as the conversation lays it out
+  (headings, lists, task boxes, quotes, code and links), with no call to GitHub, and the arrows scroll it. The preview
+  is read-only: `Ctrl+P` or `Esc` goes back to the source, and `Ctrl+S` proposes the comment from either. A comment
+  GitHub refuses comes back with your text. Comments on the diff are answered on GitHub, in their thread.
+- **Edit your own comment:** `Enter` on one of your own comments shows it in full, and `e` there edits it as the
+  description editor does: Enter breaks the line, `Ctrl+S` proposes the new text and a second Enter saves it, then the
+  comments are read again. Your own diff comments, listed in the conversation, are edited the same way. A comment cannot
+  be blank (delete it with `H`), another person's comment is not offered, and the text of a review is edited on
+  GitHub.
+- **Mentions and references:** in the comment composer and the description editor, `@` lists the conversation's
+  participants (the newest commenters first, the author last), then the users the repository lets be assigned; `#`
+  lists the repository's 100 most recently updated issues and pull requests, open or closed, with the open ones its
+  tabs have listed. The list narrows as you type: a login, a number or words of a title, the ones that start with
+  what you typed first. `↑` `↓` choose, `Enter` or `Tab` puts the choice in, and `Esc` closes the list and keeps your
+  text. You, bots and deleted accounts are not offered, nor the item you are writing on. Each list is read once per
+  editor (`GET /repos/{repo}/assignees`, and GitHub's search, `GET /search/issues`), the first time you type its sign.
 - **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
   outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
   and Enter still reads it in full. A review's text is not hidden or deleted with `H`: do it on GitHub.
@@ -713,7 +736,8 @@ The full list of writes:
   or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
   among the repository's assignable users (`I`), post
-  a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
+  a comment or a reply, edit one of your own comments (`PATCH /repos/{repo}/issues/comments/{id}`, or
+  `/repos/{repo}/pulls/comments/{id}` for a diff comment, `body` only), hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
   reactions on the description or a comment, lock the conversation (with a reason or none) or unlock it, subscribe to
   it or unsubscribe from it (GraphQL `updateSubscription`).
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
@@ -724,4 +748,4 @@ The full list of writes:
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.
 
-It never edits a comment, comments on the diff, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
+It never edits another person's comment, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.

@@ -46,22 +46,29 @@ confirm it.
   once, here and on the remote, update the default branch without leaving yours, or pull your own. Pick any of a repository's forks in a popup (`F`, yours and your organisations' first). From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, change visibility, star or unstar, on one repository or up to 20 marked
   ones.
-- **Pull requests:** the author's association with the repository (first-time contributor, member, ...), reviews and who is asked for one, checks, diff (with the files in conflict with the base branch, and a cursor that opens a line or a range on GitHub with `o`, review threads under their lines, `c` to post a review comment on a line or a range, or `e` and `Delete` on your own, `R` to reply in a thread, `x` to resolve it, and `v` to mark a file as viewed), commits (each with its own diff and whether GitHub verifies its signature), comments, and the issues they close. Write a review (`w`: comment, approve or request changes, with a summary and the line comments kept for it), approve (or withdraw your approval or change request), merge (with auto-merge),
+- **Pull requests:** the author's association with the repository (first-time contributor, member, ...), reviews and who is asked for one, checks, diff (with the files in conflict with the base branch, and a cursor that opens a line or a range on GitHub with `o`, review threads under their lines, `c` to post a review comment on a line or a range, or `e` and `Delete` on your own, `R` to reply in a thread, `x` to resolve it, and `v` to mark a file as viewed), commits (each with its own diff and whether GitHub verifies its signature), comments (`e` edits your own), and the issues they close. Write a review (`w`: comment, approve or request changes, with a summary and the line comments kept for it), approve (or withdraw your approval or change request), merge (with auto-merge),
   ask users and teams to review it or withdraw a request (`Q`), update the branch (merge commit or rebase), delete it once merged, revert it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
 - **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with
   a reason (off-topic, too heated, resolved, spam) or none, or unlocks it.
-- **Issues:** read, comment, label (and create or delete the repository's labels from the label picker), assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
+- **Issues:** read, comment (and edit your own comments), label (and create or delete the repository's labels from the label picker), assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
   sub-issue of the one on screen. `J` jumps between an issue, its parent and sub-issues, the issues it is blocked by or
   blocks, the issue it duplicates, and the pull requests that close it; `K` adds or removes any of those relationships.
   On a pull request or an issue, `J` also lists what mentions it and what its conversation mentions, as GitHub's
   "mentioned this" entries in the timeline.
   On a large repository the newest issues show at once, the tab counts every one, and the list grows as you scroll.
+- **Comment preview:** `Ctrl+P` in the comment composer of a pull request or an issue switches between the Markdown
+  source and the comment laid out as the conversation will show it.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
+- **Timeline:** between the comments, the conversation shows what happened to a pull request or an issue, as GitHub
+  does: labels added or removed, assignees, references from commits and other issues, closes and reopens, renames,
+  review requests and approvals, pushed and force-pushed commits, merges.
 - **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links.
   A click on one opens it in gh-luna, in this repository or another (`Esc` comes back), a commit opens in the browser;
   in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in the browser.
+- **Mentions and references while writing:** in a comment or a description, `@` lists the conversation's participants
+  and the users who can be assigned, and `#` the repository's issues and pull requests, filtered as you type.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.

@@ -61,6 +61,7 @@ import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -240,7 +241,10 @@ public final class AppView {
         }
         if (state.detailPopup().isPresent()) {
             DetailScreen detail = state.open().work().detail().orElseThrow();
-            return stack(screen, detailPopup(state.detailPopup().get(), detail, state.open(), width, height));
+            return stack(
+                    screen,
+                    detailPopup(
+                            state.detailPopup().get(), detail, state.open(), state.completionOffer(), width, height));
         }
         if (state.bulkLabels().isPresent()) {
             return stack(screen, bulkLabelDialog(state.bulkLabels().get(), width, height));
@@ -2406,6 +2410,7 @@ public final class AppView {
             case COMMENTS -> pull.comments().isPresent();
             case CHECKS -> pull.checks().isPresent();
             case LINKED -> pull.linked().isPresent();
+            case EVENTS -> pull.events().isPresent();
         };
         if (!shown || !pull.loading(part)) {
             return note;
@@ -2930,13 +2935,26 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         if (first == 0) {
             failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+            detail.eventsFailure().ifPresent(message -> lines.add(warning("Cannot read the timeline: " + message)));
         }
         int start = 0;
         int end = lines.size();
         List<Integer> heads = new ArrayList<>();
+        // The events wait for the comments, so they do not show in one place and then move between them
+        boolean timeline = comments.isPresent();
         for (int index = first; index < last; index++) {
             if (airy && index > 0) {
                 lines.add(Line.from(Span.raw("")));
+            }
+            if (timeline) {
+                List<TimelineEvent> events = TimelineText.above(detail, conversation, index);
+                events.forEach(event -> {
+                    heads.add(lines.size());
+                    lines.add(eventLine(event, inner, now));
+                });
+                if (airy && !events.isEmpty()) {
+                    lines.add(Line.from(Span.raw("")));
+                }
             }
             heads.add(lines.size());
             boolean selected = index == cursor;
@@ -2965,6 +2983,16 @@ public final class AppView {
         } else if (comments.get().isEmpty()) {
             after = Optional.of(line("No comments yet.", theme.label()));
         }
+        if (last == conversation.size() && timeline) {
+            List<TimelineEvent> events = TimelineText.below(detail, conversation);
+            if (airy && !events.isEmpty() && !conversation.isEmpty()) {
+                lines.add(Line.from(Span.raw("")));
+            }
+            events.forEach(event -> {
+                heads.add(lines.size());
+                lines.add(eventLine(event, inner, now));
+            });
+        }
         if (last == conversation.size()) {
             after.ifPresent(value -> {
                 if (airy && !conversation.isEmpty()) {
@@ -2978,6 +3006,25 @@ public final class AppView {
 
     private static String comments(int count) {
         return plural(String.valueOf(count), "comment");
+    }
+
+    /**
+     * One event between the comments, on a line of its own under the entries' headings: its sign, who did it, what they
+     * did and when. What they did is cut first, so the age always shows.
+     */
+    private Line eventLine(TimelineEvent event, int inner, Instant now) {
+        List<Span> spans =
+                new ArrayList<>(List.of(Span.raw("  "), quiet(event.kind().sign() + " ")));
+        spans.add(Span.styled(event.actor(), referenceStyle()));
+        String age = " · " + ago(event.at(), now);
+        int room = inner - Line.from(spans).width() - CharWidth.of(age) - 1;
+        String words = " " + event.words();
+        if (CharWidth.of(words) > room) {
+            words = room <= 1 ? "" : CharWidth.truncateWithEllipsis(words, room, CharWidth.TruncatePosition.END);
+        }
+        spans.add(quiet(words));
+        spans.add(quiet(age));
+        return Line.from(spans);
     }
 
     /** The sign before Copilot's name. */
@@ -3635,7 +3682,8 @@ public final class AppView {
                         + BulkLabels.summary(Picking.ASSIGNEES, proposal.items(), proposal.labels()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
-            case HIDE_COMMENT,
+            case EDIT_COMMENT,
+                    HIDE_COMMENT,
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
                     REACT,
@@ -4371,15 +4419,17 @@ public final class AppView {
                 return withReaderLinks(KeyMap.DESCRIPTION_HINTS, reader, state.open(), width);
             }
             List<KeyMap.Hint> hints = reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
-            // H on a comment the user may not hide or delete is refused: the bar does not offer it
+            // H on a comment the user may not hide or delete is refused, and so is e on another person's comment:
+            // the bar does not offer them
             boolean manage = reader.comment().identified()
                     && PullPopup.Moderate.of(reader.comment()).isPresent();
+            boolean editable =
+                    PullPopup.Body.editable(reader.comment(), state.picker().login());
             return withReaderLinks(
-                    manage
-                            ? hints
-                            : hints.stream()
-                                    .filter(hint -> !hint.key().equals("H"))
-                                    .toList(),
+                    hints.stream()
+                            .filter(hint -> manage || !hint.key().equals("H"))
+                            .filter(hint -> editable || !hint.key().equals("e"))
+                            .toList(),
                     reader,
                     state.open(),
                     width);
@@ -4537,8 +4587,15 @@ public final class AppView {
         if (state.detailPopup().isPresent()) {
             return switch (state.detailPopup().get()) {
                 case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
-                case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
-                case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
+                case PullPopup.Body ignored ->
+                    state.completionOffer().filter(Completion.Offer::picking).isPresent()
+                            ? KeyMap.COMPLETION_HINTS
+                            : KeyMap.BODY_HINTS;
+                case PullPopup.Compose compose when compose.previewing() -> KeyMap.PREVIEW_HINTS;
+                case PullPopup.Compose ignored ->
+                    state.completionOffer().filter(Completion.Offer::picking).isPresent()
+                            ? KeyMap.COMPLETION_HINTS
+                            : KeyMap.COMMENT_COMPOSE_HINTS;
                 case PullPopup.ReviewCompose compose -> {
                     if (compose.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -5314,11 +5371,17 @@ public final class AppView {
                 .length(height - 2);
     }
 
-    private Element detailPopup(PullPopup popup, DetailScreen detail, AppState.OpenRepo open, int width, int height) {
+    private Element detailPopup(
+            PullPopup popup,
+            DetailScreen detail,
+            AppState.OpenRepo open,
+            Optional<Completion.Offer> offer,
+            int width,
+            int height) {
         return switch (popup) {
             case PullPopup.Title title -> titleDialog(title, detail, width);
-            case PullPopup.Body body -> bodyDialog(body, detail, width, height);
-            case PullPopup.Compose compose -> composeDialog(compose, detail, width, height);
+            case PullPopup.Body body -> bodyDialog(body, detail, offer, width, height);
+            case PullPopup.Compose compose -> composeDialog(compose, detail, open.textLinks(), offer, width, height);
             // Only a pull request has a diff to comment on
             case PullPopup.ReviewCompose compose -> reviewComposeDialog(compose, (PullScreen) detail, width, height);
             case PullPopup.Review review -> reviewDialog(review, (PullScreen) detail, width, height);
@@ -6019,16 +6082,21 @@ public final class AppView {
     /**
      * The description editor. The header says when the text differs from GitHub's.
      */
-    private Element bodyDialog(PullPopup.Body body, DetailScreen detail, int width, int height) {
+    private Element bodyDialog(
+            PullPopup.Body body, DetailScreen detail, Optional<Completion.Offer> offer, int width, int height) {
         TextEdit edit = body.edit();
         Line footer = body.discarding()
                 ? warningLine("Esc again drops your edits; ctrl+s keeps them")
                 : line(" ctrl+s done, then enter to save · enter new line · esc cancel", theme.label());
+        String what = body.comment()
+                .map(comment -> (comment.inline() ? " Your diff comment on #" : " Your comment on #") + detail.number())
+                .orElse(" Description of #" + detail.number());
         return textDialog(
-                " Edit description ",
-                " Description of #" + detail.number() + " · line " + (edit.row() + 1) + " of "
-                        + edit.lines().size() + (body.changed() ? " · edited" : ""),
+                body.comment().isPresent() ? " Edit comment " : " Edit description ",
+                what + " · line " + (edit.row() + 1) + " of " + edit.lines().size()
+                        + (body.changed() ? " · edited" : ""),
                 edit,
+                choiceLines(offer, body.completion(), width),
                 footer,
                 width,
                 height);
@@ -6038,7 +6106,13 @@ public final class AppView {
      * The comment composer, laid out as the description editor. A reply names whom it answers. The footer shows why
      * the comment was not posted, until the next key.
      */
-    private Element composeDialog(PullPopup.Compose compose, DetailScreen detail, int width, int height) {
+    private Element composeDialog(
+            PullPopup.Compose compose,
+            DetailScreen detail,
+            CommentText.Links links,
+            Optional<Completion.Offer> offer,
+            int width,
+            int height) {
         TextEdit edit = compose.edit();
         String what = compose.replyTo()
                 .map(author -> " Reply to " + author + " on #" + detail.number())
@@ -6050,16 +6124,95 @@ public final class AppView {
             footer = Line.from(
                     Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()),
                     Span.raw(detail.note().get().text()));
+        } else if (compose.previewing()) {
+            footer = line(" ctrl+p source · ctrl+s done, then enter to post", theme.label());
         } else {
-            footer = line(" ctrl+s done, then enter to post · enter new line · esc cancel", theme.label());
+            footer = line(" ctrl+s done, then enter to post · ctrl+p preview · esc cancel", theme.label());
+        }
+        if (compose.previewing()) {
+            return previewDialog(compose, what, links, footer, width, height);
         }
         return textDialog(
                 compose.replyTo().isPresent() ? " Reply " : " Comment ",
                 what + " · line " + (edit.row() + 1) + " of " + edit.lines().size() + " · Markdown",
                 edit,
+                choiceLines(offer, compose.completion(), width),
                 footer,
                 width,
                 height);
+    }
+
+    /**
+     * The comment as it will read once posted, laid out by {@link CommentText} as the conversation lays it out, from
+     * the row Ctrl+P and the arrows chose.
+     */
+    private Element previewDialog(
+            PullPopup.Compose compose, String what, CommentText.Links links, Line footer, int width, int height) {
+        List<CommentText.Row> rows = CommentText.layout(compose.edit().text(), readerTextWidth(width), links);
+        int visible = readerRows(height);
+        int start = Math.min(Math.max(0, compose.preview().orElse(0)), Math.max(0, rows.size() - visible));
+        int end = Math.min(rows.size(), start + visible);
+        String position = rows.size() > visible ? " · lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        List<Line> text = new ArrayList<>();
+        if (rows.isEmpty()) {
+            text.add(line(" Nothing to preview yet.", theme.label()));
+        }
+        for (CommentText.Row row : rows.subList(start, end)) {
+            text.add(indented(rowSpans(row)));
+        }
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(line(what + " · preview" + position, theme.label())));
+        elements.add(lines(text));
+        elements.add(lineElement(footer));
+        return dialog(compose.replyTo().isPresent() ? " Reply " : " Comment ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /**
+     * The mentions or references offered for the word under the cursor, at most {@link Completion#ROWS}, the chosen one
+     * reversed, with a rule above them. A list still read or unreadable says so.
+     */
+    private List<Line> choiceLines(Optional<Completion.Offer> offer, Completion completion, int width) {
+        if (offer.isEmpty()) {
+            return List.of();
+        }
+        int room = Math.max(1, bodyTextWidth(width));
+        List<Line> rows = new ArrayList<>();
+        rows.add(line(" " + "─".repeat(room), theme.label()));
+        List<Completion.Choice> choices = offer.get().choices();
+        int cursor = Math.min(completion.cursor(), Math.max(0, choices.size() - 1));
+        int start = windowStart(choices.size(), cursor, Completion.ROWS);
+        for (int index = start; index < Math.min(choices.size(), start + Completion.ROWS); index++) {
+            Completion.Choice choice = choices.get(index);
+            String label = choice.label();
+            String detail = fit(choice.detail(), Math.max(0, room - CharWidth.of(label) - 3))
+                    .stripTrailing();
+            if (index == cursor) {
+                rows.add(Line.from(
+                        Span.raw(" "),
+                        Span.styled(fit(label + "  " + detail, Math.max(1, room - 1)), theme.selected())));
+            } else {
+                rows.add(Line.from(
+                        Span.raw(" "),
+                        Span.styled(label, Style.EMPTY.bold()),
+                        Span.styled("  " + detail, theme.label())));
+            }
+        }
+        if (offer.get().failure().isPresent()) {
+            rows.add(Line.from(
+                    Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()),
+                    Span.raw(offer.get().failure().get())));
+        } else if (offer.get().reading()) {
+            rows.add(line(
+                    offer.get().word().sign() == '@'
+                            ? " Reading the assignable users…"
+                            : " Reading the issues and pull requests…",
+                    theme.label()));
+        }
+        return rows;
     }
 
     private Line warningLine(String message) {
@@ -6071,11 +6224,22 @@ public final class AppView {
      * view. Each line keeps its Markdown as typed.
      */
     private Element textDialog(String title, String header, TextEdit edit, Line footer, int width, int height) {
+        return textDialog(title, header, edit, List.of(), footer, width, height);
+    }
+
+    /** A multi-line editor with the mentions or references offered for the word typed under its text. */
+    private Element textDialog(
+            String title, String header, TextEdit edit, List<Line> choices, Line footer, int width, int height) {
         EditorRows editor = editorRows(edit, bodyTextWidth(width), true);
-        int visible = Math.max(1, readerRows(height) - 1);
+        // The choices take rows from the text, never all of them: the cursor's row stays in view
+        List<Line> offered = choices.subList(0, Math.min(choices.size(), Math.max(0, readerRows(height) - 2)));
+        int visible = Math.max(1, readerRows(height) - 1 - offered.size());
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(line(header, theme.label())));
         elements.add(lines(window(editor.rows(), editor.cursorRow(), visible)));
+        if (!offered.isEmpty()) {
+            elements.add(lines(offered, offered.size()));
+        }
         elements.add(lineElement(footer));
         return dialog(title, elements.toArray(Element[]::new))
                 .rounded()

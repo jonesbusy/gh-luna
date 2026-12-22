@@ -75,7 +75,7 @@ class WatchTest {
         Effect after = model.onPullActionDone(
                 new PullActionResult(run.requestId(), PullOperation.SUBSCRIBE, 42, true, "Subscribed to #42"));
         Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, after);
-        assertEquals(Set.of(PullScreen.Part.HEAD), load.parts());
+        assertEquals(Set.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), load.parts());
     }
 
     @Test
@@ -90,7 +90,7 @@ class WatchTest {
         Effect after = model.onIssueActionDone(
                 new PullActionResult(run.requestId(), PullOperation.UNSUBSCRIBE, 7, true, "Unsubscribed"));
         Effect.LoadIssue load = assertInstanceOf(Effect.LoadIssue.class, after);
-        assertEquals(Set.of(IssueScreen.Part.HEAD), load.parts());
+        assertEquals(Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS), load.parts());
     }
 
     @Test

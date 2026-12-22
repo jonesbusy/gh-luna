@@ -559,6 +559,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-assignees").start(() -> loadAssignees(load));
             case AppModel.Effect.LoadReviewers load ->
                 Thread.ofVirtual().name("gh-luna-reviewers").start(() -> loadReviewers(load));
+            case AppModel.Effect.LoadReferences load ->
+                Thread.ofVirtual().name("gh-luna-references").start(() -> loadReferences(load));
             case AppModel.Effect.LoadReactions load ->
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.ResolveReference resolve ->
@@ -1219,6 +1221,14 @@ public final class GhLunaApp extends ToolkitApp {
                     },
                     message -> () -> run(model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message)));
         }
+        if (parts.contains(PullScreen.Part.EVENTS)) {
+            part(
+                    () -> {
+                        var events = pulls.timeline(load.repo(), number);
+                        return () -> model.onPullEvents(id, number, events);
+                    },
+                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.EVENTS, message));
+        }
         if (parts.contains(PullScreen.Part.LINKED)) {
             part(
                     () -> {
@@ -1254,7 +1264,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** The issue and its comments, each on its own thread and reported as soon as it arrives. */
+    /** The issue, its comments and its timeline, each on its own thread and reported as soon as it arrives. */
     private void loadIssue(AppModel.Effect.LoadIssue load) {
         long id = load.requestId();
         int number = load.number();
@@ -1273,6 +1283,14 @@ public final class GhLunaApp extends ToolkitApp {
                         return () -> model.onIssueLinked(id, number, linked);
                     },
                     message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message));
+        }
+        if (load.parts().contains(IssueScreen.Part.EVENTS)) {
+            part(
+                    () -> {
+                        var events = pulls.timeline(load.repo(), number);
+                        return () -> model.onIssueEvents(id, number, events);
+                    },
+                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.EVENTS, message));
         }
         if (load.parts().contains(IssueScreen.Part.COMMENTS)) {
             part(
@@ -1543,6 +1561,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onAssigneesFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadReferences(AppModel.Effect.LoadReferences load) {
+        try {
+            List<WorkItem> items = work.references(load.repo());
+            post(() -> model.onReferences(load.requestId(), items));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReferencesFailure(load.requestId(), message));
         }
     }
 
@@ -2487,6 +2515,13 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.comment(repo, number, comment.body());
                 yield comment.replyTo().isPresent() ? "Replied on #" + number : "Commented on #" + number;
             }
+            case EDIT_COMMENT -> {
+                if (!(change.orElse(null) instanceof PullChange.EditComment target)) {
+                    throw new IllegalStateException("No comment chosen on #" + number);
+                }
+                pulls.editComment(repo, target.id(), target.inline(), target.body());
+                yield "Edited your comment on #" + number;
+            }
             case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> {
                 if (!(change.orElse(null) instanceof PullChange.Moderation target)) {
                     throw new IllegalStateException("No comment chosen on #" + number);
@@ -2574,6 +2609,8 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
                     case PullChange.Moderation ignored ->
                         throw new IllegalStateException("A hidden or deleted comment is not an edit");
+                    case PullChange.EditComment ignored ->
+                        throw new IllegalStateException("A comment's new text is not a title or description");
                     case PullChange.Reactions ignored -> throw new IllegalStateException("A reaction is not an edit");
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                     case PullChange.CopilotReview ignored ->
@@ -2798,6 +2835,7 @@ public final class GhLunaApp extends ToolkitApp {
                         RENAME,
                         RELABEL,
                         EDIT_BODY,
+                        EDIT_COMMENT,
                         COMMENT,
                         HIDE_COMMENT,
                         UNHIDE_COMMENT,

@@ -97,7 +97,7 @@ class PullLoadingTest {
 
         List<Effect.LoadPull> loads = all(after, Effect.LoadPull.class);
         assertEquals(1, loads.size());
-        assertEquals(Set.of(Part.HEAD), loads.get(0).parts());
+        assertEquals(Set.of(Part.HEAD, Part.EVENTS), loads.get(0).parts());
         assertTrue(all(after, Effect.LoadRepo.class).isEmpty(), "the repository did not change");
         assertTrue(all(after, Effect.LoadWork.class).isEmpty(), "the lists did not change");
 
@@ -116,7 +116,7 @@ class PullLoadingTest {
                 new PullActionResult(run.requestId(), PullOperation.APPROVE, 42, true, "Approved #42"));
 
         assertEquals(
-                EnumSet.of(Part.HEAD, Part.REVIEWS),
+                EnumSet.of(Part.HEAD, Part.REVIEWS, Part.EVENTS),
                 all(after, Effect.LoadPull.class).get(0).parts());
     }
 
@@ -129,7 +129,9 @@ class PullLoadingTest {
         Effect after = model.onPullActionDone(
                 new PullActionResult(run.requestId(), PullOperation.MERGE, 42, true, "Merged #42"));
 
-        assertEquals(Set.of(Part.HEAD), all(after, Effect.LoadPull.class).get(0).parts());
+        assertEquals(
+                Set.of(Part.HEAD, Part.EVENTS),
+                all(after, Effect.LoadPull.class).get(0).parts());
         assertEquals(1, all(after, Effect.LoadWork.class).size());
         assertTrue(all(after, Effect.LoadRepo.class).isEmpty());
     }

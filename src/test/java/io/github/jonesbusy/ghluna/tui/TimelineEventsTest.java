@@ -1,0 +1,132 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
+import io.github.jonesbusy.ghluna.github.TimelineEvent.Kind;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** The timeline's events between the comments: read with the item, placed by time, never under the cursor. */
+class TimelineEventsTest {
+
+    private static final List<Comment> COMMENTS = List.of(
+            PullFixtures.comment("carol", "Fixed on main, please check.", "2026-12-11T15:00:00Z"),
+            PullFixtures.comment("alice", "Same here on Linux.", "2026-12-10T14:00:00Z"));
+
+    /** Newest first, as the client gives them: one after each comment, one between them, one before both. */
+    private static final List<TimelineEvent> EVENTS = List.of(
+            event(Kind.CLOSE, "2026-12-11T16:00:00Z", "carol", "closed this as completed"),
+            event(Kind.REFERENCE, "2026-12-11T14:00:00Z", "carol", "referenced this in commit 0123abc"),
+            event(Kind.ASSIGN, "2026-12-11T09:00:00Z", "bob", "assigned carol"),
+            event(Kind.LABEL, "2026-12-10T13:30:00Z", "bob", "labelled bug, crash"));
+
+    private static TimelineEvent event(Kind kind, String at, String actor, String words) {
+        return new TimelineEvent(kind, Instant.parse(at), actor, words);
+    }
+
+    private static AppModel withEvents() {
+        AppModel model = IssueFixtures.opening();
+        long id = IssueFixtures.request(model);
+        model.onIssueHead(id, IssueFixtures.open());
+        model.onIssueComments(id, 7, COMMENTS);
+        model.onIssueLinked(id, 7, List.of());
+        model.onIssueEvents(id, 7, EVENTS);
+        return model;
+    }
+
+    private static IssueScreen issue(AppModel model) {
+        return model.state().open().work().issue().orElseThrow();
+    }
+
+    @Test
+    void openingAnIssueOrAPullRequestReadsItsTimeline() {
+        AppModel model = IssueFixtures.opening();
+        IssueScreen issue = issue(model);
+        assertTrue(issue.loading(IssueScreen.Part.EVENTS));
+
+        AppModel pull = PullFixtures.openingPull(PullFixtures.clean());
+        assertTrue(pull.state().open().work().pull().orElseThrow().loading(PullScreen.Part.EVENTS));
+    }
+
+    @Test
+    void eachEventGoesBetweenTheCommentsItHappenedBetween() {
+        IssueScreen issue = issue(withEvents());
+        List<Comment> rows = issue.conversation();
+
+        assertEquals(List.of(), TimelineText.above(issue, rows, 0), "nothing above the description");
+        assertEquals(List.of(EVENTS.get(0)), TimelineText.above(issue, rows, 1), "after the newest comment");
+        assertEquals(EVENTS.subList(1, 3), TimelineText.above(issue, rows, 2), "between the two comments");
+        assertEquals(List.of(EVENTS.get(3)), TimelineText.below(issue, rows), "before the oldest comment");
+    }
+
+    @Test
+    void theCursorMovesOverTheCommentsOnly() {
+        AppModel model = withEvents();
+        assertEquals(3, issue(model).conversation().size());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(2, issue(model).clampedCursor(), "the last comment, not an event");
+    }
+
+    @Test
+    void anAnswerForAnOlderReadIsDropped() {
+        AppModel model = IssueFixtures.opening();
+        long old = IssueFixtures.request(model);
+        model.onIssueHead(old, IssueFixtures.open());
+        model.onIssueComments(old, 7, COMMENTS);
+        model.onIssueLinked(old, 7, List.of());
+        model.onIssueEvents(old, 7, List.of());
+        Effect.LoadIssue reload = assertInstanceOf(Effect.LoadIssue.class, model.update(Command.REFRESH));
+        assertTrue(reload.parts().contains(IssueScreen.Part.EVENTS));
+
+        model.onIssueEvents(old, 7, EVENTS);
+        assertEquals(List.of(), issue(model).events().orElseThrow(), "the older read's answer is ignored");
+        model.onIssueEvents(reload.requestId(), 7, EVENTS);
+        assertEquals(EVENTS, issue(model).events().orElseThrow());
+    }
+
+    @Test
+    void aPullRequestReadsItsTimelineAgainWithItsHead() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, model.update(Command.REFRESH));
+        assertTrue(reload.parts().contains(PullScreen.Part.EVENTS));
+        model.onPullEvents(reload.requestId(), 42, EVENTS);
+        assertEquals(
+                EVENTS,
+                model.state().open().work().pull().orElseThrow().events().orElseThrow());
+    }
+
+    @Test
+    void aTimelineThatCannotBeReadIsSaidAndTheCommentsStay() throws IOException {
+        AppModel model = IssueFixtures.opening();
+        long id = IssueFixtures.request(model);
+        model.onIssueHead(id, IssueFixtures.open());
+        model.onIssueComments(id, 7, COMMENTS);
+        model.onIssueLinked(id, 7, List.of());
+        model.onIssueFailure(id, 7, IssueScreen.Part.EVENTS, "Server Error");
+
+        assertEquals(2, issue(model).comments().orElseThrow().size());
+        String frame = Frames.toPlainText(Frames.render(
+                new AppView(Theme.MONO, "1.2.3", Clock.fixed(TestClock.NOW, ZoneOffset.UTC))
+                        .render(model.state(), 80, 30),
+                80,
+                30));
+        assertTrue(frame.contains("Cannot read the timeline: Server Error"), frame);
+    }
+
+    @Test
+    void issueWithEventsBetweenComments80x30() throws IOException {
+        ScreensGoldenTest.assertGolden("issue-timeline-80x30.txt", withEvents(), 80, 30);
+    }
+}

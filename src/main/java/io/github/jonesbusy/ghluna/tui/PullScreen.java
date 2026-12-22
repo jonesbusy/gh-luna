@@ -8,6 +8,7 @@ import io.github.jonesbusy.ghluna.github.PullDetail.Checks;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import java.util.Set;
  * @param back the pull request or issue J left for this one: Esc goes back to it
  * @param mentions the pull requests and issues the conversation mentions
  * @param left the repository J left for this one, with its screen: Esc goes back to it
+ * @param events what happened between the comments: labels, assignees, references, closes, renames, pushes
  * @param pending the line comments of the user's review, kept here until {@code w} submits them with it
  */
 public record PullScreen(
@@ -54,7 +56,8 @@ public record PullScreen(
         Optional<DetailScreen> back,
         List<PendingComment> pending,
         Mentions mentions,
-        Optional<AppState.OpenRepo> left)
+        Optional<AppState.OpenRepo> left,
+        Optional<List<TimelineEvent>> events)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. The checks need the head commit, so they follow the head. */
@@ -63,7 +66,8 @@ public record PullScreen(
         REVIEWS,
         COMMENTS,
         CHECKS,
-        LINKED;
+        LINKED,
+        EVENTS;
 
         public static Set<Part> all() {
             return EnumSet.allOf(Part.class);
@@ -73,6 +77,7 @@ public record PullScreen(
     public PullScreen {
         reviews = reviews.map(List::copyOf);
         comments = comments.map(List::copyOf);
+        events = events.map(List::copyOf);
         linked = linked.map(Linked::openFirst);
         pending = List.copyOf(pending);
         failures = Map.copyOf(failures);
@@ -99,6 +104,7 @@ public record PullScreen(
                 Optional.empty(),
                 List.of(),
                 Mentions.NONE,
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -114,6 +120,11 @@ public record PullScreen(
     /** Why the pull request itself could not be read: the screen has nothing to show then. */
     public Optional<String> failure() {
         return failure(Part.HEAD);
+    }
+
+    @Override
+    public Optional<String> eventsFailure() {
+        return failure(Part.EVENTS);
     }
 
     public Optional<String> failure(Part part) {
@@ -145,7 +156,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public PullScreen withPending(List<PendingComment> value) {
@@ -168,7 +180,8 @@ public record PullScreen(
                 back,
                 value,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     /** Whether GitHub has been asked for the part and has not answered yet. What was shown before stays meanwhile. */
@@ -218,7 +231,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -262,7 +276,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public PullScreen withReviews(long requestId, List<Review> value) {
@@ -288,7 +303,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
@@ -315,7 +331,35 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
+    }
+
+    public PullScreen withEvents(long requestId, List<TimelineEvent> value) {
+        if (!awaits(Part.EVENTS, requestId)) {
+            return this;
+        }
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                cleared(Part.EVENTS),
+                done(Part.EVENTS, loading),
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                back,
+                pending,
+                mentions,
+                left,
+                Optional.of(value));
     }
 
     public PullScreen withChecks(long requestId, Checks value) {
@@ -341,7 +385,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     /** Every part at once, as one answer to {@code requestId}. A detail carries no link: it closes no issue. */
@@ -350,7 +395,8 @@ public record PullScreen(
                 .withReviews(requestId, value.reviews())
                 .withComments(requestId, value.comments())
                 .withChecks(requestId, value.checks())
-                .withLinked(requestId, List.of());
+                .withLinked(requestId, List.of())
+                .withEvents(requestId, List.of());
     }
 
     /** A part could not be read. What was shown before stays, with the reason next to it. */
@@ -377,7 +423,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -401,7 +448,8 @@ public record PullScreen(
                 value,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public PullScreen withFailure(long requestId, Part part, String message) {
@@ -429,7 +477,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -453,7 +502,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
@@ -476,7 +526,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
@@ -499,7 +550,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public PullScreen withNote(Optional<Note> value) {
@@ -522,7 +574,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public PullScreen withPopup(Optional<PullPopup> value) {
@@ -545,7 +598,8 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     /**
@@ -651,7 +705,8 @@ public record PullScreen(
                 back,
                 pending,
                 value,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -683,6 +738,7 @@ public record PullScreen(
                 back,
                 pending,
                 mentions,
-                value);
+                value,
+                events);
     }
 }

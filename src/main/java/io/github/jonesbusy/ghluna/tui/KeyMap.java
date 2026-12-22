@@ -106,6 +106,13 @@ public final class KeyMap {
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
 
+    /** A mention or a reference typed in the comment composer or the description editor, with choices offered. */
+    public static final List<Hint> COMPLETION_HINTS = List.of(
+            new Hint("enter", "pick"),
+            new Hint("↑↓", "choose"),
+            new Hint("ctrl+s", "done"),
+            new Hint("esc", "close list"));
+
     /** The review comment composer where Tab sends the comment to the review, or back to posting it on its own. */
     public static final List<Hint> REVIEW_COMPOSE_HINTS = List.of(
             new Hint("ctrl+s", "done"),
@@ -128,6 +135,21 @@ public final class KeyMap {
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
 
+    /** The comment composer on a pull request or an issue, where Ctrl+P previews the comment. */
+    public static final List<Hint> COMMENT_COMPOSE_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("ctrl+p", "preview"),
+            new Hint("enter", "new line"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "cancel"));
+
+    /** The comment composer showing the laid-out comment: Ctrl+P or Esc goes back to the source. */
+    public static final List<Hint> PREVIEW_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("ctrl+p", "source"),
+            new Hint("↑↓", "scroll"),
+            new Hint("esc", "source"));
+
     /** The reader on a description: e edits it, R replies to it. */
     public static final List<Hint> DESCRIPTION_HINTS = List.of(
             new Hint("↑↓", "scroll"),
@@ -140,11 +162,12 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * The reader on a conversation comment: R replies to it, H hides or deletes it, c comments. A diff comment is
-     * answered on GitHub.
+     * The reader on a conversation comment: e edits the user's own, R replies to it, H hides or deletes it, c
+     * comments. A diff comment is answered on GitHub.
      */
     public static final List<Hint> COMMENT_HINTS = List.of(
             new Hint("↑↓", "scroll"),
+            new Hint("e", "edit"),
             new Hint("R", "reply"),
             new Hint("c", "comment"),
             new Hint("H", "manage"),
@@ -153,9 +176,13 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The reader on a diff comment: it is answered on GitHub, but H still hides or deletes it, and c comments. */
+    /**
+     * The reader on a diff comment: it is answered on GitHub, but e still edits the user's own, H hides or deletes it,
+     * and c comments.
+     */
     public static final List<Hint> DIFF_COMMENT_HINTS = List.of(
             new Hint("↑↓", "scroll"),
+            new Hint("e", "edit"),
             new Hint("c", "comment"),
             new Hint("H", "manage"),
             new Hint("+", "react"),
@@ -1608,6 +1635,9 @@ public final class KeyMap {
         if (mode == Mode.EDIT) {
             if (event.hasCtrl() && event.isCharIgnoreCase('s')) {
                 return Command.SAVE;
+            }
+            if (event.hasCtrl() && event.isCharIgnoreCase('p')) {
+                return Command.PREVIEW;
             }
             if (event.isKey(KeyCode.PAGE_UP)) {
                 return Command.PAGE_UP;

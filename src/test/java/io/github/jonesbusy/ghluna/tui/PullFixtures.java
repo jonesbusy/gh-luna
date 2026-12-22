@@ -145,6 +145,7 @@ final class PullFixtures {
         model.onPullComments(id, 42, List.of());
         model.onPullChecks(id, 42, PullDetail.Checks.none());
         model.onPullLinked(id, 42, links);
+        model.onPullEvents(id, 42, List.of());
         return model;
     }
 

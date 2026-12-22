@@ -231,6 +231,16 @@ public class PullClient {
     }
 
     /**
+     * Blocking. The events between the comments of a pull request or an issue, newest first, from its whole timeline:
+     * read as the comments are, pages side by side, up to {@link #COMMENTS_PAGES}.
+     */
+    public List<TimelineEvent> timeline(RepoRef repo, int number) throws IOException {
+        JsonNode nodes = http.every(
+                "/repos/" + repo.fullName() + "/issues/" + number + "/timeline", COMMENTS_LIMIT, COMMENTS_PAGES);
+        return Timeline.events(nodes, repo.fullName());
+    }
+
+    /**
      * Blocking. Closes the issue as completed or as not planned. GitHub accepts it on a closed issue too, and only the
      * reason changes then.
      */
@@ -2217,6 +2227,22 @@ public class PullClient {
                     clientMutationId
                   }
                 }""", Map.of("id", requireNodeId(nodeId)));
+    }
+
+    /**
+     * Blocking. Replaces the text of one comment: in the conversation, or on the diff when {@code inline}. GitHub lets
+     * only its author do so.
+     */
+    public void editComment(RepoRef repo, long id, boolean inline, String text) throws IOException {
+        if (id <= 0) {
+            throw new IllegalArgumentException("The comment has no id");
+        }
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        send("PATCH", "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id, body);
     }
 
     /**

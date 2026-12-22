@@ -45,6 +45,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -261,6 +262,12 @@ public final class AppModel {
          * with the pull request's {@code author}, whom the picker leaves out.
          */
         record LoadReviewers(long requestId, RepoRef repo, String author) implements Effect {}
+
+        /**
+         * The repository's most recently updated issues and pull requests, for the references offered while a comment
+         * or a description is written, reported through {@link #onReferences}. Read-only.
+         */
+        record LoadReferences(long requestId, RepoRef repo) implements Effect {}
 
         /**
          * The reactions on the description of #{@code number}, or on the comment {@code commentNodeId}, reported
@@ -1477,7 +1484,7 @@ public final class AppModel {
             case SORT -> sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE -> Effect.NONE;
+            case DELETE, SAVE, PREVIEW -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -1609,8 +1616,12 @@ public final class AppModel {
                         .map(this::openReference)
                         .orElseGet(() -> setReader(Optional.empty()));
             case CLOSE_OVERLAY -> setReader(Optional.empty());
-            // e on the description edits it: the reader closes, the editor opens on the same text
-            case EDIT_TITLE -> reader.description() && popupAllowed() ? openBodyEditor() : Effect.NONE;
+            // e on the description, or on the user's own comment, edits it: the reader closes, the editor opens on
+            // the same text
+            case EDIT_TITLE ->
+                !popupAllowed()
+                        ? Effect.NONE
+                        : reader.description() ? openBodyEditor() : openCommentEditor(reader.comment());
             case CHANGE_SCOPE -> popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
             case REPLY -> popupAllowed() ? openReply(Optional.of(reader.comment())) : Effect.NONE;
             case MODERATE ->
@@ -1960,6 +1971,39 @@ public final class AppModel {
     }
 
     /**
+     * The editor of one of the user's own comments, filled with the text GitHub has. Another person's comment, and a
+     * review's text, which GitHub edits as a review, are refused with the reason.
+     */
+    private Effect openCommentEditor(Comment comment) {
+        if (detailBusy(state.open())) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = !mine(comment)
+                ? Optional.of("You can edit only your own comments")
+                : comment.id() <= 0
+                        ? Optional.of(
+                                comment.nodeId().isBlank()
+                                        ? "GitHub gave no id for this comment: refresh with r"
+                                        : "A review's text is not edited as a comment: do it on GitHub")
+                        : Optional.empty();
+        if (refusal.isPresent()) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        setReader(Optional.empty());
+        return openEditor(ignored -> {
+            updateDetail(detail -> detail.withPopup(Optional.of(PullPopup.Body.editing(comment))));
+            return Effect.NONE;
+        });
+    }
+
+    /** Whether the signed-in user wrote {@code comment}: unknown before the login is read, so never. */
+    private boolean mine(Comment comment) {
+        return state.picker().login().filter(comment.author()::equalsIgnoreCase).isPresent();
+    }
+
+    /**
      * Pasted text goes into the open editor, a title staying on one line, or into the filter or the scope typed, on one
      * line. The name typed to confirm a deletion must be typed: a paste there is ignored, as it is everywhere else.
      */
@@ -1998,8 +2042,9 @@ public final class AppModel {
         }
         return switch (state.detailPopup().orElse(null)) {
             case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
-            case PullPopup.Body body ->
-                setPopup(Optional.of(body.with(body.edit().typed(text))));
+            case PullPopup.Body body -> bodyEdited(body.with(body.edit().typed(text)));
+            // The preview is read-only: Ctrl+P or Esc goes back to the source first
+            case PullPopup.Compose compose when compose.previewing() -> Effect.NONE;
             case PullPopup.Compose compose -> typing(compose.with(compose.edit().typed(text)));
             case PullPopup.ReviewCompose compose
             when compose.writing() ->
@@ -2069,6 +2114,21 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = body.edit();
+        Optional<Effect> picked = completionKey(
+                edit,
+                body.completion(),
+                command,
+                (text, completion) -> body.with(text).withCompletion(completion),
+                this::bodyEdited);
+        if (picked.isPresent()) {
+            return picked.get();
+        }
+        Effect effect = bodyKey(body, command, width, page);
+        return effect == Effect.NONE ? readCompletion() : effect;
+    }
+
+    private Effect bodyKey(PullPopup.Body body, Command command, int width, int page) {
+        TextEdit edit = body.edit();
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setPopup(Optional.of(body.with(edit.up(width))));
@@ -2082,7 +2142,15 @@ public final class AppModel {
             case BACKSPACE -> setPopup(Optional.of(body.with(edit.backspace())));
             case DELETE -> setPopup(Optional.of(body.with(edit.delete())));
             case OPEN -> setPopup(Optional.of(body.with(edit.newline())));
-            case SAVE -> finishEdit(body.change(), PullOperation.EDIT_BODY, "The description is unchanged");
+            case SAVE ->
+                finishEdit(
+                        body.change(),
+                        body.operation(),
+                        body.comment().isEmpty()
+                                ? "The description is unchanged"
+                                : body.edit().text().isBlank()
+                                        ? "A comment cannot be blank: delete it with H"
+                                        : "The comment is unchanged");
             case CLOSE_OVERLAY ->
                 body.changed() && !body.discarding()
                         ? setPopup(Optional.of(body.askingToDiscard()))
@@ -2096,9 +2164,21 @@ public final class AppModel {
      * with unsent text asks first.
      */
     private Effect composeCommand(PullPopup.Compose compose, Command command) {
+        if (compose.previewing()) {
+            return previewCommand(compose, command);
+        }
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
+        Optional<Effect> picked = completionKey(
+                edit,
+                compose.completion(),
+                command,
+                (text, completion) -> compose.with(text).withCompletion(completion),
+                popup -> typing((PullPopup.Compose) popup));
+        if (picked.isPresent()) {
+            return picked.get();
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> typing(compose.with(edit.up(width)));
@@ -2112,14 +2192,8 @@ public final class AppModel {
             case BACKSPACE -> typing(compose.with(edit.backspace()));
             case DELETE -> typing(compose.with(edit.delete()));
             case OPEN -> typing(compose.with(edit.newline()));
-            case SAVE -> {
-                // Nothing to post keeps the composer open, so the reason shows beside the text it is about
-                if (compose.change().isEmpty()) {
-                    updateDetail(detail -> detail.withNote(Optional.of(new Note(false, compose.nothingToPost()))));
-                    yield Effect.NONE;
-                }
-                yield proposeDetail(PullOperation.COMMENT);
-            }
+            case PREVIEW -> setPopup(Optional.of(compose.previewToggled()));
+            case SAVE -> proposeComment(compose);
             case CLOSE_OVERLAY ->
                 compose.changed() && !compose.discarding()
                         ? setPopup(Optional.of(compose.askingToDiscard()))
@@ -2128,10 +2202,145 @@ public final class AppModel {
         };
     }
 
+    /**
+     * The composer showing the comment laid out as the conversation shows it: the arrows scroll, Ctrl+S proposes it as
+     * from the source, and Ctrl+P or Esc goes back to the source.
+     */
+    private Effect previewCommand(PullPopup.Compose compose, Command command) {
+        int visible = AppView.readerRows(height);
+        int last = CommentText.layout(
+                                compose.edit().text(),
+                                AppView.readerTextWidth(width),
+                                state.open().textLinks())
+                        .size()
+                - visible;
+        OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
+        if (moved.isPresent()) {
+            return setPopup(Optional.of(compose.previewAt(compose.preview().orElse(0) + moved.getAsInt(), last)));
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case PREVIEW, CLOSE_OVERLAY -> setPopup(Optional.of(compose.previewToggled()));
+            case SAVE -> proposeComment(compose);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Ctrl+S in the composer: nothing to post keeps it open, so the reason shows beside the text it is about. */
+    private Effect proposeComment(PullPopup.Compose compose) {
+        if (compose.change().isEmpty()) {
+            updateDetail(detail -> detail.withNote(Optional.of(new Note(false, compose.nothingToPost()))));
+            return Effect.NONE;
+        }
+        return proposeDetail(PullOperation.COMMENT);
+    }
+
     /** An edit in the composer: the reason an earlier Ctrl+S gave goes, since the text changed. */
     private Effect typing(PullPopup.Compose compose) {
         updateDetail(detail -> detail.withPopup(Optional.of(compose)).withNote(Optional.empty()));
-        return Effect.NONE;
+        return readCompletion();
+    }
+
+    /** An edit in the description editor. */
+    private Effect bodyEdited(PullPopup body) {
+        setPopup(Optional.of(body));
+        return readCompletion();
+    }
+
+    /**
+     * The keys the offered mentions or references take while a word is typed: the arrows choose, Enter or Tab puts the
+     * choice in place of the word, and Esc closes the choices, leaving the editor open. Empty for the editor's own keys.
+     */
+    private Optional<Effect> completionKey(
+            TextEdit edit,
+            Completion completion,
+            Command command,
+            BiFunction<TextEdit, Completion, PullPopup> rebuild,
+            Function<PullPopup, Effect> apply) {
+        Optional<Completion.Offer> shown = state.completionOffer();
+        if (shown.isEmpty()) {
+            return Optional.empty();
+        }
+        Completion.Offer offer = shown.get();
+        int size = offer.choices().size();
+        return switch (command) {
+            case MOVE_UP, MOVE_DOWN ->
+                offer.picking()
+                        ? Optional.of(setPopup(Optional.of(
+                                rebuild.apply(edit, completion.moved(command == Command.MOVE_UP ? -1 : 1, size)))))
+                        : Optional.empty();
+            case OPEN, NEXT_TAB -> {
+                if (!offer.picking()) {
+                    yield Optional.empty();
+                }
+                Completion.Choice choice = offer.choices().get(Math.min(completion.cursor(), size - 1));
+                yield Optional.of(apply.apply(
+                        rebuild.apply(Completion.accepted(edit, offer.word(), choice), completion.edited())));
+            }
+            case CLOSE_OVERLAY ->
+                Optional.of(setPopup(Optional.of(rebuild.apply(edit, completion.dismissing(offer.word())))));
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * Asks for the list a mention or a reference needs, the first time its sign is typed in the editor: the assignable
+     * users for {@code @}, the issues and pull requests for {@code #}. Each is read once per editor.
+     */
+    private Effect readCompletion() {
+        if (state.open() == null) {
+            return Effect.NONE;
+        }
+        PullPopup popup = state.detailPopup().orElse(null);
+        TextEdit edit;
+        Completion completion;
+        if (popup instanceof PullPopup.Compose compose) {
+            edit = compose.edit();
+            completion = compose.completion();
+        } else if (popup instanceof PullPopup.Body body) {
+            edit = body.edit();
+            completion = body.completion();
+        } else {
+            return Effect.NONE;
+        }
+        Optional<Completion.Word> word = completion.active(edit).filter(completion::unread);
+        if (word.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        boolean mention = word.get().sign() == '@';
+        Completion asking = mention ? completion.askingPeople(id) : completion.askingItems(id);
+        setPopup(Optional.of(
+                popup instanceof PullPopup.Compose compose
+                        ? compose.withCompletion(asking)
+                        : ((PullPopup.Body) popup).withCompletion(asking)));
+        RepoRef repo = state.open().repo();
+        return mention ? new Effect.LoadAssignees(id, repo) : new Effect.LoadReferences(id, repo);
+    }
+
+    /** Applies a change to the completion of the editor that {@code asked} for it, if it is still open. */
+    private void updateCompletion(Predicate<Completion> asked, UnaryOperator<Completion> change) {
+        if (state.open() == null) {
+            return;
+        }
+        PullPopup popup =
+                state.open().work().detail().flatMap(DetailScreen::popup).orElse(null);
+        if (popup instanceof PullPopup.Compose compose && asked.test(compose.completion())) {
+            setPopup(Optional.of(compose.withCompletion(change.apply(compose.completion()))));
+        } else if (popup instanceof PullPopup.Body body && asked.test(body.completion())) {
+            setPopup(Optional.of(body.withCompletion(change.apply(body.completion()))));
+        }
+    }
+
+    /** The issues and pull requests offered after {@code #}, for the editor that asked for them. */
+    public void onReferences(long requestId, List<WorkItem> items) {
+        updateCompletion(completion -> completion.itemsId() == requestId, c -> c.withItems(items));
+    }
+
+    public void onReferencesFailure(long requestId, String message) {
+        updateCompletion(
+                completion -> completion.itemsId() == requestId,
+                c -> c.withFailure("Cannot read the issues and pull requests: " + message));
     }
 
     /**
@@ -3934,6 +4143,7 @@ public final class AppModel {
     public void onAssignees(long requestId, List<String> logins) {
         updateLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
         updateBulkLabels(requestId, picker -> picker.withAvailable(logins, Map.of()));
+        updateCompletion(completion -> completion.peopleId() == requestId, c -> c.withPeople(logins));
     }
 
     /**
@@ -3957,6 +4167,9 @@ public final class AppModel {
     public void onAssigneesFailure(long requestId, String message) {
         updateLabels(requestId, picker -> picker.withFailure("Cannot read the assignable users: " + message));
         updateBulkLabels(requestId, picker -> picker.withFailure("Cannot read the assignable users: " + message));
+        updateCompletion(
+                completion -> completion.peopleId() == requestId,
+                c -> c.withFailure("Cannot read the assignable users: " + message));
     }
 
     public void onLabelsFailure(long requestId, String message) {
@@ -6173,11 +6386,25 @@ public final class AppModel {
         return loadPull(parts, id, Duration.ZERO);
     }
 
-    private Effect loadPull(Set<PullScreen.Part> parts, long id, Duration delay) {
+    private Effect loadPull(Set<PullScreen.Part> asked, long id, Duration delay) {
+        Set<PullScreen.Part> parts = withEvents(asked, PullScreen.Part.HEAD, PullScreen.Part.EVENTS);
         updatePull(pull -> pull.requesting(parts, id));
         PullScreen pull = state.open().work().pull().orElseThrow();
         return new Effect.LoadPull(
                 id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha), delay);
+    }
+
+    /**
+     * The parts asked, with the timeline when the head is among them: whatever changed the head (a label, an assignee,
+     * a close, a rename, a push) is also an event between the comments.
+     */
+    private static <P extends Enum<P>> Set<P> withEvents(Set<P> asked, P head, P events) {
+        if (!asked.contains(head) || asked.contains(events)) {
+            return asked;
+        }
+        Set<P> parts = EnumSet.copyOf(asked);
+        parts.add(events);
+        return parts;
     }
 
     /** Reads the checks again once GitHub has had time to start the runs just approved or asked for. */
@@ -10020,6 +10247,10 @@ public final class AppModel {
         updatePullPart(number, pull -> pull.withChecks(requestId, checks));
     }
 
+    public void onPullEvents(long requestId, int number, List<TimelineEvent> events) {
+        updatePullPart(number, pull -> pull.withEvents(requestId, events));
+    }
+
     /** The pull request itself could not be read. */
     public void onPullFailure(long requestId, int number, String message) {
         onPullFailure(requestId, number, PullScreen.Part.HEAD, message);
@@ -10061,7 +10292,8 @@ public final class AppModel {
             // The head lists who is asked to review
             case REQUEST_REVIEWS -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
-            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
+            case EDIT_COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
+                loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE, WITHDRAW_REVIEW -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
@@ -10148,6 +10380,7 @@ public final class AppModel {
                     RENAME,
                     RELABEL,
                     EDIT_BODY,
+                    EDIT_COMMENT,
                     COMMENT,
                     HIDE_COMMENT,
                     UNHIDE_COMMENT,
@@ -10241,7 +10474,8 @@ public final class AppModel {
         return issueOpen() ? loadIssue(parts, nextId()) : Effect.NONE;
     }
 
-    private Effect loadIssue(Set<IssueScreen.Part> parts, long id) {
+    private Effect loadIssue(Set<IssueScreen.Part> asked, long id) {
+        Set<IssueScreen.Part> parts = withEvents(asked, IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS);
         updateIssue(issue -> issue.requesting(parts, id));
         IssueScreen issue = state.open().work().issue().orElseThrow();
         return new Effect.LoadIssue(id, state.open().repo(), issue.number(), parts);
@@ -10317,6 +10551,10 @@ public final class AppModel {
         return askMentions();
     }
 
+    public void onIssueEvents(long requestId, int number, List<TimelineEvent> events) {
+        updateIssuePart(number, issue -> issue.withEvents(requestId, events));
+    }
+
     public Effect onIssueComments(long requestId, int number, List<Comment> comments) {
         updateIssuePart(number, issue ->
                 (IssueScreen) onSameComment(requestId, issue, issue.withComments(requestId, comments)));
@@ -10369,7 +10607,7 @@ public final class AppModel {
         if (result.ok() && result.operation() == PullOperation.COMMENT) {
             return postedCommentRead(loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS)));
         }
-        if (result.ok() && result.operation().moderates()) {
+        if (result.ok() && (result.operation().moderates() || result.operation() == PullOperation.EDIT_COMMENT)) {
             return loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS));
         }
         if (result.ok() && result.operation() == PullOperation.REACT) {

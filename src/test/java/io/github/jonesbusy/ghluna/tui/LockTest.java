@@ -72,7 +72,7 @@ class LockTest {
         Effect after =
                 model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.LOCK, 42, true, "Locked"));
         Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, after);
-        assertEquals(java.util.Set.of(PullScreen.Part.HEAD), load.parts());
+        assertEquals(java.util.Set.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), load.parts());
     }
 
     @Test
@@ -104,7 +104,7 @@ class LockTest {
         Effect after =
                 model.onIssueActionDone(new PullActionResult(run.requestId(), PullOperation.LOCK, 7, true, "Locked"));
         Effect.LoadIssue load = assertInstanceOf(Effect.LoadIssue.class, after);
-        assertEquals(java.util.Set.of(IssueScreen.Part.HEAD), load.parts());
+        assertEquals(java.util.Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS), load.parts());
     }
 
     @Test

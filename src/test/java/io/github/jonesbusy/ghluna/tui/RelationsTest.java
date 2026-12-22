@@ -66,6 +66,7 @@ class RelationsTest {
         model.onIssueHead(request, IssueFixtures.open());
         model.onIssueComments(request, 7, List.of());
         model.onIssueLinked(request, 7, links);
+        model.onIssueEvents(request, 7, List.of());
         return model;
     }
 
@@ -295,7 +296,7 @@ class RelationsTest {
         Effect.LoadIssue load = assertInstanceOf(
                 Effect.LoadIssue.class,
                 assertInstanceOf(Effect.Batch.class, after).effects().getFirst());
-        assertEquals(Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.LINKED), load.parts());
+        assertEquals(Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS, IssueScreen.Part.LINKED), load.parts());
         assertEquals(Optional.empty(), popup(model).change());
     }
 

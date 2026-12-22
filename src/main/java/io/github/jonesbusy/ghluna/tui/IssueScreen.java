@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.Set;
  * @param back the pull request or issue J left for this one: Esc goes back to it
  * @param mentions the pull requests and issues the conversation mentions
  * @param left the repository J left for this one, with its screen: Esc goes back to it
+ * @param events what happened between the comments: labels, assignees, references, closes, renames, pushes
  */
 public record IssueScreen(
         int number,
@@ -46,14 +48,16 @@ public record IssueScreen(
         Optional<List<Linked>> linked,
         Optional<DetailScreen> back,
         Mentions mentions,
-        Optional<AppState.OpenRepo> left)
+        Optional<AppState.OpenRepo> left,
+        Optional<List<TimelineEvent>> events)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. */
     public enum Part {
         HEAD,
         COMMENTS,
-        LINKED;
+        LINKED,
+        EVENTS;
 
         public static Set<Part> all() {
             return EnumSet.allOf(Part.class);
@@ -62,6 +66,7 @@ public record IssueScreen(
 
     public IssueScreen {
         comments = comments.map(List::copyOf);
+        events = events.map(List::copyOf);
         linked = linked.map(Linked::openFirst);
         failures = Map.copyOf(failures);
         loading = Map.copyOf(loading);
@@ -84,12 +89,18 @@ public record IssueScreen(
                 Optional.empty(),
                 Optional.empty(),
                 Mentions.NONE,
+                Optional.empty(),
                 Optional.empty());
     }
 
     /** Why the issue itself could not be read: the screen has nothing to show then. */
     public Optional<String> failure() {
         return failure(Part.HEAD);
+    }
+
+    @Override
+    public Optional<String> eventsFailure() {
+        return failure(Part.EVENTS);
     }
 
     public Optional<String> failure(Part part) {
@@ -189,7 +200,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -229,7 +241,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public IssueScreen withComments(long requestId, List<Comment> value) {
@@ -252,7 +265,32 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
+    }
+
+    public IssueScreen withEvents(long requestId, List<TimelineEvent> value) {
+        if (!awaits(Part.EVENTS, requestId)) {
+            return this;
+        }
+        return new IssueScreen(
+                number,
+                head,
+                comments,
+                cleared(Part.EVENTS),
+                done(Part.EVENTS),
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                back,
+                mentions,
+                left,
+                Optional.of(value));
     }
 
     public IssueScreen withLinked(long requestId, List<Linked> value) {
@@ -275,7 +313,8 @@ public record IssueScreen(
                 Optional.of(value),
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -296,7 +335,8 @@ public record IssueScreen(
                 linked,
                 value,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     /** A part could not be read. What was shown before stays, with the reason next to it. */
@@ -322,7 +362,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public IssueScreen withUpdatedAt(Instant value) {
@@ -342,7 +383,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -363,7 +405,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -384,7 +427,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     public IssueScreen withRunning(Optional<PullOperation> value) {
@@ -404,7 +448,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -425,7 +470,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -446,7 +492,8 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -467,7 +514,8 @@ public record IssueScreen(
                 linked,
                 back,
                 value,
-                left);
+                left,
+                events);
     }
 
     @Override
@@ -493,6 +541,7 @@ public record IssueScreen(
                 linked,
                 back,
                 mentions,
-                value);
+                value,
+                events);
     }
 }

@@ -175,7 +175,7 @@ class ReviewersTest {
                 run.requestId(), PullOperation.REQUEST_REVIEWS, 42, true, "Changed who is asked to review #42"));
 
         Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
-        assertEquals(EnumSet.of(PullScreen.Part.HEAD), reload.parts());
+        assertEquals(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), reload.parts());
     }
 
     @Test
