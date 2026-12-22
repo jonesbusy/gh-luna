@@ -107,15 +107,30 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The description being edited.
+     * The description being edited, or one of the user's own comments.
      *
-     * @param original the description GitHub has, which Ctrl+S compares the edit with
+     * @param original the text GitHub has, which Ctrl+S compares the edit with
      * @param discarding whether Esc was pressed once with unsaved edits: a second Esc drops them
+     * @param comment the comment being edited; empty for the description
      */
-    record Body(String original, TextEdit edit, boolean discarding) implements PullPopup {
+    record Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment) implements PullPopup {
 
         static Body of(String description) {
-            return new Body(description, TextEdit.of(description), false);
+            return new Body(description, TextEdit.of(description), false, Optional.empty());
+        }
+
+        /** The editor of the user's own {@code comment}, filled with its text. */
+        static Body editing(Comment comment) {
+            return new Body(comment.body(), TextEdit.of(comment.body()), false, Optional.of(comment));
+        }
+
+        /**
+         * Whether {@code comment} can be edited by the signed-in {@code login}: their own, known to GitHub by its REST
+         * id. A review's text has none: GitHub edits it as a review.
+         */
+        static boolean editable(Comment comment, Optional<String> login) {
+            return comment.id() > 0
+                    && login.filter(comment.author()::equalsIgnoreCase).isPresent();
         }
 
         public boolean changed() {
@@ -123,16 +138,31 @@ public sealed interface PullPopup {
         }
 
         Body with(TextEdit value) {
-            return new Body(original, value, false);
+            return new Body(original, value, false, comment);
         }
 
         Body askingToDiscard() {
-            return new Body(original, edit, true);
+            return new Body(original, edit, true, comment);
         }
 
-        /** The new description, or empty when it is what GitHub has. An empty description removes it. */
+        /** What Ctrl+S proposes: the comment's new text, or the description's. */
+        PullOperation operation() {
+            return comment.isPresent() ? PullOperation.EDIT_COMMENT : PullOperation.EDIT_BODY;
+        }
+
+        /**
+         * The new text, or empty when it is what GitHub has. An empty description removes it; a comment cannot be
+         * blank.
+         */
         Optional<PullChange> change() {
-            return changed() ? Optional.of(new PullChange.Body(edit.text())) : Optional.empty();
+            if (!changed()) {
+                return Optional.empty();
+            }
+            return comment.<Optional<PullChange>>map(target -> edit.text().isBlank()
+                            ? Optional.empty()
+                            : Optional.of(new PullChange.EditComment(
+                                    target.id(), target.inline(), target.author(), edit.text())))
+                    .orElseGet(() -> Optional.of(new PullChange.Body(edit.text())));
         }
     }
 

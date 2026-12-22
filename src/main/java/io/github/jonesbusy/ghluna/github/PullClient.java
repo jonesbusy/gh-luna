@@ -2220,6 +2220,22 @@ public class PullClient {
     }
 
     /**
+     * Blocking. Replaces the text of one comment: in the conversation, or on the diff when {@code inline}. GitHub lets
+     * only its author do so.
+     */
+    public void editComment(RepoRef repo, long id, boolean inline, String text) throws IOException {
+        if (id <= 0) {
+            throw new IllegalArgumentException("The comment has no id");
+        }
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A comment cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("body", text);
+        send("PATCH", "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id, body);
+    }
+
+    /**
      * Blocking. Deletes one comment for good: from the conversation, or from the diff when {@code inline}. GitHub
      * refuses it unless the comment is the user's or the user can write to the repository.
      */

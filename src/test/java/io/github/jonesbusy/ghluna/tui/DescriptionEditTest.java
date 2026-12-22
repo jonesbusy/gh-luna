@@ -47,7 +47,7 @@ class DescriptionEditTest {
     }
 
     @Test
-    void eInACommentDoesNothing() {
+    void eOnAnotherPersonsCommentDoesNothing() {
         AppModel model = PullFixtures.openPull(PullFixtures.withComments(
                 PullFixtures.clean(), List.of(PullFixtures.comment("dave", "hi", "2026-12-12T09:00:00Z")), List.of()));
         model.update(Command.MOVE_DOWN);

@@ -74,6 +74,8 @@ public enum PullOperation {
     EDIT_BODY("Edit description", "Editing the description", "edited"),
     /** Adds the comment typed in the composer to the conversation. */
     COMMENT("Comment", "Posting the comment", "commented"),
+    /** Replaces the text of one of the user's own comments with the text typed in the editor. */
+    EDIT_COMMENT("Edit comment", "Editing the comment", "edited"),
     /** Hides a comment for a reason, as GitHub's "Hide" does: it stays, folded. */
     HIDE_COMMENT("Hide comment", "Hiding the comment", "hidden"),
     /** Shows a hidden comment again. */
@@ -162,6 +164,7 @@ public enum PullOperation {
                 || this == REASSIGN
                 || this == REQUEST_REVIEWS
                 || this == EDIT_BODY
+                || this == EDIT_COMMENT
                 || this == COMMENT
                 || this == REACT
                 || this == COPILOT_REVIEW

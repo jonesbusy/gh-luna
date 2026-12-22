@@ -2343,6 +2343,24 @@ class PullClientTest {
     }
 
     @Test
+    void editCommentPatchesTheConversationOrTheDiffComment() throws IOException {
+        reply("PATCH", "/repos/octocat/gh-luna/issues/comments/11", 200, "{}");
+        reply("PATCH", "/repos/octocat/gh-luna/pulls/comments/12", 200, "{}");
+        PullClient client = client(Optional.of(TOKEN));
+        client.editComment(REPO, 11, false, "Better");
+        assertEquals("{\"body\":\"Better\"}", lastBody);
+        client.editComment(REPO, 12, true, "Best");
+        assertEquals("{\"body\":\"Best\"}", lastBody);
+        assertEquals(
+                List.of(
+                        "PATCH /repos/octocat/gh-luna/issues/comments/11",
+                        "PATCH /repos/octocat/gh-luna/pulls/comments/12"),
+                requests);
+        assertThrows(IllegalArgumentException.class, () -> client.editComment(REPO, 11, false, " "));
+        assertThrows(IllegalArgumentException.class, () -> client.editComment(REPO, 0, false, "Better"));
+    }
+
+    @Test
     void deleteCommentDeletesFromTheConversationOrTheDiff() throws IOException {
         reply("DELETE", "/repos/octocat/gh-luna/issues/comments/11", 204, "");
         reply("DELETE", "/repos/octocat/gh-luna/pulls/comments/12", 204, "");

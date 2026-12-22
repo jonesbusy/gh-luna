@@ -79,7 +79,9 @@
   no pending review is ever left behind. A comment
   can be hidden or shown again (GraphQL `minimizeComment` with a `ReportedContentClassifiers` reason, and
   `unminimizeComment`, by its `node_id`) or deleted (`DELETE .../issues/comments/{id}`, or `.../pulls/comments/{id}` for
-  a diff comment). The user's own reactions on a description or a comment are added and removed with GraphQL
+  a diff comment). The user's own comment is edited with `PATCH .../issues/comments/{id}`, or `.../pulls/comments/{id}`
+  for a diff comment (`PullClient.editComment`, `body` only); the author is compared with the signed-in login, and a
+  review's text, which has no REST id there, is never offered. The user's own reactions on a description or a comment are added and removed with GraphQL
   `addReaction` and `removeReaction` (`PullClient.react`, by the subject's `node_id`), after `PullClient.reactions`
   reads the counts and the user's own (`reactionGroups`, `viewerCanReact`) as the reaction popup opens. The
   conversation shows the counts too (`ReactionTally`): REST's `reactions` summary on each comment and on an issue,

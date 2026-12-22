@@ -67,7 +67,7 @@ on the marked items, or the one under the cursor.
 | `I` | Edit assignees among the users the repository lets be assigned: `↑` `↓` choose, `space` ticks. In a list, each marked item ends with exactly the ticked assignees. In the inbox, `I` marks read |
 | `Q` | Pull request: choose who is asked to review it among the users the repository lets be assigned and its teams: `↑` `↓` choose, `space` ticks (a request is made) or unticks (the request is withdrawn), `/` filters or types a login or `org/team` the list lacks, `Enter` proposes the change. Open pull requests only. Anywhere else, `Q` quits as `q` does |
 | `l` | Edit labels: `↑` `↓` choose, `space` ticks. On a pull request or an issue, `/` types a name to find a label, or to create it in the repository when no label has it, and `Delete` deletes the label under the cursor from the repository, each after a confirmation. In a list, each marked item ends with exactly the ticked labels. On the overview, the repository's topics instead: type a name to add it, `Delete` removes the topic under the cursor, each after a confirmation |
-| `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it). Overview of a clone, or the file viewer: open the file in your editor (see [Editor](configuration.md#editor)) |
+| `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it). In the popup of one of your own comments, in the conversation or on the diff: edit it the same way. Overview of a clone, or the file viewer: open the file in your editor (see [Editor](configuration.md#editor)) |
 | `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+S` proposes it, `Esc` asks once before dropping your text) |
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author. In the checks popup or a run: re-run the check or the job under the cursor. On the overview, cloned or not: move the keys to the README tile and back (see below). Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
@@ -143,7 +143,8 @@ browser either: `o` does.
   scope (see [Repositories of any owner](configuration.md#repositories-of-any-owner)). `Enter` again opens the
   repository under the cursor, without cloning it.
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
-  `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes). `Tab`
+  `Home` `End` scroll; `e` edits the description or your own comment, `R` replies, `c` comments, `H` hides or deletes,
+  `+` reacts; `Esc` or `Enter` closes). `Tab`
   and `Shift+Tab` choose a link or a reference such as `#12` in the text: `o` opens it in the browser, `O` copies it,
   and `Enter` opens an issue or a pull request in gh-luna, of this repository or another (`Esc` comes back).
 - **Commit history (`L`):** show the commit under the cursor, its message, people, parents, signature, checks and the
