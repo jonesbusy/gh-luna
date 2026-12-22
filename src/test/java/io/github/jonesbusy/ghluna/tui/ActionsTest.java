@@ -337,6 +337,7 @@ class ActionsTest {
                 new PullActionResult(run.requestId(), PullOperation.RERUN_CHECK, 42, true, "Asked GitHub"));
         Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
         assertEquals(java.util.Set.of(PullScreen.Part.CHECKS), reload.parts());
+        assertEquals(Optional.of("main"), reload.base(), "the checks it requires are read without the head");
         assertEquals(AppModel.DISPATCH_DELAY, reload.delay(), "the check starts again a moment after GitHub answers");
     }
 
@@ -489,6 +490,25 @@ class ActionsTest {
                         new Workflow(8, "Docs", ".github/workflows/docs.yml", "active", ""),
                         new Workflow(9, "Nightly", ".github/workflows/nightly.yml", "disabled_inactivity", "")));
         ScreensGoldenTest.assertGolden("actions-workflows-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void aRequiredCheckStillExpectedShowsGitHubsWordsInTheChecksPopup() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withChecks(
+                PullFixtures.detail(PullFixtures.clean()),
+                List.of(
+                        Check.expected("CI Sanity Check"),
+                        new Check(
+                                "unit",
+                                Check.Outcome.PASSING,
+                                "success",
+                                "",
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.of(Duration.ofSeconds(12)))),
+                Optional.empty()));
+        model.update(Command.CHECKS);
+        ScreensGoldenTest.assertGolden("pull-checks-expected-80x24.txt", model, 80, 24);
     }
 
     @Test

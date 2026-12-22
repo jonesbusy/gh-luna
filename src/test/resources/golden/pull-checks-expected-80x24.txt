@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Checks of #42 ───────────────────────────────────────────────────────────╮─╮
+│ │ ⋯ 1 pending   ✓ 1 passing                                                │ │
+│ │› ⋯ CI Sanity Check         expected: waiting for status to be reported   │ │
+│ │  ✓ unit                    success                                  12s  │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+  │                                                                          │
+  │ R re-run · o browser · r refresh · esc close                             │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move  enter  log  R  re-run  o  browser  esc  close  q  quit      ✓ 13:00

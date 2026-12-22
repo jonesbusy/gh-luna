@@ -33,6 +33,17 @@ public record Check(
         this(name, outcome, "", "", Optional.empty(), Optional.empty(), Optional.empty());
     }
 
+    /** GitHub's words for a required check that has not reported on the commit yet. */
+    public static final String EXPECTED = "expected: waiting for status to be reported";
+
+    /**
+     * A check the base branch requires that no check run or status has reported yet: GitHub shows it as "Expected",
+     * pending until something reports under its name.
+     */
+    public static Check expected(String name) {
+        return new Check(name, Outcome.PENDING, EXPECTED, "", Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
     /** Whether GitHub can run it again: a check run that finished. A commit status belongs to the service that set it. */
     public boolean rerunnable() {
         return checkRunId.isPresent() && outcome != Outcome.PENDING;
