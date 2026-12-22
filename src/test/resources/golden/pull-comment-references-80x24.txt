@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ dave · 4h ago                                                            │ │
+│ │ Fixes #7 and GH-9, as planned in tamboui/tamboui#659.                    │ │
+│ │                                                                          │ │
+│ │ The #8 in the log is not a reference.                                    │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ scroll · tab link · R reply · H manage · + react · esc close          │─╯
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  scroll  tab  link  enter  open  o  browser  esc  close  q  quit   ✓ 13:00

@@ -263,6 +263,24 @@ class ScreensGoldenTest {
         assertGolden("pull-comment-80x24.txt", model, 80, 24);
     }
 
+    /**
+     * A comment that names an issue of the same repository and a pull request of another: Tab chooses the first, which
+     * Enter opens here and o on GitHub. The reference in code stays text.
+     */
+    @Test
+    void commentWithReferences80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(), List.of(PullFixtures.comment("dave", """
+                        Fixes #7 and GH-9, as planned in tamboui/tamboui#659.
+
+                        The `#8` in the log is not a reference.
+                        """, "2026-12-12T09:00:00Z")), List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_TAB);
+        assertGolden("pull-comment-references-80x24.txt", model, 80, 24);
+    }
+
     @Test
     void pullRequestStillLoading80x24() throws IOException {
         assertGolden(

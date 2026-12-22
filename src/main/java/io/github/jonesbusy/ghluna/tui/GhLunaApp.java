@@ -551,6 +551,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-reviewers").start(() -> loadReviewers(load));
             case AppModel.Effect.LoadReactions load ->
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
+            case AppModel.Effect.ResolveReference resolve ->
+                Thread.ofVirtual().name("gh-luna-reference").start(() -> resolveReference(resolve));
             case AppModel.Effect.LoadDiff load -> {
                 Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
                 AppModel.Effect.LoadReviewThreads threads =
@@ -1538,6 +1540,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (ExecutionException | RuntimeException failure) {
             String message = messageOf(failure instanceof ExecutionException wrapped ? wrapped.getCause() : failure);
             post(() -> model.onReviewersFailure(load.requestId(), message));
+        }
+    }
+
+    private void resolveReference(AppModel.Effect.ResolveReference resolve) {
+        try {
+            WorkItem.Kind kind = pulls.kind(resolve.repo(), resolve.number());
+            post(() -> run(model.onReference(resolve.requestId(), kind)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onReferenceFailure(resolve.requestId(), message));
         }
     }
 

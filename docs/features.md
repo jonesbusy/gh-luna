@@ -221,7 +221,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **Markdown:** Enter on any Markdown file in the tree, in any folder (`.md`, `.MD`, `.markdown` and the other
   Markdown extensions, in any case), shows it laid out as the README is, cloned or not. Headings, lists, task lists,
   quotes, rules and fenced code keep their shape. A link to a GitHub page reads as its text, underlined in the accent,
-  and a click opens it in the browser; a relative link (`docs/guide.md`, `../LICENSE`) or an in-page one (`#install`)
+  and a click opens it in the browser, and so does a short reference such as `#12` or `owner/name#12` (see
+  [References in the conversation](#pull-requests)); a relative link (`docs/guide.md`, `../LICENSE`) or an in-page one (`#install`)
   opens the file on GitHub, on the branch shown, or on the default branch for a clone. Any other link reads as its
   text then its address, since gh-luna opens only GitHub pages. An image reads as its alt text, as a link to itself or
   to the link around it. Badges (shields.io, codecov, GitHub Actions and the like, in Markdown or as HTML
@@ -304,6 +305,15 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   lines laid out from Markdown.
   The tile is only as tall as the conversation, and a long one scrolls with the cursor. Enter on an entry shows it in
   full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
+- **References in the conversation:** GitHub's short references read as links, underlined in the accent, as GitHub
+  shows them: `#12` and `GH-12` name an issue or a pull request of the repository, `owner/name#12` one of another
+  repository, and `owner/name@sha` or `owner@sha` a commit. None is read inside inline code, a fenced block, an
+  address or the text of a link. A click on one of this repository opens it in gh-luna, in place of the pull request
+  or issue on screen, as `J` opens a linked item: one GraphQL read asks GitHub whether the number is an issue or a pull
+  request, then its screen opens, and `Esc` comes back to the conversation. A click on any other reference, or on a
+  link to a GitHub page, opens it in the browser. In the popup Enter opens, `Tab` and `Shift+Tab` choose a link or a
+  reference (reversed), `o` opens it in the browser, `O` copies it, and `Enter` opens one of this repository in
+  gh-luna. Release notes and Markdown files read references the same way, and a click on one opens it in the browser.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
@@ -444,7 +454,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 ## Issues
 
 - **Issue screen:** its title, its state (open, or closed as completed, not planned or a duplicate), author, labels, assignees and
-  link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i`, `u` and `I` work as on a pull request.
+  link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i`, `u` and `I` work as on a pull request,
+  and so do the references in the conversation (see [References in the conversation](#pull-requests)).
 - **Parent, sub-issues, dependencies and linked pull requests:** under its labels, the issue shows its parent, its
   sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
   with its state, the issue it was closed as a duplicate of (`Duplicate`), and the pull requests that close it, open,

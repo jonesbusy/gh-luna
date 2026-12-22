@@ -2234,6 +2234,31 @@ class PullClientTest {
     }
 
     @Test
+    void aNumberIsAskedWhetherItIsAnIssueOrAPullRequest() throws IOException {
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"repository\":{\"issueOrPullRequest\":{\"__typename\":\"PullRequest\"}}}}");
+        assertEquals(WorkItem.Kind.PULL_REQUEST, client(Optional.of(TOKEN)).kind(REPO, 12));
+        assertTrue(lastBody.contains("issueOrPullRequest"), lastBody);
+        assertTrue(lastBody.contains("\"number\":12"), lastBody);
+        assertFalse(lastBody.contains("mutation"), lastBody);
+
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"repository\":{\"issueOrPullRequest\":{\"__typename\":\"Issue\"}}}}");
+        assertEquals(WorkItem.Kind.ISSUE, client(Optional.of(TOKEN)).kind(REPO, 12));
+
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"issueOrPullRequest\":null}}}");
+        IOException missing =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).kind(REPO, 12));
+        assertEquals("GitHub has no issue or pull request #12 in octocat/gh-luna", missing.getMessage());
+    }
+
+    @Test
     void reactionsOfTheDescriptionAreReadByNumberWithTheUsersOwn() throws IOException {
         reply("POST", "/graphql", 200, """
                 {"data":{"repository":{"issueOrPullRequest":{"id":"PR_x","viewerCanReact":true,"reactionGroups":[

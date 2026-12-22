@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.widgets.syntax.TokenType;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -113,18 +114,26 @@ public final class CommentText {
      *     against which relative links resolve; empty when they cannot
      * @param path the text's file under the root, so a relative link starts from its folder and {@code #anchor} opens it
      * @param badges what each GitHub Actions badge says ({@code passing}, {@code failing}), by its image's address
+     * @param repo the repository the text belongs to, such as {@code owner/name}, which a short reference such as
+     *     {@code #12} or {@code GH-12} names; empty when unknown, and then only a reference naming its repository links
      */
-    public record Links(Optional<String> root, String path, Map<String, String> badges) {
+    public record Links(Optional<String> root, String path, Map<String, String> badges, Optional<String> repo) {
 
-        public static final Links NONE = new Links(Optional.empty(), "", Map.of());
+        public static final Links NONE = new Links(Optional.empty(), "", Map.of(), Optional.empty());
 
         /** Links of the file at {@code path} in {@code repo}, on {@code ref} (a branch, or {@code HEAD}). */
         public static Links of(String repo, String ref, String path) {
-            return new Links(Optional.of(Browser.GITHUB + repo + "/blob/" + ref + "/"), path, Map.of());
+            return new Links(
+                    Optional.of(Browser.GITHUB + repo + "/blob/" + ref + "/"), path, Map.of(), Optional.of(repo));
+        }
+
+        /** Links of a comment or a description in {@code repo}, such as {@code owner/name}: {@code #12} leads there. */
+        public static Links in(String repo) {
+            return new Links(Optional.empty(), "", Map.of(), Optional.of(repo));
         }
 
         public Links withBadges(Map<String, String> value) {
-            return new Links(root, path, Map.copyOf(value));
+            return new Links(root, path, Map.copyOf(value), repo);
         }
 
         /** The address a link leads to: as written when absolute, otherwise from the root and the file's folder. */
@@ -202,6 +211,16 @@ public final class CommentText {
             + "|<(?<auto>https?://[^>\\s]+)>"
             + "|(?<bare>https?://[^\\s<>()\\[\\]]*[^\\s<>()\\[\\].,;:!?'\"])");
 
+    /**
+     * A short reference GitHub links: {@code #12}, {@code GH-12} or {@code owner/name#12} for an issue or a pull request,
+     * {@code owner@sha} or {@code owner/name@sha} for a commit. Never inside a word, a path or an address.
+     */
+    private static final Pattern REFERENCE = Pattern.compile("(?<![\\w/@#&.-])(?:"
+            + "(?:(?<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?<name>[\\w.-]+))?#(?<number>[0-9]{1,9})"
+            + "|GH-(?<gh>[0-9]{1,9})"
+            + "|(?<commitOwner>[A-Za-z0-9][A-Za-z0-9-]*)(?:/(?<commitName>[\\w.-]+))?@(?<sha>[0-9a-f]{7,40})"
+            + ")(?![\\w-]|\\.\\w)");
+
     private static final Pattern HTML_LINKED_IMAGE = Pattern.compile(
             "<a\\s[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>\\s*(<img\\s[^>]*>)\\s*</a>", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_IMAGE = Pattern.compile("<img\\s[^>]*>", Pattern.CASE_INSENSITIVE);
@@ -209,6 +228,8 @@ public final class CommentText {
             Pattern.compile("\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_ALT =
             Pattern.compile("\\salt\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ISSUE_PAGE =
+            Pattern.compile("https://github\\.com/([A-Za-z0-9-]+/[\\w.-]+)/(?:issues|pull)/([1-9][0-9]{0,8})/?");
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
     private static final Pattern WORD = Pattern.compile("\\S+");
     /** Keeps the words of a badge together when its line wraps. */
@@ -799,6 +820,106 @@ public final class CommentText {
         return List.copyOf(sliced);
     }
 
+    /**
+     * Where a link shows: the row, and the run of the row that holds its text.
+     *
+     * @param row the row's index in the laid out text
+     * @param run the run's index in the row's runs
+     */
+    public record Place(int row, int run) {}
+
+    /**
+     * A link of a laid out text, a reference or a badge that opens a GitHub page, in reading order.
+     *
+     * @param target the GitHub page it opens
+     * @param places the runs that show it: more than one when its text wraps, or for a badge's label and value
+     */
+    public record Link(String target, List<Place> places) {
+
+        public Link {
+            places = List.copyOf(places);
+        }
+
+        /** The first row that shows it. */
+        public int row() {
+            return places.getFirst().row();
+        }
+    }
+
+    /**
+     * The links of laid out rows, in reading order, each once: the runs of a link that wraps onto the next row, or of a
+     * badge's label and value, are one link, while the same address written twice is two.
+     */
+    public static List<Link> links(List<Row> rows) {
+        List<String> targets = new ArrayList<>();
+        List<List<Place>> places = new ArrayList<>();
+        Place last = null;
+        for (int index = 0; index < rows.size(); index++) {
+            Row row = rows.get(index);
+            if (row.kind() == Kind.CODE) {
+                continue;
+            }
+            List<Run> runs = row.runs();
+            for (int at = 0; at < runs.size(); at++) {
+                String target = runs.get(at).target();
+                if (target.isEmpty()) {
+                    continue;
+                }
+                Place place = new Place(index, at);
+                if (last != null && targets.getLast().equals(target) && continues(rows, last, place)) {
+                    places.getLast().add(place);
+                } else {
+                    targets.add(target);
+                    places.add(new ArrayList<>(List.of(place)));
+                }
+                last = place;
+            }
+        }
+        List<Link> links = new ArrayList<>();
+        for (int index = 0; index < targets.size(); index++) {
+            links.add(new Link(targets.get(index), places.get(index)));
+        }
+        return List.copyOf(links);
+    }
+
+    /** Whether {@code next} goes on from {@code last}: the run right after it, or the start of the next row's text. */
+    private static boolean continues(List<Row> rows, Place last, Place next) {
+        if (next.row() == last.row()) {
+            return next.run() == last.run() + 1;
+        }
+        if (next.row() != last.row() + 1) {
+            return false;
+        }
+        Row before = rows.get(last.row());
+        Row after = rows.get(next.row());
+        String end = text(before);
+        String start = text(after);
+        return words(end.substring(Math.min(end.length(), offset(before, last.run() + 1))))
+                        .isEmpty()
+                && words(start.substring(0, Math.min(start.length(), offset(after, next.run()))))
+                        .isEmpty();
+    }
+
+    /** A row's text after its margin, where its runs start. */
+    private static String text(Row row) {
+        return row.text().substring(Math.min(row.margin(), row.text().length()));
+    }
+
+    private static int offset(Row row, int run) {
+        int at = 0;
+        for (int index = 0; index < run && index < row.runs().size(); index++) {
+            at += row.runs().get(index).length();
+        }
+        return at;
+    }
+
+    private static String words(String text) {
+        return text.codePoints()
+                .filter(Character::isLetterOrDigit)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString();
+    }
+
     /** A text's links and images as plain text, as {@link #marked} lays them out with nothing to resolve against. */
     static String inline(String text) {
         return marked(text, Links.NONE).text();
@@ -815,13 +936,15 @@ public final class CommentText {
      * itself or to the link around it; a badge reads as a chip, its label then what it says, when that is known.
      */
     private static Marked marked(String line, Links links) {
-        String text = EMPHASIS.matcher(htmlImages(line)).replaceAll("$2").replace("`", "");
+        String ticked = EMPHASIS.matcher(htmlImages(line)).replaceAll("$2");
+        BitSet code = new BitSet();
+        String text = unticked(ticked, code);
         StringBuilder out = new StringBuilder();
         List<Mark> marks = new ArrayList<>();
         Matcher matcher = INLINE.matcher(text);
         int from = 0;
         while (matcher.find()) {
-            out.append(text, from, matcher.start());
+            references(out, marks, text, from, matcher.start(), code, links);
             from = matcher.end();
             if (matcher.group("linkedImage") != null) {
                 String image = matcher.group("linkedImage");
@@ -845,9 +968,114 @@ public final class CommentText {
                 link(out, marks, address, address);
             }
         }
-        out.append(text, from, text.length());
+        references(out, marks, text, from, text.length(), code, links);
         return new Marked(out.toString(), List.copyOf(marks));
     }
+
+    /**
+     * The text without its backticks, the characters of its code spans set in {@code code}. A run of backticks with no
+     * closing run of the same length opens no span, and goes as every backtick does.
+     */
+    private static String unticked(String text, BitSet code) {
+        StringBuilder out = new StringBuilder(text.length());
+        int at = 0;
+        while (at < text.length()) {
+            if (text.charAt(at) != '`') {
+                out.append(text.charAt(at++));
+                continue;
+            }
+            int run = at;
+            while (run < text.length() && text.charAt(run) == '`') {
+                run++;
+            }
+            String ticks = text.substring(at, run);
+            int close = closingTicks(text, ticks, run);
+            if (close < 0) {
+                at = run;
+                continue;
+            }
+            int start = out.length();
+            out.append(text.substring(run, close).replace("`", ""));
+            code.set(start, out.length());
+            at = close + ticks.length();
+        }
+        return out.toString();
+    }
+
+    /** Where the run of exactly {@code ticks} that closes a code span starts, from {@code from}, or -1. */
+    private static int closingTicks(String text, String ticks, int from) {
+        int at = text.indexOf(ticks, from);
+        while (at >= 0) {
+            int end = at + ticks.length();
+            boolean longer = end < text.length() && text.charAt(end) == '`';
+            if (!longer) {
+                return at;
+            }
+            while (end < text.length() && text.charAt(end) == '`') {
+                end++;
+            }
+            at = text.indexOf(ticks, end);
+        }
+        return -1;
+    }
+
+    /**
+     * Characters {@code from} to {@code to} of a text no link took, its short references outside code marked as links:
+     * an issue or a pull request at its {@code /issues/} page, which GitHub sends on to a pull request, a commit at its
+     * own. A reference to its own repository links only when {@code links} knows the repository.
+     */
+    private static void references(
+            StringBuilder out, List<Mark> marks, String text, int from, int to, BitSet code, Links links) {
+        Matcher matcher = REFERENCE.matcher(text).region(from, to);
+        matcher.useTransparentBounds(true).useAnchoringBounds(false);
+        int at = from;
+        while (matcher.find()) {
+            String target = code.get(matcher.start(), matcher.end()).isEmpty() ? reference(matcher, links) : "";
+            if (target.isEmpty()) {
+                continue;
+            }
+            out.append(text, at, matcher.start());
+            int start = out.length();
+            out.append(matcher.group());
+            marks.add(new Mark(start, out.length(), Tone.LINK, target));
+            at = matcher.end();
+        }
+        out.append(text, at, to);
+    }
+
+    /** The GitHub page a matched reference names, or empty when it names none. */
+    private static String reference(Matcher matcher, Links links) {
+        if (matcher.group("sha") != null) {
+            Optional<String> repo = matcher.group("commitName") != null
+                    ? Optional.of(matcher.group("commitOwner") + "/" + matcher.group("commitName"))
+                    : links.repo().map(own -> matcher.group("commitOwner") + own.substring(own.indexOf('/')));
+            return repo.map(name -> Browser.GITHUB + name + "/commit/" + matcher.group("sha"))
+                    .orElse("");
+        }
+        String number = matcher.group("number") != null ? matcher.group("number") : matcher.group("gh");
+        if (Integer.parseInt(number) == 0) {
+            return "";
+        }
+        Optional<String> repo = matcher.group("owner") != null
+                ? Optional.of(matcher.group("owner") + "/" + matcher.group("name"))
+                : links.repo();
+        return repo.map(name -> Browser.GITHUB + name + "/issues/" + number).orElse("");
+    }
+
+    /**
+     * The repository and number of an issue or pull request page, {@code https://github.com/owner/name/issues/12} or
+     * {@code …/pull/12}, as a short reference leads to: {@code owner/name} and {@code 12}.
+     */
+    static Optional<Numbered> numbered(String url) {
+        Matcher matcher = ISSUE_PAGE.matcher(url);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Numbered(matcher.group(1), Integer.parseInt(matcher.group(2))));
+    }
+
+    /** An issue or a pull request, by the full name of its repository and its number. */
+    record Numbered(String repo, int number) {}
 
     private static String alt(String alt) {
         return alt.isBlank() ? "image" : alt;

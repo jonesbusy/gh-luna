@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.tamboui.text.CharWidth;
 import io.github.jonesbusy.ghluna.tui.CommentText.Alert;
 import io.github.jonesbusy.ghluna.tui.CommentText.Kind;
+import io.github.jonesbusy.ghluna.tui.CommentText.Links;
 import io.github.jonesbusy.ghluna.tui.CommentText.Row;
 import io.github.jonesbusy.ghluna.tui.CommentText.Run;
 import io.github.jonesbusy.ghluna.tui.CommentText.Tone;
@@ -309,6 +310,85 @@ class CommentTextTest {
                         .allMatch(row ->
                                 row.runs().size() == 1 && row.runs().getFirst().tone() == Tone.LINK),
                 rows.toString());
+    }
+
+    private static final CommentText.Links HERE = CommentText.Links.in("octocat/hello");
+
+    private static List<String> targets(String text, CommentText.Links links) {
+        return CommentText.layout(text, 200, links).stream()
+                .flatMap(row -> marks(row).stream())
+                .map(Run::target)
+                .toList();
+    }
+
+    @Test
+    void shortReferencesReadAsLinksToTheirIssueOrCommit() {
+        Row row = CommentText.layout("Fixes #12, GH-13 and tamboui/tamboui#659.", 80, HERE)
+                .getFirst();
+
+        assertEquals("Fixes #12, GH-13 and tamboui/tamboui#659.", row.text());
+        assertEquals(
+                List.of(
+                        new Run(3, Tone.LINK, "https://github.com/octocat/hello/issues/12"),
+                        new Run(5, Tone.LINK, "https://github.com/octocat/hello/issues/13"),
+                        new Run(19, Tone.LINK, "https://github.com/tamboui/tamboui/issues/659")),
+                marks(row));
+        assertEquals(
+                List.of(
+                        "https://github.com/tamboui/tamboui/commit/a1b2c3d",
+                        "https://github.com/jonesbusy/hello/commit/0123456789abcdef"),
+                targets("See tamboui/tamboui@a1b2c3d and jonesbusy@0123456789abcdef.", HERE));
+    }
+
+    @Test
+    void aReferenceToItsOwnRepositoryLinksOnlyWhenTheRepositoryIsKnown() {
+        assertEquals(
+                List.of("https://github.com/o/r/issues/2"), targets("#1 and o/r#2 and GH-3 and o@abcdef0", Links.NONE));
+    }
+
+    @Test
+    void noReferenceInCodeAnAddressALinkOrAWord() {
+        // The address is its own link, and no reference
+        assertEquals(
+                List.of("https://github.com/o/r/pull/4#issuecomment-5"),
+                targets(
+                        "`#12` and ``see o/r#3`` and https://github.com/o/r/pull/4#issuecomment-5 and"
+                                + " C#7 issue#8 a/b/c#9 &#10; #0 #12abc mail@deadbeef1.com",
+                        HERE));
+        assertEquals(
+                List.of("https://github.com/o/r/pull/1"), targets("[fixes #12](https://github.com/o/r/pull/1)", HERE));
+        assertEquals(List.of(), targets("```\n#12\n```", HERE));
+        assertEquals(List.of("https://github.com/octocat/hello/issues/5"), targets("an ` alone, then #5", HERE));
+    }
+
+    @Test
+    void aReferenceOrAnIssueAddressNamesItsRepositoryAndNumber() {
+        assertEquals(
+                Optional.of(new CommentText.Numbered("o/r", 12)),
+                CommentText.numbered("https://github.com/o/r/issues/12"));
+        assertEquals(
+                Optional.of(new CommentText.Numbered("o/r.js", 4)),
+                CommentText.numbered("https://github.com/o/r.js/pull/4"));
+        assertEquals(Optional.empty(), CommentText.numbered("https://github.com/o/r/pull/4/files"));
+        assertEquals(Optional.empty(), CommentText.numbered("https://github.com/o/r/commit/abcdef0"));
+    }
+
+    @Test
+    void theLinksOfATextAreFoundOnceInReadingOrder() {
+        List<Row> rows = CommentText.layout("#1 [one two three four](https://github.com/o/r) #1 #2", 10, HERE);
+
+        List<CommentText.Link> links = CommentText.links(rows);
+
+        assertEquals(
+                List.of(
+                        "https://github.com/octocat/hello/issues/1",
+                        "https://github.com/o/r",
+                        "https://github.com/octocat/hello/issues/1",
+                        "https://github.com/octocat/hello/issues/2"),
+                links.stream().map(CommentText.Link::target).toList());
+        // The link that wraps is one link over two rows
+        assertEquals(2, links.get(1).places().size());
+        assertEquals(1, links.get(3).places().size());
     }
 
     @Test
