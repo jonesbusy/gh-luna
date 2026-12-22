@@ -76,6 +76,11 @@ A refresh of something already on screen must keep it until the answer replaces 
 
 - **Sequential calls** in `GhLunaApp` or a client that could run side by side (a list and its extras, a head and its
   reactions, the clone's git reads beside GitHub's facts, one call per marked item or per README badge).
+- **A bulk change or check that loops one target at a time.** A `for` loop over the marked or listed repositories,
+  forks, clones, runs or pull requests waits on each call in turn: N slow calls take N times as long. Run the targets
+  through `throttledAll` with a bounded parallelism (`REPO_CHANGE_PARALLELISM` for repositories, `BULK_PARALLELISM`
+  for pull requests and runs), and report each result as it ends, as `changeStep` does. Keep a loop sequential only
+  when the calls must not overlap: an order-dependent write, or two writes to the same clone's git state.
 - **A probe, then the same page again.** A first read with `per_page=1` to test access, followed by a full read of
   page 1. Read page 1 once with `per_page=100` and go on from its `Link` header.
 - **The same lookup repeated per item** inside one effect (each badge re-reading the default branch and the workflows):
@@ -150,6 +155,9 @@ Check these first: each was found, then left on purpose. Fix one only when its r
 - **Viewed marks of a diff** are read up to 30 GraphQL pages in sequence, while the diff shows the first 100 files. One
   page is enough only if GraphQL and REST list the files in the same order, which GitHub does not document.
 - **Repository marks** keep old labels after a single-item `l` (cosmetic: `relabel` tolerates a label already gone).
+- **Sequential bulk loops** still in `GhLunaApp`: `checkForks` asks GitHub for each fork's open pull requests in turn,
+  the README badges are read one per image, the workflow approvals and the branch deletion choices run one by one.
+  Move each to `throttledAll` as the repository changes were moved; they are not fixed yet.
 - **`PullScreen.reviewTexts`** inserts at the front of a list, quadratic in the number of reviews.
 - **Cleanup not done yet** (no behaviour change, worth a pass of its own): about 60 effect handlers in `GhLunaApp`
   share one try/post/catch shape that a synchronous twin of `part(...)` would fold; GraphQL `errors` are unwrapped in

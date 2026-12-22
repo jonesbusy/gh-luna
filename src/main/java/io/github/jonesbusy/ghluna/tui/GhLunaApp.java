@@ -336,32 +336,37 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * Runs a confirmed change on each repository in turn: one that fails is reported and the next one still runs.
+     * Runs a confirmed change on the repositories, a few at a time: one that fails is reported and the others still run.
      * Every deletion checks its target again first, as a single one does.
      */
     private void changeRepos(AppModel.Effect.ChangeRepos change) {
-        int changed = 0;
-        for (RepoAction.Target target : change.targets()) {
-            boolean ok;
-            String message;
-            try {
-                message = changeRepo(change, target);
-                ok = true;
-                changed++;
-            } catch (IOException | RuntimeException failure) {
-                ok = false;
-                message = messageOf(failure);
-            }
-            boolean done = ok;
-            String text = message;
-            post(() -> run(model.onRepoChangeStep(change.requestId(), target.repo(), done, text)));
-        }
+        // Each repository waits on GitHub or on git, so a few at a time finish well before one after another
+        List<Boolean> outcomes =
+                throttledAll(change.targets(), REPO_CHANGE_PARALLELISM, target -> changeStep(change, target));
+        int changed = (int) outcomes.stream().filter(ok -> ok).count();
         int total = change.targets().size();
         boolean all = changed == total;
         String summary = all
                 ? (total == 1 ? "Done." : "All " + total + " done.")
                 : changed + " of " + total + " done: each failure says why.";
         post(() -> run(model.onRepoActionDone(change.requestId(), all, summary)));
+    }
+
+    /** Runs one target of a change, reports its result as it ends, and says whether it succeeded. */
+    private boolean changeStep(AppModel.Effect.ChangeRepos change, RepoAction.Target target) {
+        boolean ok;
+        String message;
+        try {
+            message = changeRepo(change, target);
+            ok = true;
+        } catch (IOException | RuntimeException failure) {
+            ok = false;
+            message = messageOf(failure);
+        }
+        boolean done = ok;
+        String text = message;
+        post(() -> run(model.onRepoChangeStep(change.requestId(), target.repo(), done, text)));
+        return ok;
     }
 
     private String changeRepo(AppModel.Effect.ChangeRepos change, RepoAction.Target target) throws IOException {
@@ -704,6 +709,9 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** Clones checked at once against GitHub: quick for a folder of clones, polite to the rate limit. */
     static final int GONE_PARALLELISM = 8;
+
+    /** Repositories changed at once in a bulk change: each one asks GitHub or git, so a few overlap without flooding either. */
+    static final int REPO_CHANGE_PARALLELISM = 8;
 
     /**
      * The clones in scope that GitHub's list left out and that GitHub answers "not found" for. A clone the list holds is
