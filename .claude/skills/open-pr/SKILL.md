@@ -15,25 +15,23 @@ Release Drafter copies into the release notes, and its label picks the section.
 
 ## 2. Title
 
-- No prefix: drop `feat:`, `fix:`, `docs:`, `ci:`, `chore:`, `test:` and any scope.
+- No prefix: drop `feat:`, `fix:`, `docs:`, `chore:`, `test:` and any scope.
 - First letter capital, imperative, no full stop, at most about 72 characters.
 - Say what the user gets, not how: `Update a pull request's branch with a merge commit or a rebase`.
 
 ## 3. Label
 
-Exactly one, from the commit type. It decides the section in `.github/release-drafter.yml`.
+At most one, from the commit type. It decides the section in `.github/release-drafter.yml`.
 
 | Commit type | Label |
 | --- | --- |
 | `feat` | `enhancement` |
 | `fix` | `bug` |
 | `docs` | `documentation` |
-| `ci` | `ci` |
 | dependency bump | `dependencies` |
-| `chore`, `test`, refactor | none (lands in *Other changes*) |
+| `chore` (build and CI included), `test`, refactor | none (lands in *Other changes*) |
 
-Check the label exists with `gh label list` before using it. If it does not (`ci` may be missing), ask the user
-before creating it.
+A change to the build or the CI workflows is a `chore`: it takes no label. Do not create a label.
 
 ## 4. Body
 
@@ -66,5 +64,5 @@ git push -u origin <branch>
 gh pr create --base main --head <branch> --title "<Title>" --label <label> --body-file <file>
 ```
 
-Write the body to a file in the scratchpad, not inline, so Markdown and backticks survive the shell. Report the pull
+Leave out `--label` for a `chore`, `test` or refactor. Write the body to a file in the scratchpad, not inline, so Markdown and backticks survive the shell. Report the pull
 request URL. Never merge it.

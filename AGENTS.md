@@ -28,12 +28,12 @@ picocli and TamboUI, built with the Maven wrapper and shipped as a native execut
 ## Conventions
 
 - Java is formatted by Spotless with palantir-java-format. Run `./mvnw spotless:apply` rather than formatting by hand.
-- Commit messages use a conventional prefix (`feat`, `fix`, `test`, `ci`, `chore`, `docs`), then a lowercase
-  imperative summary with no full stop: `ci: build and test native on Linux, macOS and Windows`.
+- Commit messages use a conventional prefix (`feat`, `fix`, `test`, `chore`, `docs`), then a lowercase
+  imperative summary with no full stop: `chore: build and test native on Linux, macOS and Windows`.
 - Work on a `feat/<topic>` branch and merge through a pull request into `main`.
 - A pull request title has no conventional prefix: it starts with a capital letter (`Update a pull request's branch
   with a merge commit or a rebase`). One label sets its release notes section instead: `enhancement`, `bug`,
-  `documentation`, `ci` or `dependencies`. The full steps are in the `open-pr` skill (`.claude/skills/open-pr/SKILL.md`).
+  `documentation` or `dependencies`, none for a `chore`. The full steps are in the `open-pr` skill (`.claude/skills/open-pr/SKILL.md`).
 
 ## Detailed guidance
 
