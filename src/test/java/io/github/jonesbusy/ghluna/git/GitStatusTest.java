@@ -90,4 +90,19 @@ class GitStatusTest {
                 GitStatus.parse(List.of("2 R. N... 100644 100644 100644 abc abc R100 src/New.java\tsrc/Old.java"));
         assertEquals(Map.of("src/New.java", "src/Old.java"), status.origins());
     }
+
+    @Test
+    void recordsKeepPathsAsTheyAreAndReadARenamesFormerPathFromTheNextRecord() {
+        GitStatus status = GitStatus.parseRecords(List.of(
+                "# branch.head main",
+                "2 R. N... 100644 100644 100644 abc abc R100 new\tname",
+                "old\"name",
+                "? line\nbreak",
+                "1 .M N... 100644 100644 100644 abc abc back\\slash"));
+        assertEquals(Map.of("new\tname", "old\"name"), status.origins());
+        assertEquals(FileChange.UNTRACKED, status.change("line\nbreak").orElseThrow());
+        assertEquals(FileChange.MODIFIED, status.change("back\\slash").orElseThrow());
+        assertEquals(2, status.changed());
+        assertEquals(1, status.untracked());
+    }
 }
