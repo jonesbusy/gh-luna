@@ -132,11 +132,22 @@ public record AppState(
      *
      * @param scroll the first row shown
      * @param description whether the text is the pull request's description rather than a comment
+     * @param link the link Tab chose among {@link CommentText#links} of the text, which o and Enter open, or -1
      */
-    public record Reader(Comment comment, int scroll, boolean description) {
+    public record Reader(Comment comment, int scroll, boolean description, int link) {
+
+        public Reader(Comment comment, int scroll, boolean description) {
+            this(comment, scroll, description, -1);
+        }
 
         Reader scrolled(int delta, int last) {
-            return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)), description);
+            return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)), description, link);
+        }
+
+        /** The link {@code index} chosen, scrolled into the {@code visible} rows from its {@code row}. */
+        Reader choosing(int index, int row, int visible) {
+            int top = row < scroll ? row : row >= scroll + visible ? row - visible + 1 : scroll;
+            return new Reader(comment, Math.max(0, top), description, index);
         }
     }
 
@@ -551,6 +562,11 @@ public record AppState(
                     Optional.empty(),
                     RepoWork.initial(),
                     Progress.idle());
+        }
+
+        /** Where the short references of a comment, a description or release notes lead: {@code #12} is here. */
+        public CommentText.Links textLinks() {
+            return CommentText.Links.in(repo.fullName());
         }
 
         /**

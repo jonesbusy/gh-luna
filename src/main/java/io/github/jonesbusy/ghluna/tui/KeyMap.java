@@ -482,6 +482,7 @@ public final class KeyMap {
             new Hint("enter", "diff"),
             new Hint("tab", "all files"),
             new Hint("o", "browser"),
+            new Hint("y", "copy sha"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
@@ -493,6 +494,7 @@ public final class KeyMap {
             new Hint("c", "compare"),
             new Hint("T", "tags"),
             new Hint("o", "browser"),
+            new Hint("y", "copy sha"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
@@ -505,6 +507,7 @@ public final class KeyMap {
             new Hint("b", "head"),
             new Hint("s", "swap"),
             new Hint("o", "browser"),
+            new Hint("y", "copy sha"),
             new Hint("esc", "back"),
             new Hint("q", "quit"));
 
@@ -520,11 +523,12 @@ public final class KeyMap {
     public static final List<Hint> GITHUB_BRANCH_CLOSE_HINTS =
             List.of(new Hint("enter", "files"), new Hint("↑↓", "choose"), new Hint("esc", "close"));
 
-    /** The diff of one commit: Esc goes back to the commits. */
+    /** The diff of one commit: y copies its full hash, Esc goes back to the commits. */
     public static final List<Hint> COMMIT_DIFF_HINTS = List.of(
             new Hint("↑↓", "line"),
             new Hint("space", "range"),
             new Hint("o", "browser"),
+            new Hint("y", "copy sha"),
             new Hint("←→", "file"),
             new Hint("pgup/dn", "page"),
             new Hint("esc", "back"),
@@ -1490,6 +1494,7 @@ public final class KeyMap {
                     List.of(
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
+                            new Hint("y", "Copy the full hash of a commit"),
                             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
                             new Hint("c", "Comment; scope, clone, or show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
@@ -1715,6 +1720,9 @@ public final class KeyMap {
         }
         if (event.isChar('O')) {
             return Command.COPY_LINK;
+        }
+        if (event.isChar('y')) {
+            return Command.COPY_SHA;
         }
         if (event.isChar('x') || event.isChar('X')) {
             return Command.CLOSE;

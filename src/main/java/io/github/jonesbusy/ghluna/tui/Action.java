@@ -96,6 +96,8 @@ public sealed interface Action {
         TAB_RELEASES,
         /** O: copies to the clipboard the link o would open, or in a release the download link of the chosen file. */
         COPY_LINK,
+        /** y: copies the full hash of the commit on view. */
+        COPY_SHA,
         /**
          * V: releases the mouse so the terminal selects and copies text as usual, or captures it again for clicks and
          * the wheel.

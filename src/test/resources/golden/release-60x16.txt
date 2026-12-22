@@ -11,6 +11,6 @@
 ╭ │› gh-luna-linux-x86_64               12 MB  ↓ 1,204   │─╮
 │ │  gh-luna-macos-aarch64              12 MB    ↓ 310   │ │
 │ │ https://github.com/octocat/gh-luna/releases/downlo...│ │
-│ │ ↑↓ scroll · y copy link · tab files · o browser · ...│ │
+│ │ ↑↓ scroll · O copy link · tab files · o browser · ...│ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  tab  files  o  browser  esc  close  q  quit  ✓

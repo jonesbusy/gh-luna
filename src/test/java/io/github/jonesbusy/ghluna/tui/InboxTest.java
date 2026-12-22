@@ -233,6 +233,24 @@ class InboxTest {
     }
 
     @Test
+    void leavingTheInboxDropsTheSummaryOfAFinishedChange() {
+        AppModel model = inbox();
+        model.update(Command.EDIT_TITLE);
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+        model.onInboxDone(new InboxResult(
+                run.requestId(),
+                InboxOperation.DONE,
+                List.of(new InboxResult.Outcome("101", REVIEW.title(), true, ""))));
+        assertTrue(model.state().inbox().triage().note().isPresent());
+
+        model.update(Command.SHOW_DASHBOARD);
+        model.update(Command.SHOW_INBOX);
+
+        assertEquals(Screen.INBOX, model.state().screen());
+        assertTrue(model.state().inbox().triage().note().isEmpty());
+    }
+
+    @Test
     void aChangeThatFailedEverywhereDoesNotReadTheInboxAgain() {
         AppModel model = inbox();
         model.update(Command.EDIT_TITLE);

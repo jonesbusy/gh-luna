@@ -1,0 +1,40 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 1   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Conversation 0 comments ─────────────────────────────────────────────────────╮
+│ › bob · opened 2d ago · description ──────────────────────────────────────── │
+│   │                                                                          │
+│   │ Fixes the login loop.                                                    │
+│   │                                                                          │
+│   │ • Step 1                                                                 │
+│   │ • Step 2                                                                 │
+│   │ • Step 3                                                                 │
+│   │ • Step 4                                                                 │
+│   │ • Step 5                                                                 │
+│   │ • Step 6                                                                 │
+│   │ • Step 7                                                                 │
+│   │ • Step 8                                                                 │
+│   │ • Step 9                                                                 │
+│   │ • Step 10                                                                │
+│   │ • Step 11                                                                │
+│   │ • Step 12                                                                │
+│   │ • Step 13                                                                │
+│   │ • Step 14                                                                │
+│   │ • Step 15                                                                │
+│   │ • Step 16                                                                │
+│   │ • Step 17                                                                │
+│   │ • Step 18                                                                │
+│   │ • Step 19                                                                │
+│   │ • Step 20                                                                │
+│   │ • Step 21                                                                │
+│   │ • Step 22                                                                │
+│   │ • Step 23                                                                │
+│   │ … 7 more lines                                                           │
+│                                                                              │
+│ No comments yet.                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  back  x  close  i  assign me  u  unassign me  ?  help  q  quit   ✓ 13:00

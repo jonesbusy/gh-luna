@@ -35,6 +35,12 @@
   the pull requests that close an issue. One in the same repository opens at once; otherwise `PullPopup.Links` lists
   them. The new screen keeps the one it left in `back`, and Esc puts that back (`AppModel.show`) and reads it again,
   since its answers were dropped meanwhile. Tab leaves the whole trail.
+  `CommentText` marks GitHub's short references (`#12`, `GH-12`, `owner/name#12`, `owner/name@sha`) as links outside
+  code, addresses and link text; `CommentText.Links.in` (`OpenRepo.textLinks`) names the repository `#12` belongs to.
+  A click on an issue or pull request of the open repository (`AppModel.openLink`, `CommentText.numbered`) on a detail
+  screen runs `Effect.ResolveReference` (GraphQL `issueOrPullRequest`, read-only), and `onReference` opens it through
+  `openHere`, the same way back as `J`. In the comment popup, `AppState.Reader.link` is the link Tab chose among
+  `CommentText.links`: `o` opens it, Enter opens it here.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. The workflow
   runs GitHub holds for a maintainer (`PullDetail.Checks.approval`) are listed above the checks; `a` there puts them in
@@ -44,7 +50,9 @@
   The description and the comments share one tile, the conversation (`AppView.conversationTiles`): the description,
   then the comments newest first. Each entry is a heading ruled to the tile's edge and at most `AppView.ENTRY_ROWS`
   lines of its text, with a blank line between entries and under each heading once the tile has `AppView.AIRY_ROWS`
-  rows. The tile is as tall as its content. The cursor moves by entry and starts on the description, row 0 of
+  rows. The tile is as tall as its content. Once the comments are read, the rows the conversation leaves free go to the
+  description, past `ENTRY_ROWS`, keeping its `… N more lines` hint while it is still cut; a conversation that does
+  not fit keeps the cap. The cursor moves by entry and starts on the description, row 0 of
   `DetailScreen.conversation`; `AppView.entryWindow` keeps the cursor's entry whole when the conversation scrolls.
   An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in

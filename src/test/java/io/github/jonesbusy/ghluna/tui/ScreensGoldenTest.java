@@ -263,6 +263,24 @@ class ScreensGoldenTest {
         assertGolden("pull-comment-80x24.txt", model, 80, 24);
     }
 
+    /**
+     * A comment that names an issue of the same repository and a pull request of another: Tab chooses the first, which
+     * Enter opens here and o on GitHub. The reference in code stays text.
+     */
+    @Test
+    void commentWithReferences80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(), List.of(PullFixtures.comment("dave", """
+                        Fixes #7 and GH-9, as planned in tamboui/tamboui#659.
+
+                        The `#8` in the log is not a reference.
+                        """, "2026-12-12T09:00:00Z")), List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_TAB);
+        assertGolden("pull-comment-references-80x24.txt", model, 80, 24);
+    }
+
     @Test
     void pullRequestStillLoading80x24() throws IOException {
         assertGolden(
@@ -611,6 +629,38 @@ class ScreensGoldenTest {
                 IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), "It crashes **every** time."),
                 List.of());
         assertGolden("issue-no-comments-80x24.txt", model, 80, 24);
+    }
+
+    /** Thirty numbered lines: more than a tall terminal's conversation tile holds. */
+    private static String longText() {
+        StringBuilder text = new StringBuilder("Fixes the login loop.\n");
+        for (int line = 1; line <= 30; line++) {
+            text.append("\n- Step ").append(line);
+        }
+        return text.toString();
+    }
+
+    @Test
+    void longIssueWithoutCommentsFillsTheConversation80x40() throws IOException {
+        AppModel model = IssueFixtures.opened(
+                IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), longText()), List.of());
+        assertGolden("issue-long-description-80x40.txt", model, 80, 40);
+        // The description takes the rows a smaller terminal leaves free, and keeps the hint that Enter reads the rest
+        assertGolden("issue-long-description-80x24.txt", model, 80, 24);
+        assertGolden("issue-long-description-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void longDescriptionWithoutCommentsFillsTheConversation80x40() throws IOException {
+        AppModel model = PullFixtures.openPull(
+                PullFixtures.withComments(PullFixtures.described(longText()), List.of(), List.of()));
+        assertGolden("pull-long-description-80x40.txt", model, 80, 40);
+        // A comment keeps its whole entry, and the description takes the rows it leaves
+        AppModel commented = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.described(longText()),
+                List.of(PullFixtures.comment("erin", "Nit: rename this", "2026-12-11T09:00:00Z")),
+                List.of()));
+        assertGolden("pull-long-description-comment-80x40.txt", commented, 80, 40);
     }
 
     @Test

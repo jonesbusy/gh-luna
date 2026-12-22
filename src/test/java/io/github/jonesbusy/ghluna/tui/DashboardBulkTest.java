@@ -304,6 +304,52 @@ class DashboardBulkTest {
     }
 
     @Test
+    void leavingTheDashboardDropsTheSummaryOfAFinishedChange() {
+        AppModel model = dashboard();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        model.update(Command.APPROVE);
+        long run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN))
+                .requestId();
+        model.onBulkDone(new BulkResult(
+                run, PullOperation.APPROVE, List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Approved #42"))));
+        assertTrue(model.state().dashboard().bulk().note().isPresent());
+
+        model.update(Command.SHOW_INBOX);
+        model.update(Command.SHOW_DASHBOARD);
+
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertTrue(model.state().dashboard().bulk().note().isEmpty());
+        assertEquals(List.of(42), marked(model), "the marks stay");
+        String frame = Frames.toPlainText(Frames.render(
+                new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 100, 30), 100, 30));
+        assertFalse(frame.contains("approved"), frame);
+    }
+
+    @Test
+    void aChangeStillRunningWhenTheDashboardIsLeftReportsOnReturn() {
+        AppModel model = dashboard();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        model.update(Command.APPROVE);
+        long run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN))
+                .requestId();
+
+        model.update(Command.SHOW_INBOX);
+        model.update(Command.SHOW_DASHBOARD);
+        assertTrue(model.state().dashboard().bulk().running().isPresent(), "still running on return");
+
+        model.update(Command.SHOW_INBOX);
+        model.onBulkDone(new BulkResult(
+                run, PullOperation.APPROVE, List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Approved #42"))));
+        model.update(Command.SHOW_DASHBOARD);
+
+        assertEquals(
+                "1 of 1 pull requests approved.",
+                model.state().dashboard().bulk().note().orElseThrow().text());
+    }
+
+    @Test
     void marksSurviveAReloadOfTheSearches() {
         AppModel model = dashboard();
         selectPull(model, 42);

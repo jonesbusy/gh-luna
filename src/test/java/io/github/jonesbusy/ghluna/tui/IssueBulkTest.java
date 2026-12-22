@@ -91,6 +91,27 @@ class IssueBulkTest {
     }
 
     @Test
+    void switchingTabDropsTheSummaryOfAFinishedChange() {
+        AppModel model = bothMarked();
+        model.update(Command.CLOSE);
+        Effect.RunBulk run = (Effect.RunBulk) model.update(Command.OPEN);
+        model.onBulkDone(new BulkResult(
+                run.requestId(),
+                run.operation(),
+                List.of(
+                        new BulkResult.Outcome(PullFixtures.GH_LUNA, 7, true, "Closed #7"),
+                        new BulkResult.Outcome(PullFixtures.GH_LUNA, 8, true, "Closed #8")),
+                "issues"));
+        assertTrue(model.state().open().work().bulk().note().isPresent());
+
+        model.update(Command.TAB_PULLS);
+        model.update(Command.TAB_ISSUES);
+
+        assertEquals(Section.ISSUES, model.state().open().work().section());
+        assertTrue(model.state().open().work().bulk().note().isEmpty());
+    }
+
+    @Test
     void aDoneCloseAsNotPlannedTakesTheIssuesOffTheList() {
         AppModel model = bothMarked();
         model.update(Command.CLOSE);
