@@ -2075,18 +2075,24 @@ public final class AppView {
             }
             int cursor = Math.min(popup.cursor(), Math.max(0, checks.items().size() - 1));
             cursorLine = rows.size() + cursor;
-            int nameWidth = Math.max(8, inner - 2 - 2 - 22 - 9);
+            int stateWidth = checkStateWidth(checks.items(), inner);
+            int nameWidth = Math.max(8, inner - 2 - 2 - stateWidth - 9);
             for (int index = 0; index < checks.items().size(); index++) {
                 Check check = checks.items().get(index);
                 boolean selected = index == cursor;
+                // Without a duration, the state may run on into its column
+                int columns = stateWidth + (check.took().isPresent() ? 0 : 9);
                 rows.add(selectable(
                         List.of(
                                 marker(selected),
                                 Span.styled(checkSymbol(check.outcome()) + " ", checkStyle(check.outcome())),
                                 Span.raw(pad(fit(check.name(), nameWidth - 1), nameWidth)),
-                                Span.styled(pad(fit(check.state(), 21), 22), theme.label()),
+                                Span.styled(pad(fit(check.state(), columns - 1), columns), theme.label()),
                                 Span.styled(
-                                        padLeft(check.took().map(AppView::took).orElse(""), 9), theme.label())),
+                                        check.took()
+                                                .map(took -> padLeft(took(took), 9))
+                                                .orElse(""),
+                                        theme.label())),
                         selected,
                         inner));
             }
@@ -2432,6 +2438,21 @@ public final class AppView {
      * The checks of the head commit: a count by outcome, then the first ones. A failure to read them is said here, and
      * the rest of the pull request still shows.
      */
+    /**
+     * The width of the state column in the checks popup: 22, or wide enough for the longest state (such as a required
+     * check still expected) as long as the names keep {@link #MIN_CHECK_NAME} columns.
+     */
+    static int checkStateWidth(List<Check> checks, int inner) {
+        int longest = checks.stream()
+                .mapToInt(check -> check.state().length() + 1 - (check.took().isPresent() ? 0 : 9))
+                .max()
+                .orElse(0);
+        int room = inner - 2 - 2 - 9 - MIN_CHECK_NAME;
+        return Math.max(22, Math.min(longest, room));
+    }
+
+    private static final int MIN_CHECK_NAME = 16;
+
     private List<Line> checkLines(PullDetail.Checks checks, int inner) {
         List<Line> lines = new ArrayList<>();
         checks.failure().ifPresent(message -> lines.add(warning("Cannot read the checks: " + message)));

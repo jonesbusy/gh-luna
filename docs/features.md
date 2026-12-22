@@ -330,7 +330,8 @@ the background.
   colour, so their change gets a closer look; the brackets keep it readable without colour. Nothing shows for an
   author GitHub knows no relationship for. It comes with the pull request, without another call.
 - **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes and who is asked to review (`○ requested from`, users then teams as `org/team`), the checks of its head
-  commit (check runs and commit statuses, failing ones first; the tile shows the first five, `C` lists them all), its
+  commit (check runs and commit statuses, failing ones first, then each check the base branch requires that has not
+  reported yet, as GitHub's *Expected*; the tile shows the first five, `C` lists them all), its
   description, and every conversation comment, diff comment and review text (what a reviewer wrote with a review,
   such as Copilot's overview), so the tile counts them all. The description and the comments read as one
   conversation: the description on top, then the comments newest first, as on GitHub, so the latest is in view without
@@ -429,7 +430,10 @@ the background.
   under the cursor, with GitHub's reason when the signature is not verified (an unknown key, an email that is not the
   committer's, an expired key…), and a commit's diff says it after the hash.
 - **Every check:** `C` lists every check of the head commit (up to a thousand check runs and a thousand commit
-  statuses), failing ones first, with what each reported and how long it ran. Enter on a GitHub Actions check shows
+  statuses), failing ones first, with what each reported and how long it ran. A check the base branch requires,
+  through branch protection or a ruleset, that has not reported on the head commit yet is pending, as `expected:
+  waiting for status to be reported`; when the requirements cannot be read, the reported checks still show. Enter on a
+  GitHub Actions check shows
   the [log of its job](#github-actions); `o` opens any check in the browser.
 - **Re-run a check:** `R` in the checks popup proposes to run the check under the cursor again on the same commit, as
   GitHub's *Re-run* does for a flaky test, and `Enter` confirms. A GitHub Actions check re-runs its job. A check of

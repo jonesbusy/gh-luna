@@ -145,6 +145,7 @@ class PullLoadingTest {
         Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, effect);
         assertEquals(Part.all(), load.parts());
         assertEquals(Optional.of("abc123"), load.headSha());
+        assertEquals(Optional.of("main"), load.base());
         assertTrue(pull(model).head().isPresent(), "the last answer stays while GitHub is read again");
         assertTrue(pull(model).loading(Part.HEAD));
     }

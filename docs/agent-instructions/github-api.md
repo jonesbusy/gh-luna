@@ -179,6 +179,11 @@
   the last lines of a long log. Use it for any other download GitHub hands out through a redirect.
 - The checks of a pull request are paged (`PullClient.checks`, up to `CHECKS_PAGES` pages of check runs and of commit
   statuses). A check run from GitHub Actions carries its job id (the check run's own id), which `C` uses to read its log.
+  Beside them, a pull request's checks read the base branch's required checks (`PullClient.requiredChecks`: `GET
+  .../branches/{base}` for `protection.required_status_checks` and `GET .../rules/branches/{base}` for the
+  `required_status_checks` rules, both readable without admin rights). Each one no check run or status names is a
+  pending `Check.expected`, as GitHub's "Expected" row; an unread source adds nothing and is never a failure. A commit's
+  checks outside a pull request ask for none.
 - Before you change auth, read [auth and feature gaps](../research/auth-and-feature-gaps.md). It records the decision
   to keep `GH_TOKEN` and `gh auth token`, and to postpone a GitHub App login. A GitHub App only reaches repositories
   where it is installed, which is why it was postponed.

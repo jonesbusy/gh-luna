@@ -184,6 +184,7 @@ public final class AppModel {
                 int number,
                 Set<PullScreen.Part> parts,
                 Optional<String> headSha,
+                Optional<String> base,
                 Duration delay)
                 implements Effect {
 
@@ -192,13 +193,18 @@ public final class AppModel {
             }
 
             public LoadPull(
-                    long requestId, RepoRef repo, int number, Set<PullScreen.Part> parts, Optional<String> headSha) {
-                this(requestId, repo, number, parts, headSha, Duration.ZERO);
+                    long requestId,
+                    RepoRef repo,
+                    int number,
+                    Set<PullScreen.Part> parts,
+                    Optional<String> headSha,
+                    Optional<String> base) {
+                this(requestId, repo, number, parts, headSha, base, Duration.ZERO);
             }
 
             /** The same read, at once. */
             public LoadPull now() {
-                return new LoadPull(requestId, repo, number, parts, headSha);
+                return new LoadPull(requestId, repo, number, parts, headSha, base);
             }
         }
 
@@ -6391,7 +6397,13 @@ public final class AppModel {
         updatePull(pull -> pull.requesting(parts, id));
         PullScreen pull = state.open().work().pull().orElseThrow();
         return new Effect.LoadPull(
-                id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha), delay);
+                id,
+                state.open().repo(),
+                pull.number(),
+                parts,
+                pull.head().map(PullRequest::headSha),
+                pull.head().map(PullRequest::base),
+                delay);
     }
 
     /**

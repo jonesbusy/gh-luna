@@ -191,6 +191,59 @@ class PullClientTest {
     }
 
     @Test
+    void requiredChecksThatHaveNotReportedAreExpected() {
+        reply("GET", CHECK_RUNS, 200, """
+                {"total_count":1,"check_runs":[{"name":"build","status":"completed","conclusion":"success"}]}""");
+        reply("GET", STATUSES, 200, """
+                {"state":"success","statuses":[{"context":"ci/jenkins","state":"success"}]}""");
+        reply("GET", "/repos/octocat/gh-luna/branches/release/1.x", 200, """
+                {"name":"release/1.x","protection":{"enabled":true,"required_status_checks":{
+                 "contexts":["CI Sanity Check","build"],"checks":[{"context":"CI Sanity Check","app_id":null}]}}}""");
+        reply("GET", "/repos/octocat/gh-luna/rules/branches/release/1.x", 200, """
+                [{"type":"pull_request","parameters":{}},
+                 {"type":"required_status_checks","parameters":{"required_status_checks":[
+                  {"context":"ci/jenkins"},{"context":"lint"}]}}]""");
+
+        PullDetail.Checks checks = client(Optional.of(TOKEN)).checks(REPO, "abc123", Optional.of("release/1.x"));
+
+        assertEquals(Optional.empty(), checks.failure());
+        assertEquals(
+                List.of(
+                        "CI Sanity Check PENDING " + Check.EXPECTED,
+                        "lint PENDING " + Check.EXPECTED,
+                        "build PASSING success",
+                        "ci/jenkins PASSING success"),
+                checks.items().stream()
+                        .map(check -> check.name() + " " + check.outcome() + " " + check.state())
+                        .toList());
+        assertTrue(requests.contains("GET /repos/octocat/gh-luna/rules/branches/release/1.x"));
+    }
+
+    @Test
+    void unreadableRequiredChecksLeaveTheReportedOnes() {
+        reply("GET", CHECK_RUNS, 200, """
+                {"total_count":1,"check_runs":[{"name":"build","status":"completed","conclusion":"success"}]}""");
+        reply("GET", STATUSES, 200, "{\"state\":\"success\",\"statuses\":[]}");
+        reply("GET", "/repos/octocat/gh-luna/branches/main", 403, "{\"message\":\"Resource not accessible\"}");
+        reply("GET", "/repos/octocat/gh-luna/rules/branches/main", 500, "{\"message\":\"Server Error\"}");
+
+        PullDetail.Checks checks = client(Optional.of(TOKEN)).checks(REPO, "abc123", Optional.of("main"));
+
+        assertEquals(Optional.empty(), checks.failure());
+        assertEquals(List.of("build"), checks.items().stream().map(Check::name).toList());
+    }
+
+    @Test
+    void theChecksOfACommitAskForNoRequiredChecks() {
+        reply("GET", CHECK_RUNS, 200, "{\"total_count\":0,\"check_runs\":[]}");
+        reply("GET", STATUSES, 200, "{\"state\":\"pending\",\"statuses\":[]}");
+
+        client(Optional.of(TOKEN)).checks(REPO, "abc123");
+
+        assertTrue(requests.stream().noneMatch(path -> path.contains("/branches/")));
+    }
+
+    @Test
     void aChecksFailureIsReportedAndTheRestOfThePullRequestStillLoads() throws IOException {
         replyWithAFullPull();
         reply("GET", CHECK_RUNS, 403, "{\"message\":\"Resource not accessible by personal access token\"}");

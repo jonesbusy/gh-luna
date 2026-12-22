@@ -1254,13 +1254,13 @@ public final class GhLunaApp extends ToolkitApp {
                 }
                 post(() -> run(model.onPullHead(id, head)));
                 if (parts.contains(PullScreen.Part.CHECKS)) {
-                    loadChecks(load, head.headSha());
+                    loadChecks(load, head.headSha(), Optional.of(head.base()));
                 }
             });
         } else if (parts.contains(PullScreen.Part.CHECKS)) {
             Thread.ofVirtual()
                     .name("gh-luna-pull")
-                    .start(() -> loadChecks(load, load.headSha().orElse("")));
+                    .start(() -> loadChecks(load, load.headSha().orElse(""), load.base()));
         }
     }
 
@@ -2230,7 +2230,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    private void loadChecks(AppModel.Effect.LoadPull load, String headSha) {
+    private void loadChecks(AppModel.Effect.LoadPull load, String headSha, Optional<String> base) {
         try {
             CompletableFuture<Optional<RunApproval>> approval = CompletableFuture.supplyAsync(
                     () -> {
@@ -2242,7 +2242,7 @@ public final class GhLunaApp extends ToolkitApp {
                         }
                     },
                     Thread::startVirtualThread);
-            PullDetail.Checks checks = pulls.checks(load.repo(), headSha).withApproval(approval.join());
+            PullDetail.Checks checks = pulls.checks(load.repo(), headSha, base).withApproval(approval.join());
             post(() -> model.onPullChecks(load.requestId(), load.number(), checks));
         } catch (RuntimeException failure) {
             String message = messageOf(failure);

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -453,6 +454,15 @@ public class PullClient {
      * gets the other, and the failure is reported in {@link PullDetail.Checks#failure()} rather than thrown.
      */
     public Checks checks(RepoRef repo, String headSha) {
+        return checks(repo, headSha, Optional.empty());
+    }
+
+    /**
+     * Blocking. The checks of a pull request's head commit: those of {@link #checks(RepoRef, String)}, and, as pending
+     * {@link Check#expected expected} checks, the ones the base branch requires that have not reported yet. GitHub's
+     * own page shows those as "Expected"; neither the check runs nor the statuses list them.
+     */
+    public Checks checks(RepoRef repo, String headSha, Optional<String> baseBranch) {
         if (headSha == null || headSha.isBlank()) {
             return new Checks(List.of(), Optional.of("The head commit is not known yet"));
         }
@@ -462,6 +472,10 @@ public class PullClient {
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<List<JsonNode>> runs = pool.submit(() -> pages(base + "/check-runs", "check_runs"));
             Future<List<JsonNode>> statuses = pool.submit(() -> pages(base + "/status", "statuses"));
+            Future<Set<String>> required = pool.submit(() -> baseBranch
+                    .filter(branch -> !branch.isBlank())
+                    .map(branch -> requiredChecks(repo, branch))
+                    .orElse(Set.of()));
             try {
                 GitHubHttp.join(runs).forEach(node -> items.add(checkRun(node)));
             } catch (IOException failure) {
@@ -472,9 +486,62 @@ public class PullClient {
             } catch (IOException failure) {
                 failures.add(reasonOf(failure));
             }
+            items.addAll(expected(required, items));
         }
         items.sort(Comparator.comparing(Check::outcome));
         return new Checks(items, failures.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", failures)));
+    }
+
+    /** The required checks that no check run or status reported, as pending checks; none when they are unread. */
+    private static List<Check> expected(Future<Set<String>> required, List<Check> reported) {
+        Set<String> names;
+        try {
+            names = GitHubHttp.join(required);
+        } catch (IOException | RuntimeException unreadable) {
+            return List.of();
+        }
+        Set<String> seen = reported.stream().map(Check::name).collect(Collectors.toSet());
+        return names.stream()
+                .filter(name -> !seen.contains(name))
+                .sorted()
+                .map(Check::expected)
+                .toList();
+    }
+
+    /**
+     * Blocking, never throws. The status checks a branch requires, from its classic protection and from the rulesets
+     * that apply to it, read side by side. Both answer a user who can only read; one that fails adds nothing.
+     */
+    Set<String> requiredChecks(RepoRef repo, String branch) {
+        String path = "/repos/" + repo.fullName();
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<JsonNode> protection = pool.submit(() -> send("GET", path + "/branches/" + branchPath(branch), null)
+                    .path("protection")
+                    .path("required_status_checks"));
+            Future<JsonNode> rules = pool.submit(
+                    () -> send("GET", path + "/rules/branches/" + branchPath(branch) + "?per_page=100", null));
+            Set<String> names = new TreeSet<>();
+            try {
+                JsonNode checks = GitHubHttp.join(protection);
+                checks.path("contexts").forEach(context -> names.add(context.asText("")));
+                checks.path("checks").forEach(check -> names.add(text(check, "context")));
+            } catch (IOException | RuntimeException unreadable) {
+                // Unread protection adds no expected check: the reported ones still show
+            }
+            try {
+                for (JsonNode rule : GitHubHttp.join(rules)) {
+                    if ("required_status_checks".equals(text(rule, "type"))) {
+                        rule.path("parameters")
+                                .path("required_status_checks")
+                                .forEach(check -> names.add(text(check, "context")));
+                    }
+                }
+            } catch (IOException | RuntimeException unreadable) {
+                // As above: the rulesets are only a source of expected checks
+            }
+            names.removeIf(String::isBlank);
+            return names;
+        }
     }
 
     /** The entries of {@code field}, page after page, until GitHub's {@code total_count} is reached or a page is short. */
