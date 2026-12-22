@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.process;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EditorTest {
 
@@ -51,12 +54,71 @@ class EditorTest {
                 editor(Map.of("EDITOR", "code --wait"), false).command(file));
     }
 
+    private static final String CMD = "C:\\Windows\\System32\\cmd.exe";
+
     @Test
-    void cmdRunsItOnWindows() {
-        Path file = Path.of("README.md");
+    void cmdOnWindowsNamesTheFileThroughAVariable() {
+        Path file = Path.of("C:\\src\\repo", "notes&payload&.md");
+        Editor editor = editor(Map.of(), true);
+        List<String> command = editor.command(file);
+        assertEquals(List.of(CMD, "/d", "/v:off", "/s", "/c", "\"notepad \"%GH_LUNA_FILE%\"\""), command);
+        assertFalse(String.join(" ", command).contains("payload"), command.toString());
         assertEquals(
-                List.of("C:\\Windows\\System32\\cmd.exe", "/c", "notepad", "README.md"),
-                editor(Map.of(), true).command(file));
+                Map.of("GH_LUNA_FILE", file.toString(), "NoDefaultCurrentDirectoryInExePath", "1"),
+                editor.environment(file));
+    }
+
+    @Test
+    void cmdOnWindowsKeepsTheEditorArgumentsAndItsQuotes() {
+        assertEquals(
+                List.of(CMD, "/d", "/v:off", "/s", "/c", "\"code --wait \"%GH_LUNA_FILE%\"\""),
+                editor(Map.of("EDITOR", "code --wait"), true).command(Path.of("x")));
+        assertEquals(
+                List.of(CMD, "/d", "/v:off", "/s", "/c", "\"\"C:\\Program Files\\ed.cmd\" -w \"%GH_LUNA_FILE%\"\""),
+                editor(Map.of("EDITOR", "\"C:\\Program Files\\ed.cmd\" -w"), true)
+                        .command(Path.of("x")));
+    }
+
+    @Test
+    void noExtraVariablesForSh() {
+        assertEquals(Map.of(), editor(Map.of(), false).environment(Path.of("x")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"notes&mkdir pwned&.md", "caret^name.md", "100%PATH%done.md", "with space.md", "a!b!.md"})
+    @EnabledOnOs(OS.WINDOWS)
+    void cmdHandsTheExactFileToAnEditorWithoutArguments(String name, @TempDir Path temp) throws IOException {
+        Path clone = Files.createDirectories(temp.resolve("clone"));
+        Path script = Files.createDirectories(temp.resolve("ed dir")).resolve("ed.bat");
+        Files.writeString(script, "@echo off\r\necho edited> %1\r\n");
+        assertEdits(editor(Map.of("EDITOR", "\"" + script + "\""), true), clone, name);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"notes&mkdir pwned&.md", "caret^name.md", "100%PATH%done.md", "with space.md", "a!b!.md"})
+    @EnabledOnOs(OS.WINDOWS)
+    void cmdHandsTheExactFileToAnEditorWithArguments(String name, @TempDir Path temp) throws IOException {
+        Path clone = Files.createDirectories(temp.resolve("clone"));
+        Path script = Files.createDirectories(temp.resolve("ed dir")).resolve("ed.bat");
+        Files.writeString(script, "@echo off\r\nif not \"%~1\"==\"--wait\" exit /b 2\r\necho edited> %2\r\n");
+        assertEdits(editor(Map.of("EDITOR", "\"" + script + "\" --wait"), true), clone, name);
+    }
+
+    private static void assertEdits(Editor editor, Path clone, String name) throws IOException {
+        Path file = Files.writeString(clone.resolve(name), "old");
+        assertEquals(Optional.empty(), editor.edit(file, clone));
+        assertEquals("edited", Files.readString(file).strip());
+        assertFalse(Files.exists(clone.resolve("pwned")), "cmd ran a command from the file name");
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void cmdDoesNotRunAnEditorPlantedInTheClone(@TempDir Path clone) throws IOException {
+        Files.writeString(clone.resolve("whoami.bat"), "@echo off\r\nmkdir pwned\r\n");
+        Path file = Files.writeString(clone.resolve("notes.md"), "old");
+        // whoami.exe refuses the file and exits with an error: only the planted script matters here
+        editor(Map.of("EDITOR", "whoami"), true).edit(file, clone);
+        assertFalse(Files.exists(clone.resolve("pwned")), "cmd ran whoami.bat from the clone");
     }
 
     @Test
