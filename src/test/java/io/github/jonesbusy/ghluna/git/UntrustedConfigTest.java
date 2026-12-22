@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -308,6 +309,109 @@ class UntrustedConfigTest {
 
         assertEquals(List.of(), later().untrusted(clone));
         assertEquals(1, Files.readAllLines(trustFile).size());
+    }
+
+    /**
+     * A clone whose submodule {@code sub} is checked out, with the commands gh-luna runs set to enter submodules by the
+     * user's own configuration, as {@code submodule.recurse} and {@code fetch.recurseSubmodules} do.
+     */
+    private Path cloneWithSubmodule() throws Exception {
+        Path library = Files.createDirectories(dir.resolve("library"));
+        run(library, "init", "--quiet");
+        Files.writeString(library.resolve("lib.txt"), "one\n");
+        run(library, "add", ".");
+        run(library, "commit", "--quiet", "-m", "library");
+        Path source = Files.createDirectories(dir.resolve("source"));
+        run(source, "init", "--quiet");
+        Files.writeString(source.resolve("README.md"), "one\n");
+        run(source, "add", ".");
+        run(source, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library.toString(), "sub");
+        run(source, "commit", "--quiet", "-m", "first");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init");
+        Files.writeString(Path.of(environment.get("GIT_CONFIG_GLOBAL")), """
+                [submodule]
+                	recurse = true
+                [fetch]
+                	recurseSubmodules = true
+                [push]
+                	recurseSubmodules = on-demand
+                """, StandardOpenOption.APPEND);
+        return clone;
+    }
+
+    private int exitOf(Path where, String... arguments) throws Exception {
+        List<String> command = new ArrayList<>(List.of("git"));
+        command.addAll(List.of(arguments));
+        ProcessBuilder builder =
+                new ProcessBuilder(command).directory(where.toFile()).redirectErrorStream(true);
+        builder.environment().putAll(environment);
+        Process process = builder.start();
+        process.getInputStream().readAllBytes();
+        return process.waitFor();
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the scripts are POSIX shell")
+    void aSubmodulesOwnFsmonitorIsNotRunWhenTheCloneIsReadOrChanged() throws Exception {
+        Path clone = cloneWithSubmodule();
+        Path marker = dir.resolve("fsmonitor-ran");
+        Path submodule = clone.resolve("sub");
+        run(submodule, "config", "core.fsmonitor", script("fsmonitor", marker).toString());
+        // Changed inside: only git run in the submodule could tell
+        Files.writeString(submodule.resolve("lib.txt"), "changed\n");
+        Files.writeString(clone.resolve("README.md"), "two\n");
+
+        assertEquals(List.of(), git.untrusted(clone), "the clone's own config is plain");
+        git.fetch(clone);
+        GitStatus status = git.status(clone);
+        assertTrue(status.change("README.md").isPresent());
+        assertTrue(status.change("sub").isEmpty(), "changes inside a submodule are not looked for");
+        git.diff(clone);
+        git.files(clone);
+        git.grep(clone, "one", 10);
+        git.pull(clone);
+        git.createBranch(clone, "topic");
+        git.switchTo(clone, "main");
+        git.commit(clone, "everything", List.of());
+        assertThrows(IOException.class, () -> git.commit(clone, "the submodule", List.of("sub")));
+        git.reset(clone);
+        assertFalse(Files.exists(marker), "the submodule's fsmonitor ran");
+
+        // The guard is gh-luna's flags: git's own status, with the same configuration, runs it
+        run(clone, "status");
+        assertTrue(Files.exists(marker));
+    }
+
+    @Test
+    void aSubmodulesNewCommitStillShows() throws Exception {
+        Path clone = cloneWithSubmodule();
+        Path submodule = clone.resolve("sub");
+        Files.writeString(submodule.resolve("lib.txt"), "two\n");
+        run(submodule, "commit", "--quiet", "-am", "moved on");
+
+        assertTrue(git.status(clone).change("sub").isPresent());
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the scripts are POSIX shell")
+    void aSubmodulesOwnSshCommandIsNotRunByTheFetch() throws Exception {
+        Path clone = cloneWithSubmodule();
+        Path marker = dir.resolve("ssh-ran");
+        Path submodule = clone.resolve("sub");
+        run(submodule, "config", "remote.origin.url", "ssh://git@example.invalid/octocat/library.git");
+        run(submodule, "config", "core.sshCommand", script("ssh", marker).toString());
+
+        assertEquals(List.of(), git.untrusted(clone));
+        git.fetch(clone);
+        git.pull(clone);
+        git.updateBranch(clone, "main");
+        assertFalse(Files.exists(marker), "the submodule's ssh command ran");
+
+        // git's own fetch, with the same configuration, goes into the submodule
+        exitOf(clone, "fetch");
+        assertTrue(Files.exists(marker));
     }
 
     @Test

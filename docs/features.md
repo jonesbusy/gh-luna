@@ -252,6 +252,12 @@ the background.
   their values and the hooks' content: when one is added or changed, gh-luna asks again (see
   [trusted folders](configuration.md#trusted-folders)). Your own and the system's git config are used as they are.
   Open only folders you trust: once trusted, git runs what their config names, on a fetch, a commit or a push.
+- **Submodules:** a submodule's own config (`.git/modules/<name>/config`) is not checked, so gh-luna never runs git
+  inside one. The fetch, the pull and the push pass `--no-recurse-submodules`, every command runs with
+  `submodule.recurse=false` whatever your own config says, the status and the diff pass `--ignore-submodules=dirty`, a
+  switch is quiet, and a commit never stages a submodule. As a result, a submodule moved to another commit is listed
+  as modified (`M`), but changes inside a submodule's working tree are not shown, and a commit of every change leaves
+  the submodules out: commit a submodule with git. Choosing a submodule in a commit is refused.
 - **File navigator:** for a cloned repository, the overview shows the working tree as git lists it (tracked and
   untracked files, without `.git` and what `.gitignore` excludes). Each file that differs from the last commit, staged
   or not, carries a letter: `A` added, `U` untracked, `M` modified, `D` deleted (still listed), `R` renamed and `C` in

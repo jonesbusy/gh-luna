@@ -216,8 +216,16 @@ public class Git {
 
     /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
     public GitStatus status(Path repository) throws IOException {
-        GitStatus status = GitStatus.parseRecords(
-                records(repository, List.of("status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z")));
+        GitStatus status = GitStatus.parseRecords(records(
+                repository,
+                List.of(
+                        "status",
+                        "--porcelain=v2",
+                        "--branch",
+                        "--untracked-files=all",
+                        // A submodule's new commits show; its own changes would need git run inside it
+                        "--ignore-submodules=dirty",
+                        "-z")));
         return status.upstream().isPresent() ? status : status.withPull(pullOf(repository, status.branch()));
     }
 
@@ -226,12 +234,13 @@ public class Git {
      * the last fetch are pruned, so a local branch that tracked one reads as gone.
      */
     public void fetch(Path repository) throws IOException {
-        run(repository, List.of("fetch", "--quiet", "--prune"), NETWORK_TIMEOUT);
+        run(repository, List.of("fetch", "--quiet", "--prune", "--no-recurse-submodules"), NETWORK_TIMEOUT);
     }
 
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
     public String pull(Path repository) throws IOException {
-        return lastLine(run(repository, List.of("pull", "--ff-only"), NETWORK_TIMEOUT), "Pulled.");
+        return lastLine(
+                run(repository, List.of("pull", "--ff-only", "--no-recurse-submodules"), NETWORK_TIMEOUT), "Pulled.");
     }
 
     /**
@@ -258,7 +267,10 @@ public class Git {
         if (remote.isEmpty() || remote.equals(".") || remote.startsWith("-") || !merge.startsWith("refs/")) {
             throw new IOException(branch + " does not track a remote branch: nothing to update it from");
         }
-        run(repository, List.of("fetch", "--quiet", remote, merge + ":" + local), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("fetch", "--quiet", "--no-recurse-submodules", remote, merge + ":" + local),
+                NETWORK_TIMEOUT);
         String after = lastLine(run(repository, List.of("rev-parse", "--verify", "--quiet", local)), "");
         String upstream = remote + "/" + merge.substring(merge.startsWith("refs/heads/") ? "refs/heads/".length() : 0);
         if (after.equals(before)) {
@@ -283,7 +295,9 @@ public class Git {
         if (branch.isBlank() || branch.startsWith("-")) {
             throw new IOException("Not a branch name: " + branch);
         }
-        return lastLine(run(repository, List.of("switch", "--", branch)), "Switched to " + branch + ".");
+        // Quiet: the changes git lists after a switch would have it look inside each submodule
+        run(repository, List.of("switch", "--quiet", "--", branch));
+        return "Switched to " + branch + ".";
     }
 
     /** The branch of a pull request made by {@link #checkOut}, by its name. */
@@ -356,7 +370,10 @@ public class Git {
                         + ": rename it, or set its upstream, first");
             }
         }
-        run(repository, List.of("fetch", "--quiet", remote, "+" + local + ":" + tracked), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("fetch", "--quiet", "--no-recurse-submodules", remote, "+" + local + ":" + tracked),
+                NETWORK_TIMEOUT);
         if (here.isEmpty()) {
             // The remote is named: git refuses a bare branch name that two remotes have
             run(repository, List.of("switch", "--quiet", "--create", branch, "--track", tracked));
@@ -389,7 +406,12 @@ public class Git {
         }
         run(
                 repository,
-                List.of("fetch", "--quiet", remote, "+refs/pull/" + number + "/head:" + fetched),
+                List.of(
+                        "fetch",
+                        "--quiet",
+                        "--no-recurse-submodules",
+                        remote,
+                        "+refs/pull/" + number + "/head:" + fetched),
                 NETWORK_TIMEOUT);
         String head = commit(repository, fetched)
                 .orElseThrow(() -> new IOException("git did not fetch #" + number + " from " + remote));
@@ -635,7 +657,13 @@ public class Git {
         if (deletion.remote().isPresent()) {
             run(
                     repository,
-                    List.of("push", "--quiet", "--delete", deletion.remote().get(), "refs/heads/" + deletion.branch()),
+                    List.of(
+                            "push",
+                            "--quiet",
+                            "--no-recurse-submodules",
+                            "--delete",
+                            deletion.remote().get(),
+                            "refs/heads/" + deletion.branch()),
                     NETWORK_TIMEOUT);
         }
         if (deletion.local()) {
@@ -696,6 +724,8 @@ public class Git {
         guard(repository);
         List<String> command = new ArrayList<>(List.of(
                 executable,
+                "-c",
+                "submodule.recurse=false",
                 "-c",
                 "core.quotePath=false",
                 "grep",
@@ -768,9 +798,21 @@ public class Git {
             throw new IOException("A commit needs a message");
         }
         List<String> commit = new ArrayList<>(List.of("commit", "--quiet", "--cleanup=whitespace", "-m", message));
+        // Staging a submodule has git look inside it, under its own configuration: gh-luna leaves submodules to git
+        List<String> submodules = submodules(repository);
         if (paths.isEmpty()) {
-            run(repository, List.of("add", "--all"));
+            List<String> add = new ArrayList<>(List.of("add", "--all"));
+            if (!submodules.isEmpty()) {
+                add.addAll(List.of("--", ":(top)"));
+                submodules.forEach(path -> add.add(":(top,literal,exclude)" + path));
+            }
+            run(repository, add);
         } else {
+            Optional<String> submodule =
+                    paths.stream().filter(submodules::contains).findFirst();
+            if (submodule.isPresent()) {
+                throw new IOException(submodule.get() + " is a submodule: commit it with git");
+            }
             Map<String, String> origins = status(repository).origins();
             List<String> pathspecs = new ArrayList<>();
             for (String path : paths) {
@@ -789,6 +831,14 @@ public class Git {
         return lastLine(run(repository, List.of("rev-parse", "--short", "HEAD")), "");
     }
 
+    /** The paths of the submodules the index holds: entries of mode 160000, a commit of another repository. */
+    private List<String> submodules(Path repository) throws IOException {
+        return records(repository, List.of("ls-files", "--stage", "-z")).stream()
+                .filter(entry -> entry.startsWith("160000 "))
+                .map(entry -> entry.substring(entry.indexOf('\t') + 1))
+                .toList();
+    }
+
     /** Why the branch of a pull request is not pushed: it would be a new branch, not a change to the pull request. */
     public static String noPush(String branch, int number) {
         return branch + " holds #" + number + " and a push would not reach it: create a branch with b to push yours";
@@ -800,7 +850,7 @@ public class Git {
      */
     public String push(Path repository, String remote) throws IOException {
         if (hasUpstream(repository)) {
-            run(repository, List.of("push", "--quiet"), NETWORK_TIMEOUT);
+            run(repository, List.of("push", "--quiet", "--no-recurse-submodules"), NETWORK_TIMEOUT);
             return "Pushed.";
         }
         if (remote.isBlank() || remote.startsWith("-")) {
@@ -810,7 +860,10 @@ public class Git {
         if (status.pull().isPresent()) {
             throw new IOException(noPush(status.branch(), status.pull().get()));
         }
-        run(repository, List.of("push", "--quiet", "--set-upstream", remote, "HEAD"), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("push", "--quiet", "--no-recurse-submodules", "--set-upstream", remote, "HEAD"),
+                NETWORK_TIMEOUT);
         return "Pushed to " + remote + ", which the branch now tracks.";
     }
 
@@ -930,7 +983,10 @@ public class Git {
             throw new IOException("Not a tag name: " + name);
         }
         String ref = "refs/tags/" + name;
-        run(repository, List.of("push", "--quiet", remote, ref + ":" + ref), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("push", "--quiet", "--no-recurse-submodules", remote, ref + ":" + ref),
+                NETWORK_TIMEOUT);
         return "Pushed the tag " + name + " to " + remote + ".";
     }
 
@@ -968,7 +1024,12 @@ public class Git {
         if (deletion.remote().isPresent()) {
             run(
                     repository,
-                    List.of("push", "--quiet", deletion.remote().get(), ":refs/tags/" + deletion.tag()),
+                    List.of(
+                            "push",
+                            "--quiet",
+                            "--no-recurse-submodules",
+                            deletion.remote().get(),
+                            ":refs/tags/" + deletion.tag()),
                     NETWORK_TIMEOUT);
         }
         if (deletion.local()) {
@@ -1000,6 +1061,8 @@ public class Git {
                         "core.quotePath=false",
                         "diff",
                         "HEAD",
+                        "--ignore-submodules=dirty",
+                        "--submodule=short",
                         "--no-color",
                         "--no-ext-diff",
                         "--no-textconv",
@@ -1034,6 +1097,7 @@ public class Git {
                         "core.quotePath=false",
                         "show",
                         "--format=",
+                        "--submodule=short",
                         "--no-color",
                         "--no-ext-diff",
                         "--no-textconv",
@@ -1172,8 +1236,11 @@ public class Git {
 
     private Processes.Result execute(Path directory, List<String> arguments, Duration timeout, boolean mergeErrors)
             throws IOException {
-        List<String> command = new ArrayList<>(arguments.size() + 1);
+        List<String> command = new ArrayList<>(arguments.size() + 3);
         command.add(executable);
+        // A user's submodule.recurse would have switch, reset, pull or grep run git inside each submodule, under its
+        // own configuration, which nobody checked
+        command.addAll(List.of("-c", "submodule.recurse=false"));
         command.addAll(arguments);
         Map<String, String> environment = new HashMap<>(this.environment);
         environment.put("GIT_TERMINAL_PROMPT", "0");
