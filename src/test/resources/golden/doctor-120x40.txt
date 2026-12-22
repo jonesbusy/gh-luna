@@ -1,8 +1,8 @@
  ◆ gh-luna    Dashboard   Inbox   Repositories                                                                   v1.2.3
 ╭ Your pull requests 3 ────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ › ● #42    Change 42                             enhancement        octocat         octocat/gh-luna               3h │
-│   ● #43    Change 43                                                octocat         octocat/gh-luna               3h │
-│   ● #5     Change 5                                                 octocat         octocat/dotfiles              3h │
+│ › ● #42    Change 42                  enhancement        octocat         ✓ approved octocat/gh-luna               3h │
+│   ● #43    Change 43                                     octocat         ○ awaiting octocat/gh-luna               3h │
+│   ● #5     Change 5                                      octocat                    octocat/dotfiles              3h │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -30,11 +30,11 @@
 │   … 1 more      │NO_COLOR       not set                                                            │                 │
 ╰─────────────────╰──────────────────────────────────────────────────────────────────────────────────╯─────────────────╯
 ╭ Reviewed by you 1 ───────────────────────────────────────────────────────────────────────────────────────────────────╮
-│   ● #100   Change 100                                               octocat         octocat/dotfiles              3h │
+│   ● #100   Change 100                                    octocat         ✗ changes  octocat/dotfiles              3h │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ #42  Change 42  enhancement                                                                                          │
-│ open · pull request · octocat/gh-luna · by octocat · 3h ago                                                          │
+│ open · pull request · approved · octocat/gh-luna · by octocat · 3h ago                                               │
 │ https://github.com/octocat/gh-luna/pull/42                                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   esc  close  ↑↓  scroll  r  read again  y  copy report  q  quit                                                ✓ 13:00

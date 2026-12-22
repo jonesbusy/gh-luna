@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.jonesbusy.ghluna.github.Family;
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
@@ -72,6 +73,43 @@ class ListQualifierTest {
         assertEquals(List.of(12), numbers(new ListFilter("is:blocked", false, false, READ).apply(items)));
         assertEquals(List.of(15), numbers(new ListFilter("is:blocking", false, false, READ).apply(items)));
         assertEquals(List.of(3), numbers(new ListFilter("-is:blocked -is:blocking", false, false, READ).apply(items)));
+    }
+
+    @Test
+    void reviewNarrowsOnTheDecisionOfAnOpenPullRequest() {
+        WorkItem approved = DRAFT.withReview(ReviewDecision.APPROVED);
+        WorkItem changes = new WorkItem(
+                        WorkItem.Kind.PULL_REQUEST,
+                        LUNA,
+                        4,
+                        "Rework",
+                        "octocat",
+                        WorkItem.State.OPEN,
+                        false,
+                        Optional.of("feat/rework"),
+                        List.of(),
+                        Instant.parse("2026-12-14T00:00:00Z"),
+                        "u")
+                .withReview(ReviewDecision.CHANGES_REQUESTED);
+        WorkItem waiting = changes.withReview(ReviewDecision.REQUIRED);
+        WorkItem free = changes.withReview(ReviewDecision.NONE);
+        WorkItem unread = changes;
+        WorkItem mergedApproved = MERGED.withReview(ReviewDecision.APPROVED);
+        List<WorkItem> items = List.of(approved, changes, mergedApproved, ISSUE);
+        assertEquals(List.of(1), numbers(new ListFilter("review:approved", false, false, READ).apply(items)));
+        assertEquals(List.of(4), numbers(new ListFilter("review:changes_requested", false, false, READ).apply(items)));
+        assertEquals(
+                List.of(2, 3),
+                numbers(new ListFilter("-review:approved -review:changes_requested", false, false, READ).apply(items)));
+        assertEquals(
+                List.of(4),
+                numbers(new ListFilter("review:required", false, false, READ).apply(List.of(waiting, approved))));
+        assertEquals(
+                List.of(4), numbers(new ListFilter("review:none", false, false, READ).apply(List.of(free, approved))));
+        assertEquals(
+                List.of(),
+                numbers(new ListFilter("review:none", false, false, READ).apply(List.of(unread))),
+                "a decision not read yet is not \"none\"");
     }
 
     private static WorkItem family(int number, Family family) {

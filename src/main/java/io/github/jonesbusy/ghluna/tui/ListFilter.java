@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
 
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -23,7 +24,8 @@ import java.util.Set;
  * label or the branch, and these qualifiers narrow on one field: {@code label:} and {@code author:}, which match a
  * whole name as GitHub's search does, {@code repo:},
  * {@code branch:}, {@code is:} ({@code pr}, {@code issue}, {@code open}, {@code closed}, {@code merged}, {@code draft},
- * {@code pinned}, {@code stale}) and {@code no:label}. A leading {@code -} excludes. A pinned issue is never hidden as
+ * {@code pinned}, {@code stale}), {@code review:} ({@code approved}, {@code changes_requested}, {@code required},
+ * {@code none}) and {@code no:label}. A leading {@code -} excludes. A pinned issue is never hidden as
  * stale: it is pinned to be seen.
  *
  * @param keyword the query typed after {@code /}; empty for none
@@ -52,6 +54,10 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             "is:blocked",
             "is:blocking",
             "is:stale",
+            "review:approved",
+            "review:changes_requested",
+            "review:required",
+            "review:none",
             "no:label");
 
     public ListFilter {
@@ -191,8 +197,26 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
                         item.branch().filter(branch -> contains(branch, value)).isPresent());
             case "no" -> value.equals("label") ? Optional.of(item.labels().isEmpty()) : Optional.empty();
             case "is" -> is(item, value);
+            case "review" -> review(item, value);
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * GitHub's {@code review:} values on an open pull request. A decision not read yet matches nothing, rather than
+     * {@code review:none}.
+     */
+    private static Optional<Boolean> review(WorkItem item, String value) {
+        Optional<ReviewDecision> wanted = switch (value) {
+            case "approved" -> Optional.of(ReviewDecision.APPROVED);
+            case "changes_requested" -> Optional.of(ReviewDecision.CHANGES_REQUESTED);
+            case "required" -> Optional.of(ReviewDecision.REQUIRED);
+            case "none" -> Optional.of(ReviewDecision.NONE);
+            default -> Optional.empty();
+        };
+        return wanted.map(decision -> item.kind() == WorkItem.Kind.PULL_REQUEST
+                && item.state() == WorkItem.State.OPEN
+                && item.review() == decision);
     }
 
     /** Whether {@code name} is {@code value} whole, whatever its case: GitHub's search reads a label or a login so. */

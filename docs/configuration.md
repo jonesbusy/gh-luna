@@ -70,7 +70,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 
 | List | Qualifiers |
 | --- | --- |
-| Dashboard tiles, pull requests and issues tabs | `label:` and `author:` (a whole name, as on GitHub), `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stale` |
+| Dashboard tiles, pull requests and issues tabs | `label:` and `author:` (a whole name, as on GitHub), `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stale`, `review:` (`approved`, `changes_requested`, `required`, `none`) |
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |

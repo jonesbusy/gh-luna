@@ -13,7 +13,8 @@ import java.util.Optional;
  * an issue pinned to its repository, at most three of them, which the issues tab lists first. {@code family} is the
  * issue's parent and sub-issues. {@code assignees} are the logins assigned to it, as the list read them.
  * {@code createdAt} is when it was opened; an item made without it, such as one gh-luna just opened, takes its
- * {@code updatedAt}, since nothing is updated before it is created.
+ * {@code updatedAt}, since nothing is updated before it is created. {@code review} is a pull request's review
+ * decision, read apart from the list: {@link ReviewDecision#UNKNOWN} until it is in, and for an issue.
  */
 public record WorkItem(
         Kind kind,
@@ -31,7 +32,8 @@ public record WorkItem(
         boolean pinned,
         Family family,
         List<String> assignees,
-        Instant createdAt) {
+        Instant createdAt,
+        ReviewDecision review) {
 
     public enum Kind {
         PULL_REQUEST,
@@ -50,6 +52,45 @@ public record WorkItem(
         Objects.requireNonNull(family, "family");
         assignees = List.copyOf(assignees);
         createdAt = createdAt == null ? updatedAt : createdAt;
+        review = review == null ? ReviewDecision.UNKNOWN : review;
+    }
+
+    /** An item whose review decision is not read yet. */
+    public WorkItem(
+            Kind kind,
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            State state,
+            boolean draft,
+            Optional<String> branch,
+            List<String> labels,
+            Instant updatedAt,
+            String url,
+            Map<String, Integer> labelColors,
+            boolean pinned,
+            Family family,
+            List<String> assignees,
+            Instant createdAt) {
+        this(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees,
+                createdAt,
+                ReviewDecision.UNKNOWN);
     }
 
     /** An item whose creation time was not read: it counts as created when it was last updated. */
@@ -126,7 +167,7 @@ public record WorkItem(
     public WorkItem withShown(String newTitle, boolean newDraft, List<String> newLabels, Map<String, Integer> colors) {
         return new WorkItem(
                 kind, repo, number, newTitle, author, state, newDraft, branch, newLabels, updatedAt, url, colors,
-                pinned, family, assignees, createdAt);
+                pinned, family, assignees, createdAt, review);
     }
 
     /** The item once it was merged, closed or reopened. */
@@ -147,7 +188,8 @@ public record WorkItem(
                 pinned,
                 family,
                 assignees,
-                createdAt);
+                createdAt,
+                review);
     }
 
     /** The item once its assignees changed. */
@@ -168,7 +210,30 @@ public record WorkItem(
                 pinned,
                 family,
                 logins,
-                createdAt);
+                createdAt,
+                review);
+    }
+
+    /** The pull request with the review decision GitHub gave. */
+    public WorkItem withReview(ReviewDecision value) {
+        return new WorkItem(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees,
+                createdAt,
+                value);
     }
 
     /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
