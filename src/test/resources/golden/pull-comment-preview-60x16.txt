@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls 1   Issues   Actions   Releases
+╭ ╭ Reply ───────────────────────────────────────────────╮─╮
+│ │ Reply to dave on #42 · preview · lines 1–10 of 12    │ │
+│ │ │ Why a loop here?                                   │ │
+│ │ │                                                    │ │
+│ │ │ A stream would read better.                        │ │
+│ │                                                      │ │
+╰─│ @dave Fair point, done in #12.                       │─╯
+╭ │                                                      │─╮
+│ │ Changes                                              │ │
+╰─│                                                      │─╯
+╭ │ • ☑ use a stream                                     │─╮
+│ │ • ☐ benchmark it                                     │ │
+│ │ ctrl+p source · ctrl+s done, then enter to post      │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ctrl+s  done  ctrl+p  source  ↑↓  scroll  esc  source    ✓

@@ -21,4 +21,4 @@
   │                                                                          │
   │ ✗ The comment is empty                                                   │
   ╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00
+  ctrl+s  done  ctrl+p  preview  ↑↓←→  move  esc  cancel                ✓ 13:00

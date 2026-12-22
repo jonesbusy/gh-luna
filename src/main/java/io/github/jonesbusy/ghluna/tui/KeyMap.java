@@ -128,6 +128,21 @@ public final class KeyMap {
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
 
+    /** The comment composer on a pull request or an issue, where Ctrl+P previews the comment. */
+    public static final List<Hint> COMMENT_COMPOSE_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("ctrl+p", "preview"),
+            new Hint("enter", "new line"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "cancel"));
+
+    /** The comment composer showing the laid-out comment: Ctrl+P or Esc goes back to the source. */
+    public static final List<Hint> PREVIEW_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("ctrl+p", "source"),
+            new Hint("↑↓", "scroll"),
+            new Hint("esc", "source"));
+
     /** The reader on a description: e edits it, R replies to it. */
     public static final List<Hint> DESCRIPTION_HINTS = List.of(
             new Hint("↑↓", "scroll"),
@@ -1613,6 +1628,9 @@ public final class KeyMap {
         if (mode == Mode.EDIT) {
             if (event.hasCtrl() && event.isCharIgnoreCase('s')) {
                 return Command.SAVE;
+            }
+            if (event.hasCtrl() && event.isCharIgnoreCase('p')) {
+                return Command.PREVIEW;
             }
             if (event.isKey(KeyCode.PAGE_UP)) {
                 return Command.PAGE_UP;

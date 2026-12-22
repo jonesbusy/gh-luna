@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Reply ───────────────────────────────────────────────────────────────────╮─╮
+│ │ Reply to dave on #42 · preview                                           │ │
+│ │ │ Why a loop here?                                                       │ │
+│ │ │                                                                        │ │
+│ │ │ A stream would read better.                                            │ │
+│ │                                                                          │ │
+╰─│ @dave Fair point, done in #12.                                           │─╯
+╭ │                                                                          │─╮
+│ │ Changes                                                                  │ │
+╰─│                                                                          │─╯
+╭ │ • ☑ use a stream                                                         │─╮
+│ │ • ☐ benchmark it                                                         │ │
+│ │                                                                          │ │
+│ │   list.stream().map(Item::name).toList();                                │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+p source · ctrl+s done, then enter to post                          │─╯
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  done  ctrl+p  source  ↑↓  scroll  esc  source                 ✓ 13:00

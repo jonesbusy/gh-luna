@@ -869,6 +869,24 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void commentPreview80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(PullFixtures.comment(
+                        "dave", "Why a loop here?\n\nA stream would read better.", "2026-12-12T09:00:00Z")),
+                List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.REPLY);
+        model.update(
+                new Action.Paste(
+                        "Fair point, done in #12.\n\n## Changes\n\n- [x] use a **stream**\n- [ ] `benchmark` it\n\n```java\nlist.stream().map(Item::name).toList();\n```"));
+        assertGolden("pull-comment-source-80x24.txt", model, 80, 24);
+        model.update(Command.PREVIEW);
+        assertGolden("pull-comment-preview-80x24.txt", model, 80, 24);
+        assertGolden("pull-comment-preview-60x16.txt", model, 60, 16);
+    }
+
+    @Test
     void emptyCommentRefused80x24() throws IOException {
         AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
         model.update(Command.CHANGE_SCOPE);

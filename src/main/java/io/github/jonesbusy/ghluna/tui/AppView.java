@@ -4585,7 +4585,8 @@ public final class AppView {
             return switch (state.detailPopup().get()) {
                 case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
                 case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
-                case PullPopup.Compose ignored -> KeyMap.COMPOSE_HINTS;
+                case PullPopup.Compose compose ->
+                    compose.previewing() ? KeyMap.PREVIEW_HINTS : KeyMap.COMMENT_COMPOSE_HINTS;
                 case PullPopup.ReviewCompose compose -> {
                     if (compose.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -5365,7 +5366,7 @@ public final class AppView {
         return switch (popup) {
             case PullPopup.Title title -> titleDialog(title, detail, width);
             case PullPopup.Body body -> bodyDialog(body, detail, width, height);
-            case PullPopup.Compose compose -> composeDialog(compose, detail, width, height);
+            case PullPopup.Compose compose -> composeDialog(compose, detail, open.textLinks(), width, height);
             // Only a pull request has a diff to comment on
             case PullPopup.ReviewCompose compose -> reviewComposeDialog(compose, (PullScreen) detail, width, height);
             case PullPopup.Review review -> reviewDialog(review, (PullScreen) detail, width, height);
@@ -6088,7 +6089,8 @@ public final class AppView {
      * The comment composer, laid out as the description editor. A reply names whom it answers. The footer shows why
      * the comment was not posted, until the next key.
      */
-    private Element composeDialog(PullPopup.Compose compose, DetailScreen detail, int width, int height) {
+    private Element composeDialog(
+            PullPopup.Compose compose, DetailScreen detail, CommentText.Links links, int width, int height) {
         TextEdit edit = compose.edit();
         String what = compose.replyTo()
                 .map(author -> " Reply to " + author + " on #" + detail.number())
@@ -6100,8 +6102,13 @@ public final class AppView {
             footer = Line.from(
                     Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()),
                     Span.raw(detail.note().get().text()));
+        } else if (compose.previewing()) {
+            footer = line(" ctrl+p source · ctrl+s done, then enter to post", theme.label());
         } else {
-            footer = line(" ctrl+s done, then enter to post · enter new line · esc cancel", theme.label());
+            footer = line(" ctrl+s done, then enter to post · ctrl+p preview · esc cancel", theme.label());
+        }
+        if (compose.previewing()) {
+            return previewDialog(compose, what, links, footer, width, height);
         }
         return textDialog(
                 compose.replyTo().isPresent() ? " Reply " : " Comment ",
@@ -6110,6 +6117,35 @@ public final class AppView {
                 footer,
                 width,
                 height);
+    }
+
+    /**
+     * The comment as it will read once posted, laid out by {@link CommentText} as the conversation lays it out, from
+     * the row Ctrl+P and the arrows chose.
+     */
+    private Element previewDialog(
+            PullPopup.Compose compose, String what, CommentText.Links links, Line footer, int width, int height) {
+        List<CommentText.Row> rows = CommentText.layout(compose.edit().text(), readerTextWidth(width), links);
+        int visible = readerRows(height);
+        int start = Math.min(Math.max(0, compose.preview().orElse(0)), Math.max(0, rows.size() - visible));
+        int end = Math.min(rows.size(), start + visible);
+        String position = rows.size() > visible ? " · lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        List<Line> text = new ArrayList<>();
+        if (rows.isEmpty()) {
+            text.add(line(" Nothing to preview yet.", theme.label()));
+        }
+        for (CommentText.Row row : rows.subList(start, end)) {
+            text.add(indented(rowSpans(row)));
+        }
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(line(what + " · preview" + position, theme.label())));
+        elements.add(lines(text));
+        elements.add(lineElement(footer));
+        return dialog(compose.replyTo().isPresent() ? " Reply " : " Comment ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
     }
 
     private Line warningLine(String message) {

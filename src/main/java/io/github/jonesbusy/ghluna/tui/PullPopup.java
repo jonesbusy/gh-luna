@@ -172,14 +172,16 @@ public sealed interface PullPopup {
      * @param replyTo the author of the comment it replies to
      * @param start the text the composer opened with, which Esc and Ctrl+S compare the edit with
      * @param discarding whether Esc was pressed once with unsent text: a second Esc drops it
+     * @param preview the first row of the laid-out comment on view while Ctrl+P shows it, or empty for the source
      */
-    record Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) implements PullPopup {
+    record Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview)
+            implements PullPopup {
 
         /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
         static final int QUOTED_LINES = 8;
 
         static Compose blank() {
-            return new Compose(Optional.empty(), "", TextEdit.of(""), false);
+            return new Compose(Optional.empty(), "", TextEdit.of(""), false, OptionalInt.empty());
         }
 
         /** A reply to {@code comment}, the cursor after the mention. The signed-in {@code login} is never mentioned. */
@@ -188,7 +190,7 @@ public sealed interface PullPopup {
             List<String> lines = List.of(start.split("\n", -1));
             TextEdit edit =
                     new TextEdit(lines, lines.size() - 1, lines.getLast().length());
-            return new Compose(Optional.of(comment.author()), start, edit, false);
+            return new Compose(Optional.of(comment.author()), start, edit, false, OptionalInt.empty());
         }
 
         /**
@@ -218,12 +220,28 @@ public sealed interface PullPopup {
             return !edit.text().equals(start);
         }
 
+        /** An edit of the text, which shows the source again. */
         Compose with(TextEdit value) {
-            return new Compose(replyTo, start, value, false);
+            return new Compose(replyTo, start, value, false, OptionalInt.empty());
         }
 
         Compose askingToDiscard() {
-            return new Compose(replyTo, start, edit, true);
+            return new Compose(replyTo, start, edit, true, preview);
+        }
+
+        /** Whether the laid-out comment is on view instead of its Markdown source. */
+        boolean previewing() {
+            return preview.isPresent();
+        }
+
+        /** Ctrl+P: the laid-out comment from its top, or the source again. */
+        Compose previewToggled() {
+            return new Compose(replyTo, start, edit, false, previewing() ? OptionalInt.empty() : OptionalInt.of(0));
+        }
+
+        /** The preview scrolled to {@code row}, kept between its top and {@code last}. */
+        Compose previewAt(int row, int last) {
+            return new Compose(replyTo, start, edit, false, OptionalInt.of(Math.max(0, Math.min(row, last))));
         }
 
         /**

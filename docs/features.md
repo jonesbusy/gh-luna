@@ -557,8 +557,10 @@ the background.
 - **Comment and reply:** `c` writes a new comment. `R` replies to the description or the comment under the cursor:
   the reply starts with its first lines quoted and a mention of its author, as GitHub's quote reply does. You, bots and
   deleted accounts are not mentioned. Write Markdown; Enter breaks the line, `Ctrl+S` proposes the comment and a
-  second Enter posts it. A comment GitHub refuses comes back with your text. Comments on the diff are answered on
-  GitHub, in their thread.
+  second Enter posts it. `Ctrl+P` previews the comment: it shows it laid out as the conversation lays it out
+  (headings, lists, task boxes, quotes, code and links), with no call to GitHub, and the arrows scroll it. The preview
+  is read-only: `Ctrl+P` or `Esc` goes back to the source, and `Ctrl+S` proposes the comment from either. A comment
+  GitHub refuses comes back with your text. Comments on the diff are answered on GitHub, in their thread.
 - **Edit your own comment:** `Enter` on one of your own comments shows it in full, and `e` there edits it as the
   description editor does: Enter breaks the line, `Ctrl+S` proposes the new text and a second Enter saves it, then the
   comments are read again. Your own diff comments, listed in the conversation, are edited the same way. A comment cannot
