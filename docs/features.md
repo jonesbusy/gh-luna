@@ -475,6 +475,18 @@ the background.
   auto-merge, it offers auto-merge with each method; where auto-merge is on, it offers to turn it off. An admin, or
   anyone a ruleset lets bypass the requirements, is also offered an admin merge past branch protection. A repository
   that hides its settings from you gets every method, and GitHub refuses the ones it does not allow.
+- **Check out in the clone:** `s` fetches the pull request into the repository's clone and switches to it, after a
+  confirmation that names the branch you leave, the one you land on and the remote. An open pull request whose head
+  branch is on a remote of the clone (the repository itself, or a fork you added as a remote, yours included) is checked
+  out on that branch, which tracks it: `P` and `B` on the overview then work on the pull request. Any other one, from a
+  fork that is not a remote or is deleted, or closed or merged, is fetched from `refs/pull/<number>/head` into a branch
+  named `pr/<number>`, which tracks nothing. Press `s` again to bring in new commits: `pr/<number>` follows a force-push
+  too. Commits you made on either branch are never dropped: when it has some and the pull request has moved on, it is
+  checked out as it is, and the note says so. `P` refuses to push `pr/<number>`, since that would make a new branch
+  rather than change the pull request: create a branch from it with `b` to push your work. As for a branch switch, no
+  tracked file may be changed, and git refuses when an untracked file is in the way. A local branch of the same name
+  that tracks something else, or that gh-luna did not make, is left alone. The status bar offers `s` where the clone can
+  do it now.
 - **Update the branch:** `b` brings the latest base branch into the pull request's branch, as GitHub's *Update
   branch* button does, with a merge commit or by rebasing its commits. The status bar offers it where branch protection
   asks for an up-to-date branch, but `b` works on any open pull request without conflicts. A rebase gives the commits
@@ -715,7 +727,9 @@ paste into a bug report. `Esc` or `!` closes it.
 
 The full list of writes:
 
-- **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, commit the
+- **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, check out a pull
+  request (fetch its branch, or `refs/pull/<number>/head` into the local branch `pr/<number>`, whose last commit fetched
+  is kept in the clone's `refs/gh-luna/pull/<number>` until the branch is deleted), commit the
   marked files or every change (git's hooks run), push the branch, create a tag (annotated or lightweight) and push
   one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote
   (`git push <remote> :refs/tags/<tag>`), or both, reset a clone to its upstream, fast-forward the

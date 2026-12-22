@@ -16,7 +16,8 @@ import java.util.Optional;
  * request only. {@code lock} says whether its conversation is locked, and why. {@code subscription} says whether the
  * user is subscribed to it, empty when GitHub did not say. {@code association} is its author's relationship with the
  * repository. {@code reviewRequests} are the users and teams asked to review it who have not reviewed since: logins,
- * then teams as {@code org/slug} (see {@link Reviewers}).
+ * then teams as {@code org/slug} (see {@link Reviewers}). {@code headRepo} is the repository of the head branch: a fork
+ * for a pull request from one, empty when that fork is deleted.
  */
 public record PullRequest(
         RepoRef repo,
@@ -43,9 +44,11 @@ public record PullRequest(
         Lock lock,
         Optional<Subscription> subscription,
         Association association,
-        List<String> reviewRequests) {
+        List<String> reviewRequests,
+        Optional<RepoRef> headRepo) {
 
     public PullRequest {
+        headRepo = headRepo == null ? Optional.empty() : headRepo;
         reviewRequests = reviewRequests == null ? List.of() : List.copyOf(reviewRequests);
         association = association == null ? Association.NONE : association;
         lock = lock == null ? Lock.UNLOCKED : lock;
@@ -109,7 +112,8 @@ public record PullRequest(
                 lock,
                 subscription,
                 association,
-                List.of());
+                List.of(),
+                Optional.empty());
     }
 
     /** A pull request whose author's association with the repository is not known. */
@@ -420,7 +424,8 @@ public record PullRequest(
                 value,
                 subscription,
                 association,
-                reviewRequests);
+                reviewRequests,
+                headRepo);
     }
 
     /** The same pull request, with its head branch as GitHub has it now. */
@@ -450,7 +455,8 @@ public record PullRequest(
                 lock,
                 subscription,
                 association,
-                reviewRequests);
+                reviewRequests,
+                headRepo);
     }
 
     /** The same pull request, with {@code value} as the reactions on its description. */
@@ -480,7 +486,8 @@ public record PullRequest(
                 lock,
                 subscription,
                 association,
-                reviewRequests);
+                reviewRequests,
+                headRepo);
     }
 
     /** The same pull request, with whether the user may merge it past branch protection. */
@@ -510,7 +517,8 @@ public record PullRequest(
                 lock,
                 subscription,
                 association,
-                reviewRequests);
+                reviewRequests,
+                headRepo);
     }
 
     /** The same pull request, with what its repository allows when it merges. */
@@ -540,7 +548,8 @@ public record PullRequest(
                 lock,
                 subscription,
                 association,
-                reviewRequests);
+                reviewRequests,
+                headRepo);
     }
 
     /** A pull request whose labels come without GitHub's colours. */
@@ -711,7 +720,8 @@ public record PullRequest(
                 lock,
                 subscription,
                 value,
-                reviewRequests);
+                reviewRequests,
+                headRepo);
     }
 
     /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
@@ -746,7 +756,8 @@ public record PullRequest(
                 lock,
                 Optional.of(value),
                 association,
-                reviewRequests);
+                reviewRequests,
+                headRepo);
     }
 
     /** The same pull request, with the users and teams asked to review it. */
@@ -776,6 +787,38 @@ public record PullRequest(
                 lock,
                 subscription,
                 association,
+                value,
+                headRepo);
+    }
+
+    /** The same pull request, with the repository its head branch is in. */
+    public PullRequest withHeadRepo(Optional<RepoRef> value) {
+        return new PullRequest(
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                base,
+                head,
+                headSha,
+                mergeable,
+                mergeState,
+                adminAccess,
+                url,
+                assignees,
+                labels,
+                body,
+                labelColors,
+                autoMerge,
+                settings,
+                reactions,
+                headBranch,
+                lock,
+                subscription,
+                association,
+                reviewRequests,
                 value);
     }
 }

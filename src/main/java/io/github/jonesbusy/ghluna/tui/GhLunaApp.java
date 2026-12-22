@@ -519,6 +519,8 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadPull load -> loadPull(load);
             case AppModel.Effect.RunPull run ->
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
+            case AppModel.Effect.CheckOutPull run ->
+                Thread.ofVirtual().name("gh-luna-check-out").start(() -> checkOutPull(run));
             case AppModel.Effect.LoadIssue load -> loadIssue(load);
             case AppModel.Effect.RunIssue run ->
                 Thread.ofVirtual().name("gh-luna-issue-change").start(() -> performIssue(run));
@@ -967,7 +969,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         Set<String> deleted = Set.of();
         try {
-            GitStatus status = git.status(path);
+            GitStatus status = git.status(path).withRemotes(finder.remotes().read(path));
             deleted = Set.copyOf(status.deleted());
             post(() -> model.onGitStatus(requestId, status));
         } catch (IOException | RuntimeException failure) {
@@ -2469,6 +2471,16 @@ public final class GhLunaApp extends ToolkitApp {
         post(() -> run(model.onPullActionDone(done)));
     }
 
+    /** Only the clone changes: git fetches the pull request, and nothing is written on GitHub. */
+    private void checkOutPull(AppModel.Effect.CheckOutPull run) {
+        PullActionResult done = act(
+                run.requestId(),
+                PullOperation.CHECK_OUT,
+                run.checkout().number(),
+                () -> git.checkOut(run.path(), run.checkout()));
+        post(() -> run(model.onPullActionDone(done)));
+    }
+
     /**
      * The one place a workflow run held for a maintainer is approved, from the pull request screen or the actions tab,
      * once the user confirmed the runs the warning named. A refusal after some runs were approved says how many were.
@@ -2650,6 +2662,7 @@ public final class GhLunaApp extends ToolkitApp {
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
+                    CHECK_OUT,
                     DELETE_BRANCH,
                     REVERT,
                     MARK_READY,
@@ -2842,6 +2855,7 @@ public final class GhLunaApp extends ToolkitApp {
                         AUTO_MERGE,
                         DISABLE_AUTO_MERGE,
                         UPDATE_BRANCH,
+                        CHECK_OUT,
                         DELETE_BRANCH,
                         REVERT,
                         ASSIGN,

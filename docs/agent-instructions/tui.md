@@ -31,6 +31,11 @@
   only where GitHub says the branch is behind. On a merged pull request, `b` proposes `DELETE_BRANCH` instead;
   `PullRequest.headBranch` (`HeadBranch`, read for a merged pull request only) decides `PullPlan.deleteBranchOffer`.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
+  `s` (`Command.SYNC_FORK`, which syncs a fork on the overview) proposes `CHECK_OUT`: `RepoPlan.checkOut` picks the
+  `PullCheckout` (remote and branch) from `PullRequest.headRepo` and `GitStatus.remotes`, `RepoPlan.checkOutRefusal`
+  reads the clone, and Enter runs `Effect.CheckOutPull` (`Git.checkOut`), not `RunPull`, since nothing changes on
+  GitHub. `onPullActionDone` then reloads the repository, also after a failure, which may come after the switch.
+  `GitStatus.pull` marks the `pr/<number>` branch it made, which `RepoPlan.pushRefusal` and `Git.push` keep from a push.
   `J` follows a link (`DetailScreen.reachable`: the `LINKED` part of either screen, with the items that mention it,
   then the `Mentions` the conversation names, resolved by `Effect.ResolveMentions` once the conversation is in). One in
   the same repository opens at once; otherwise `PullPopup.Links` lists them. The new screen keeps the one it left in

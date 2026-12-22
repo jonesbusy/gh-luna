@@ -171,6 +171,10 @@ public final class PullPlan {
         if (operation == PullOperation.UPDATE_BRANCH) {
             return updateRefusal(pull, name);
         }
+        // Whatever its state: what may refuse it is the clone, which RepoPlan.checkOutRefusal reads
+        if (operation == PullOperation.CHECK_OUT) {
+            return Optional.empty();
+        }
         if (operation == PullOperation.DELETE_BRANCH) {
             return deleteBranchRefusal(pull, name);
         }
@@ -456,6 +460,7 @@ public final class PullPlan {
             case AUTO_MERGE -> "Merge #" + pull.number() + " once the required reviews and checks pass?";
             case DISABLE_AUTO_MERGE -> "Turn off auto-merge for #" + pull.number() + "?";
             case UPDATE_BRANCH -> "Update #" + pull.number() + " with " + pull.base() + "?";
+            case CHECK_OUT -> "Check out #" + pull.number() + " in the clone?";
             case DELETE_BRANCH -> deleteBranchQuestion(pull);
             case REVERT ->
                 "Open a pull request that reverts #" + pull.number() + " on " + pull.base()

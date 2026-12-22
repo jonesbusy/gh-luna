@@ -1,10 +1,14 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.PullCheckout;
+import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
@@ -271,12 +275,67 @@ public record RepoPlan(
             return clone;
         }
         GitStatus git = open.git().orElseThrow();
-        if (git.changed() > 0) {
-            return Optional.of(plural(git.changed(), "changed file")
-                    + ": commit (C) or stash " + (git.changed() == 1 ? "it" : "them")
-                    + " first, or type a new branch name");
+        return git.changed() > 0
+                ? Optional.of(commitOrStash(git) + " first, or type a new branch name")
+                : Optional.empty();
+    }
+
+    private static String commitOrStash(GitStatus git) {
+        return plural(git.changed(), "changed file") + ": commit (C) or stash " + (git.changed() == 1 ? "it" : "them");
+    }
+
+    /**
+     * Where s checks {@code pull} out: on its own branch when it is open and a remote of the clone is the repository of
+     * that branch, a fork's included; otherwise on a branch of its own, fetched from the repository it goes into. Empty
+     * when no remote names that repository.
+     */
+    public static Optional<PullCheckout> checkOut(AppState.OpenRepo open, PullRequest pull) {
+        List<GitHubRemotes.Remote> remotes = open.git().map(GitStatus::remotes).orElse(List.of());
+        Optional<PullCheckout> branch = pull.headRepo()
+                .filter(ignored -> pull.state() == WorkItem.State.OPEN)
+                .flatMap(head -> remoteOf(remotes, head))
+                .map(remote -> new PullCheckout(pull.number(), remote, Optional.of(pull.head())));
+        return branch.or(() -> remoteOf(remotes, pull.repo())
+                .map(remote -> new PullCheckout(pull.number(), remote, Optional.empty())));
+    }
+
+    private static Optional<String> remoteOf(List<GitHubRemotes.Remote> remotes, RepoRef repo) {
+        return remotes.stream()
+                .filter(remote ->
+                        GitHubRemotes.fromUrl(remote.url()).filter(repo::equals).isPresent())
+                .map(GitHubRemotes.Remote::name)
+                .findFirst();
+    }
+
+    /** Why s cannot check the pull request out now, in words: empty when it can. */
+    public static Optional<String> checkOutRefusal(AppState.OpenRepo open, PullRequest pull) {
+        String name = "#" + pull.number();
+        if (open.path().isEmpty()) {
+            return Optional.of("Checking out " + name + " needs a clone: press 1, then c to clone "
+                    + open.repo().fullName());
         }
-        return Optional.empty();
+        if (open.git().isEmpty()) {
+            return Optional.of("Reading the clone");
+        }
+        GitStatus git = open.git().get();
+        if (git.changed() > 0) {
+            return Optional.of(commitOrStash(git) + " on the overview (1) first");
+        }
+        return checkOut(open, pull).isPresent()
+                ? Optional.empty()
+                : Optional.of(
+                        "No remote of the clone is " + pull.repo().fullName() + ": " + name + " cannot be fetched");
+    }
+
+    /** What s will do, for its confirmation. */
+    public static String checkOutWords(AppState.OpenRepo open, PullRequest pull) {
+        PullCheckout target = checkOut(open, pull).orElseThrow();
+        GitStatus git = open.git().orElseThrow();
+        String from = target.remote() + (target.branch().isPresent() ? "" : ", without a branch to push to");
+        String to = target.local() + ", #" + pull.number() + " fetched from " + from;
+        return git.branch().equals(target.local())
+                ? "Update " + to
+                : "Switch the clone from " + (git.detached() ? "a detached commit" : git.branch()) + " to " + to;
     }
 
     /**
@@ -390,6 +449,9 @@ public record RepoPlan(
         if (git.detached()) {
             return Optional.of("Not on a branch: create one with b first");
         }
+        if (git.pull().isPresent()) {
+            return Optional.of(Git.noPush(git.branch(), git.pull().get()));
+        }
         if (git.upstream().isEmpty()) {
             return Optional.empty();
         }
@@ -430,6 +492,9 @@ public record RepoPlan(
         }
         if (!details.fork() && git.branch().equals(details.defaultBranch())) {
             return Optional.of("On the default branch " + git.branch() + ": create a branch with b first");
+        }
+        if (git.pull().isPresent()) {
+            return Optional.of(git.branch() + " holds #" + git.pull().get() + ", which is already a pull request");
         }
         if (git.upstream().isEmpty()) {
             return Optional.of(git.branch() + " is not on GitHub yet: push it with P first");
