@@ -81,7 +81,7 @@ stays on the item it was on. Each dashboard tile and repository tab keeps its ow
 
 | List | Orders (default first) |
 | --- | --- |
-| Pull requests and issues | Most recently updated, least recently updated, number, title, author, labels (unlabelled last); on the dashboard also by repository |
+| Pull requests and issues | Most recently updated, least recently updated, newest, oldest (when each was opened), title, author, assignee (unassigned last), labels (unlabelled last); where the list holds pull requests (the dashboard tiles and the pull requests tab) also ready for review (drafts last); on the dashboard also by repository |
 | Repository list | Name, most recent push (local clones stay on top) |
 | Actions tab | Newest, oldest, failing first, workflow, branch, longest first |
 | Releases tab | Newest, oldest, tag, most downloaded |
@@ -89,6 +89,15 @@ stays on the item it was on. Each dashboard tile and repository tab keeps its ow
 
 In the default order, a repository's open pinned issues (GitHub allows three) come first in its issues tab, as on
 GitHub. Their status column reads `pinned`, so you can see why they break the order.
+
+Each order sorts on what every row already holds: GitHub's listings do not give a pull request's reviews, checks or
+conflicts, so those are not orders; filter with `is:draft` or open the pull request to see them. In a repository,
+newest and oldest follow the numbers; on the dashboard they compare when each item was opened, across repositories.
+
+An order other than the default sorts the items read so far. On a repository with more pull requests or issues than
+gh-luna has read, the tile title counts them (`100 of 4210 · by title`), and the older items read as you scroll take
+their place in the order instead of going to the end. GitHub lists by last update, so the oldest pull request of a
+large repository appears under `oldest` once the list has been read that far back.
 
 ## Searching GitHub
 

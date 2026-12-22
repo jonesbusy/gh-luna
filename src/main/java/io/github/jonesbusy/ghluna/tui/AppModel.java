@@ -4243,7 +4243,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         focusedFilter().ifPresent(filter -> {
-            List<ListSort> choices = ListSort.choices(acrossRepos());
+            List<ListSort> choices = sortChoices();
             List<String> options = choices.stream().map(ListSort::label).toList();
             int current = Math.max(0, choices.indexOf(filter.sort()));
             state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
@@ -4251,9 +4251,15 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** The dashboard mixes repositories, a repository tab does not. */
-    private boolean acrossRepos() {
-        return state.screen() == Screen.DASHBOARD;
+    /**
+     * The orders of the focused pull request or issue list. The dashboard mixes repositories and its tiles hold pull
+     * requests; a repository tab holds one repository, and its issues tab no pull request.
+     */
+    private List<ListSort> sortChoices() {
+        boolean dashboard = state.screen() == Screen.DASHBOARD;
+        boolean pulls = dashboard
+                || (state.screen() == Screen.REPOSITORY && state.open().work().section() == Section.PULLS);
+        return ListSort.choices(dashboard, pulls);
     }
 
     /** The sort popup takes the keys while it is open: it moves, applies or closes, nothing else. */
@@ -4293,7 +4299,7 @@ public final class AppModel {
             setReleases(state.open().work().releases().withSort(ReleaseSort.values()[index]));
             return;
         }
-        ListSort chosen = ListSort.choices(acrossRepos()).get(index);
+        ListSort chosen = sortChoices().get(index);
         focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withSort(chosen)));
     }
 

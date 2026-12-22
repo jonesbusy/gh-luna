@@ -353,7 +353,7 @@ public class WorkClient {
                 pinnedIssues(first: 3) {
                   nodes {
                     issue {
-                      number title state updatedAt url
+                      number title state createdAt updatedAt url
                       author { login }
                       parent { number repository { nameWithOwner } }
                       subIssuesSummary { total completed }
@@ -409,7 +409,8 @@ public class WorkClient {
                                     issue.path("parent").path("number").asInt(0)),
                             issue.path("subIssuesSummary").path("total").asInt(0),
                             issue.path("subIssuesSummary").path("completed").asInt(0)),
-                    PullClient.logins(issue.path("assignees").path("nodes"))));
+                    PullClient.logins(issue.path("assignees").path("nodes")),
+                    createdAt(issue, "createdAt")));
         }
         return items;
     }
@@ -636,7 +637,13 @@ public class WorkClient {
                 PullClient.colors(node.path("labels")),
                 false,
                 pullRequest ? Family.NONE : family(node),
-                PullClient.logins(node.path("assignees")));
+                PullClient.logins(node.path("assignees")),
+                createdAt(node, "created_at"));
+    }
+
+    /** When an item was opened; {@code null} when GitHub did not say, so the item counts its last update instead. */
+    private static Instant createdAt(JsonNode node, String field) {
+        return node.hasNonNull(field) ? Json.instant(node, field) : null;
     }
 
     /**

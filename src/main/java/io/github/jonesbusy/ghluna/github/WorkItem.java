@@ -12,6 +12,8 @@ import java.util.Optional;
  * holds GitHub's colour of each label, as {@code 0xRRGGBB}; a label without one is left out. {@code pinned} is set on
  * an issue pinned to its repository, at most three of them, which the issues tab lists first. {@code family} is the
  * issue's parent and sub-issues. {@code assignees} are the logins assigned to it, as the list read them.
+ * {@code createdAt} is when it was opened; an item made without it, such as one gh-luna just opened, takes its
+ * {@code updatedAt}, since nothing is updated before it is created.
  */
 public record WorkItem(
         Kind kind,
@@ -28,7 +30,8 @@ public record WorkItem(
         Map<String, Integer> labelColors,
         boolean pinned,
         Family family,
-        List<String> assignees) {
+        List<String> assignees,
+        Instant createdAt) {
 
     public enum Kind {
         PULL_REQUEST,
@@ -46,6 +49,43 @@ public record WorkItem(
         labelColors = Map.copyOf(labelColors);
         Objects.requireNonNull(family, "family");
         assignees = List.copyOf(assignees);
+        createdAt = createdAt == null ? updatedAt : createdAt;
+    }
+
+    /** An item whose creation time was not read: it counts as created when it was last updated. */
+    public WorkItem(
+            Kind kind,
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            State state,
+            boolean draft,
+            Optional<String> branch,
+            List<String> labels,
+            Instant updatedAt,
+            String url,
+            Map<String, Integer> labelColors,
+            boolean pinned,
+            Family family,
+            List<String> assignees) {
+        this(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees,
+                updatedAt);
     }
 
     /** An item nobody is assigned to. */
@@ -86,7 +126,7 @@ public record WorkItem(
     public WorkItem withShown(String newTitle, boolean newDraft, List<String> newLabels, Map<String, Integer> colors) {
         return new WorkItem(
                 kind, repo, number, newTitle, author, state, newDraft, branch, newLabels, updatedAt, url, colors,
-                pinned, family, assignees);
+                pinned, family, assignees, createdAt);
     }
 
     /** The item once it was merged, closed or reopened. */
@@ -106,7 +146,8 @@ public record WorkItem(
                 labelColors,
                 pinned,
                 family,
-                assignees);
+                assignees,
+                createdAt);
     }
 
     /** The item once its assignees changed. */
@@ -126,7 +167,8 @@ public record WorkItem(
                 labelColors,
                 pinned,
                 family,
-                logins);
+                logins,
+                createdAt);
     }
 
     /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
