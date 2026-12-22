@@ -296,7 +296,9 @@ public final class CommentText {
     private static List<Row> laidOut(String body, int width, Links links) {
         List<Row> rows = new ArrayList<>();
         Nesting nesting = new Nesting(width, links);
-        String text = HTML_COMMENT.matcher(body == null ? "" : body).replaceAll("");
+        String text = HTML_COMMENT
+                .matcher(TerminalText.clean(body == null ? "" : body))
+                .replaceAll("");
         Optional<String> fence = Optional.empty();
         String info = "";
         int fenceIndent = 0;
