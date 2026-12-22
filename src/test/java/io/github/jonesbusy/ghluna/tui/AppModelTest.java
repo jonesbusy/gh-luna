@@ -21,6 +21,7 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -964,6 +965,27 @@ class AppModelTest {
         model.update(Command.OPEN);
         assertEquals(CLONED, model.state().open().repo());
         assertEquals(Optional.of(Path.of("/work/someone")), model.state().open().path());
+    }
+
+    @Test
+    void theForkPopupPagesAndJumpsToItsEnds() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        long id = ((Effect.FindForks) model.update(Command.FORKS)).requestId();
+        List<RepoRef> forks = new ArrayList<>();
+        for (int index = 0; index < 50; index++) {
+            forks.add(new RepoRef("user" + index, "gh-luna"));
+        }
+        model.onForks(id, RepoForks.of(forks));
+        int page = AppView.upstreamRows(24);
+        model.update(Command.PAGE_DOWN, 10, 80, 24);
+        assertEquals(page, model.state().upstream().orElseThrow().cursor());
+        model.update(Command.PAGE_UP, 10, 80, 24);
+        assertEquals(0, model.state().upstream().orElseThrow().cursor());
+        model.update(Command.END, 10, 80, 24);
+        assertEquals(49, model.state().upstream().orElseThrow().cursor());
+        model.update(Command.HOME, 10, 80, 24);
+        assertEquals(0, model.state().upstream().orElseThrow().cursor());
     }
 
     @Test

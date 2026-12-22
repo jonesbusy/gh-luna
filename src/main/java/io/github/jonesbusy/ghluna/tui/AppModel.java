@@ -4131,13 +4131,18 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** The upstream popup takes the keys while it is open: it moves, opens or closes, nothing else. */
+    /** The upstream popup takes the keys while it is open: it moves, pages, opens or closes, nothing else. */
     private Effect upstreamCommand(Command command) {
         AppState.Upstream upstream = state.upstream().orElseThrow();
+        int page = AppView.upstreamRows(height);
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setUpstream(Optional.of(upstream.moved(-1)));
             case MOVE_DOWN -> setUpstream(Optional.of(upstream.moved(1)));
+            case PAGE_UP -> setUpstream(Optional.of(upstream.moved(-page)));
+            case PAGE_DOWN -> setUpstream(Optional.of(upstream.moved(page)));
+            case HOME -> setUpstream(Optional.of(upstream.moved(-FAR)));
+            case END -> setUpstream(Optional.of(upstream.moved(FAR)));
             case CLOSE_OVERLAY -> setUpstream(Optional.empty());
             case OPEN ->
                 upstream.options().isEmpty()

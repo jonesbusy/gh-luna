@@ -586,8 +586,8 @@ public final class KeyMap {
             new Hint("y", "copy report"),
             new Hint("q", "quit"));
 
-    public static final List<Hint> UPSTREAM_HINTS =
-            List.of(new Hint("↑↓", "choose"), new Hint("enter", "open"), new Hint("esc", "close"));
+    public static final List<Hint> UPSTREAM_HINTS = List.of(
+            new Hint("↑↓", "choose"), new Hint("pgup/dn", "page"), new Hint("enter", "open"), new Hint("esc", "close"));
 
     /**
      * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a change
