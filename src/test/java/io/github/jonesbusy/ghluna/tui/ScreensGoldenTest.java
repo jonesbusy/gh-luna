@@ -1273,6 +1273,28 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void markdownFileWithTables80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("KEYS.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                # Keys
+
+                | Key | Action | Where |
+                | :-: | :----- | ----: |
+                | `q` | Quit, after asking when a write is running | everywhere |
+                | `R` | Read the README | overview |
+                | `\\|` | A pipe, escaped | nowhere |
+
+                | Name | Value |
+                |------|-------|
+                | **bold** | [docs](https://github.com/jonesbusy/gh-luna) |
+                """);
+        assertGolden("markdown-tables-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void markdownFileWithDetails80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.onFiles(model.state().open().requestId(), List.of("DASHBOARD.md", "src/App.java"));
@@ -1310,6 +1332,32 @@ class ScreensGoldenTest {
                 </details>
                 """);
         assertGolden("markdown-details-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void markdownFileWithCentredHtml80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("README.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                <h1 align="center">gh-luna</h1>
+
+                <p align="center">
+                  A terminal UI for GitHub pull requests and issues.<br>
+                  Read-only, keyboard first.
+                </p>
+
+                <div align="center">
+
+                [Install](https://github.com/octocat/gh-luna#install) · [Keys](docs/keys.md)
+
+                </div>
+
+                <p>gh-luna reads your pull requests, issues and checks.</p>
+                <p align="right">Made with Quarkus</p>
+                """);
+        assertGolden("markdown-html-80x24.txt", model, 80, 24);
     }
 
     @Test
