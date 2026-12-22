@@ -74,7 +74,7 @@ on the marked items, or the one under the cursor.
 | `W` | Subscribe to the pull request or the issue, or unsubscribe from it when you are subscribed |
 | `+` | React to the description or the comment under the cursor: `space` ticks or unticks a reaction, `Enter` proposes the change (or the reaction under the cursor when nothing changed) |
 | `v` | Pull request: show the diff, starting with the files that conflict with the base branch when GitHub says some do (`↑` `↓` move a cursor along the lines, `space` starts a range of lines in one hunk and `Esc` drops it, `←` `→` jump between files, `Enter` on a file of the index goes to its patch, `Esc` closes, `o` opens the files tab on GitHub at the line or the range under the cursor). `Tab` there lists the commits, newest first; Enter on one shows its diff, `Esc` goes back to the commits. In either diff, review threads show under their lines, and `c` writes a review comment on the line under the cursor or the range marked (Markdown; `Ctrl+S` proposes it, `Enter` posts it); on one of your own review comments, `e` edits it and `Delete` proposes deleting it. On a review thread, `R` replies in it and `x` proposes resolving it (or unresolving it). In the whole diff, `v` proposes marking the file under the cursor as viewed (or unmarking it), `Tab` in the composer of a new comment keeps it for your review instead of posting it, `e` edits a pending comment and `Delete` drops it, and `w` writes the review. Overview of a clone: show what the clone changes against its last commit, staged or not, with its untracked files, opened at the file under the cursor |
-| `J` | Pull request: open the issue it closes. Issue: open its parent, a sub-issue, an issue it is blocked by or blocks, the issue it duplicates, or the pull request that closes it. On both, also an issue or a pull request that mentions it, or one its description or a comment mentions. With several, or one in another repository, choose from a list (`o` opens one on GitHub). `Esc` comes back |
+| `J` | Pull request: open the issue it closes. Issue: open its parent, a sub-issue, an issue it is blocked by or blocks, the issue it duplicates, or the pull request that closes it. On both, also an issue or a pull request that mentions it, or one its description or a comment mentions. With several, or one in another repository, choose from a list (`o` opens one on GitHub). One in another repository opens with its repository. `Esc` comes back |
 | `K` | Issue: list its parent, sub-issues and dependencies. `Delete` proposes removing the one under the cursor, `Enter` opens it. `a` adds one: `Tab` picks the relation (sub-issue, parent, blocked by, blocking, or duplicates, which closes the issue as a duplicate), then type a number, words of a title, or `owner/name#12`, and `Enter` proposes the issue under the cursor |
 | `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log, `o` opens a check in the browser, `R` proposes to re-run it. Workflow runs awaiting approval are listed first: `a` proposes to approve them |
 | `P` | Issue: pin it to its repository, or unpin it. Issues tab: pin the marked issues, or the one under the cursor, or unpin them when every one is pinned. GitHub refuses past its limit of pinned issues, and says why |
@@ -144,7 +144,7 @@ browser either: `o` does.
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
   `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes). `Tab`
   and `Shift+Tab` choose a link or a reference such as `#12` in the text: `o` opens it in the browser, `O` copies it,
-  and `Enter` opens an issue or a pull request of this repository in gh-luna (`Esc` comes back).
+  and `Enter` opens an issue or a pull request in gh-luna, of this repository or another (`Esc` comes back).
 - **Commit history (`L`):** show the commit under the cursor, its message, people, parents, signature, checks and the
   pull requests that contain it above its diff (`Esc` goes back to the commits).
 - **Branches on GitHub (`b`):** list the commits of the branch under the cursor, or of the full name typed (`Esc`
@@ -177,7 +177,7 @@ browser either: `o` does.
 | --- | --- |
 | Click a tab | Switch to it, as `Tab` or `1` to `5` would |
 | Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal |
-| Click a link | Open it in your browser, as `o` would. On a pull request or an issue, a reference to an issue or a pull request of the same repository (`#12`, `GH-12`, or a link to it) opens it in gh-luna instead, as `J` does; `Esc` comes back |
+| Click a link | Open it in your browser, as `o` would. On a pull request or an issue, a reference to an issue or a pull request (`#12`, `GH-12`, `owner/name#12`, or a link to it) opens it in gh-luna instead, as `J` does, with its repository when it is in another one; `Esc` comes back |
 | Wheel | Move the selection, as `↑` `↓` would. Over the README tile of the overview, scroll the README |
 
 Clicks do nothing while the help or a dialog is open. Terminals without mouse reporting send no mouse events, and the

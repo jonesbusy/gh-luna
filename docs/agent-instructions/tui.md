@@ -31,15 +31,18 @@
   only where GitHub says the branch is behind. On a merged pull request, `b` proposes `DELETE_BRANCH` instead;
   `PullRequest.headBranch` (`HeadBranch`, read for a merged pull request only) decides `PullPlan.deleteBranchOffer`.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
-  `J` follows a link (`DetailScreen.linked`, the `LINKED` part of either screen): the issues a pull request closes, or
-  the pull requests that close an issue. One in the same repository opens at once; otherwise `PullPopup.Links` lists
-  them. The new screen keeps the one it left in `back`, and Esc puts that back (`AppModel.show`) and reads it again,
-  since its answers were dropped meanwhile. Tab leaves the whole trail.
+  `J` follows a link (`DetailScreen.reachable`: the `LINKED` part of either screen, with the items that mention it,
+  then the `Mentions` the conversation names, resolved by `Effect.ResolveMentions` once the conversation is in). One in
+  the same repository opens at once; otherwise `PullPopup.Links` lists them. The new screen keeps the one it left in
+  `back`, and Esc puts that back (`AppModel.show`) and reads it again, since its answers were dropped meanwhile. An
+  item of another repository opens through `AppModel.openElsewhere`: its repository replaces the open one, which the
+  new screen keeps whole in `left`; once `back` is empty, Esc restores `left` and reloads it (`reloadRepo`). Tab leaves
+  the whole trail.
   `CommentText` marks GitHub's short references (`#12`, `GH-12`, `owner/name#12`, `owner/name@sha`) as links outside
   code, addresses and link text; `CommentText.Links.in` (`OpenRepo.textLinks`) names the repository `#12` belongs to.
-  A click on an issue or pull request of the open repository (`AppModel.openLink`, `CommentText.numbered`) on a detail
+  A click on an issue or pull request of any repository (`AppModel.openLink`, `CommentText.numbered`) on a detail
   screen runs `Effect.ResolveReference` (GraphQL `issueOrPullRequest`, read-only), and `onReference` opens it through
-  `openHere`, the same way back as `J`. In the comment popup, `AppState.Reader.link` is the link Tab chose among
+  `openItem`, the same way back as `J`. In the comment popup, `AppState.Reader.link` is the link Tab chose among
   `CommentText.links`: `o` opens it, Enter opens it here.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. The workflow

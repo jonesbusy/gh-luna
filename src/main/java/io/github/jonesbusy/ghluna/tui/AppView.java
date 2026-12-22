@@ -2771,7 +2771,12 @@ public final class AppView {
         return KeyMap.withLinked(
                 KeyMap.withSubscription(KeyMap.withLock(hints, lock), subscription),
                 linked,
-                detail.back().map(back -> "#" + back.number()));
+                detail.back()
+                        .map(back -> "#" + back.number())
+                        .or(() -> detail.left()
+                                .flatMap(left -> left.work()
+                                        .detail()
+                                        .map(item -> left.repo().fullName() + "#" + item.number()))));
     }
 
     // Issue

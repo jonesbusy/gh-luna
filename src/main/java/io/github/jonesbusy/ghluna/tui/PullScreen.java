@@ -32,6 +32,7 @@ import java.util.Set;
  * @param linked the issues the pull request closes when it merges
  * @param back the pull request or issue J left for this one: Esc goes back to it
  * @param mentions the pull requests and issues the conversation mentions
+ * @param left the repository J left for this one, with its screen: Esc goes back to it
  * @param pending the line comments of the user's review, kept here until {@code w} submits them with it
  */
 public record PullScreen(
@@ -52,7 +53,8 @@ public record PullScreen(
         Optional<List<Linked>> linked,
         Optional<DetailScreen> back,
         List<PendingComment> pending,
-        Mentions mentions)
+        Mentions mentions,
+        Optional<AppState.OpenRepo> left)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. The checks need the head commit, so they follow the head. */
@@ -96,7 +98,8 @@ public record PullScreen(
                 Optional.empty(),
                 Optional.empty(),
                 List.of(),
-                Mentions.NONE);
+                Mentions.NONE,
+                Optional.empty());
     }
 
     /**
@@ -141,7 +144,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withPending(List<PendingComment> value) {
@@ -163,7 +167,8 @@ public record PullScreen(
                 linked,
                 back,
                 value,
-                mentions);
+                mentions,
+                left);
     }
 
     /** Whether GitHub has been asked for the part and has not answered yet. What was shown before stays meanwhile. */
@@ -212,7 +217,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -255,7 +261,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withReviews(long requestId, List<Review> value) {
@@ -280,7 +287,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
@@ -306,7 +314,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withChecks(long requestId, Checks value) {
@@ -331,7 +340,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     /** Every part at once, as one answer to {@code requestId}. A detail carries no link: it closes no issue. */
@@ -366,7 +376,8 @@ public record PullScreen(
                 Optional.of(value),
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     @Override
@@ -389,7 +400,8 @@ public record PullScreen(
                 linked,
                 value,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withFailure(long requestId, Part part, String message) {
@@ -416,7 +428,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     @Override
@@ -439,7 +452,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
@@ -461,7 +475,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
@@ -483,7 +498,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withNote(Optional<Note> value) {
@@ -505,7 +521,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     public PullScreen withPopup(Optional<PullPopup> value) {
@@ -527,7 +544,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                mentions);
+                mentions,
+                left);
     }
 
     /**
@@ -632,7 +650,8 @@ public record PullScreen(
                 linked,
                 back,
                 pending,
-                value);
+                value,
+                left);
     }
 
     @Override
@@ -641,5 +660,29 @@ public record PullScreen(
                 && !loading.containsKey(Part.HEAD)
                 && !loading.containsKey(Part.COMMENTS)
                 && !loading.containsKey(Part.REVIEWS);
+    }
+
+    @Override
+    public PullScreen withLeft(Optional<AppState.OpenRepo> value) {
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                back,
+                pending,
+                mentions,
+                value);
     }
 }

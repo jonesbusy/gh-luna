@@ -766,7 +766,8 @@ public final class AppModel {
      *
      * @param from the number of the pull request or issue on screen when it was asked, which must still be there
      */
-    private record ReferenceRead(long requestId, RepoRef repo, int from, int number) {}
+    /** A reference asked about from #{@code from} of {@code repo}, the repository open: what {@code target} is. */
+    private record ReferenceRead(long requestId, RepoRef repo, int from, ItemRef target) {}
 
     /** When a list is read: staleness is measured from it. Tests pin it; the app uses the system clock. */
     private final Clock clock;
@@ -927,38 +928,45 @@ public final class AppModel {
     }
 
     /**
-     * A click on a link: an issue or a pull request of the repository open opens here when a pull request or an issue is
-     * on screen, as J opens a linked one; any other link opens on GitHub.
+     * A click on a link: an issue or a pull request, of this repository or another, opens in gh-luna when a pull request
+     * or an issue is on screen, as J opens a linked one; any other link opens on GitHub.
      */
     private Effect openLink(String url) {
         if (url.isBlank()) {
             return Effect.NONE;
         }
-        return referenceHere(url).map(this::openReference).orElseGet(() -> new Effect.OpenUrl(url));
+        return referenceOnScreen(url).map(this::openReference).orElseGet(() -> new Effect.OpenUrl(url));
     }
 
-    /** The number of the issue or pull request {@code url} leads to, when it is in the repository whose item is open. */
-    private Optional<Integer> referenceHere(String url) {
+    /** The issue or pull request {@code url} leads to, in any repository, when a pull request or an issue is open. */
+    private Optional<ItemRef> referenceOnScreen(String url) {
         if (state.screen() != Screen.REPOSITORY
                 || state.open() == null
                 || state.open().work().detail().isEmpty()) {
             return Optional.empty();
         }
         return CommentText.numbered(url)
-                .filter(numbered ->
-                        numbered.repo().equalsIgnoreCase(state.open().repo().fullName()))
-                .map(CommentText.Numbered::number);
+                .flatMap(numbered ->
+                        RepoRef.parse(numbered.repo()).map(repo -> new ItemRef(sameCase(repo), numbered.number())));
+    }
+
+    /** The open repository for a name that differs from it only in case, as a reference may write it. */
+    private RepoRef sameCase(RepoRef repo) {
+        RepoRef open = state.open().repo();
+        return open.fullName().equalsIgnoreCase(repo.fullName()) ? open : repo;
     }
 
     /**
-     * Opens #{@code number} of this repository in place of the pull request or issue on screen, which Esc brings back.
-     * A short reference does not say which it is, so GitHub is asked first ({@link Effect.ResolveReference}).
+     * Opens the reference in place of the pull request or issue on screen, which Esc brings back: in this repository, or
+     * in its own. A short reference does not say which it is, so GitHub is asked first ({@link Effect.ResolveReference}).
      */
-    private Effect openReference(int number) {
+    private Effect openReference(ItemRef target) {
         DetailScreen detail = state.open().work().detail().orElseThrow();
-        if (number == detail.number()) {
+        RepoRef repo = state.open().repo();
+        String name = (target.repo().equals(repo) ? "" : target.repo().fullName()) + "#" + target.number();
+        if (target.repo().equals(repo) && target.number() == detail.number()) {
             setReader(Optional.empty());
-            updateDetail(current -> current.withNote(Optional.of(Note.info("#" + number + " is the one on screen"))));
+            updateDetail(current -> current.withNote(Optional.of(Note.info(name + " is the one on screen"))));
             return Effect.NONE;
         }
         if (detail.proposed().isPresent() || detail.running().isPresent()) {
@@ -966,9 +974,9 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        referenceRead = Optional.of(new ReferenceRead(id, state.open().repo(), detail.number(), number));
-        updateDetail(current -> current.withNote(Optional.of(Note.info("Opening #" + number))));
-        return new Effect.ResolveReference(id, state.open().repo(), number);
+        referenceRead = Optional.of(new ReferenceRead(id, repo, detail.number(), target));
+        updateDetail(current -> current.withNote(Optional.of(Note.info("Opening " + name))));
+        return new Effect.ResolveReference(id, target.repo(), target.number());
     }
 
     /** GitHub said what the reference is: it opens, unless the user has left the item it was clicked on. */
@@ -978,13 +986,18 @@ public final class AppModel {
             return Effect.NONE;
         }
         setReader(Optional.empty());
-        return openHere(kind, read.get().number());
+        return openItem(read.get().target().repo(), kind, read.get().target().number());
     }
 
     public void onReferenceFailure(long requestId, String message) {
         answeredReference(requestId)
-                .ifPresent(read -> updateDetail(current -> current.withNote(
-                        Optional.of(new Note(false, "Cannot open #" + read.number() + ": " + message)))));
+                .ifPresent(read -> updateDetail(current -> current.withNote(Optional.of(new Note(
+                        false,
+                        "Cannot open "
+                                + (read.target().repo().equals(read.repo())
+                                        ? ""
+                                        : read.target().repo().fullName())
+                                + "#" + read.target().number() + ": " + message)))));
     }
 
     /**
@@ -1532,7 +1545,7 @@ public final class AppModel {
             case OPEN_BROWSER ->
                 chosen.<Effect>map(link -> new Effect.OpenUrl(link.target())).orElse(Effect.NONE);
             case OPEN ->
-                chosen.flatMap(link -> referenceHere(link.target()))
+                chosen.flatMap(link -> referenceOnScreen(link.target()))
                         .map(this::openReference)
                         .orElseGet(() -> setReader(Optional.empty()));
             case CLOSE_OVERLAY -> setReader(Optional.empty());
@@ -3636,18 +3649,39 @@ public final class AppModel {
     }
 
     /**
-     * Opens a linked pull request or issue in place of the one on screen, which waits behind it: Esc comes back to it.
-     * One in another repository opens on GitHub only, with o.
+     * Opens a linked or mentioned pull request or issue in place of the one on screen, which waits behind it: Esc comes
+     * back to it. One in another repository opens with its repository.
      */
     private Effect follow(Linked item) {
-        OpenRepo open = state.open();
-        if (!item.repo().equals(open.repo())) {
-            updateDetail(current -> current.withPopup(Optional.empty())
-                    .withNote(Optional.of(Note.info(item.reference(open.repo())
-                            + " is in another repository: J, then o, opens it on GitHub"))));
+        return openItem(item.repo(), item.kind(), item.number());
+    }
+
+    /** Opens #{@code number} of {@code repo} in place of the item on screen: here, or with its own repository. */
+    private Effect openItem(RepoRef repo, WorkItem.Kind kind, int number) {
+        return repo.equals(state.open().repo()) ? openHere(kind, number) : openElsewhere(repo, kind, number);
+    }
+
+    /**
+     * Opens #{@code number} of another repository, which replaces the open one as the dashboard opens an item. The
+     * repository left, with the item on screen, is kept on the new item's screen: Esc brings both back.
+     */
+    private Effect openElsewhere(RepoRef repo, WorkItem.Kind kind, int number) {
+        if (changeRunsInOpenRepo()) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
-        return openHere(item.kind(), item.number());
+        setReader(Optional.empty());
+        updateDetail(current ->
+                current.withPopup(Optional.empty()).withNote(Optional.empty()).withProposed(Optional.empty()));
+        OpenRepo left = state.open();
+        boolean pull = kind == WorkItem.Kind.PULL_REQUEST;
+        RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
+        work = pull
+                ? work.withPull(Optional.of(PullScreen.opening(number, false).withLeft(Optional.of(left))))
+                : work.withIssue(Optional.of(IssueScreen.opening(number, false).withLeft(Optional.of(left))));
+        setOpen(OpenRepo.of(repo, localClone(repo), state.picker().root()).withWork(work));
+        // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
+        return reloadRepo();
     }
 
     /** Opens #{@code number} of this repository in place of the item on screen, kept behind it for Esc. */
@@ -9638,6 +9672,12 @@ public final class AppModel {
         }
         if (detail.back().isPresent()) {
             return show(detail.back().get());
+        }
+        if (detail.left().isPresent()) {
+            // The repository J left, as it was: read again, lists and item, as a screen kept behind may have missed
+            // answers
+            setOpen(detail.left().get());
+            return reloadRepo();
         }
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));

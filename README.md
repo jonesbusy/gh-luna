@@ -59,8 +59,8 @@ confirm it.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
 - **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links.
-  A click on one of the same repository opens it in gh-luna (`Esc` comes back), any other opens in the browser; in the
-  comment popup, `Tab` chooses one and `o` opens it.
+  A click on one opens it in gh-luna, in this repository or another (`Esc` comes back), a commit opens in the browser;
+  in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in the browser.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.

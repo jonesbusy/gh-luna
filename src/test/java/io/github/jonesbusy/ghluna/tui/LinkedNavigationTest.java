@@ -86,10 +86,11 @@ class LinkedNavigationTest {
     }
 
     @Test
-    void aLinkInAnotherRepositoryOpensOnGitHubOnly() {
+    void aLinkInAnotherRepositoryOpensWithItsRepositoryAndEscComesBack() {
+        RepoRef other = new RepoRef("octocat", "other");
         Linked elsewhere = new Linked(
                 WorkItem.Kind.ISSUE,
-                new RepoRef("octocat", "other"),
+                other,
                 3,
                 "Upstream bug",
                 WorkItem.State.OPEN,
@@ -101,12 +102,34 @@ class LinkedNavigationTest {
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/other/issues/3"), model.update(Command.OPEN_BROWSER));
 
-        assertEquals(Effect.NONE, model.update(Command.OPEN));
-        PullScreen pull = model.state().open().work().pull().orElseThrow();
-        assertTrue(pull.popup().isEmpty());
+        Effect.Batch open = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
+
         assertTrue(
-                pull.note().orElseThrow().text().startsWith("octocat/other#3 is in another repository"),
-                pull.note().toString());
+                open.effects().stream()
+                        .anyMatch(effect -> effect instanceof Effect.LoadIssue load
+                                && load.repo().equals(other)
+                                && load.number() == 3),
+                open.toString());
+        assertEquals(other, model.state().open().repo(), "the other repository replaces the open one");
+        IssueScreen issue = model.state().open().work().issue().orElseThrow();
+        assertEquals(3, issue.number());
+        assertTrue(issue.back().isEmpty());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to octocat/gh-luna#42")));
+
+        Effect.Batch back = assertInstanceOf(Effect.Batch.class, model.update(Command.CLOSE_OVERLAY));
+
+        assertEquals(PullFixtures.GH_LUNA, model.state().open().repo());
+        PullScreen pull = model.state().open().work().pull().orElseThrow();
+        assertEquals(42, pull.number());
+        assertTrue(pull.head().isPresent(), "what was shown stays while it is read again");
+        assertTrue(pull.popup().isEmpty(), "the list J showed is closed");
+        assertTrue(
+                back.effects().stream()
+                        .anyMatch(effect -> effect instanceof Effect.LoadPull load && load.number() == 42),
+                back.toString());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.state().open().work().detailOpen(), "the next Esc leaves for the pull requests tab");
     }
 
     @Test

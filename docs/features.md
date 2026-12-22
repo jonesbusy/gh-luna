@@ -318,12 +318,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **References in the conversation:** GitHub's short references read as links, underlined in the accent, as GitHub
   shows them: `#12` and `GH-12` name an issue or a pull request of the repository, `owner/name#12` one of another
   repository, and `owner/name@sha` or `owner@sha` a commit. None is read inside inline code, a fenced block, an
-  address or the text of a link. A click on one of this repository opens it in gh-luna, in place of the pull request
-  or issue on screen, as `J` opens a linked item: one GraphQL read asks GitHub whether the number is an issue or a pull
-  request, then its screen opens, and `Esc` comes back to the conversation. A click on any other reference, or on a
-  link to a GitHub page, opens it in the browser. In the popup Enter opens, `Tab` and `Shift+Tab` choose a link or a
-  reference (reversed), `o` opens it in the browser, `O` copies it, and `Enter` opens one of this repository in
-  gh-luna. Release notes and Markdown files read references the same way, and a click on one opens it in the browser.
+  address or the text of a link. A click on one, or on a link to an issue or a pull request, opens it in gh-luna, in
+  place of the pull request or issue on screen, as `J` opens a linked item: one GraphQL read asks GitHub whether the
+  number is an issue or a pull request, then its screen opens, and `Esc` comes back to the conversation. One of
+  another repository opens with its repository, as the dashboard opens an item, and `Esc` brings back the repository
+  left, with the item it showed (`back to owner/name#42`). A click on a commit, or on any other link, opens it in the
+  browser. In the popup Enter opens, `Tab` and `Shift+Tab` choose a link or a reference (reversed), `o` opens it in
+  the browser, `O` copies it, and `Enter` opens an issue or a pull request in gh-luna. Release notes and Markdown files read references the same way, and a click on one opens it in the browser.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
@@ -377,7 +378,8 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   those GitHub links from a closing keyword in the description (`Fixes #12`) or by hand in the sidebar. A bare `#12`
   mention is not a link (`J` lists it with the mentions, below). The open ones come first, the closed ones last. `J`
   opens the linked issue; with several, or one in another repository, it lists them to choose from (`o` there opens
-  one on GitHub). `Esc` comes back to the pull request. An issue in another repository opens on GitHub only.
+  one on GitHub). `Esc` comes back to the pull request. An issue in another repository opens in gh-luna with its
+  repository, which replaces the open one until `Esc` brings it back.
 - **Mentions:** `J` also lists the mentions, which GitHub shows as their own entries in the timeline rather than in the
   sidebar: each pull request or issue that mentions this one (`mentioned in`, GitHub's "mentioned this" entries, read
   with the linked items from its timeline), then each one the description or a comment mentions (`mentions`: a short

@@ -68,6 +68,14 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
 
     DetailScreen withBack(Optional<DetailScreen> value);
 
+    /**
+     * The repository J or a reference left for this item, in another repository, with the screen it showed: Esc goes
+     * back to it once {@link #back} has nothing left.
+     */
+    Optional<AppState.OpenRepo> left();
+
+    DetailScreen withLeft(Optional<AppState.OpenRepo> value);
+
     /** The pull requests and issues the conversation mentions, once GitHub said what they are. */
     Mentions mentions();
 

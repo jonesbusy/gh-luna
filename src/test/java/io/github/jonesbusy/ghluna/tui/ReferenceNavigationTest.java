@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.util.List;
@@ -73,10 +74,43 @@ class ReferenceNavigationTest {
     }
 
     @Test
-    void aReferenceElsewhereOpensOnGitHub() {
+    void aReferenceElsewhereOpensWithItsRepositoryAndEscComesBack() {
+        AppModel model = withReferences();
+        RepoRef tamboui = new RepoRef("tamboui", "tamboui");
+
+        Effect.ResolveReference resolve =
+                assertInstanceOf(Effect.ResolveReference.class, model.update(new Action.OpenLink(ELSEWHERE)));
+
+        assertEquals(tamboui, resolve.repo());
+        assertEquals(659, resolve.number());
+        Effect.Batch open = assertInstanceOf(
+                Effect.Batch.class, model.onReference(resolve.requestId(), WorkItem.Kind.PULL_REQUEST));
+        assertTrue(
+                open.effects().stream()
+                        .anyMatch(effect -> effect instanceof Effect.LoadPull load
+                                && load.repo().equals(tamboui)
+                                && load.number() == 659),
+                open.toString());
+        assertEquals(tamboui, model.state().open().repo());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to octocat/gh-luna#42")));
+
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(PullFixtures.GH_LUNA, model.state().open().repo());
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
+    }
+
+    @Test
+    void aReferenceToTheRepositoryInAnotherCaseOpensHere() {
         AppModel model = withReferences();
 
-        assertEquals(new Effect.OpenUrl(ELSEWHERE), model.update(new Action.OpenLink(ELSEWHERE)));
+        Effect.ResolveReference resolve = assertInstanceOf(
+                Effect.ResolveReference.class,
+                model.update(new Action.OpenLink("https://github.com/Octocat/GH-Luna/issues/7")));
+
+        assertEquals(PullFixtures.GH_LUNA, resolve.repo());
+        assertInstanceOf(Effect.LoadIssue.class, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
+        assertEquals(PullFixtures.GH_LUNA, model.state().open().repo());
     }
 
     @Test
