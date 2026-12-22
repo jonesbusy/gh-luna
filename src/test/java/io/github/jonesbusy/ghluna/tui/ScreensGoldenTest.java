@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -84,8 +85,9 @@ class ScreensGoldenTest {
                 id,
                 Dashboard.Group.MINE,
                 new Items.Ready(List.of(
-                        WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement")),
-                        WorkNavigationTest.pull(GH_LUNA, 43),
+                        WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement"))
+                                .withReview(ReviewDecision.APPROVED),
+                        WorkNavigationTest.pull(GH_LUNA, 43).withReview(ReviewDecision.REQUIRED),
                         WorkNavigationTest.pull(DOTFILES, 5))));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(
@@ -97,7 +99,10 @@ class ScreensGoldenTest {
                         WorkNavigationTest.issue(GH_LUNA, 9),
                         WorkNavigationTest.issue(GH_LUNA, 10))));
         model.onDashboard(
-                id, Dashboard.Group.REVIEWED, new Items.Ready(List.of(WorkNavigationTest.pull(DOTFILES, 100))));
+                id,
+                Dashboard.Group.REVIEWED,
+                new Items.Ready(
+                        List.of(WorkNavigationTest.pull(DOTFILES, 100).withReview(ReviewDecision.CHANGES_REQUESTED))));
         for (Dashboard.Group group : Dashboard.Group.values()) {
             model.onDashboardDone(id, group);
         }
@@ -117,8 +122,9 @@ class ScreensGoldenTest {
         model.onPulls(
                 id,
                 new Items.Ready(List.of(
-                        WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement", "dependencies")),
-                        WorkNavigationTest.pull(GH_LUNA, 43))));
+                        WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement", "dependencies"))
+                                .withReview(ReviewDecision.APPROVED),
+                        WorkNavigationTest.pull(GH_LUNA, 43).withReview(ReviewDecision.REQUIRED))));
         model.onIssues(id, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 8))));
         model.onRepoDone(id);
         model.onWorkDone(id);

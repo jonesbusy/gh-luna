@@ -147,6 +147,9 @@ public final class AppView {
     private static final int LABEL_WIDTH = 10;
     private static final int MIN_TITLE_WIDTH = 12;
 
+    /** The review column: a symbol, the longest word ({@code awaiting} or {@code approved}) and a space. */
+    private static final int REVIEW_WIDTH = 11;
+
     private static final DateTimeFormatter UPDATED_AT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final Theme theme;
@@ -1317,6 +1320,7 @@ public final class AppView {
                         room--;
                         start = windowStart(visible.size(), cursor, room);
                     }
+                    boolean reviews = section == Section.PULLS && showsReviews(visible);
                     for (int index = start; index < Math.min(visible.size(), start + room); index++) {
                         lines.add(MouseMap.picking(
                                 listRow(
@@ -1324,6 +1328,7 @@ public final class AppView {
                                         visible.get(index),
                                         index == cursor,
                                         bulk.isMarked(visible.get(index)),
+                                        reviews,
                                         inner,
                                         now),
                                 Optional.empty(),
@@ -3437,6 +3442,9 @@ public final class AppView {
         }
         Dashboard.Group focus = dashboard.focus();
         Optional<Dashboard.Row> selected = dashboard.selected();
+        // One column for every tile, so the rows of all of them stay in line
+        boolean reviews =
+                Arrays.stream(Dashboard.Group.values()).anyMatch(group -> showsReviews(dashboard.rows(group)));
 
         // On a short terminal the other tiles peek at fewer rows, so the focused tile keeps at least one
         Map<Dashboard.Group, List<Line>> peeks = new EnumMap<>(Dashboard.Group.class);
@@ -3446,7 +3454,7 @@ public final class AppView {
             peekRows = 0;
             for (Dashboard.Group group : Dashboard.Group.values()) {
                 if (group != focus) {
-                    List<Line> lines = peek(dashboard, group, inner, now, limit);
+                    List<Line> lines = peek(dashboard, group, inner, now, limit, reviews);
                     peeks.put(group, lines);
                     peekRows += lines.size() + TILE_ROWS;
                 }
@@ -3475,7 +3483,7 @@ public final class AppView {
                 for (int index = 0; index < rows.size(); index++) {
                     WorkItem item = rows.get(index);
                     lines.add(MouseMap.picking(
-                            dashboardRow(item, index == cursor, dashboard.isMarked(item), inner, now),
+                            dashboardRow(item, index == cursor, dashboard.isMarked(item), reviews, inner, now),
                             Optional.of(group),
                             index));
                 }
@@ -3506,7 +3514,8 @@ public final class AppView {
 
     /** The first items of a group the selection is not in, or what it shows instead of items. */
     /** The first {@code limit} rows of a tile without the focus, then how many more; none leaves the count alone. */
-    private List<Line> peek(Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit) {
+    private List<Line> peek(
+            Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit, boolean reviews) {
         List<WorkItem> rows = dashboard.rows(group);
         if (rows.isEmpty()) {
             return limit == 0
@@ -3517,7 +3526,9 @@ public final class AppView {
         for (int index = 0; index < Math.min(limit, rows.size()); index++) {
             WorkItem item = rows.get(index);
             lines.add(MouseMap.picking(
-                    dashboardRow(item, false, dashboard.isMarked(item), inner, now), Optional.of(group), index));
+                    dashboardRow(item, false, dashboard.isMarked(item), reviews, inner, now),
+                    Optional.of(group),
+                    index));
         }
         int more = rows.size() - limit;
         if (more > 0 && limit > 0) {
@@ -3717,9 +3728,10 @@ public final class AppView {
     // Rows
 
     /** The cursor marker and, after it, a plus for an item marked for a bulk change: both fit the two columns. */
-    private Line dashboardRow(WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
+    private Line dashboardRow(
+            WorkItem item, boolean selected, boolean marked, boolean reviews, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
-        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true);
+        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true, reviews);
         String mark = (selected ? "›" : " ") + (marked ? "+" : " ");
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
@@ -3733,25 +3745,33 @@ public final class AppView {
     }
 
     /**
-     * The widths of the title, labels and author columns, out of the {@code free} cells a row leaves them. On a narrow
-     * terminal the author goes first, then the labels, so the title keeps {@link #MIN_TITLE_WIDTH} cells.
+     * The widths of the title, labels, author and review columns, out of the {@code free} cells a row leaves them. On a
+     * narrow terminal the author goes first, then the labels, then the review, so the title keeps {@link
+     * #MIN_TITLE_WIDTH} cells.
      */
-    private record Columns(int title, int labels, int author) {
+    private record Columns(int title, int labels, int author, int review) {
 
-        static Columns of(int free, int inner, boolean withAuthor) {
+        static Columns of(int free, int inner, boolean withAuthor, boolean withReview) {
             int labels = Math.min(20, Math.max(10, inner / 6));
             int author = withAuthor ? Math.min(16, Math.max(10, inner / 7)) : 0;
-            if (free - labels - author < MIN_TITLE_WIDTH) {
+            int review = withReview ? REVIEW_WIDTH : 0;
+            if (free - labels - author - review < MIN_TITLE_WIDTH) {
                 author = 0;
             }
-            if (free - labels - author < MIN_TITLE_WIDTH) {
+            if (free - labels - author - review < MIN_TITLE_WIDTH) {
                 labels = 0;
             }
-            return new Columns(Math.max(MIN_TITLE_WIDTH, free - labels - author), labels, author);
+            if (free - labels - author - review < MIN_TITLE_WIDTH) {
+                review = 0;
+            }
+            return new Columns(Math.max(MIN_TITLE_WIDTH, free - labels - author - review), labels, author, review);
         }
     }
 
-    /** The labels in GitHub's colours and the author, each in its column; a column with no width is left out. */
+    /**
+     * The labels in GitHub's colours, the author and the review decision, each in its column; a column with no width is
+     * left out.
+     */
     private List<Span> labelsAndAuthor(WorkItem item, Columns columns) {
         List<Span> spans = new ArrayList<>();
         if (columns.labels() > 0) {
@@ -3761,14 +3781,63 @@ public final class AppView {
         if (columns.author() > 0) {
             spans.add(Span.styled(pad(fit(item.author(), columns.author() - 1), columns.author()), theme.label()));
         }
+        if (columns.review() > 0) {
+            spans.add(Span.styled(pad(reviewWord(item), columns.review()), reviewStyle(item)));
+        }
         return spans;
     }
 
+    /**
+     * Whether any of {@code items} shows a review decision: the review column takes its cells only then, so a
+     * repository that requires no review keeps its author column.
+     */
+    static boolean showsReviews(List<WorkItem> items) {
+        return items.stream().anyMatch(item -> !reviewWord(item).isEmpty());
+    }
+
+    /**
+     * An open pull request's review decision as a symbol and a word, so it reads without colour too: empty when GitHub
+     * gave none, while it is read, and on an issue or a closed pull request.
+     */
+    static String reviewWord(WorkItem item) {
+        if (item.kind() != WorkItem.Kind.PULL_REQUEST || item.state() != WorkItem.State.OPEN) {
+            return "";
+        }
+        return switch (item.review()) {
+            case APPROVED -> "✓ approved";
+            case CHANGES_REQUESTED -> "✗ changes";
+            case REQUIRED -> "○ awaiting";
+            case NONE, UNKNOWN -> "";
+        };
+    }
+
+    /** The review decision in words, for the selected item's facts: empty when the row shows none. */
+    private static String reviewFact(WorkItem item) {
+        if (reviewWord(item).isEmpty()) {
+            return "";
+        }
+        return switch (item.review()) {
+            case APPROVED -> "approved";
+            case CHANGES_REQUESTED -> "changes requested";
+            default -> "review required";
+        };
+    }
+
+    private Style reviewStyle(WorkItem item) {
+        return switch (item.review()) {
+            case APPROVED -> Style.EMPTY.fg(theme.success());
+            case CHANGES_REQUESTED -> Style.EMPTY.fg(theme.error());
+            case REQUIRED -> Style.EMPTY.fg(theme.warning());
+            case NONE, UNKNOWN -> theme.label();
+        };
+    }
+
     /** A pull request shows its author and branch, an issue its labels; the status and the age are the same for both. */
-    private Line listRow(Section section, WorkItem item, boolean selected, boolean marked, int inner, Instant now) {
+    private Line listRow(
+            Section section, WorkItem item, boolean selected, boolean marked, boolean reviews, int inner, Instant now) {
         boolean pulls = section == Section.PULLS;
         int branchWidth = pulls ? Math.min(24, Math.max(10, inner / 5)) : 0;
-        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - branchWidth - 9 - AGE_WIDTH, inner, pulls);
+        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - branchWidth - 9 - AGE_WIDTH, inner, pulls, reviews);
         List<Span> spans = new ArrayList<>(List.of(
                 Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                 kindIcon(item),
@@ -3858,6 +3927,9 @@ public final class AppView {
             heading.addAll(labelSpans(item.labels(), item.labelColors()));
         }
         List<String> facts = new ArrayList<>(List.of(kind, item.repo().fullName(), "by " + item.author(), updated));
+        if (!reviewFact(item).isEmpty()) {
+            facts.add(1, reviewFact(item));
+        }
         item.family().parent().ifPresent(parent -> facts.add("sub-issue of " + parent.reference(item.repo())));
         if (item.family().isParent()) {
             facts.add(item.family().subIssuesDone() + " of " + item.family().subIssues() + " sub-issues closed");

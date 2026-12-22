@@ -1,20 +1,20 @@
  ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
 ╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
-│   ● #42    Change 42           enhancement octocat   octocat/gh-luna      3h │
-│   ● #43    Change 43                       octocat   octocat/gh-luna      3h │
-│   ● #5     Change 5                        octocat   octocat/dotfiles     3h │
+│   ● #42    Change 42          enhancement ✓ approved octocat/gh-luna      3h │
+│   ● #43    Change 43                      ○ awaiting octocat/gh-luna      3h │
+│   ● #5     Change 5                                  octocat/dotfiles     3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
 │ None                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Assigned to you 4 ───────────────────────────────────────────────────────────╮
-│   ● #7     Problem 7           bug         jdoe      octocat/dotfiles     1d │
-│ › ● #8     Problem 8           bug         jdoe      octocat/gh-luna      1d │
-│   ● #9     Problem 9           bug         jdoe      octocat/gh-luna      1d │
-│   ● #10    Problem 10          bug         jdoe      octocat/gh-luna      1d │
+│   ● #7     Problem 7          bug                    octocat/dotfiles     1d │
+│ › ● #8     Problem 8          bug                    octocat/gh-luna      1d │
+│   ● #9     Problem 9          bug                    octocat/gh-luna      1d │
+│   ● #10    Problem 10         bug                    octocat/gh-luna      1d │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Reviewed by you 1 ───────────────────────────────────────────────────────────╮
-│   ● #100   Change 100                      octocat   octocat/dotfiles     3h │
+│   ● #100   Change 100                     ✗ changes  octocat/dotfiles     3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
 │ #8  Problem 8  bug                                                           │

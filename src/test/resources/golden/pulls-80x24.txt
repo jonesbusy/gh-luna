@@ -1,7 +1,7 @@
  ◆ octocat/gh-luna    Overview   Pulls 2   Issues 1   Actions   Releases
 ╭ Pull requests 2 ─────────────────────────────────────────────────────────────╮
-│ › ● #42    Change 42      enhancement octocat   feat/42        open       3h │
-│   ● #43    Change 43                  octocat   feat/43        open       3h │
+│ › ● #42    Change 42     enhancement ✓ approved feat/42        open       3h │
+│   ● #43    Change 43                 ○ awaiting feat/43        open       3h │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -18,7 +18,7 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
 │ #42  Change 42  enhancement, dependencies                                    │
-│ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │
+│ open · pull request · approved · octocat/gh-luna · by octocat · 3h ago       │
 │ https://github.com/octocat/gh-luna/pull/42                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   tab  issues  esc  back  r  refresh  /  filter  ?  help  q  quit       ✓ 13:00

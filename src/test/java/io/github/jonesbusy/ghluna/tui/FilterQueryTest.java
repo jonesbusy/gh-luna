@@ -66,7 +66,7 @@ class FilterQueryTest {
     @Test
     void withNoWordStartedTheSuggestionsAreTheKeys() {
         assertEquals(
-                List.of("label:", "author:", "repo:", "branch:", "is:", "no:label"),
+                List.of("label:", "author:", "repo:", "branch:", "is:", "review:", "no:label"),
                 FilterQuery.suggestions("", ListFilter.QUALIFIERS));
         assertEquals(List.of("owner:", "is:"), FilterQuery.suggestions("gh-luna ", PickerState.QUALIFIERS));
     }

@@ -46,6 +46,12 @@ class WorkClientTest {
     private final List<String> asked = new ArrayList<>();
     private final java.util.Set<String> failing = new java.util.HashSet<>();
 
+    /** The answer to a query for review decisions, or a server error while it is null. */
+    private String reviewAnswer;
+
+    /** The queries for review decisions the client sent, as JSON. */
+    private final List<String> reviewQueries = new ArrayList<>();
+
     @BeforeEach
     void startServer() throws IOException {
         cache = new ListCache(cacheDir);
@@ -60,6 +66,18 @@ class WorkClientTest {
                 queries.add(query);
             }
             asked.add(path + (query == null ? "" : "?" + query));
+            if (path.equals("/graphql")) {
+                String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                if (request.contains("reviewDecision")) {
+                    reviewQueries.add(request);
+                    if (reviewAnswer == null) {
+                        respond(exchange, 502, "{\"message\":\"Server Error\"}");
+                    } else {
+                        respond(exchange, 200, reviewAnswer);
+                    }
+                    return;
+                }
+            }
             String sent = exchange.getRequestHeaders().getFirst("If-None-Match");
             if (sent != null) {
                 ifNoneMatch.add(sent);
@@ -321,6 +339,107 @@ class WorkClientTest {
         assertTrue(reports.get(0).savedAt().isPresent(), "the saved pages come first");
         assertEquals(150, last(reports).items().size());
         assertEquals(List.of("W/\"p1\"", "W/\"p2\""), ifNoneMatch);
+    }
+
+    private static final String REVIEWS = """
+            {"data":{"r0":{"p42":{"reviewDecision":"APPROVED"},"p43":{"reviewDecision":null},
+             "p44":{"reviewDecision":"REVIEW_REQUIRED"},"p45":null}},
+             "errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest with the number of 45."}]}""";
+
+    private static ReviewDecision review(WorkClient.Listed listed, int number) {
+        return listed.items().stream()
+                .filter(item -> item.number() == number)
+                .findFirst()
+                .orElseThrow()
+                .review();
+    }
+
+    @Test
+    void theOpenPullRequestsCarryTheirReviewDecisionReadInOneQuery() throws IOException {
+        bodies.put(
+                PULLS,
+                "[" + pullJson(42, "Add repository picker", false, null) + ","
+                        + pullJson(43, "Fix the header", false, null) + ","
+                        + pullJson(44, "Draft idea", true, null) + ","
+                        + pullJson(45, "Gone", false, null) + ","
+                        + pullJson(39, "Document prek hooks", false, "2026-12-10T09:00:00Z") + "]");
+        reviewAnswer = REVIEWS;
+
+        WorkClient.Listed listed = last(pulls(client(Optional.of(TOKEN))));
+
+        assertEquals(ReviewDecision.APPROVED, review(listed, 42));
+        assertEquals(ReviewDecision.NONE, review(listed, 43));
+        assertEquals(ReviewDecision.REQUIRED, review(listed, 44));
+        assertEquals(ReviewDecision.UNKNOWN, review(listed, 45), "GitHub could not find it: nothing to show");
+        assertEquals(ReviewDecision.UNKNOWN, review(listed, 39), "a merged pull request is not asked");
+        assertEquals(1, reviewQueries.size());
+        String query = reviewQueries.getFirst();
+        assertTrue(query.contains("p42: pullRequest(number: 42)"), query);
+        assertFalse(query.contains("p39"), query);
+        // The owner and the name travel as variables, never inside the query's text
+        assertTrue(query.contains("\"o0\":\"octocat\"") && query.contains("\"n0\":\"gh-luna\""), query);
+    }
+
+    @Test
+    void aRefreshKeepsTheDecisionsWhileGitHubCannotGiveThemAgain() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        reviewAnswer = REVIEWS;
+        WorkClient client = client(Optional.of(TOKEN));
+        pulls(client);
+        reviewAnswer = null;
+
+        List<WorkClient.Listed> reports = pulls(client);
+
+        assertEquals(2, reviewQueries.size());
+        reports.forEach(report -> assertEquals(ReviewDecision.APPROVED, review(report, 42)));
+    }
+
+    @Test
+    void aFailedReadOfTheDecisionsStillShowsTheList() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+
+        WorkClient.Listed listed = last(pulls(client(Optional.of(TOKEN))));
+
+        assertEquals(1, reviewQueries.size());
+        assertEquals(ReviewDecision.UNKNOWN, review(listed, 42));
+    }
+
+    @Test
+    void theIssuesListAsksNoDecision() throws IOException {
+        bodies.put("/repos/octocat/gh-luna/issues", issuePage(3, 3));
+        reviewAnswer = REVIEWS;
+
+        client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, listed -> {});
+
+        assertTrue(reviewQueries.isEmpty());
+    }
+
+    @Test
+    void theDashboardSearchShowsTheDecisionsInItsAnswer() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":2,\"incomplete_results\":false,\"items\":["
+                        + pullJson(42, "Add repository picker", false, null) + ","
+                        + issueJson(7, "A problem", false) + "]}");
+        reviewAnswer = REVIEWS;
+        List<WorkClient.Listed> reports = new ArrayList<>();
+
+        client(Optional.of(TOKEN)).search(WorkClient.Query.MINE, true, reports::add);
+
+        assertEquals(1, reports.size(), "the rows change once, decisions and all");
+        assertEquals(ReviewDecision.APPROVED, review(reports.getFirst(), 42));
+        assertEquals(ReviewDecision.UNKNOWN, review(reports.getFirst(), 7));
+    }
+
+    @Test
+    void morePagesCarryTheirDecisions() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(43, "Fix the header", false, null) + "]");
+        bodies.put(PULLS + "&page=2", "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        reviewAnswer = REVIEWS;
+
+        WorkClient.Listed more = client(Optional.of(TOKEN)).morePages(GH_LUNA, true, false, 1);
+
+        assertEquals(ReviewDecision.APPROVED, review(more, 42));
     }
 
     @Test
