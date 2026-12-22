@@ -1447,14 +1447,33 @@ class ScreensGoldenTest {
     @Test
     void forkChoiceWithTheUsersOwnFirst80x24() throws IOException {
         AppModel model = pickerWithFlags();
+        model.onOwners(
+                model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of("my-org")));
         model.update(Command.MOVE_DOWN);
         Effect.FindForks find = (Effect.FindForks) model.update(Command.FORKS);
         model.onForks(
                 find.requestId(),
                 RepoForks.of(List.of(
                         new RepoRef("stranger", "gh-luna"),
+                        new RepoRef("my-org", "gh-luna"),
                         new RepoRef("octocat", "gh-luna-fork"),
                         new RepoRef("OctoCat", "gh-luna-2"))));
         assertGolden("forks-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void fiftyForksScrollWithTheCursor80x24() throws IOException {
+        AppModel model = pickerWithFlags();
+        model.update(Command.MOVE_DOWN);
+        Effect.FindForks find = (Effect.FindForks) model.update(Command.FORKS);
+        List<RepoRef> forks = new java.util.ArrayList<>();
+        for (int index = 1; index <= 50; index++) {
+            forks.add(new RepoRef("user" + index, "gh-luna"));
+        }
+        model.onForks(find.requestId(), RepoForks.of(forks));
+        for (int step = 0; step < 30; step++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        assertGolden("forks-scrolled-80x24.txt", model, 80, 24);
     }
 }

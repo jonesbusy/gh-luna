@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ✓ sign╭ Forks ───────────────────────────────────────────────────────╮TOKEN  │
+│ Scope │Forks of octocat/fork · 50                                    │       │
+│ Folder│                    user23/gh-luna                            │       │
+╰───────│                    user24/gh-luna                            │───────╯
+╭ Reposi│                    user25/gh-luna                            │───────╮
+│   ▾ Pe│                    user26/gh-luna                            │       │
+│ › ○ oc│                    user27/gh-luna                            │       │
+│   ○ oc│                    user28/gh-luna                            │       │
+│   ○ oc│                    user29/gh-luna                            │       │
+│       │                    user30/gh-luna                            │       │
+│       │›                   user31/gh-luna                            │       │
+│       │                    user32/gh-luna                            │       │
+│       │                    user33/gh-luna                            │       │
+│       │                    user34/gh-luna                            │       │
+│       │                    user35/gh-luna                            │       │
+│       │                    user36/gh-luna                            │       │
+│       │                    user37/gh-luna                            │       │
+│       │                    user38/gh-luna                            │       │
+│       │enter open · esc close                                        │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  esc  close                                 ✓ 3 repos

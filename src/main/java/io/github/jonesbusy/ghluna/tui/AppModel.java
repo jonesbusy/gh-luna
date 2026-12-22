@@ -4203,8 +4203,8 @@ public final class AppModel {
     }
 
     /**
-     * The key F: opens the user's fork of the repository selected in the list or open on the overview. Several forks go
-     * to a popup, the user's own first. Nothing changes on GitHub.
+     * The key F: lists the forks of the repository selected in the list or open on the overview in a popup, the user's
+     * own and their organisations' first. Enter opens one. Nothing changes on GitHub.
      */
     private Effect forks() {
         if (state.helpVisible()) {
@@ -4234,8 +4234,8 @@ public final class AppModel {
     }
 
     /**
-     * GitHub's forks of the repository the popup asked about. Only the user's own forks and the forks cloned here
-     * count, the user's first: one opens at once, several go to the popup.
+     * GitHub's forks of the repository the popup asked about, all in the popup: the user's own first, then their
+     * organisations', then the others in GitHub's order.
      */
     public Effect onForks(long requestId, RepoForks found) {
         Optional<AppState.Upstream> popup = state.upstream();
@@ -4248,22 +4248,12 @@ public final class AppModel {
                     requestId, repo, List.of(), 0, found.failure(), AppState.Upstream.Kind.FORK)));
         }
         Optional<String> login = state.picker().login();
-        Set<RepoRef> cloned =
-                state.picker().locals().stream().map(LocalClone::repo).collect(Collectors.toSet());
-        List<RepoRef> options = new ArrayList<>();
-        found.forks().stream()
-                .filter(fork -> login.map(fork.owner()::equalsIgnoreCase).orElse(false))
-                .forEach(options::add);
-        found.forks().stream()
-                .filter(fork -> cloned.contains(fork) && !options.contains(fork))
-                .forEach(options::add);
-        if (options.size() == 1) {
-            return openUpstream(options.getFirst());
-        }
-        Optional<String> note = options.isEmpty()
-                ? Optional.of("No fork of " + repo.fullName()
-                        + login.map(who -> " under " + who).orElse("") + " or cloned here")
-                : Optional.empty();
+        List<String> organisations = state.picker().organisations();
+        List<RepoRef> options = found.forks().stream()
+                .sorted(Comparator.comparingInt(
+                        fork -> ForkOwner.of(fork, login, organisations).ordinal()))
+                .toList();
+        Optional<String> note = options.isEmpty() ? Optional.of(repo.fullName() + " has no fork") : Optional.empty();
         return setUpstream(
                 Optional.of(new AppState.Upstream(requestId, repo, options, 0, note, AppState.Upstream.Kind.FORK)));
     }

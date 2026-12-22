@@ -52,6 +52,22 @@ class RepoInfoClientTest {
                 body = forkJson();
             } else if (path.equals("/repos/someone/dotfiles")) {
                 body = repoJson("someone", false);
+            } else if (path.equals("/repos/someone/popular")) {
+                body = repoJson("someone", false).replace("dotfiles", "popular");
+            } else if (path.equals("/repos/someone/popular/forks")) {
+                synchronized (asked) {
+                    asked.add(exchange.getRequestURI().getQuery());
+                }
+                List<String> forks = new ArrayList<>();
+                for (int index = 0; index < 60; index++) {
+                    forks.add(repoJson("user" + index, true));
+                }
+                body = "[" + String.join(",", forks) + "]";
+                exchange.getResponseHeaders()
+                        .add(
+                                "Link",
+                                "<http://127.0.0.1:" + server.getAddress().getPort()
+                                        + "/repos/someone/popular/forks?page=2>; rel=\"next\"");
             } else if (path.equals("/repos/someone/dotfiles/forks")) {
                 body = "[" + repoJson("other", true) + "," + repoJson("octocat", true) + "]";
             } else if (path.equals("/graphql")) {
@@ -204,6 +220,16 @@ class RepoInfoClientTest {
         RepoForks forks = client(Optional.of(TOKEN)).forks(new RepoRef("someone", "dotfiles"), Optional.of("octocat"));
         assertEquals(Optional.empty(), forks.failure());
         assertEquals(List.of(FORK, new RepoRef("other", "dotfiles")), forks.forks());
+    }
+
+    @Test
+    void forksStopAtFiftyInOnePage() {
+        RepoForks forks = client(Optional.of(TOKEN)).forks(new RepoRef("someone", "popular"), Optional.empty());
+        assertEquals(Optional.empty(), forks.failure());
+        assertEquals(50, forks.forks().size());
+        assertEquals(
+                1, asked.stream().filter("/repos/someone/popular/forks"::equals).count());
+        assertTrue(asked.stream().anyMatch(query -> query != null && query.contains("per_page=50")));
     }
 
     @Test

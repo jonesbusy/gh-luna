@@ -225,7 +225,12 @@ public final class AppView {
                     state.picker().locals().stream().map(LocalClone::repo).collect(Collectors.toSet());
             return stack(
                     screen,
-                    upstreamDialog(state.upstream().get(), state.picker().login(), cloned));
+                    upstreamDialog(
+                            state.upstream().get(),
+                            state.picker().login(),
+                            state.picker().organisations(),
+                            cloned,
+                            height));
         }
         if (state.sortMenu().isPresent()) {
             return stack(screen, sortDialog(state.sortMenu().get(), height));
@@ -4831,18 +4836,40 @@ public final class AppView {
                 .length(rows.size() + 2);
     }
 
-    private static String forkRole(RepoRef fork, Optional<String> login, Set<RepoRef> cloned) {
-        if (login.map(fork.owner()::equalsIgnoreCase).orElse(false)) {
-            return cloned.contains(fork) ? "yours, cloned  " : "yours          ";
-        }
-        return "cloned         ";
+    /** The role column of the fork popup: whose fork it is, and whether it is cloned here. */
+    private static String forkRole(
+            RepoRef fork, Optional<String> login, List<String> organisations, Set<RepoRef> cloned) {
+        String owner = switch (ForkOwner.of(fork, login, organisations)) {
+            case YOURS -> "yours";
+            case ORGANISATION -> "your org";
+            case OTHER -> "";
+        };
+        String role = cloned.contains(fork) ? (owner.isEmpty() ? "cloned" : owner + ", cloned") : owner;
+        return String.format("%-" + FORK_ROLE_WIDTH + "s", role);
     }
 
-    private Element upstreamDialog(AppState.Upstream upstream, Optional<String> login, Set<RepoRef> cloned) {
+    private static final int FORK_ROLE_WIDTH = 18;
+    private static final int UPSTREAM_DIALOG_WIDTH = 56;
+    private static final int FORKS_DIALOG_WIDTH = 64;
+
+    /**
+     * The upstream or fork popup. The forks scroll with the cursor when they do not fit the terminal: there are at most
+     * 50 of them.
+     */
+    private Element upstreamDialog(
+            AppState.Upstream upstream,
+            Optional<String> login,
+            List<String> organisations,
+            Set<RepoRef> cloned,
+            int height) {
         List<Element> rows = new ArrayList<>();
         boolean forks = upstream.kind() == AppState.Upstream.Kind.FORK;
-        rows.add(lineElement(
-                line((forks ? "Forks of " : "Fork ") + upstream.fork().fullName(), theme.label())));
+        int width = forks ? FORKS_DIALOG_WIDTH : UPSTREAM_DIALOG_WIDTH;
+        String title = (forks ? "Forks of " : "Fork ") + upstream.fork().fullName();
+        if (forks && !upstream.options().isEmpty()) {
+            title += " · " + upstream.options().size();
+        }
+        rows.add(lineElement(line(title, theme.label())));
         if (upstream.loading()) {
             rows.add(lineElement(
                     line(forks ? "⋯ Asking GitHub for the forks" : "⋯ Asking GitHub for the upstream", theme.label())));
@@ -4850,17 +4877,20 @@ public final class AppView {
             rows.add(lineElement(failure(upstream.note().get())));
         } else {
             List<RepoRef> options = upstream.options();
-            for (int index = 0; index < options.size(); index++) {
+            int room = Math.max(1, height - DIALOG_CHROME_ROWS - 2);
+            int start = Math.max(0, Math.min(upstream.cursor() - room / 2, options.size() - room));
+            for (int index = start; index < Math.min(options.size(), start + room); index++) {
                 boolean selected = index == upstream.cursor();
-                String role =
-                        forks ? forkRole(options.get(index), login, cloned) : index == 0 ? "parent  " : "source  ";
+                String role = forks
+                        ? forkRole(options.get(index), login, organisations, cloned)
+                        : index == 0 ? "parent  " : "source  ";
                 rows.add(lineElement(selectable(
                         List.of(
                                 marker(selected),
                                 Span.styled(role, theme.label()),
                                 Span.raw(options.get(index).fullName())),
                         selected,
-                        52)));
+                        width - 4)));
             }
         }
         rows.add(lineElement(
@@ -4868,7 +4898,7 @@ public final class AppView {
         return dialog(forks ? " Forks " : " Upstream ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
-                .width(56)
+                .width(width)
                 .length(rows.size() + 2);
     }
 

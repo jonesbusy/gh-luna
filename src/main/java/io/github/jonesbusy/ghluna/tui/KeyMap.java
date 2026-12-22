@@ -1506,7 +1506,7 @@ public final class KeyMap {
                             new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
                             new Hint("c", "Comment; scope, clone, or show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
-                            new Hint("s f F", "Sync the fork, open its upstream, or your fork"),
+                            new Hint("s f F", "Sync the fork, open its upstream, or a fork"),
                             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
                             new Hint("a v", "List: archive, or change visibility"))),
             new HelpSection(

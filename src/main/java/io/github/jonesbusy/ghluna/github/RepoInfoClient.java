@@ -83,12 +83,18 @@ public class RepoInfoClient {
         }
     }
 
-    /** At most this many forks are read from the list: a popular repository has thousands. */
-    static final int FORK_LIMIT = 300;
+    /**
+     * At most this many forks are read, in one page of GitHub's list: a popular repository has thousands, and the popup
+     * does not page.
+     */
+    static final int FORK_LIMIT = 50;
+
+    /** At most this many forks are read before forking, to find one the destination already has under another name. */
+    static final int EXISTING_FORK_LIMIT = 300;
 
     /**
-     * Forks of {@code repo}, read-only: the user's fork under {@code login} first, then the first {@link #FORK_LIMIT}
-     * forks GitHub lists. Blocking: call it off the UI thread.
+     * Forks of {@code repo}, read-only: the user's fork under {@code login} first, then the forks GitHub lists, at most
+     * {@link #FORK_LIMIT} in all. Blocking: call it off the UI thread.
      */
     public RepoForks forks(RepoRef repo, Optional<String> login) {
         Optional<Token> token = tokens.get();
@@ -102,13 +108,12 @@ public class RepoInfoClient {
             if (login.isPresent()) {
                 ownFork(github, repo, new RepoRef(login.get(), repo.name())).ifPresent(found::add);
             }
-            int read = 0;
             for (GHRepository fork :
-                    github.getRepository(repo.fullName()).listForks().withPageSize(100)) {
-                RepoRef.parse(fork.getFullName()).ifPresent(found::add);
-                if (++read >= FORK_LIMIT) {
+                    github.getRepository(repo.fullName()).listForks().withPageSize(FORK_LIMIT)) {
+                if (found.size() >= FORK_LIMIT) {
                     break;
                 }
+                RepoRef.parse(fork.getFullName()).ifPresent(found::add);
             }
             return RepoForks.of(List.copyOf(found));
         } catch (HttpException e) {
@@ -207,9 +212,9 @@ public class RepoInfoClient {
                 .orElseThrow(() -> new IOException("GitHub did not say where the fork is"));
     }
 
-    /** A fork of {@code repo} owned by {@code owner}, among the first {@link #FORK_LIMIT} GitHub lists. */
+    /** A fork of {@code repo} owned by {@code owner}, among the first {@link #EXISTING_FORK_LIMIT} GitHub lists. */
     private Optional<RepoRef> existingFork(RepoRef repo, String owner) throws IOException {
-        for (int page = 1; page <= FORK_LIMIT / 100; page++) {
+        for (int page = 1; page <= EXISTING_FORK_LIMIT / 100; page++) {
             JsonNode forks = http.send(
                     "GET", "/repos/" + repo.fullName() + "/forks?per_page=100&page=" + page, Optional.empty());
             for (JsonNode fork : forks) {

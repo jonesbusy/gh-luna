@@ -928,32 +928,38 @@ class AppModelTest {
     private static final RepoRef CLONED = new RepoRef("someone", "gh-luna");
     private static final RepoRef STRANGER = new RepoRef("stranger", "gh-luna");
 
+    private static final RepoRef ORGANISATION = new RepoRef("My-Org", "gh-luna");
+
     @Test
-    void forksOpensTheUsersOnlyForkAtOnce() {
+    void theUsersOnlyForkStillGoesToThePopup() {
         AppModel model = loaded(picker());
         model.update(Command.MOVE_DOWN);
         Effect.FindForks find = assertInstanceOf(Effect.FindForks.class, model.update(Command.FORKS));
         assertEquals(Optional.of("octocat"), find.login());
         assertTrue(model.state().upstream().orElseThrow().loading());
         assertEquals(Effect.NONE, model.onForks(find.requestId() + 1, RepoForks.of(List.of(MINE))));
-        Effect open = model.onForks(find.requestId(), RepoForks.of(List.of(STRANGER, MINE)));
+        assertEquals(Effect.NONE, model.onForks(find.requestId(), RepoForks.of(List.of(MINE))));
+        assertEquals(Screen.PICKER, model.state().screen());
+        assertEquals(List.of(MINE), model.state().upstream().orElseThrow().options());
+        Effect open = model.update(Command.OPEN);
         assertEquals(Screen.REPOSITORY, model.state().screen());
         assertEquals(MINE, find(open, Effect.LoadRepo.class).repo());
         assertTrue(model.state().upstream().isEmpty());
     }
 
     @Test
-    void severalForksGoToAPopupWithTheUsersOwnFirst() {
-        AppModel model = loaded(picker());
+    void everyForkGoesToThePopupTheUsersAndTheirOrganisationsFirst() {
+        AppModel model = withOwners(loaded(picker()), "my-org");
         model.update(Command.MOVE_DOWN);
         long id = assertInstanceOf(Effect.FindForks.class, model.update(Command.FORKS))
                 .requestId();
         long scan = model.state().picker().requestId();
         model.onLocals(scan, List.of(clone(GH_LUNA, "/work/gh-luna"), clone(CLONED, "/work/someone")));
-        assertEquals(Effect.NONE, model.onForks(id, RepoForks.of(List.of(CLONED, STRANGER, MINE))));
+        assertEquals(Effect.NONE, model.onForks(id, RepoForks.of(List.of(CLONED, STRANGER, ORGANISATION, MINE))));
         AppState.Upstream popup = model.state().upstream().orElseThrow();
         assertEquals(AppState.Upstream.Kind.FORK, popup.kind());
-        assertEquals(List.of(MINE, CLONED), popup.options());
+        assertEquals(List.of(MINE, ORGANISATION, CLONED, STRANGER), popup.options());
+        model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
         model.update(Command.OPEN);
         assertEquals(CLONED, model.state().open().repo());
@@ -961,12 +967,25 @@ class AppModelTest {
     }
 
     @Test
-    void noRelevantForkLeavesANoteInThePopup() {
+    void anotherOwnersForkOpensFromThePopup() {
         AppModel model = loaded(picker());
         model.update(Command.MOVE_DOWN);
         long id = ((Effect.FindForks) model.update(Command.FORKS)).requestId();
         model.onForks(id, RepoForks.of(List.of(STRANGER)));
-        assertTrue(model.state().upstream().orElseThrow().note().orElseThrow().contains("under octocat"));
+        assertEquals(List.of(STRANGER), model.state().upstream().orElseThrow().options());
+        model.update(Command.OPEN);
+        assertEquals(STRANGER, model.state().open().repo());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.PICKER, model.state().screen());
+    }
+
+    @Test
+    void noForkLeavesANoteInThePopup() {
+        AppModel model = loaded(picker());
+        model.update(Command.MOVE_DOWN);
+        long id = ((Effect.FindForks) model.update(Command.FORKS)).requestId();
+        model.onForks(id, RepoForks.of(List.of()));
+        assertTrue(model.state().upstream().orElseThrow().note().orElseThrow().endsWith("has no fork"));
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().upstream().isEmpty());
         assertEquals(Screen.PICKER, model.state().screen());

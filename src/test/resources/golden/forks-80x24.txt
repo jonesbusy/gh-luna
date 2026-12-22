@@ -6,14 +6,14 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork                                     fork                    │
-│   ○ octoca╭ Forks ───────────────────────────────────────────────╮           │
-│   ○ octoca│Forks of octocat/fork                                 │           │
-│           │› yours          octocat/gh-luna-fork                 │           │
-│           │  yours          OctoCat/gh-luna-2                    │           │
-│           │enter open · esc close                                │           │
-│           ╰──────────────────────────────────────────────────────╯           │
-│                                                                              │
+│ › ○ oc╭ Forks ───────────────────────────────────────────────────────╮       │
+│   ○ oc│Forks of octocat/fork · 4                                     │       │
+│   ○ oc│› yours             octocat/gh-luna-fork                      │       │
+│       │  yours             OctoCat/gh-luna-2                         │       │
+│       │  your org          my-org/gh-luna                            │       │
+│       │                    stranger/gh-luna                          │       │
+│       │enter open · esc close                                        │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │
