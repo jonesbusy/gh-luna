@@ -318,12 +318,13 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
 - **References in the conversation:** GitHub's short references read as links, underlined in the accent, as GitHub
   shows them: `#12` and `GH-12` name an issue or a pull request of the repository, `owner/name#12` one of another
   repository, and `owner/name@sha` or `owner@sha` a commit. None is read inside inline code, a fenced block, an
-  address or the text of a link. A click on one of this repository opens it in gh-luna, in place of the pull request
-  or issue on screen, as `J` opens a linked item: one GraphQL read asks GitHub whether the number is an issue or a pull
-  request, then its screen opens, and `Esc` comes back to the conversation. A click on any other reference, or on a
-  link to a GitHub page, opens it in the browser. In the popup Enter opens, `Tab` and `Shift+Tab` choose a link or a
-  reference (reversed), `o` opens it in the browser, `O` copies it, and `Enter` opens one of this repository in
-  gh-luna. Release notes and Markdown files read references the same way, and a click on one opens it in the browser.
+  address or the text of a link. A click on one, or on a link to an issue or a pull request, opens it in gh-luna, in
+  place of the pull request or issue on screen, as `J` opens a linked item: one GraphQL read asks GitHub whether the
+  number is an issue or a pull request, then its screen opens, and `Esc` comes back to the conversation. One of
+  another repository opens with its repository, as the dashboard opens an item, and `Esc` brings back the repository
+  left, with the item it showed (`back to owner/name#42`). A click on a commit, or on any other link, opens it in the
+  browser. In the popup Enter opens, `Tab` and `Shift+Tab` choose a link or a reference (reversed), `o` opens it in
+  the browser, `O` copies it, and `Enter` opens an issue or a pull request in gh-luna. Release notes and Markdown files read references the same way, and a click on one opens it in the browser.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
@@ -375,9 +376,17 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   found; the diff says so when it finds none.
 - **Linked issues:** every issue the pull request closes when it merges shows under its title, with its state:
   those GitHub links from a closing keyword in the description (`Fixes #12`) or by hand in the sidebar. A bare `#12`
-  mention is not a link. The open ones come first, the closed ones last. `J` opens the linked issue; with several, or
-  one in another repository, it lists them to choose from (`o` there opens one on GitHub). `Esc` comes back to the
-  pull request. An issue in another repository opens on GitHub only.
+  mention is not a link (`J` lists it with the mentions, below). The open ones come first, the closed ones last. `J`
+  opens the linked issue; with several, or one in another repository, it lists them to choose from (`o` there opens
+  one on GitHub). `Esc` comes back to the pull request. An issue in another repository opens in gh-luna with its
+  repository, which replaces the open one until `Esc` brings it back.
+- **Mentions:** `J` also lists the mentions, which GitHub shows as their own entries in the timeline rather than in the
+  sidebar: each pull request or issue that mentions this one (`mentioned in`, GitHub's "mentioned this" entries, read
+  with the linked items from its timeline), then each one the description or a comment mentions (`mentions`: a short
+  reference such as `#12` or `owner/name#12`, or a link to its page, outside code). Once the conversation is in, one
+  GraphQL read asks GitHub what its references are, at most the first 50, and it asks again only when they change; one
+  that names nothing you can see is left out. An item already linked is listed once, under its link. With mentions the
+  list names the relation of each row, as on an issue.
 - **Commits:** `Tab` in the diff lists the commits of the pull request, newest first (the newest 100), with their short
   hash, signature, headline, how many review comments the threads started on it hold (`✎ 2`, a column shown only
   when some commit has any), author and age. Enter on a commit shows its own diff, laid out as the whole diff is;
@@ -470,7 +479,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
   with its state, the issue it was closed as a duplicate of (`Duplicate`), and the pull requests that close it, open,
   merged or closed. `J` opens the one linked item; with several it lists them, each named `parent`, `sub-issue`,
-  `blocked by`, `blocking`, `duplicates` or `closed by`, as on a
+  `blocked by`, `blocking`, `duplicates` or `closed by`, then the mentions (`mentioned in`, `mentions`), as on a
   [pull request](#pull-requests). In each relation the open items come first, the closed and merged ones last.
   `Esc` comes back to the issue. Every linked item is read, past the first 100 of
   each kind, so the sub-issue progress counts them all.

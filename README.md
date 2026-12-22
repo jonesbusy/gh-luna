@@ -53,12 +53,14 @@ confirm it.
 - **Issues:** read, comment, label (and create or delete the repository's labels from the label picker), assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
   sub-issue of the one on screen. `J` jumps between an issue, its parent and sub-issues, the issues it is blocked by or
   blocks, the issue it duplicates, and the pull requests that close it; `K` adds or removes any of those relationships.
+  On a pull request or an issue, `J` also lists what mentions it and what its conversation mentions, as GitHub's
+  "mentioned this" entries in the timeline.
   On a large repository the newest issues show at once, the tab counts every one, and the list grows as you scroll.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
 - **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links.
-  A click on one of the same repository opens it in gh-luna (`Esc` comes back), any other opens in the browser; in the
-  comment popup, `Tab` chooses one and `o` opens it.
+  A click on one opens it in gh-luna, in this repository or another (`Esc` comes back), a commit opens in the browser;
+  in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in the browser.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.

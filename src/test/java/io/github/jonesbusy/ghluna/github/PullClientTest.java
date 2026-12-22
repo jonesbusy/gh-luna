@@ -1345,6 +1345,100 @@ class PullClientTest {
         assertTrue(lastBody.contains("includeClosedPrs: true"), lastBody);
     }
 
+    private static String mentionEvent(String type, int number, String repo, String state) {
+        return ("{\"source\":{\"__typename\":\"%s\",\"number\":%d,\"title\":\"t%d\",\"state\":\"%s\","
+                        + "\"url\":\"u\",\"repository\":{\"nameWithOwner\":\"%s\"}}}")
+                .formatted(type, number, number, state, repo);
+    }
+
+    @Test
+    void pullLinksAddTheItemsThatMentionThePullRequestOnceEach() throws IOException {
+        graphqlWhen.add(Map.entry(List.of("closingIssuesReferences"), """
+                {"data":{"repository":{"item":{"links":{"pageInfo":{"hasNextPage":false},"nodes":[%s]}}}}}""".formatted(linkedNodes(7, 7, "OPEN"))));
+        graphqlWhen.add(Map.entry(List.of("timelineItems", "CROSS_REFERENCED_EVENT"), """
+                {"data":{"repository":{"item":{"links":{"pageInfo":{"hasNextPage":false},"nodes":[%s,%s,%s,%s,%s,{}]}}}}}""".formatted(
+                        mentionEvent("Issue", 7, "octocat/gh-luna", "OPEN"),
+                        mentionEvent("PullRequest", 50, "octocat/gh-luna", "MERGED"),
+                        mentionEvent("Issue", 3, "octocat/other", "CLOSED"),
+                        mentionEvent("PullRequest", 50, "octocat/gh-luna", "MERGED"),
+                        mentionEvent("PullRequest", 42, "octocat/gh-luna", "OPEN"))));
+
+        List<Linked> links = client(Optional.of(TOKEN)).pullLinks(REPO, 42);
+
+        assertEquals(
+                List.of("CLOSES #7", "MENTIONED_IN #50", "MENTIONED_IN octocat/other#3"),
+                links.stream()
+                        .map(link -> link.relation() + " " + link.reference(REPO))
+                        .toList(),
+                "the closed issue keeps its relation, a repeated mention and the pull request itself are left out");
+        assertEquals(WorkItem.Kind.PULL_REQUEST, links.get(1).kind());
+        assertEquals(WorkItem.State.MERGED, links.get(1).state());
+    }
+
+    @Test
+    void issueLinksReadTheMentionsInTheSameQuery() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{
+                  "subIssues":{"pageInfo":{"hasNextPage":false},"nodes":[]},
+                  "blockedBy":{"pageInfo":{"hasNextPage":false},"nodes":[]},
+                  "blocking":{"pageInfo":{"hasNextPage":false},"nodes":[]},
+                  "closedByPullRequestsReferences":{"pageInfo":{"hasNextPage":false},"nodes":[]},
+                  "timelineItems":{"pageInfo":{"hasNextPage":false},"nodes":[%s]}
+                }}}}""".formatted(mentionEvent("Issue", 12, "octocat/gh-luna", "OPEN")));
+
+        List<Linked> links = client(Optional.of(TOKEN)).issueLinks(REPO, 7);
+
+        assertEquals(1, links.size());
+        assertEquals(Linked.Relation.MENTIONED_IN, links.getFirst().relation());
+        assertEquals(12, links.getFirst().number());
+        assertEquals(List.of("POST /graphql"), requests, "one query reads every kind");
+        assertTrue(lastBody.contains("itemTypes: [CROSS_REFERENCED_EVENT]"), lastBody);
+    }
+
+    @Test
+    void mentionedReadsEveryReferenceInOneQueryAndSkipsTheMissingOnes() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{
+                  "m0":{"issueOrPullRequest":{"__typename":"PullRequest","number":12,"title":"Fix","state":"MERGED",
+                    "url":"https://github.com/octocat/gh-luna/pull/12","repository":{"nameWithOwner":"octocat/gh-luna"}}},
+                  "m1":{"issueOrPullRequest":null},
+                  "m2":{"issueOrPullRequest":{"__typename":"Issue","number":659,"title":"Upstream","state":"OPEN",
+                    "url":"https://github.com/tamboui/tamboui/issues/659","repository":{"nameWithOwner":"tamboui/tamboui"}}}},
+                 "errors":[{"type":"NOT_FOUND","message":"Could not resolve to an issue or pull request"}]}""");
+
+        List<Linked> links = client(Optional.of(TOKEN))
+                .mentioned(List.of(
+                        new ItemRef(REPO, 12),
+                        new ItemRef(REPO, 9999),
+                        new ItemRef(new RepoRef("tamboui", "tamboui"), 659),
+                        new ItemRef(REPO, 12)));
+
+        assertEquals(
+                List.of("#12", "tamboui/tamboui#659"),
+                links.stream().map(link -> link.reference(REPO)).toList());
+        assertEquals(WorkItem.Kind.PULL_REQUEST, links.getFirst().kind());
+        assertEquals(Linked.Relation.MENTIONS, links.getLast().relation());
+        assertEquals(List.of("POST /graphql"), requests);
+        assertTrue(lastBody.contains("\"o2\":\"tamboui\""), lastBody);
+        assertFalse(lastBody.contains("m3:"), "a reference named twice is asked once: " + lastBody);
+    }
+
+    @Test
+    void mentionedAsksNothingWithoutAReference() throws IOException {
+        assertEquals(List.of(), client(Optional.of(TOKEN)).mentioned(List.of()));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void mentionedReportsAQueryGitHubRefusedWhole() {
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Bad credentials\"}]}");
+
+        IOException failure = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).mentioned(List.of(new ItemRef(REPO, 1))));
+
+        assertEquals("Bad credentials", failure.getMessage());
+    }
+
     @Test
     void closingIssuesFollowTheirCursor() throws IOException {
         graphqlWhen.add(Map.entry(List.of("\"after\":\"c-1\""), """

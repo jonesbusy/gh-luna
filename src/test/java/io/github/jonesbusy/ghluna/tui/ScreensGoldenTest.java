@@ -551,6 +551,43 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void linkedAndMentionedItemsToChooseFrom80x24() throws IOException {
+        AppModel model = PullFixtures.openingPull(PullFixtures.clean());
+        long id = model.state().open().work().pull().orElseThrow().loading().get(PullScreen.Part.COMMENTS);
+        model.onPullReviews(id, 42, List.of());
+        model.onPullChecks(id, 42, PullDetail.Checks.none());
+        AppModel.Effect.ResolveMentions resolve = (AppModel.Effect.ResolveMentions) model.onPullComments(
+                id,
+                42,
+                List.of(PullFixtures.comment("alice", "Waits for tamboui/tamboui#659", "2026-12-01T10:00:00Z")));
+        model.onPullLinked(
+                id,
+                42,
+                List.of(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 7, "Crash on start", WorkItem.State.OPEN),
+                        new Linked(
+                                WorkItem.Kind.PULL_REQUEST,
+                                PullFixtures.GH_LUNA,
+                                50,
+                                "Rework the start screen",
+                                WorkItem.State.MERGED,
+                                "https://github.com/octocat/gh-luna/pull/50",
+                                Linked.Relation.MENTIONED_IN)));
+        model.onMentions(
+                resolve.requestId(),
+                List.of(new Linked(
+                        WorkItem.Kind.ISSUE,
+                        new RepoRef("tamboui", "tamboui"),
+                        659,
+                        "Wide characters in a table cell",
+                        WorkItem.State.OPEN,
+                        "https://github.com/tamboui/tamboui/issues/659",
+                        Linked.Relation.MENTIONS)));
+        model.update(Command.LINKED);
+        assertGolden("pull-links-mentions-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void issueClosedByAPullRequest80x24() throws IOException {
         AppModel model = IssueFixtures.linkedIssue(
                 List.of(PullFixtures.linked(WorkItem.Kind.PULL_REQUEST, 42, "Add the thing", WorkItem.State.MERGED)));

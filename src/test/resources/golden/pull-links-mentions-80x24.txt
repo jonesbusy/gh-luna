@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ Closes    ● #7 Crash on start                                                │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Reviews   none yet                                                           │
+╰───╭ Linked to #42 ───────────────────────────────────────────────────────╮───╯
+╭ Ch│› ● closes       #7                   Crash on start                  │───╮
+│ No│  ◆ mentioned in #50                  Rework the start screen         │   │
+╰───│  ● mentions     tamboui/tamboui#659  Wide characters in a table cell │───╯
+╭ Co│                                                                      │───╮
+│ › │  enter  open    o  browser    esc  close                             │── │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│   │ (no description)                                                         │
+│                                                                              │
+│   alice · 11d ago ────────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Waits for tamboui/tamboui#659                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

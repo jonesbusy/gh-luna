@@ -1077,6 +1077,21 @@ public final class CommentText {
     /** An issue or a pull request, by the full name of its repository and its number. */
     record Numbered(String repo, int number) {}
 
+    /**
+     * The pull requests and issues a text of {@code repo} names, each once in reading order: its short references and
+     * its links to their pages, outside code, as they read as links. A commit is not one.
+     */
+    static List<Numbered> mentions(String body, String repo) {
+        return links(layout(body, MENTIONS_WIDTH, Links.in(repo))).stream()
+                .map(link -> numbered(link.target()))
+                .flatMap(Optional::stream)
+                .distinct()
+                .toList();
+    }
+
+    /** The width the mentions are read at: any would do, a wide one lays out fewer rows. */
+    private static final int MENTIONS_WIDTH = 200;
+
     private static String alt(String alt) {
         return alt.isBlank() ? "image" : alt;
     }
