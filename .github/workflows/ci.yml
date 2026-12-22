@@ -126,6 +126,25 @@ jobs:
         shell: bash
         run: ./mvnw -B -ntp verify -Dnative
 
+      # The tests use no network: this reaches api.github.com over HTTPS, so an image built without SSL support fails
+      # here. An invalid token needs no secret: GitHub refusing it proves the TLS handshake and the request worked.
+      - name: Reach GitHub over HTTPS
+        shell: bash
+        env:
+          GH_TOKEN: invalid-token-for-the-https-check
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            bin=$(find target -maxdepth 1 -name 'gh-luna-*.exe' -type f | head -1)
+          else
+            bin=$(find target -maxdepth 1 -name 'gh-luna-*' -type f -executable | head -1)
+          fi
+          output=$("$bin" whoami 2>&1) || true
+          echo "$output"
+          if ! grep -q "GitHub rejected the token" <<< "$output"; then
+            echo "::error::The native executable did not reach GitHub over HTTPS"
+            exit 1
+          fi
+
       # Smoke only renders headless: this starts the real TUI in a pseudo-terminal, so a backend that does not
       # load in the native image fails the build. The app keeps running, so the timeout ends it.
       - name: Start the TUI in a pseudo-terminal

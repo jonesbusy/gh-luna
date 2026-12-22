@@ -27,10 +27,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import org.kohsuke.github.GHMyself;
-import org.kohsuke.github.GHOrganization;
-import org.kohsuke.github.GitHub;
-import org.kohsuke.github.HttpException;
 
 /**
  * Lists repositories for one scope (the signed-in user, one organisation or user, or everything) and the
@@ -63,8 +59,6 @@ public class RepoLister {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
     private final Supplier<Optional<Token>> tokens;
-    private final Runnable rejected;
-    private final String endpoint;
     private final ListCache cache;
     private final GitHubHttp http;
     private final PagedList paged;
@@ -85,8 +79,6 @@ public class RepoLister {
      */
     RepoLister(Supplier<Optional<Token>> tokens, Runnable rejected, String endpoint, ListCache cache, int perPage) {
         this.tokens = tokens;
-        this.rejected = rejected;
-        this.endpoint = endpoint;
         this.cache = cache;
         this.perPage = perPage;
         this.http = new GitHubHttp(tokens, rejected, endpoint);
@@ -284,47 +276,40 @@ public class RepoLister {
         return Optional.of(ref);
     }
 
-    /** The organisations the signed-in user belongs to, for the scope dialog. */
+    /**
+     * Pages of the user's organisations read for the scope dialog, {@link #PAGE_SIZE} a page: no one belongs to more
+     * than a thousand.
+     */
+    static final int ORGANISATION_PAGES = 10;
+
+    /**
+     * The organisations the signed-in user belongs to, for the scope dialog. The login and the organisations are read
+     * side by side. Blocking: call it off the UI thread.
+     */
     public RepoListing owners() {
         Optional<Token> token = tokens.get();
         if (token.isEmpty()) {
             return new RepoListing.NoToken();
         }
         Token value = token.get();
-        try {
-            GitHub github = GitHubConnection.open(endpoint, value);
-            GHMyself myself = github.getMyself();
-            List<String> organisations = myself.getAllOrganizations().stream()
-                    .map(GHOrganization::getLogin)
-                    .sorted(String.CASE_INSENSITIVE_ORDER)
-                    .toList();
-            return new RepoListing.Owners(myself.getLogin(), value.source(), organisations);
-        } catch (HttpException e) {
-            return failed(e, value);
-        } catch (IOException e) {
-            return new RepoListing.Failed(describe(e, value));
-        } catch (RuntimeException e) {
-            Optional<HttpException> http = causeOf(e, HttpException.class);
-            return http.isPresent() ? failed(http.get(), value) : new RepoListing.Failed(describe(e, value));
-        }
-    }
-
-    private RepoListing failed(HttpException e, Token token) {
-        IOException failure = GitHubConnection.failure(e, token);
-        if (failure instanceof ViewerClient.RejectedTokenException) {
-            rejected.run();
-            return new RepoListing.Rejected(token.source());
-        }
-        return new RepoListing.Failed(describe(failure, token));
-    }
-
-    private static <T extends Throwable> Optional<T> causeOf(Throwable e, Class<T> type) {
-        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (type.isInstance(cause)) {
-                return Optional.of(type.cast(cause));
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<String> login = pool.submit(() -> login(value));
+            Future<JsonNode> listed = pool.submit(() -> http.every("/user/orgs", PAGE_SIZE, ORGANISATION_PAGES));
+            JsonNode found = GitHubHttp.join(listed);
+            List<String> organisations = new ArrayList<>();
+            for (JsonNode organisation : found) {
+                String name = Json.text(organisation, "login");
+                if (!name.isEmpty()) {
+                    organisations.add(name);
+                }
             }
+            organisations.sort(String.CASE_INSENSITIVE_ORDER);
+            return new RepoListing.Owners(GitHubHttp.join(login), value.source(), List.copyOf(organisations));
+        } catch (ViewerClient.RejectedTokenException e) {
+            return new RepoListing.Rejected(value.source());
+        } catch (IOException | RuntimeException e) {
+            return new RepoListing.Failed(describe(e, value));
         }
-        return Optional.empty();
     }
 
     private static String describe(Exception e, Token token) {
@@ -332,7 +317,7 @@ public class RepoLister {
         if (message == null || message.isBlank()) {
             message = e.getClass().getSimpleName();
         }
-        // Defensive: never surface the secret, even if a library put it in a message
+        // Defensive: never surface the secret, even if an error put it in a message
         return message.replace(token.value(), "***").lines().findFirst().orElse(message);
     }
 }

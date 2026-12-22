@@ -1,20 +1,22 @@
 package io.github.jonesbusy.ghluna.github;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
-import org.kohsuke.github.GHMyself;
-import org.kohsuke.github.GitHub;
-import org.kohsuke.github.HttpException;
+import java.util.Map;
+import java.util.Optional;
 
-/** {@link ViewerClient} backed by the Quarkiverse GitHub client ({@code GET /user}). */
+/** {@link ViewerClient} over {@link GitHubHttp}: one {@code GET /user} with the token it is given. */
 @Singleton
 public class GitHubViewerClient implements ViewerClient {
 
     static final String DEFAULT_ENDPOINT = "https://api.github.com";
 
-    private final String endpoint;
+    private static final String USER = "/user";
+
+    private final GitHubHttp http;
 
     @Inject
     public GitHubViewerClient() {
@@ -22,17 +24,23 @@ public class GitHubViewerClient implements ViewerClient {
     }
 
     GitHubViewerClient(String endpoint) {
-        this.endpoint = endpoint;
+        // The token comes with each call, and the caller drops one GitHub rejects
+        this.http = new GitHubHttp(Optional::empty, () -> {}, endpoint);
     }
 
     @Override
     public Viewer viewer(Token token) throws IOException {
-        try {
-            GitHub github = GitHubConnection.open(endpoint, token);
-            GHMyself myself = github.getMyself();
-            return new Viewer(myself.getLogin(), myself.getName());
-        } catch (HttpException e) {
-            throw GitHubConnection.failure(e, token);
+        GitHubHttp.Response response =
+                http.exchange(token, "GET", USER, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            throw GitHubHttp.listFailure(response, USER);
         }
+        JsonNode user = response.json();
+        String login = Json.text(user, "login");
+        if (login.isEmpty()) {
+            throw new IOException("GitHub did not say who the token belongs to");
+        }
+        String name = Json.text(user, "name");
+        return new Viewer(login, name.isEmpty() ? null : name);
     }
 }

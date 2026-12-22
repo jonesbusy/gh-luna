@@ -85,8 +85,9 @@ A refresh of something already on screen must keep it until the answer replaces 
   page 1. Read page 1 once with `per_page=100` and go on from its `Link` header.
 - **The same lookup repeated per item** inside one effect (each badge re-reading the default branch and the workflows):
   read it once per repository within the call, never across calls.
-- **Hidden calls inside a library.** Check its bytecode with `javap -c -p` when in doubt. An example is github-api
-  loading the user's login before each call.
+- **Hidden calls inside a library.** Check its bytecode with `javap -c -p` when in doubt. An example was the
+  github-api library, since removed: it read the user's login before each first call, and one `GET /orgs/{login}`
+  per organisation that `/user/orgs` had already named.
 - **The same endpoint read twice** for one effect, or an `Effect.Batch` whose effects read the same data.
 - **Work on every frame.** A key press or a tick renders the whole view, so heavy work there repeats constantly.
   Examples: laying out a large log, diff or Markdown text, filtering and sorting a long list twice, building rows

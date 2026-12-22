@@ -2,10 +2,11 @@
 
 ## Read-only by design
 
-- Calls go through the Quarkiverse GitHub client (`org.kohsuke.github`), built in one place: `GitHubConnection.open`.
-  Where that client reads too much (lists, pull requests, issues, writes), REST calls go through `GitHubHttp`: one
-  HTTP client, one place for the headers, a 401 as `RejectedTokenException`, GitHub's own `message` in the error,
-  and a redirect back to the API (a renamed repository) followed once. Reviews, which GitHub
+- Every call goes through `GitHubHttp` (`java.net.http.HttpClient`, REST and GraphQL): one HTTP client, one place for
+  the headers, a timeout on each call (`GitHubHttp.TIMEOUT`), a 401 as `RejectedTokenException`, GitHub's own
+  `message` in the error, and a redirect back to the API (a renamed repository) followed once. There is no GitHub
+  client library: do not add one. Local clones go through the `git` command (`Git`, `Processes`), never a Java git
+  library. Reviews, which GitHub
   lists oldest first, are read whole, pages side by side (`GitHubHttp.newest`, up to `PullClient.REVIEW_PAGES`, the
   newest pages kept past it): each thread reply is a review, and a decision older than the last pages must still count. Comments, of an issue and of a pull
   request's conversation and diff, are read whole (`GitHubHttp.every`: 100 a page, the pages after the first side by
@@ -252,7 +253,8 @@
   shown, not with the repository.
 - The references offered after `#` in an editor are one search, `GET /search/issues?q=repo:{repo}` sorted by update,
   100 items, not saved (`WorkClient.references`); the mentions after `@` reuse `PullClient.assignable`.
-- Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
+- Rate and abuse limits fail fast: `GitHubHttp` neither waits for them nor retries. Do not add a retry loop that blocks
+  the UI.
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `PagedList`
   reports the saved copy first, then GitHub's answer. Repository, pull request, issue and release lists send
   `If-None-Match`, because a 304 reuses the body. Search has no ETag: a search read within `WorkClient.SEARCH_WINDOW` is reused, and `r` always
