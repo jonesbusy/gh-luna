@@ -202,6 +202,11 @@ public final class AppView {
             case REPOSITORY -> repository(state.open(), state.picker().login(), bodyRows, width, now);
         };
         Element screen = column(header(state, width), body, statusBar(state, width));
+        // The doctor opens over anything, even the help: only the quit question goes over it
+        if (state.doctor().isPresent()) {
+            Element doctor = doctorDialog(state.doctor().get(), width, height, now);
+            return state.quitAsked() ? stack(screen, doctor, quitDialog(width)) : stack(screen, doctor);
+        }
         if (state.helpVisible()) {
             return stack(screen, help(state.help(), width, height));
         }
@@ -4258,6 +4263,9 @@ public final class AppView {
         if (state.quitAsked()) {
             return KeyMap.QUIT_HINTS;
         }
+        if (state.doctor().isPresent()) {
+            return KeyMap.DOCTOR_HINTS;
+        }
         if (state.repoAction().isPresent()) {
             RepoAction action = state.repoAction().get();
             if (action.finished()) {
@@ -8056,6 +8064,51 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(elements.size() + 2);
+    }
+
+    /** The rows the doctor popup shows at once in a terminal this tall: the borders take two. */
+    static int doctorRows(int height) {
+        return Math.max(1, height - 2);
+    }
+
+    /** The doctor's rows, one column that scrolls when it is taller than the terminal. */
+    private Element doctorDialog(Doctor doctor, int width, int height, Instant now) {
+        List<DoctorText.Row> rows = DoctorText.rows(doctor, width, height, now);
+        int visible = doctorRows(height);
+        int first = Math.min(doctor.scroll(), Math.max(0, rows.size() - visible));
+        int dialogWidth = Math.min(width, 84);
+        int cell = dialogWidth - 4;
+        List<Element> elements = new ArrayList<>();
+        for (DoctorText.Row row : rows.subList(first, Math.min(rows.size(), first + visible))) {
+            elements.add(lineElement(Line.from(doctorCell(row, cell))));
+        }
+        String title = doctor.reading() && doctor.diagnosis().isPresent() ? " Doctor · reading again… " : " Doctor ";
+        if (rows.size() > visible) {
+            title = title.stripTrailing() + " · ↑ ↓ scroll ";
+        }
+        return dialog(title, elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(elements.size() + 2);
+    }
+
+    /** A heading across the row, or a label and its value, coloured by what it means. */
+    private List<Span> doctorCell(DoctorText.Row row, int cell) {
+        if (row.heading()) {
+            return List.of(Span.styled(fit(row.value(), cell), Style.EMPTY.bold()));
+        }
+        String label = DoctorText.pad(row.label());
+        Style style = switch (row.status()) {
+            case FACT -> Style.EMPTY;
+            case MUTED -> theme.label();
+            case PASSED -> Style.EMPTY.fg(theme.success());
+            case WARNING -> Style.EMPTY.fg(theme.warning());
+            case FAILED -> Style.EMPTY.fg(theme.error()).bold();
+        };
+        return List.of(
+                Span.styled(label, theme.label()),
+                Span.styled(fit(row.text(), Math.max(1, cell - label.length())), style));
     }
 
     /** The keyword typed after {@code /}, with a caret while it takes text and what Enter and Esc do with it. */

@@ -27,6 +27,8 @@ import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.Diagnosis;
+import io.github.jonesbusy.ghluna.github.DoctorClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
@@ -135,6 +137,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final ReleasesClient releases;
     private final NotificationsClient notifications;
     private final ContentClient contents;
+    private final DoctorClient doctor;
     private final AppView view;
     private final Editor editor = Editor.system();
 
@@ -161,6 +164,7 @@ public final class GhLunaApp extends ToolkitApp {
             ReleasesClient releases,
             NotificationsClient notifications,
             ContentClient contents,
+            DoctorClient doctor,
             AppView view) {
         this.model = model;
         this.finder = finder;
@@ -173,6 +177,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.releases = releases;
         this.notifications = notifications;
         this.contents = contents;
+        this.doctor = doctor;
         this.view = view;
     }
 
@@ -462,6 +467,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
+        // The doctor only reads: no key under it is text while it is open
+        if (state.doctor().isPresent()) {
+            return KeyMap.Mode.BROWSE;
+        }
         // The help covers everything under it: its keyword takes the keys only while it is typed
         if (state.helpVisible()) {
             return state.help().typing() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
@@ -634,6 +643,11 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy ->
                 Thread.ofVirtual().name("gh-luna-copy").start(() -> copy(copy));
+            case AppModel.Effect.Diagnose diagnose ->
+                Thread.ofVirtual().name("gh-luna-doctor").start(() -> {
+                    Diagnosis diagnosis = doctor.diagnose();
+                    post(() -> model.onDiagnosis(diagnose.requestId(), diagnosis));
+                });
             case AppModel.Effect.LoadJobLog load ->
                 Thread.ofVirtual().name("gh-luna-log").start(() -> loadJobLog(load));
             case AppModel.Effect.LoadDispatch load ->

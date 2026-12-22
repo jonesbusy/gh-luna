@@ -27,7 +27,40 @@ public record AppState(
         Optional<RepoAction> repoAction,
         Optional<SortMenu> sortMenu,
         boolean quitAsked,
-        boolean mouseReleased) {
+        boolean mouseReleased,
+        Optional<Doctor> doctor) {
+
+    /** A state with no doctor popup: only {@code !} opens it. */
+    public AppState(
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            Inbox inbox,
+            KeyHelp help,
+            Optional<Upstream> upstream,
+            Optional<Reader> reader,
+            Optional<RepoAction> repoAction,
+            Optional<SortMenu> sortMenu,
+            boolean quitAsked,
+            boolean mouseReleased) {
+        this(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                help,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased,
+                Optional.empty());
+    }
 
     /** A state whose mouse is captured: {@link AppModel#state()} sets the flag the model keeps across screens. */
     public AppState(
@@ -183,7 +216,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withOpen(OpenRepo value) {
@@ -200,7 +234,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withPicker(PickerState value) {
@@ -217,7 +252,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withDashboard(Dashboard value) {
@@ -234,7 +270,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withInbox(Inbox value) {
@@ -251,7 +288,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withHelp(KeyHelp value) {
@@ -268,7 +306,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
@@ -285,7 +324,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
@@ -302,7 +342,8 @@ public record AppState(
                 value,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     /** Whether a delete or bulk change popup takes typed text: the name or the phrase that confirms it. */
@@ -327,7 +368,8 @@ public record AppState(
                 repoAction,
                 value,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withReader(Optional<Reader> value) {
@@ -344,7 +386,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     /** The confirmation that q opens: Enter or q again quits, Esc stays. */
@@ -362,7 +405,8 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 value,
-                mouseReleased);
+                mouseReleased,
+                doctor);
     }
 
     AppState withMouseReleased(boolean value) {
@@ -379,6 +423,26 @@ public record AppState(
                 repoAction,
                 sortMenu,
                 quitAsked,
+                value,
+                doctor);
+    }
+
+    /** The doctor popup, open over every screen, or closed. */
+    AppState withDoctor(Optional<Doctor> value) {
+        return new AppState(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                help,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased,
                 value);
     }
 
@@ -437,6 +501,7 @@ public record AppState(
     /** Whether the help or a dialog covers the screen: a click on what lies under it does nothing. */
     public boolean overlaid() {
         return helpVisible()
+                || doctor.isPresent()
                 || quitAsked()
                 || repoAction().isPresent()
                 || upstream().isPresent()

@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
@@ -552,6 +553,9 @@ public final class AppModel {
          */
         record Copy(String text, String what) implements Effect {}
 
+        /** Reads the account, the token's scopes, the rate limits and the tools for the doctor popup. */
+        record Diagnose(long requestId) implements Effect {}
+
         /**
          * Captures the mouse for clicks and the wheel, or releases it so the terminal selects and copies text as it
          * does outside gh-luna.
@@ -914,7 +918,7 @@ public final class AppModel {
     }
 
     private Effect act(Action action, int pageRows) {
-        if (state.quitAsked() && !(action instanceof Command)) {
+        if ((state.quitAsked() || state.doctor().isPresent()) && !(action instanceof Command)) {
             return Effect.NONE;
         }
         return switch (action) {
@@ -1232,6 +1236,53 @@ public final class AppModel {
         return effect;
     }
 
+    /** The doctor popup: it scrolls, reads again on r, copies its report on y, and Esc or ! closes it. */
+    private Effect doctorCommand(Doctor doctor, Command command, int pageRows) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case CLOSE_OVERLAY, DOCTOR -> {
+                state = state.withDoctor(Optional.empty());
+                yield Effect.NONE;
+            }
+            case REFRESH, REPLY -> {
+                if (doctor.reading()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                state = state.withDoctor(Optional.of(doctor.rereading(id)));
+                yield new Effect.Diagnose(id);
+            }
+            case COPY_SHA ->
+                doctor.diagnosis().isEmpty()
+                        ? Effect.NONE
+                        : new Effect.Copy(DoctorText.report(doctorRows(doctor)), "the doctor report");
+            case MOVE_UP -> scrollDoctor(doctor, -1);
+            case MOVE_DOWN -> scrollDoctor(doctor, 1);
+            case PAGE_UP -> scrollDoctor(doctor, -pageRows);
+            case PAGE_DOWN -> scrollDoctor(doctor, pageRows);
+            case HOME -> scrollDoctor(doctor, -FAR);
+            case END -> scrollDoctor(doctor, FAR);
+            default -> Effect.NONE;
+        };
+    }
+
+    private List<DoctorText.Row> doctorRows(Doctor doctor) {
+        return DoctorText.rows(doctor, width, height, now());
+    }
+
+    private Effect scrollDoctor(Doctor doctor, int delta) {
+        int last = Math.max(0, doctorRows(doctor).size() - AppView.doctorRows(height));
+        state = state.withDoctor(Optional.of(doctor.scrolled(Math.min(Math.max(doctor.scroll() + delta, 0), last))));
+        return Effect.NONE;
+    }
+
+    /** The doctor's answer, kept only while the popup that asked for it is open. */
+    public void onDiagnosis(long requestId, Diagnosis diagnosis) {
+        state.doctor()
+                .filter(doctor -> doctor.requestId() == requestId)
+                .ifPresent(doctor -> state = state.withDoctor(Optional.of(doctor.answered(diagnosis))));
+    }
+
     /** The quit confirmation: Enter or q again quits, Esc goes back to the screen, every other key is ignored. */
     private Effect quitCommand(Command command) {
         return switch (command) {
@@ -1245,6 +1296,15 @@ public final class AppModel {
     }
 
     private Effect dispatch(Command command, int pageRows) {
+        // The doctor covers everything, even the help: it takes the keys while it is open, and opens from anywhere
+        if (state.doctor().isPresent()) {
+            return doctorCommand(state.doctor().get(), command, pageRows);
+        }
+        if (command == Command.DOCTOR) {
+            long id = nextId();
+            state = state.withDoctor(Optional.of(Doctor.opening(id)));
+            return new Effect.Diagnose(id);
+        }
         // The help hides every dialog: a key must not propose or confirm what the user cannot see
         if (state.helpVisible()) {
             return helpCommand(command, pageRows);
@@ -1406,7 +1466,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             // command() answers V and O before any screen sees them
-            case SELECT_TEXT, COPY_LINK, COPY_SHA -> Effect.NONE;
+            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR -> Effect.NONE;
             case UPSTREAM -> upstream();
             case FORKS -> forks();
             case START_FILTER -> startFilter();

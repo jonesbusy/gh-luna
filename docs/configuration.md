@@ -33,6 +33,9 @@ The inbox needs a classic token with the `notifications` or `repo` scope; `gh au
 refuses notifications to fine-grained tokens, so with one in `GH_TOKEN` the inbox says so and the rest of gh-luna keeps
 working. `gh auth refresh -s notifications` adds the scope to the GitHub CLI login.
 
+`!` opens the doctor, which shows where the token came from, its kind, its scopes and the ones gh-luna uses that it
+lacks, and how much of each rate limit is left (see [Doctor](features.md#doctor)).
+
 > [!WARNING]
 > Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
 > which includes write access to every private repository you can reach. gh-luna never prints the token.
