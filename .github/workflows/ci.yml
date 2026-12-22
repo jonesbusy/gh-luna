@@ -136,7 +136,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             bin=$(find target -maxdepth 1 -name 'gh-luna-*.exe' -type f | head -1)
           else
-            bin=$(find target -maxdepth 1 -name 'gh-luna-*' -type f -executable | head -1)
+            bin=$(find target -maxdepth 1 -name 'gh-luna-*' -type f -perm -u+x | head -1)
           fi
           output=$("$bin" whoami 2>&1) || true
           echo "$output"
@@ -151,7 +151,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          bin=$(find target -maxdepth 1 -name 'gh-luna-*' -type f -executable | head -1)
+          bin=$(find target -maxdepth 1 -name 'gh-luna-*' -type f -perm -u+x | head -1)
           log="$RUNNER_TEMP/tui.log"
           # stdin stays open for the 6 seconds: closing it closes the terminal and the TUI fails for another reason
           (sleep 6) | script -qfec "timeout 5 $bin" "$log" || true
