@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.process.Executables;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -137,7 +138,9 @@ class LocalScopeAndBrowserTest {
     void eachSystemHasItsOwnOpener() {
         String link = "https://github.com/octocat/gh-luna/issues/7";
         assertEquals(List.of("open", link), Browser.command("Mac OS X", link));
-        assertEquals(List.of("rundll32", "url.dll,FileProtocolHandler", link), Browser.command("Windows 11", link));
+        assertEquals(
+                List.of(Executables.system("rundll32"), "url.dll,FileProtocolHandler", link),
+                Browser.command("Windows 11", link));
         assertEquals(List.of("xdg-open", link), Browser.command("Linux", link));
     }
 }

@@ -15,9 +15,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,9 +41,18 @@ public class Git {
     /** Set on every git command, over the process's own: tests keep git away from the user's configuration. */
     private final Map<String, String> environment;
 
+    /** The folders the user trusts although their own configuration names a program or another work tree. */
+    private final TrustedFolders trusted;
+
+    /** What each folder's own configuration holds, read once per run and again by {@link #untrusted}. */
+    private final Map<Path, Inspection> inspected = new ConcurrentHashMap<>();
+
+    /** The risky settings and hooks of a folder, by name, and the fingerprint of their values and contents. */
+    private record Inspection(List<String> settings, String fingerprint) {}
+
     @Inject
     public Git() {
-        this("git");
+        this("git", Map.of(), TrustedFolders.user());
     }
 
     Git(String executable) {
@@ -48,21 +60,172 @@ public class Git {
     }
 
     Git(String executable, Map<String, String> environment) {
+        this(executable, environment, TrustedFolders.none());
+    }
+
+    Git(String executable, Map<String, String> environment, TrustedFolders trusted) {
         this.executable = executable;
         this.environment = Map.copyOf(environment);
+        this.trusted = trusted;
+    }
+
+    /**
+     * What the repository's own configuration or hooks set that makes git run a program or work on another folder,
+     * read afresh; empty for a plain clone, or for a folder the user trusted while it held the same settings, values
+     * and hooks. It only reads the configuration: until the folder is trusted, every other git command here is refused
+     * with {@link UntrustedFolderException}.
+     */
+    public List<String> untrusted(Path repository) throws IOException {
+        Path folder = realFolder(repository);
+        Inspection found = inspect(folder);
+        inspected.put(folder, found);
+        return allowed(folder, found) ? List.of() : found.settings();
+    }
+
+    /**
+     * Runs git in the folder from now on, in this run and the next ones, as long as its configuration and hooks stay
+     * as {@link #untrusted} last read them: what the user was shown.
+     */
+    public void trust(Path repository) throws IOException {
+        Path folder = realFolder(repository);
+        Inspection seen = inspected.get(folder);
+        if (seen == null) {
+            seen = inspect(folder);
+            inspected.put(folder, seen);
+        }
+        if (!seen.settings().isEmpty()) {
+            trusted.add(folder, seen.fingerprint());
+        }
+    }
+
+    private boolean allowed(Path folder, Inspection found) {
+        return found.settings().isEmpty() || trusted.contains(folder, found.fingerprint());
+    }
+
+    /** Refuses to run git where the repository's own configuration could run a program the user never chose. */
+    private void guard(Path directory) throws IOException {
+        Path folder = realFolder(directory);
+        Inspection found = inspected.get(folder);
+        if (found == null) {
+            found = inspect(folder);
+            inspected.put(folder, found);
+        }
+        if (!allowed(folder, found)) {
+            throw new UntrustedFolderException(found.settings());
+        }
+    }
+
+    private static Path realFolder(Path directory) {
+        try {
+            return directory.toRealPath();
+        } catch (IOException missing) {
+            return directory.toAbsolutePath().normalize();
+        }
+    }
+
+    /**
+     * Reads the repository's own configuration, never the user's or the system's, and its hooks. These commands run no
+     * program the configuration names: {@code config} and {@code rev-parse} start no fsmonitor, filter or ssh.
+     */
+    private Inspection inspect(Path folder) throws IOException {
+        List<LocalConfig.Entry> entries =
+                new ArrayList<>(LocalConfig.entries(read(folder, "config", "--local", "--includes", "--list", "-z")));
+        if (LocalConfig.perWorktree(names(entries))) {
+            entries.addAll(LocalConfig.entries(read(folder, "config", "--worktree", "--includes", "--list", "-z")));
+        }
+        List<LocalConfig.Entry> risky = new ArrayList<>(entries.stream()
+                .filter(entry -> LocalConfig.risky(entry.name()))
+                .toList());
+        List<String> places = read(folder, "rev-parse", "--show-toplevel", "--git-common-dir")
+                .lines()
+                .filter(line -> !line.isBlank())
+                .toList();
+        if (places.size() < 2) {
+            throw new IOException("Not a git work tree: " + folder);
+        }
+        // A submodule names its own folder as its work tree: only another folder is a risk
+        if (LocalConfig.movesWorkTree(names(risky))
+                && realFolder(Path.of(places.get(0))).equals(folder)) {
+            risky.removeIf(entry -> entry.name().equalsIgnoreCase("core.worktree"));
+        }
+        Map<String, String> hooks = names(risky).stream().anyMatch(name -> name.equalsIgnoreCase("core.hookspath"))
+                ? Map.of()
+                : hooks(folder.resolve(places.get(1)).resolve("hooks"));
+        List<String> found = new ArrayList<>(LocalConfig.risky(names(risky)));
+        hooks.keySet().stream().sorted().map(hook -> "hook " + hook).forEach(found::add);
+        return new Inspection(List.copyOf(found), LocalConfig.fingerprint(risky, hooks));
+    }
+
+    private static List<String> names(List<LocalConfig.Entry> entries) {
+        return entries.stream().map(LocalConfig.Entry::name).toList();
+    }
+
+    /**
+     * The hooks git would run, each with a digest of its content: a file in the hooks folder, not one of the samples
+     * git puts there.
+     */
+    private static Map<String, String> hooks(Path folder) throws IOException {
+        if (!Files.isDirectory(folder)) {
+            return Map.of();
+        }
+        boolean windows =
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        List<Path> found;
+        try (var entries = Files.list(folder)) {
+            found = entries.filter(Files::isRegularFile)
+                    .filter(hook -> !hook.getFileName().toString().endsWith(".sample"))
+                    // Git for Windows runs a hook whatever its permissions
+                    .filter(hook -> windows || Files.isExecutable(hook))
+                    .toList();
+        }
+        Map<String, String> hooks = new HashMap<>();
+        for (Path hook : found) {
+            hooks.put(hook.getFileName().toString(), digest(hook));
+        }
+        return hooks;
+    }
+
+    private static String digest(Path file) {
+        try {
+            return HexFormat.of().formatHex(LocalConfig.sha256().digest(Files.readAllBytes(file)));
+        } catch (IOException unreadable) {
+            // Git cannot run a hook it cannot read either: it still counts, as a hook whose content is unknown
+            return "unreadable";
+        }
+    }
+
+    /** Output of a git command that only reads, run without {@link #guard}. */
+    private String read(Path folder, String... arguments) throws IOException {
+        List<String> command = new ArrayList<>(arguments.length + 1);
+        command.add(executable);
+        command.addAll(List.of(arguments));
+        Map<String, String> environment = new HashMap<>(this.environment);
+        environment.put("GIT_TERMINAL_PROMPT", "0");
+        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        Processes.Result result;
+        try {
+            result = Processes.run(command, Optional.of(folder), environment, false, TIMEOUT);
+        } catch (Processes.TimedOut late) {
+            throw new IOException("git " + arguments[0] + " did not finish in time", late);
+        }
+        if (!result.ok()) {
+            throw new IOException("Could not read the git config of " + folder);
+        }
+        return result.output();
     }
 
     /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
     public GitStatus status(Path repository) throws IOException {
-        GitStatus status = GitStatus.parse(run(
+        GitStatus status = GitStatus.parseRecords(records(
                 repository,
                 List.of(
-                        "-c",
-                        "core.quotePath=false",
                         "status",
                         "--porcelain=v2",
                         "--branch",
-                        "--untracked-files=all")));
+                        "--untracked-files=all",
+                        // A submodule's new commits show; its own changes would need git run inside it
+                        "--ignore-submodules=dirty",
+                        "-z")));
         return status.upstream().isPresent() ? status : status.withPull(pullOf(repository, status.branch()));
     }
 
@@ -71,12 +234,13 @@ public class Git {
      * the last fetch are pruned, so a local branch that tracked one reads as gone.
      */
     public void fetch(Path repository) throws IOException {
-        run(repository, List.of("fetch", "--quiet", "--prune"), NETWORK_TIMEOUT);
+        run(repository, List.of("fetch", "--quiet", "--prune", "--no-recurse-submodules"), NETWORK_TIMEOUT);
     }
 
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
     public String pull(Path repository) throws IOException {
-        return lastLine(run(repository, List.of("pull", "--ff-only"), NETWORK_TIMEOUT), "Pulled.");
+        return lastLine(
+                run(repository, List.of("pull", "--ff-only", "--no-recurse-submodules"), NETWORK_TIMEOUT), "Pulled.");
     }
 
     /**
@@ -103,7 +267,10 @@ public class Git {
         if (remote.isEmpty() || remote.equals(".") || remote.startsWith("-") || !merge.startsWith("refs/")) {
             throw new IOException(branch + " does not track a remote branch: nothing to update it from");
         }
-        run(repository, List.of("fetch", "--quiet", remote, merge + ":" + local), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("fetch", "--quiet", "--no-recurse-submodules", remote, merge + ":" + local),
+                NETWORK_TIMEOUT);
         String after = lastLine(run(repository, List.of("rev-parse", "--verify", "--quiet", local)), "");
         String upstream = remote + "/" + merge.substring(merge.startsWith("refs/heads/") ? "refs/heads/".length() : 0);
         if (after.equals(before)) {
@@ -128,7 +295,9 @@ public class Git {
         if (branch.isBlank() || branch.startsWith("-")) {
             throw new IOException("Not a branch name: " + branch);
         }
-        return lastLine(run(repository, List.of("switch", "--", branch)), "Switched to " + branch + ".");
+        // Quiet: the changes git lists after a switch would have it look inside each submodule
+        run(repository, List.of("switch", "--quiet", "--", branch));
+        return "Switched to " + branch + ".";
     }
 
     /** The branch of a pull request made by {@link #checkOut}, by its name. */
@@ -201,7 +370,10 @@ public class Git {
                         + ": rename it, or set its upstream, first");
             }
         }
-        run(repository, List.of("fetch", "--quiet", remote, "+" + local + ":" + tracked), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("fetch", "--quiet", "--no-recurse-submodules", remote, "+" + local + ":" + tracked),
+                NETWORK_TIMEOUT);
         if (here.isEmpty()) {
             // The remote is named: git refuses a bare branch name that two remotes have
             run(repository, List.of("switch", "--quiet", "--create", branch, "--track", tracked));
@@ -234,7 +406,12 @@ public class Git {
         }
         run(
                 repository,
-                List.of("fetch", "--quiet", remote, "+refs/pull/" + number + "/head:" + fetched),
+                List.of(
+                        "fetch",
+                        "--quiet",
+                        "--no-recurse-submodules",
+                        remote,
+                        "+refs/pull/" + number + "/head:" + fetched),
                 NETWORK_TIMEOUT);
         String head = commit(repository, fetched)
                 .orElseThrow(() -> new IOException("git did not fetch #" + number + " from " + remote));
@@ -284,20 +461,9 @@ public class Git {
      * without being tracked, or that sit under a path that is such a file.
      */
     List<String> resetWouldOverwrite(Path repository) throws IOException {
-        List<String> added = run(
-                        repository,
-                        List.of(
-                                "-c",
-                                "core.quotePath=false",
-                                "diff",
-                                "--name-only",
-                                "--no-renames",
-                                "--diff-filter=A",
-                                "HEAD",
-                                "@{upstream}"))
-                .stream()
-                .filter(line -> !line.isBlank())
-                .toList();
+        List<String> added = records(
+                repository,
+                List.of("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", "@{upstream}"));
         List<String> present = new ArrayList<>();
         for (String path : added) {
             blocking(repository, path).ifPresent(found -> {
@@ -309,24 +475,29 @@ public class Git {
         if (present.isEmpty()) {
             return List.of();
         }
-        List<String> arguments = new ArrayList<>(List.of("-c", "core.quotePath=false", "ls-files", "--"));
+        // Each path is matched as written, not as a pattern
+        List<String> arguments = new ArrayList<>(List.of("--literal-pathspecs", "ls-files", "-z", "--"));
         arguments.addAll(present);
-        List<String> tracked = run(repository, arguments);
+        List<String> tracked = records(repository, arguments);
         return present.stream().filter(path -> !tracked.contains(path)).toList();
     }
 
-    /** The path on disk that stands where the upstream adds {@code path}: the path itself, or a file in its place. */
-    private static Optional<String> blocking(Path repository, String path) {
-        if (Files.exists(repository.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
-            return Optional.of(path);
-        }
+    /**
+     * The path on disk that stands where the upstream adds {@code path}: a file or a link in the place of one of its
+     * folders, else the path itself. A link to a folder counts: the reset would replace it with a folder.
+     */
+    static Optional<String> blocking(Path repository, String path) {
         int slash = path.indexOf('/');
         while (slash > 0) {
             String parent = path.substring(0, slash);
-            if (Files.isRegularFile(repository.resolve(parent), LinkOption.NOFOLLOW_LINKS)) {
+            Path onDisk = repository.resolve(parent);
+            if (Files.isSymbolicLink(onDisk) || Files.isRegularFile(onDisk, LinkOption.NOFOLLOW_LINKS)) {
                 return Optional.of(parent);
             }
             slash = path.indexOf('/', slash + 1);
+        }
+        if (Files.exists(repository.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(path);
         }
         return Optional.empty();
     }
@@ -486,7 +657,13 @@ public class Git {
         if (deletion.remote().isPresent()) {
             run(
                     repository,
-                    List.of("push", "--quiet", "--delete", deletion.remote().get(), "refs/heads/" + deletion.branch()),
+                    List.of(
+                            "push",
+                            "--quiet",
+                            "--no-recurse-submodules",
+                            "--delete",
+                            deletion.remote().get(),
+                            "refs/heads/" + deletion.branch()),
                     NETWORK_TIMEOUT);
         }
         if (deletion.local()) {
@@ -510,6 +687,9 @@ public class Git {
         try {
             run(repository, List.of("ls-remote", "--quiet", remote, "HEAD"), NETWORK_TIMEOUT);
             return true;
+        } catch (UntrustedFolderException unknown) {
+            // Not asked: a clone is never deleted on the guess that its remote is gone
+            return true;
         } catch (IOException unreachable) {
             return false;
         }
@@ -527,11 +707,7 @@ public class Git {
 
     /** The files of the working tree, tracked or not, without the ignored ones: paths relative to the clone. */
     public List<String> files(Path repository) throws IOException {
-        return run(
-                        repository,
-                        List.of("-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"))
-                .stream()
-                .filter(line -> !line.isBlank())
+        return records(repository, List.of("ls-files", "--cached", "--others", "--exclude-standard", "-z")).stream()
                 .distinct()
                 .toList();
     }
@@ -545,8 +721,11 @@ public class Git {
         if (text.isBlank()) {
             return new GrepMatch.Found(List.of(), false);
         }
+        guard(repository);
         List<String> command = new ArrayList<>(List.of(
                 executable,
+                "-c",
+                "submodule.recurse=false",
                 "-c",
                 "core.quotePath=false",
                 "grep",
@@ -557,7 +736,7 @@ public class Git {
                 "-n",
                 "-z",
                 "-F"));
-        if (text.equals(text.toLowerCase(java.util.Locale.ROOT))) {
+        if (text.equals(text.toLowerCase(Locale.ROOT))) {
             command.add("-i");
         }
         command.addAll(List.of("-e", text, "--"));
@@ -619,9 +798,21 @@ public class Git {
             throw new IOException("A commit needs a message");
         }
         List<String> commit = new ArrayList<>(List.of("commit", "--quiet", "--cleanup=whitespace", "-m", message));
+        // Staging a submodule has git look inside it, under its own configuration: gh-luna leaves submodules to git
+        List<String> submodules = submodules(repository);
         if (paths.isEmpty()) {
-            run(repository, List.of("add", "--all"));
+            List<String> add = new ArrayList<>(List.of("add", "--all"));
+            if (!submodules.isEmpty()) {
+                add.addAll(List.of("--", ":(top)"));
+                submodules.forEach(path -> add.add(":(top,literal,exclude)" + path));
+            }
+            run(repository, add);
         } else {
+            Optional<String> submodule =
+                    paths.stream().filter(submodules::contains).findFirst();
+            if (submodule.isPresent()) {
+                throw new IOException(submodule.get() + " is a submodule: commit it with git");
+            }
             Map<String, String> origins = status(repository).origins();
             List<String> pathspecs = new ArrayList<>();
             for (String path : paths) {
@@ -640,6 +831,14 @@ public class Git {
         return lastLine(run(repository, List.of("rev-parse", "--short", "HEAD")), "");
     }
 
+    /** The paths of the submodules the index holds: entries of mode 160000, a commit of another repository. */
+    private List<String> submodules(Path repository) throws IOException {
+        return records(repository, List.of("ls-files", "--stage", "-z")).stream()
+                .filter(entry -> entry.startsWith("160000 "))
+                .map(entry -> entry.substring(entry.indexOf('\t') + 1))
+                .toList();
+    }
+
     /** Why the branch of a pull request is not pushed: it would be a new branch, not a change to the pull request. */
     public static String noPush(String branch, int number) {
         return branch + " holds #" + number + " and a push would not reach it: create a branch with b to push yours";
@@ -651,7 +850,7 @@ public class Git {
      */
     public String push(Path repository, String remote) throws IOException {
         if (hasUpstream(repository)) {
-            run(repository, List.of("push", "--quiet"), NETWORK_TIMEOUT);
+            run(repository, List.of("push", "--quiet", "--no-recurse-submodules"), NETWORK_TIMEOUT);
             return "Pushed.";
         }
         if (remote.isBlank() || remote.startsWith("-")) {
@@ -661,7 +860,10 @@ public class Git {
         if (status.pull().isPresent()) {
             throw new IOException(noPush(status.branch(), status.pull().get()));
         }
-        run(repository, List.of("push", "--quiet", "--set-upstream", remote, "HEAD"), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("push", "--quiet", "--no-recurse-submodules", "--set-upstream", remote, "HEAD"),
+                NETWORK_TIMEOUT);
         return "Pushed to " + remote + ", which the branch now tracks.";
     }
 
@@ -781,7 +983,10 @@ public class Git {
             throw new IOException("Not a tag name: " + name);
         }
         String ref = "refs/tags/" + name;
-        run(repository, List.of("push", "--quiet", remote, ref + ":" + ref), NETWORK_TIMEOUT);
+        run(
+                repository,
+                List.of("push", "--quiet", "--no-recurse-submodules", remote, ref + ":" + ref),
+                NETWORK_TIMEOUT);
         return "Pushed the tag " + name + " to " + remote + ".";
     }
 
@@ -819,7 +1024,12 @@ public class Git {
         if (deletion.remote().isPresent()) {
             run(
                     repository,
-                    List.of("push", "--quiet", deletion.remote().get(), ":refs/tags/" + deletion.tag()),
+                    List.of(
+                            "push",
+                            "--quiet",
+                            "--no-recurse-submodules",
+                            deletion.remote().get(),
+                            ":refs/tags/" + deletion.tag()),
                     NETWORK_TIMEOUT);
         }
         if (deletion.local()) {
@@ -851,16 +1061,16 @@ public class Git {
                         "core.quotePath=false",
                         "diff",
                         "HEAD",
+                        "--ignore-submodules=dirty",
+                        "--submodule=short",
                         "--no-color",
                         "--no-ext-diff",
                         "--no-textconv",
                         "--find-renames"))));
-        List<String> untracked = run(
-                        repository, List.of("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"))
-                .stream()
-                .filter(line -> !line.isBlank())
-                .sorted()
-                .toList();
+        List<String> untracked =
+                records(repository, List.of("ls-files", "--others", "--exclude-standard", "-z")).stream()
+                        .sorted()
+                        .toList();
         for (String path : untracked) {
             files.add(LocalDiff.untracked(path, readable(repository, path)));
         }
@@ -887,6 +1097,7 @@ public class Git {
                         "core.quotePath=false",
                         "show",
                         "--format=",
+                        "--submodule=short",
                         "--no-color",
                         "--no-ext-diff",
                         "--no-textconv",
@@ -953,7 +1164,8 @@ public class Git {
     /** The destination must not exist yet. */
     public void clone(String url, Path destination) throws IOException {
         Path parent = destination.toAbsolutePath().getParent();
-        run(
+        // No repository yet: the folder it starts in has no configuration of its own to read
+        unguarded(
                 parent,
                 List.of(
                         "clone",
@@ -973,8 +1185,62 @@ public class Git {
      * does not meet a lock this screen holds.
      */
     private List<String> run(Path directory, List<String> arguments, Duration timeout) throws IOException {
-        List<String> command = new ArrayList<>(arguments.size() + 1);
+        guard(directory);
+        return unguarded(directory, arguments, timeout);
+    }
+
+    /** Runs git without the trust check: only where no repository's own configuration applies. */
+    private List<String> unguarded(Path directory, List<String> arguments, Duration timeout) throws IOException {
+        Processes.Result result = execute(directory, arguments, timeout, true);
+        List<String> lines = result.lines();
+        if (!result.ok()) {
+            throw new IOException(lastLine(lines, "git " + name(arguments) + " failed"));
+        }
+        return lines;
+    }
+
+    /**
+     * Runs a git command given {@code -z}, and returns its output split on NUL: each path as it is, where a line would
+     * quote one that holds a quote, a backslash, a tab or a line break. The error output stays out of the records, so
+     * a warning cannot glue itself to a path. On a failure the command runs once more to read git's reason.
+     */
+    private List<String> records(Path directory, List<String> arguments) throws IOException {
+        guard(directory);
+        Processes.Result result = execute(directory, arguments, TIMEOUT, false);
+        if (!result.ok()) {
+            run(directory, arguments, TIMEOUT);
+            throw new IOException("git " + name(arguments) + " failed");
+        }
+        return splitRecords(result.output());
+    }
+
+    /** The records of {@code -z} output: each one ends with a NUL. */
+    static List<String> splitRecords(String output) {
+        List<String> records = new ArrayList<>();
+        int start = 0;
+        for (int end = output.indexOf('\0'); end >= 0; end = output.indexOf('\0', start)) {
+            if (end > start) {
+                records.add(output.substring(start, end));
+            }
+            start = end + 1;
+        }
+        return records;
+    }
+
+    private static String name(List<String> arguments) {
+        return arguments.stream()
+                .filter(argument -> !argument.startsWith("-") && !argument.contains("="))
+                .findFirst()
+                .orElse("");
+    }
+
+    private Processes.Result execute(Path directory, List<String> arguments, Duration timeout, boolean mergeErrors)
+            throws IOException {
+        List<String> command = new ArrayList<>(arguments.size() + 3);
         command.add(executable);
+        // A user's submodule.recurse would have switch, reset, pull or grep run git inside each submodule, under its
+        // own configuration, which nobody checked
+        command.addAll(List.of("-c", "submodule.recurse=false"));
         command.addAll(arguments);
         Map<String, String> environment = new HashMap<>(this.environment);
         environment.put("GIT_TERMINAL_PROMPT", "0");
@@ -982,21 +1248,11 @@ public class Git {
         if (timeout.equals(NETWORK_TIMEOUT) && sshUnconfigured(directory)) {
             environment.put("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         }
-        String name = arguments.stream()
-                .filter(argument -> !argument.startsWith("-") && !argument.contains("="))
-                .findFirst()
-                .orElse("");
-        Processes.Result result;
         try {
-            result = Processes.run(command, Optional.of(directory), environment, true, timeout);
+            return Processes.run(command, Optional.of(directory), environment, mergeErrors, timeout);
         } catch (Processes.TimedOut late) {
-            throw new IOException("git " + name + " did not finish in time", late);
+            throw new IOException("git " + name(arguments) + " did not finish in time", late);
         }
-        List<String> lines = result.lines();
-        if (!result.ok()) {
-            throw new IOException(lastLine(lines, "git " + name + " failed"));
-        }
-        return lines;
     }
 
     /**

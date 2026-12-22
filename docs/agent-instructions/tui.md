@@ -284,6 +284,11 @@
 
 ## Rendering and tests
 
+- Text from outside (API answers, git output, file contents, names, error messages) can hold control characters.
+  `AppView.render` wraps the screen in `Scrubbed`, which runs `TerminalText.scrub` over every cell, so none reaches the
+  terminal. Content that is laid out (logs, comments, files, diff patches) is also cleaned with `TerminalText.clean`
+  before it is wrapped, so the widths are right; a log first loses its escape sequences whole
+  (`TerminalText.withoutEscapes`). Do not draw a screen outside `AppView.render`.
 - Render with `Frames.render` into a buffer. Compare the plain text with a golden file in
   `src/test/resources/golden/`, at 80×24 and 120×24 where the layout differs.
 - Update golden files only after a deliberate change: `./mvnw test -Dgolden.update=true`, then review the diff.

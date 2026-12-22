@@ -9892,6 +9892,9 @@ public final class AppModel {
         if (operation == RepoOperation.RESET) {
             return RepoPlan.resetRefusal(open);
         }
+        if (operation == RepoOperation.TRUST) {
+            return open.path().isPresent() ? Optional.empty() : Optional.of("Not cloned: there is no folder to trust");
+        }
         if (operation == RepoOperation.PUSH) {
             return RepoPlan.pushRefusal(open);
         }
@@ -10020,6 +10023,23 @@ public final class AppModel {
             RepoWork work = state.open().work();
             setOpen(state.open().withWork(work.withFiles(work.files().withPaths(all))));
         }
+    }
+
+    /**
+     * The clone's own git config can run a program, so nothing was read from it: on the overview, Enter trusts the
+     * folder. The note keeps what was found once Esc dismisses the question, and r asks again.
+     */
+    public void onUntrusted(long requestId, String message) {
+        if (!isCurrent(requestId)) {
+            return;
+        }
+        OpenRepo open = state.open().withNote(Optional.of(new Note(false, message)));
+        boolean free = open.running().isEmpty()
+                && open.proposed().isEmpty()
+                && open.work().section() == Section.OVERVIEW
+                && !open.work().detailOpen()
+                && open.work().popup().isEmpty();
+        setOpen(free ? open.withProposed(Optional.of(RepoOperation.TRUST)) : open);
     }
 
     public void onRepoFailure(long requestId, String message) {

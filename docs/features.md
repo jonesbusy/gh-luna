@@ -13,6 +13,7 @@
 - [Releases](#releases)
 - [Bulk changes](#bulk-changes)
 - [Doctor](#doctor)
+- [Text from outside](#text-from-outside)
 - [What gh-luna writes](#what-gh-luna-writes)
 
 ## Dashboard
@@ -76,7 +77,9 @@ the background.
 
 ## Repositories
 
-- **Repository list:** local clones found on disk, merged with every repository your token can reach on GitHub. Choose
+- **Repository list:** local clones found on disk (a folder whose `.git` git does not read as the top of its own
+  repository, such as an interrupted clone inside another one, is left out), merged with every repository your token
+  can reach on GitHub. Choose
   the `local` scope (`c`) to see the clones only, which asks GitHub for nothing and works without a token. A clone that
   GitHub's list leaves out is asked about once the list is in, and marked `✗ not on GitHub` when GitHub cannot find
   its repository. Each row marks a private repository with `private`, a fork with `fork` and an archived repository
@@ -236,12 +239,33 @@ the background.
 
 ## Local clones
 
+- **A folder's own git config:** `git clone` never copies a configuration, but a folder that arrived with its `.git`
+  (an archive, a shared drive) may carry one that runs a program on a fetch or a status, or points git at files outside
+  the folder. Before it fetches or reads a clone, gh-luna reads the clone's own config (`git config --local`, and the
+  per-worktree file when there is one) and its hooks folder. When it sets `core.fsmonitor`, `core.sshCommand`,
+  `core.worktree` (unless it names the folder itself, as in a submodule), `core.hooksPath`, `core.gitProxy`,
+  `core.askPass`, `core.alternateRefsCommand`, `diff.external`, `credential.*`, `filter.*`, `gpg.*`, `include.*`,
+  `includeIf.*`, `protocol.*`, `remote.*.uploadpack`, `remote.*.receivepack`, `remote.*.vcs`, `diff.*.command`,
+  `diff.*.textconv` or `merge.*.driver`, or the hooks folder holds a hook that is not a sample, no git command runs in
+  the folder: the overview names what it found and asks to trust the folder. Enter trusts it and reads it, `Esc` leaves
+  it unread and `r` asks again. The answer is remembered outside the repository with a fingerprint of those settings,
+  their values and the hooks' content: when one is added or changed, gh-luna asks again (see
+  [trusted folders](configuration.md#trusted-folders)). Your own and the system's git config are used as they are.
+  Open only folders you trust: once trusted, git runs what their config names, on a fetch, a commit or a push.
+- **Submodules:** a submodule's own config (`.git/modules/<name>/config`) is not checked, so gh-luna never runs git
+  inside one. The fetch, the pull and the push pass `--no-recurse-submodules`, every command runs with
+  `submodule.recurse=false` whatever your own config says, the status and the diff pass `--ignore-submodules=dirty`, a
+  switch is quiet, and a commit never stages a submodule. As a result, a submodule moved to another commit is listed
+  as modified (`M`), but changes inside a submodule's working tree are not shown, and a commit of every change leaves
+  the submodules out: commit a submodule with git. Choosing a submodule in a commit is refused.
 - **File navigator:** for a cloned repository, the overview shows the working tree as git lists it (tracked and
   untracked files, without `.git` and what `.gitignore` excludes). Each file that differs from the last commit, staged
   or not, carries a letter: `A` added, `U` untracked, `M` modified, `D` deleted (still listed), `R` renamed and `C` in
   conflict. A folder that holds a changed file carries a `•`. Enter on a file shows it, read-only, with syntax
   colours for common languages; files over 1 MB, binary files and files that are not UTF-8 are not shown. `e` opens
-  the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits. `v` shows the
+  the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits. A link committed
+  in the repository is followed only inside the clone: neither the viewer nor the editor opens a link (or a file under
+  a linked folder) whose target is outside the clone, missing, or in `.git`, and the note names the target. `v` shows the
   diff of the clone against its last commit, staged or not, then each untracked file as a new one, in the same popup
   as a pull request's diff; it opens at the file under the cursor when that file changed. Nothing is staged. Enter on a
   line of that diff shows the file as it is on disk at that line (a removed line, at the line that took its place), and
@@ -307,8 +331,8 @@ the background.
   status bar leads with `B pull` when the branch is behind. `b` picks any local or remote branch, filtered as you
   type, to switch to and update. `w` resets the branch
   to its upstream (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped,
-  untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is
-  refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
+  untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, or a path
+  under such a file or an untracked link, the reset is refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
   switch when one is in the way. `u` on a branch that is already up to date says so as information, not as an error.
 - **From a branch to a pull request:** in the branch picker (`b`), a name no branch has is offered as a new branch,
   created from the current one with your changes. `space` marks changed files in the file tree (on a folder, all of
@@ -338,8 +362,10 @@ the background.
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
   repository's full name. Just before deleting, gh-luna asks GitHub again and checks that git cannot reach the clone's
   remote either; any doubt keeps the clone. Only a real clone folder strictly inside the scanned folder is deleted:
-  never a link to one, a worktree, a submodule, the scanned folder itself or a clone you started gh-luna in. Links
-  inside the clone are removed as links, never followed.
+  never a link to one, a worktree, a submodule, a folder git does not read as the top of its own repository, the
+  scanned folder itself or a clone you started gh-luna in. Links inside the clone are removed as links, never
+  followed. Git's repository variables (`GIT_DIR`, `GIT_WORK_TREE` and the like, which git sets for an alias run in a
+  worktree) are never passed on to git, so every git call acts on the folder shown.
 
 ## Pull requests
 
@@ -648,8 +674,8 @@ the background.
   request from the fork's branch, then asks for confirmation with the same warning as the
   [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull
   request matches, the confirmation says so.
-- **Job logs:** opened at the first error. Timestamps and terminal colours are removed, a group (usually a step)
-  starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
+- **Job logs:** opened at the first error. Timestamps, terminal colours and every other escape sequence are removed,
+  a group (usually a step) starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
   GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
   last 50,000 lines. gh-luna never cancels a workflow, and re-runs only the one job or check you confirm.
 
@@ -712,12 +738,20 @@ the token:
   `gh auth refresh -s` command that adds them. A fine-grained token has no scopes: its permissions are set on GitHub.
 - **Rate limits:** what is left of GitHub's REST, search and GraphQL limits, and when each is full again. Reading them
   does not count against them.
-- **Tools:** where `git` and `gh` are on the `PATH`, and their version.
+- **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
+  folders of the `PATH` only (see [requirements](configuration.md#requirements)).
 - **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
   [configuration](configuration.md)).
 
 `r` reads it all again, keeping the last answer on screen until the new one arrives. `y` copies it as plain text, to
 paste into a bug report. `Esc` or `!` closes it.
+
+## Text from outside
+
+Files, READMEs, diffs, job logs, comments, names and error messages are shown without their control characters: C0
+controls other than line breaks and tabs, DEL, C1 controls, and the bidirectional overrides and isolates (U+202A to
+U+202E, U+2066 to U+2069) that can make code in a diff read in another order than it runs. Such text cannot move the
+cursor, change the window title or ask the terminal a question. The text itself is never changed: only what is drawn.
 
 ## What gh-luna writes
 
@@ -736,7 +770,8 @@ The full list of writes:
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote
   (`git push --delete`), or both,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
-  inside is removed, never followed, and only a clone inside the scanned folder is deleted).
+  inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
+  trust in your own configuration folder (see [trusted folders](configuration.md#trusted-folders)).
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
   lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once
   GitHub said no tag has the name.

@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
 /**
  * The log of a GitHub Actions job laid out for the terminal. GitHub's raw lines carry a timestamp, ANSI colours and
  * workflow commands ({@code ##[group]}, {@code ##[error]}); each line keeps its words and loses the noise, and a
- * command becomes the kind of the line, so an error still reads as one without colour.
+ * command becomes the kind of the line, so an error still reads as one without colour. Escape sequences go whole, and
+ * any control character left with them, since the screen draws its own colours and a log is written by anyone.
  */
 public final class LogText {
 
@@ -52,19 +53,14 @@ public final class LogText {
 
     private static final Pattern TIMESTAMP = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z ");
 
-    /** Colours and cursor moves: the screen draws its own colours, so the log's would only show as noise. */
-    private static final Pattern ANSI = Pattern.compile("\u001B\\[[0-9;?]*[ -/]*[@-~]");
-
     private LogText() {}
 
     /** The lines of a raw log, cleaned once when it arrives; {@code ##[endgroup]} lines are dropped. */
     public static List<Line> parse(List<String> raw) {
         List<Line> lines = new ArrayList<>(raw.size());
         for (String original : raw) {
-            String text = ANSI.matcher(
+            String text = TerminalText.withoutEscapes(
                             TIMESTAMP.matcher(original.replace("﻿", "")).replaceFirst(""))
-                    .replaceAll("")
-                    .replace("\r", "")
                     .replace("\t", "    ");
             if (text.startsWith("##[endgroup]")) {
                 continue;

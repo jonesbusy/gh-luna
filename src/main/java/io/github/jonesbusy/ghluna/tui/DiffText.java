@@ -558,7 +558,7 @@ public final class DiffText {
                 continue;
             }
             Counter numbers = new Counter(file.path());
-            for (String raw : file.patch().get().replace("\r", "").split("\n", -1)) {
+            for (String raw : TerminalText.clean(file.patch().get()).split("\n", -1)) {
                 String line = raw.replace("\t", "    ");
                 Kind kind = kindOf(line);
                 Optional<Anchor> anchor = numbers.next(raw, kind);

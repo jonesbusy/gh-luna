@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.process.Executables;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -27,7 +28,7 @@ final class Clipboard {
             return List.of(List.of("pbcopy"));
         }
         if (os.contains("win")) {
-            return List.of(List.of("clip"));
+            return List.of(List.of(Executables.system("clip")));
         }
         List<List<String>> commands = new ArrayList<>();
         if (env.containsKey("WSL_DISTRO_NAME") || env.containsKey("WSL_INTEROP")) {

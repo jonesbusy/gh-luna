@@ -107,6 +107,18 @@ public record GitStatus(
 
     /** Unknown lines are ignored. */
     public static GitStatus parse(List<String> lines) {
+        return parse(lines, false);
+    }
+
+    /**
+     * Reads the records of {@code git status --porcelain=v2 -z}: paths come as they are, not quoted, and a rename's
+     * former path is the record after it.
+     */
+    public static GitStatus parseRecords(List<String> records) {
+        return parse(records, true);
+    }
+
+    private static GitStatus parse(List<String> lines, boolean records) {
         String branch = "(unknown)";
         Optional<String> upstream = Optional.empty();
         int ahead = 0;
@@ -115,7 +127,8 @@ public record GitStatus(
         int untracked = 0;
         Map<String, FileChange> files = new LinkedHashMap<>();
         Map<String, String> origins = new LinkedHashMap<>();
-        for (String line : lines) {
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
             if (line.startsWith("# branch.head ")) {
                 branch = line.substring("# branch.head ".length()).trim();
             } else if (line.startsWith("# branch.upstream ")) {
@@ -134,6 +147,15 @@ public record GitStatus(
             } else if (line.startsWith("1 ")) {
                 changed++;
                 pathAfter(line, 8).ifPresent(path -> files.put(path, FileChange.ofOrdinary(line.substring(2, 4))));
+            } else if (line.startsWith("2 ") && records) {
+                changed++;
+                // Format: "2 XY sub mH mI mW hH hI Xscore path", then "origPath" as its own record
+                Optional<String> path = pathAfter(line, 9);
+                Optional<String> origin = index + 1 < lines.size() ? Optional.of(lines.get(++index)) : Optional.empty();
+                path.ifPresent(renamed -> {
+                    files.put(renamed, FileChange.RENAMED);
+                    origin.ifPresent(before -> origins.put(renamed, before));
+                });
             } else if (line.startsWith("2 ")) {
                 changed++;
                 // Format: "2 XY sub mH mI mW hH hI Xscore path<TAB>origPath"

@@ -58,6 +58,27 @@ class ProcessesTest {
     }
 
     @Test
+    void gitsRepositoryVariablesAreNeverPassedOnButItsOtherSettingsAre() throws IOException {
+        List<String> command = List.of(
+                "sh",
+                "-c",
+                "echo ${GIT_DIR-unset} ${GIT_WORK_TREE-unset} ${Git_Index_File-unset} ${GIT_SSH_COMMAND-unset}");
+        Map<String, String> environment = Map.of(
+                "GIT_DIR", "/elsewhere/.git",
+                "GIT_WORK_TREE", "/elsewhere",
+                "Git_Index_File", "/elsewhere/.git/index",
+                "GIT_SSH_COMMAND", "kept");
+        assertEquals(
+                "unset unset unset kept\n",
+                Processes.run(command, Optional.empty(), environment, false, Duration.ofSeconds(10))
+                        .output());
+        assertEquals(
+                List.of("unset unset unset kept"),
+                Processes.head(command, Optional.empty(), environment, 10, Duration.ofSeconds(10))
+                        .lines());
+    }
+
+    @Test
     void aCommandThatHangsIsStoppedAtItsDeadline() {
         long start = System.nanoTime();
         assertThrows(

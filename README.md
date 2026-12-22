@@ -151,11 +151,16 @@ gh-luna --repo owner/name  # open one repository
 > gh-luna uses the token from `GH_TOKEN` or `gh auth token` with its full access, not read-only access. See
 > [authentication](docs/configuration.md#authentication) for fine-grained token permissions.
 
+> [!CAUTION]
+> Git runs programs that a repository's own `.git/config` names. A folder that arrived with its `.git` (an archive, a
+> shared drive) and whose config can run a program is not read until you trust it, and again after that config
+> changes: see [trusted folders](docs/configuration.md#trusted-folders). Open only folders you trust.
+
 ## Documentation
 
 | Guide | Contents |
 | --- | --- |
 | [Features](docs/features.md) | Every screen and action, and the full list of what gh-luna writes |
 | [Keys](docs/keys.md) | Every key binding and the mouse |
-| [Configuration](docs/configuration.md) | Command line, authentication, themes, filtering and sorting, cache, requirements |
+| [Configuration](docs/configuration.md) | Command line, authentication, themes, filtering and sorting, cache, trusted folders, requirements |
 | [Development](docs/development.md) | Building from source, tests, project layout, releases |

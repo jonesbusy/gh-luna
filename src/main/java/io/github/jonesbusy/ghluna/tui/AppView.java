@@ -193,7 +193,12 @@ public final class AppView {
         return Math.max(1, height - CHROME_ROWS - PICKER_HEAD_ROWS);
     }
 
+    /** The whole screen for {@code state}, with every control character from outside removed before it is drawn. */
     public Element render(AppState state, int width, int height) {
+        return new Scrubbed(screen(state, width, height));
+    }
+
+    private Element screen(AppState state, int width, int height) {
         if (width < MIN_WIDTH || height < MIN_HEIGHT) {
             return tooSmall(width, height);
         }
@@ -3052,6 +3057,10 @@ public final class AppView {
         return Line.from(spans);
     }
 
+    /** Why trusting a folder is a risk: its own config runs programs as the user, on fetch, status, commit and push. */
+    static final String TRUST_WARNING =
+            "Git then runs what that config names, as you. Trust only a folder you made or got from someone you trust.";
+
     /** The sign before Copilot's name. */
     static final String COPILOT_SIGN = "✦";
 
@@ -4276,6 +4285,9 @@ public final class AppView {
         }
         if (operation == RepoOperation.RESET) {
             return RepoPlan.reset(open).map(RepoPlan.Offer::text).orElse("Reset the clone") + "?";
+        }
+        if (operation == RepoOperation.TRUST) {
+            return "Trust " + open.path().map(Object::toString).orElse("this folder") + " and run git in it?";
         }
         if (operation == RepoOperation.PUSH) {
             return RepoPlan.pushWords(open) + "?";
@@ -5732,6 +5744,11 @@ public final class AppView {
                 question.add(questionLine(proposal(open, RepoPlan.of(open), proposed)));
                 if (proposed == RepoOperation.RESET) {
                     question.add(line(RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
+                    danger = true;
+                }
+                if (proposed == RepoOperation.TRUST) {
+                    open.note().ifPresent(note -> question.add(line(note.text(), theme.label())));
+                    question.add(line(TRUST_WARNING, Style.EMPTY.fg(theme.warning())));
                     danger = true;
                 }
                 if (proposed == RepoOperation.DELETE_BRANCH) {

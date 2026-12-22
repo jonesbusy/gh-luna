@@ -182,6 +182,26 @@ without counting it against your rate limit. Dashboard searches have no such con
 after reading it, and asks again when you start it or press `r`. The search limit is 30 requests a minute. If GitHub
 cannot answer, the saved copy stays on screen with a notice that gives the time it was saved and the reason.
 
+## Trusted folders
+
+When a clone's own git config can run a program or work on another folder (see
+[a folder's own git config](features.md#local-clones)), gh-luna asks before it runs git there. The folders you trust are
+kept in a file outside every repository, one per line: a fingerprint, a space, then the folder's real path:
+
+- Linux: `$XDG_CONFIG_HOME/gh-luna/trusted-folders`, or `~/.config/gh-luna/trusted-folders` when `XDG_CONFIG_HOME` is
+  not set
+- macOS: `~/Library/Application Support/gh-luna/trusted-folders`
+- Windows: `%APPDATA%\gh-luna\trusted-folders`
+
+The fingerprint is a SHA-256 digest of what the folder held when you trusted it: each risky setting with its value,
+and each hook with a digest of its content. It is checked each time the folder is opened. When a setting is added, a
+value changes (another `core.sshCommand`, say) or a hook is added or edited, the folder is no longer trusted and
+gh-luna asks again, naming the settings. Only the digest is kept and only the names are shown, never a value, which
+may hold a secret. A line with a path and no fingerprint, written by an earlier version, does not count: gh-luna asks
+once more and replaces it.
+
+Delete a line to be asked again for that folder. A plain clone is never asked about and never written there.
+
 ## Pull request screen
 
 The pull request, its reviews, its comments, its timeline, its checks and the issues it closes are read side by side, and each tile fills in as its
@@ -197,7 +217,9 @@ issue reads its timeline the same way. While a part is read again, the previous 
 
 On the overview of a clone, `e` opens the file under the cursor (or the one in the file viewer) in your editor:
 `VISUAL`, then `EDITOR`, otherwise `vi` (`notepad` on Windows). The value goes through the shell as git runs it, so it
-may carry arguments. gh-luna leaves the screen to the editor and comes back when it exits, then reads the clone again
+may carry arguments. The file name is never part of that command text: `sh` gets it as an argument, and `cmd.exe` on
+Windows reads it from the `GH_LUNA_FILE` variable, in quotes, and does not look for the editor in the clone (a
+`notepad.bat` there does not run). gh-luna leaves the screen to the editor and comes back when it exits, then reads the clone again
 for its changes. An editor that opens its own window must wait until the file is closed: `code --wait`, `subl -w`.
 
 ```sh
@@ -207,7 +229,10 @@ EDITOR="code --wait" gh-luna
 ## Requirements
 
 - Java 25 for the runner JAR. The native executable has no dependencies.
-- `git` on the `PATH`, to read the remotes of local clones.
+- `git` on the `PATH`, to read the remotes of local clones. gh-luna only runs `git` and `gh` from an absolute folder of
+  the `PATH`: an empty or relative entry such as `.` is skipped, so a program in the current clone is never started. On
+  Windows only a `.exe` counts (never a `.cmd` or `.bat`), and `cmd.exe`, `clip.exe` and `rundll32.exe` come from
+  `%SystemRoot%\System32`.
 - A UTF-8 terminal of at least 60×16. The layout is designed for 80×24, and from 100 columns the overview places its
   tiles side by side.
 

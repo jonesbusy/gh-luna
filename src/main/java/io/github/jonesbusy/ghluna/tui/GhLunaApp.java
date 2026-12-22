@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.CloseReason;
@@ -147,6 +148,9 @@ public final class GhLunaApp extends ToolkitApp {
     /** The file handed to the editor: set before the screen stops, cleared once it is back. */
     private volatile AppModel.Effect.EditFile editing;
 
+    /** The real path of the file handed to the editor, checked to stay inside the clone. */
+    private volatile Path editingFile;
+
     /** Results that came back while the editor had the terminal, run once the screen is back. */
     private final Queue<Runnable> held = new ConcurrentLinkedQueue<>();
 
@@ -237,7 +241,7 @@ public final class GhLunaApp extends ToolkitApp {
             if (edit == null) {
                 return;
             }
-            editorFailure = editor.edit(edit.checkout().resolve(edit.path()), edit.checkout());
+            editorFailure = editor.edit(editingFile, edit.checkout());
         }
     }
 
@@ -459,6 +463,10 @@ public final class GhLunaApp extends ToolkitApp {
             throw new IOException(
                     delete.folder() + " is not a clone of " + delete.repo().fullName() + " any more");
         }
+        List<String> untrusted = git.untrusted(delete.folder());
+        if (!untrusted.isEmpty()) {
+            throw new IOException(UntrustedFolderException.message(untrusted) + ": open it and trust it first");
+        }
         if (git.reachable(delete.folder(), remote.get().remote().name())) {
             throw new IOException(
                     "git can still reach the remote " + remote.get().remote().name());
@@ -529,6 +537,14 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.CountLostCommits count ->
                 Thread.ofVirtual().name("gh-luna-lost-commits").start(() -> countLostCommits(count));
             case AppModel.Effect.EditFile edit -> {
+                try {
+                    // A link committed in the repository could point the editor at the user's own files
+                    editingFile = CloneFiles.editable(edit.checkout(), edit.path());
+                } catch (IOException | RuntimeException refused) {
+                    String message = messageOf(refused);
+                    post(() -> run(model.onEdited(edit.checkout(), edit.path(), Optional.of(message))));
+                    return;
+                }
                 editing = edit;
                 quit();
             }
@@ -960,6 +976,19 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** The clone's git status, files and README, after a fetch so ahead and behind count against GitHub now. */
     private void readClone(long requestId, Path path) {
+        // Before any fetch or status: those run what the folder's own config names. A failed read is left to the
+        // commands below, which refuse to run with the same reason
+        try {
+            List<String> untrusted = git.untrusted(path);
+            if (!untrusted.isEmpty()) {
+                String message = UntrustedFolderException.message(untrusted);
+                post(() -> model.onUntrusted(requestId, message));
+                post(() -> model.onLocalReadmeFailure(requestId, message));
+                return;
+            }
+        } catch (IOException | RuntimeException unread) {
+            // Reported by the fetch and the status, which fail for the same reason
+        }
         // A failed fetch is shown, and the local state is still read
         try {
             git.fetch(path);
@@ -1168,6 +1197,16 @@ public final class GhLunaApp extends ToolkitApp {
                     String message = infos.syncFork(operation.repo(), operation.defaultBranch());
                     yield new OperationResult(
                             operation.requestId(), RepoOperation.SYNC_FORK, true, message, Optional.empty());
+                }
+                case TRUST -> {
+                    Path clone = operation.path().orElseThrow();
+                    git.trust(clone);
+                    yield new OperationResult(
+                            operation.requestId(),
+                            RepoOperation.TRUST,
+                            true,
+                            "Trusted " + clone + ": git runs there until its own config or hooks change",
+                            Optional.empty());
                 }
                 case STAR, UNSTAR -> {
                     boolean starring = operation.operation() == RepoOperation.STAR;
