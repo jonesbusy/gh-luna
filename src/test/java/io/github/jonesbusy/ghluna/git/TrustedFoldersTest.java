@@ -84,9 +84,11 @@ class TrustedFoldersTest {
         assertEquals(
                 Path.of("/home/me/.config/gh-luna/trusted-folders"),
                 TrustedFolders.defaultFile(Map.<String, String>of()::get, "Linux", home));
+        // Absolute on every OS: on Windows "/xdg" alone has no drive and counts as relative
+        Path xdg = Path.of("/xdg").toAbsolutePath();
         assertEquals(
-                Path.of("/xdg/gh-luna/trusted-folders"),
-                TrustedFolders.defaultFile(Map.of("XDG_CONFIG_HOME", "/xdg")::get, "Linux", home));
+                xdg.resolve("gh-luna").resolve("trusted-folders"),
+                TrustedFolders.defaultFile(Map.of("XDG_CONFIG_HOME", xdg.toString())::get, "Linux", home));
         assertEquals(
                 Path.of("/home/me/.config/gh-luna/trusted-folders"),
                 TrustedFolders.defaultFile(Map.of("XDG_CONFIG_HOME", "relative")::get, "Linux", home));
