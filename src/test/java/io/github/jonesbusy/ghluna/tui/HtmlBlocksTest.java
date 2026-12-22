@@ -117,4 +117,19 @@ class HtmlBlocksTest {
     void aQuotedLineStaysInItsQuote() {
         assertEquals(List.of("│ <p>quoted</p>"), texts(CommentText.layout("> <p>quoted</p>", 40)));
     }
+
+    @Test
+    void aTableInACentredBlockIsCentredWholeAndKeepsTheBreaksInItsCells() {
+        assertEquals(
+                List.of(
+                        "          ┌───┬───┐",
+                        "          │ a │ c │",
+                        "          │ b │   │",
+                        "          ╞═══╪═══╡",
+                        "          │ d │ f │",
+                        "          │ e │   │",
+                        "          └───┴───┘"),
+                texts(CommentText.layout(
+                        "<div align=\"center\">\n\n| a<br>b | c |\n|---|---|\n| d<br>e | f |\n\n</div>", 30)));
+    }
 }

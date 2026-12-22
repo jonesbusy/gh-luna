@@ -320,8 +320,12 @@ the background.
   bar `│`, so nested blocks read as a tree. `<br>` starts a new row. `<p>` and `<div>` keep their text without their
   tags, a paragraph set apart by a blank row, and `<h1>` to `<h6>` read as headings. Their `align="center"` or
   `align="right"`, as a README's header uses it, puts each row of the block in the middle or at the right of the
-  width, which reads the same without colour; fenced code and alerts inside keep their left edge. HTML other than
-  these and images, and tables, are not laid out yet: they show as their text.
+  width, which reads the same without colour; fenced code and alerts inside keep their left edge. A table (GitHub's pipe tables) reads as a grid
+  in box-drawing borders: its header in bold above a double rule `═`, its columns aligned as its delimiter line says
+  (`:---`, `:---:`, `---:`), its cells keeping their links, code and emphasis, an escaped `\|` read as a pipe and
+  `<br>` starting a new line in its cell. A table wider than the view shrinks its widest columns first and wraps their
+  cells, with a rule between its rows; when even that does not fit, each row reads as `header: value` lines, rows apart
+  by a rule. Nothing of a cell is cut. HTML other than these and images is not laid out yet: it shows as its text.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the

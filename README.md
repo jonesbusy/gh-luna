@@ -35,7 +35,7 @@ confirm it.
   own. A commit opens under its whole message, its author, committer and co-authors, its parents, its signature, its
   checks and the pull requests that contain it; `y` copies its full hash. The overview shows the README beside the files, from the clone's disk or,
   without a clone, straight from GitHub, where you can also browse a branch's files; `R` moves the keys to it to scroll
-  it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest), `<details>` blocks and centred `<p align="center">` headers included, its fenced code and
+  it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest), `<details>` blocks, tables and centred `<p align="center">` headers included, its fenced code and
   `diff` blocks in colour, its badges as chips (a GitHub Actions one with its status) and its links a click away. Blame any file (`b` in
   the file viewer) and jump from a line to its commit. Find a file by name (`/`), cloned or not, search the text of a
   clone's files (`g`) and open the file at a match, or at a line of the local diff (Enter).
