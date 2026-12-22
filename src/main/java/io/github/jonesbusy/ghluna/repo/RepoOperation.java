@@ -27,7 +27,9 @@ public enum RepoOperation {
     /** Star the repository on GitHub for the signed-in user. */
     STAR("Star"),
     /** Remove the signed-in user's star from the repository on GitHub. */
-    UNSTAR("Unstar");
+    UNSTAR("Unstar"),
+    /** Run git in a clone whose own git configuration names a program or another work tree, now and in later runs. */
+    TRUST("Trust folder");
 
     private final String label;
 

@@ -16,8 +16,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,9 +40,15 @@ public class Git {
     /** Set on every git command, over the process's own: tests keep git away from the user's configuration. */
     private final Map<String, String> environment;
 
+    /** The folders the user trusts although their own configuration names a program or another work tree. */
+    private final TrustedFolders trusted;
+
+    /** What each folder's own configuration holds, read once per run and again by {@link #untrusted}. */
+    private final Map<Path, List<String>> inspected = new ConcurrentHashMap<>();
+
     @Inject
     public Git() {
-        this("git");
+        this("git", Map.of(), TrustedFolders.user());
     }
 
     Git(String executable) {
@@ -48,8 +56,127 @@ public class Git {
     }
 
     Git(String executable, Map<String, String> environment) {
+        this(executable, environment, TrustedFolders.none());
+    }
+
+    Git(String executable, Map<String, String> environment, TrustedFolders trusted) {
         this.executable = executable;
         this.environment = Map.copyOf(environment);
+        this.trusted = trusted;
+    }
+
+    /**
+     * What the repository's own configuration or hooks set that makes git run a program or work on another folder,
+     * read afresh; empty for a plain clone or a folder the user trusts. It only reads the configuration: until the
+     * folder is trusted, every other git command here is refused with {@link UntrustedFolderException}.
+     */
+    public List<String> untrusted(Path repository) throws IOException {
+        Path folder = realFolder(repository);
+        if (trusted.contains(folder)) {
+            return List.of();
+        }
+        List<String> found = inspect(folder);
+        inspected.put(folder, found);
+        return found;
+    }
+
+    /** Runs git in the folder from now on, in this run and the next ones, whatever its own configuration says. */
+    public void trust(Path repository) throws IOException {
+        Path folder = realFolder(repository);
+        inspected.remove(folder);
+        trusted.add(folder);
+    }
+
+    /** Refuses to run git where the repository's own configuration could run a program the user never chose. */
+    private void guard(Path directory) throws IOException {
+        Path folder = realFolder(directory);
+        if (trusted.contains(folder)) {
+            return;
+        }
+        List<String> found = inspected.get(folder);
+        if (found == null) {
+            found = inspect(folder);
+            inspected.put(folder, found);
+        }
+        if (!found.isEmpty()) {
+            throw new UntrustedFolderException(found);
+        }
+    }
+
+    private static Path realFolder(Path directory) {
+        try {
+            return directory.toRealPath();
+        } catch (IOException missing) {
+            return directory.toAbsolutePath().normalize();
+        }
+    }
+
+    /**
+     * Reads the repository's own configuration, never the user's or the system's, and its hooks. These commands run no
+     * program the configuration names: {@code config} and {@code rev-parse} start no fsmonitor, filter or ssh.
+     */
+    private List<String> inspect(Path folder) throws IOException {
+        List<String> names = new ArrayList<>(
+                LocalConfig.names(read(folder, "config", "--local", "--includes", "--name-only", "--list", "-z")));
+        if (LocalConfig.perWorktree(names)) {
+            names.addAll(LocalConfig.names(
+                    read(folder, "config", "--worktree", "--includes", "--name-only", "--list", "-z")));
+        }
+        List<String> found = new ArrayList<>(LocalConfig.risky(names));
+        List<String> places = read(folder, "rev-parse", "--show-toplevel", "--git-common-dir")
+                .lines()
+                .filter(line -> !line.isBlank())
+                .toList();
+        if (places.size() < 2) {
+            throw new IOException("Not a git work tree: " + folder);
+        }
+        // A submodule names its own folder as its work tree: only another folder is a risk
+        if (LocalConfig.movesWorkTree(found)
+                && realFolder(Path.of(places.get(0))).equals(folder)) {
+            found.removeIf(name -> name.equalsIgnoreCase("core.worktree"));
+        }
+        if (found.stream().noneMatch(name -> name.equalsIgnoreCase("core.hookspath"))) {
+            found.addAll(hooks(folder.resolve(places.get(1)).resolve("hooks")));
+        }
+        return List.copyOf(found);
+    }
+
+    /** The hooks git would run: a file in the hooks folder, not one of the samples git puts there. */
+    private static List<String> hooks(Path folder) throws IOException {
+        if (!Files.isDirectory(folder)) {
+            return List.of();
+        }
+        boolean windows =
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        try (var entries = Files.list(folder)) {
+            return entries.filter(Files::isRegularFile)
+                    .filter(hook -> !hook.getFileName().toString().endsWith(".sample"))
+                    // Git for Windows runs a hook whatever its permissions
+                    .filter(hook -> windows || Files.isExecutable(hook))
+                    .map(hook -> "hook " + hook.getFileName())
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    /** Output of a git command that only reads, run without {@link #guard}. */
+    private String read(Path folder, String... arguments) throws IOException {
+        List<String> command = new ArrayList<>(arguments.length + 1);
+        command.add(executable);
+        command.addAll(List.of(arguments));
+        Map<String, String> environment = new HashMap<>(this.environment);
+        environment.put("GIT_TERMINAL_PROMPT", "0");
+        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        Processes.Result result;
+        try {
+            result = Processes.run(command, Optional.of(folder), environment, false, TIMEOUT);
+        } catch (Processes.TimedOut late) {
+            throw new IOException("git " + arguments[0] + " did not finish in time", late);
+        }
+        if (!result.ok()) {
+            throw new IOException("Could not read the git config of " + folder);
+        }
+        return result.output();
     }
 
     /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
@@ -497,6 +624,9 @@ public class Git {
         try {
             run(repository, List.of("ls-remote", "--quiet", remote, "HEAD"), NETWORK_TIMEOUT);
             return true;
+        } catch (UntrustedFolderException unknown) {
+            // Not asked: a clone is never deleted on the guess that its remote is gone
+            return true;
         } catch (IOException unreachable) {
             return false;
         }
@@ -528,6 +658,7 @@ public class Git {
         if (text.isBlank()) {
             return new GrepMatch.Found(List.of(), false);
         }
+        guard(repository);
         List<String> command = new ArrayList<>(List.of(
                 executable,
                 "-c",
@@ -540,7 +671,7 @@ public class Git {
                 "-n",
                 "-z",
                 "-F"));
-        if (text.equals(text.toLowerCase(java.util.Locale.ROOT))) {
+        if (text.equals(text.toLowerCase(Locale.ROOT))) {
             command.add("-i");
         }
         command.addAll(List.of("-e", text, "--"));
@@ -934,7 +1065,8 @@ public class Git {
     /** The destination must not exist yet. */
     public void clone(String url, Path destination) throws IOException {
         Path parent = destination.toAbsolutePath().getParent();
-        run(
+        // No repository yet: the folder it starts in has no configuration of its own to read
+        unguarded(
                 parent,
                 List.of(
                         "clone",
@@ -954,6 +1086,12 @@ public class Git {
      * does not meet a lock this screen holds.
      */
     private List<String> run(Path directory, List<String> arguments, Duration timeout) throws IOException {
+        guard(directory);
+        return unguarded(directory, arguments, timeout);
+    }
+
+    /** Runs git without the trust check: only where no repository's own configuration applies. */
+    private List<String> unguarded(Path directory, List<String> arguments, Duration timeout) throws IOException {
         Processes.Result result = execute(directory, arguments, timeout, true);
         List<String> lines = result.lines();
         if (!result.ok()) {
@@ -968,6 +1106,7 @@ public class Git {
      * a warning cannot glue itself to a path. On a failure the command runs once more to read git's reason.
      */
     private List<String> records(Path directory, List<String> arguments) throws IOException {
+        guard(directory);
         Processes.Result result = execute(directory, arguments, TIMEOUT, false);
         if (!result.ok()) {
             run(directory, arguments, TIMEOUT);

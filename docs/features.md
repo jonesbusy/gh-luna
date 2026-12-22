@@ -239,6 +239,18 @@ the background.
 
 ## Local clones
 
+- **A folder's own git config:** `git clone` never copies a configuration, but a folder that arrived with its `.git`
+  (an archive, a shared drive) may carry one that runs a program on a fetch or a status, or points git at files outside
+  the folder. Before it fetches or reads a clone, gh-luna reads the clone's own config (`git config --local`, and the
+  per-worktree file when there is one) and its hooks folder. When it sets `core.fsmonitor`, `core.sshCommand`,
+  `core.worktree` (unless it names the folder itself, as in a submodule), `core.hooksPath`, `core.gitProxy`,
+  `core.askPass`, `core.alternateRefsCommand`, `diff.external`, `credential.*`, `filter.*`, `gpg.*`, `include.*`,
+  `includeIf.*`, `protocol.*`, `remote.*.uploadpack`, `remote.*.receivepack`, `remote.*.vcs`, `diff.*.command`,
+  `diff.*.textconv` or `merge.*.driver`, or the hooks folder holds a hook that is not a sample, no git command runs in
+  the folder: the overview names what it found and asks to trust the folder. Enter trusts it and reads it, `Esc` leaves
+  it unread and `r` asks again. The answer is remembered outside the repository (see
+  [trusted folders](configuration.md#trusted-folders)). Your own and the system's git config are used as they are.
+  Open only folders you trust: once trusted, git runs what their config names, on a fetch, a commit or a push.
 - **File navigator:** for a cloned repository, the overview shows the working tree as git lists it (tracked and
   untracked files, without `.git` and what `.gitignore` excludes). Each file that differs from the last commit, staged
   or not, carries a letter: `A` added, `U` untracked, `M` modified, `D` deleted (still listed), `R` renamed and `C` in
@@ -751,7 +763,8 @@ The full list of writes:
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote
   (`git push --delete`), or both,
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
-  inside is removed, never followed, and only a clone inside the scanned folder is deleted).
+  inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
+  trust in your own configuration folder (see [trusted folders](configuration.md#trusted-folders)).
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
   lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once
   GitHub said no tag has the name.

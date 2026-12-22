@@ -182,6 +182,19 @@ without counting it against your rate limit. Dashboard searches have no such con
 after reading it, and asks again when you start it or press `r`. The search limit is 30 requests a minute. If GitHub
 cannot answer, the saved copy stays on screen with a notice that gives the time it was saved and the reason.
 
+## Trusted folders
+
+When a clone's own git config can run a program or work on another folder (see
+[a folder's own git config](features.md#local-clones)), gh-luna asks before it runs git there. The folders you trust are
+kept, one real path per line, in a file outside every repository:
+
+- Linux: `$XDG_CONFIG_HOME/gh-luna/trusted-folders`, or `~/.config/gh-luna/trusted-folders` when `XDG_CONFIG_HOME` is
+  not set
+- macOS: `~/Library/Application Support/gh-luna/trusted-folders`
+- Windows: `%APPDATA%\gh-luna\trusted-folders`
+
+Delete a line to be asked again for that folder. A plain clone is never asked about and never written there.
+
 ## Pull request screen
 
 The pull request, its reviews, its comments, its timeline, its checks and the issues it closes are read side by side, and each tile fills in as its
