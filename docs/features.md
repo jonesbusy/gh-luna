@@ -312,8 +312,8 @@ the background.
   status bar leads with `B pull` when the branch is behind. `b` picks any local or remote branch, filtered as you
   type, to switch to and update. `w` resets the branch
   to its upstream (`git reset --hard @{upstream}`): changes to tracked files and unpushed commits are dropped,
-  untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, the reset is
-  refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
+  untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, or a path
+  under such a file or an untracked link, the reset is refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
   switch when one is in the way. `u` on a branch that is already up to date says so as information, not as an error.
 - **From a branch to a pull request:** in the branch picker (`b`), a name no branch has is offered as a new branch,
   created from the current one with your changes. `space` marks changed files in the file tree (on a folder, all of

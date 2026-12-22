@@ -16,7 +16,11 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Runs the real git against a throwaway source repository and clones of it. */
 class GitTest {
@@ -705,6 +709,128 @@ class GitTest {
         // Windows may check the file out with CRLF (core.autocrlf)
         assertEquals("theirs\n", Files.readString(clone.resolve("new.txt")).replace("\r\n", "\n"));
         assertEquals("mine\n", Files.readString(clone.resolve("notes.txt")));
+    }
+
+    /** A name git quotes in a line of output: the guard must still find it on disk. Windows refuses these names. */
+    @ParameterizedTest
+    @ValueSource(strings = {"q\"uote", "back\\slash", "tab\tname", "new\nline", "dir/q\"uote"})
+    @DisabledOnOs(OS.WINDOWS)
+    void aResetThatWouldOverwriteAnUntrackedFileWithAQuotedNameIsRefused(String name) throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.createDirectories(source.resolve(name).getParent());
+        Files.writeString(source.resolve(name), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        git.fetch(clone);
+        Files.createDirectories(clone.resolve(name).getParent());
+        Files.writeString(clone.resolve(name), "mine\n");
+
+        IOException refused = assertThrows(IOException.class, () -> git.reset(clone));
+
+        assertTrue(refused.getMessage().contains(name), refused.getMessage());
+        assertEquals("mine\n", Files.readString(clone.resolve(name)));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void anUntrackedLinkWhereTheUpstreamAddsAFolderRefusesTheReset() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.createDirectories(source.resolve("d"));
+        Files.writeString(source.resolve("d/x"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        git.fetch(clone);
+        Path elsewhere = Files.createDirectories(dir.resolve("elsewhere"));
+        Files.writeString(elsewhere.resolve("kept.txt"), "mine\n");
+        Files.createSymbolicLink(clone.resolve("d"), elsewhere);
+
+        IOException refused = assertThrows(IOException.class, () -> git.reset(clone));
+
+        assertTrue(refused.getMessage().contains("d"), refused.getMessage());
+        assertTrue(Files.isSymbolicLink(clone.resolve("d")), "the link stays");
+        assertEquals("mine\n", Files.readString(elsewhere.resolve("kept.txt")));
+        assertFalse(Files.exists(elsewhere.resolve("x")));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void anUntrackedLinkToAFolderThatHoldsTheAddedFileAlsoRefusesTheReset() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.createDirectories(source.resolve("d"));
+        Files.writeString(source.resolve("d/x"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        git.fetch(clone);
+        Path elsewhere = Files.createDirectories(dir.resolve("elsewhere"));
+        Files.writeString(elsewhere.resolve("x"), "mine\n");
+        Files.createSymbolicLink(clone.resolve("d"), elsewhere);
+
+        assertThrows(IOException.class, () -> git.reset(clone));
+        assertTrue(Files.isSymbolicLink(clone.resolve("d")));
+        assertEquals("mine\n", Files.readString(elsewhere.resolve("x")));
+    }
+
+    @Test
+    void aTrackedPathWithAPatternInItsNameIsNotTakenForAnUntrackedOne() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(source.resolve("a[b]"), "theirs\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        git.fetch(clone);
+        // "ab" is tracked here and matches the pattern "a[b]": only the literal name counts
+        Files.writeString(clone.resolve("ab"), "tracked\n");
+        run(clone, "add", "ab");
+        run(clone, "commit", "--quiet", "-m", "local");
+        Files.writeString(clone.resolve("a[b]"), "mine\n");
+
+        assertEquals(List.of("a[b]"), git.resetWouldOverwrite(clone));
+    }
+
+    /** Names git would quote in a line come back as they are on disk. Windows refuses these names. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void filesStatusAndDiffGiveNamesGitWouldQuoteAsTheyAre() throws Exception {
+        Path source = source();
+        Files.writeString(source.resolve("q\"uote"), "tracked\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "second");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        Files.writeString(clone.resolve("tab\tname"), "new\n");
+        Files.writeString(clone.resolve("new\nline"), "new\n");
+        Files.writeString(clone.resolve("back\\slash"), "new\n");
+        Files.writeString(clone.resolve("Café"), "new\n");
+        run(clone, "mv", "q\"uote", "re\"named");
+
+        assertEquals(
+                List.of("Café", "README.md", "back\\slash", "new\nline", "re\"named", "tab\tname"),
+                git.files(clone).stream().sorted().toList());
+        GitStatus status = git.status(clone);
+        assertEquals(FileChange.UNTRACKED, status.change("tab\tname").orElseThrow());
+        assertEquals(FileChange.UNTRACKED, status.change("new\nline").orElseThrow());
+        assertEquals(FileChange.UNTRACKED, status.change("back\\slash").orElseThrow());
+        assertEquals(FileChange.RENAMED, status.change("re\"named").orElseThrow());
+        assertEquals(Map.of("re\"named", "q\"uote"), status.origins());
+        assertEquals(4, status.untracked());
+        List<String> untracked = git.diff(clone).stream()
+                .map(FileDiff::path)
+                .filter(path -> !path.contains("named"))
+                .toList();
+        assertEquals(List.of("Café", "back\\slash", "new\nline", "tab\tname"), untracked);
+    }
+
+    @Test
+    void recordsSplitOnNulAndKeepLineBreaks() {
+        assertEquals(List.of("a\nb", "c\td"), Git.splitRecords("a\nb\0c\td\0"));
+        assertEquals(List.of(), Git.splitRecords(""));
     }
 
     @Test

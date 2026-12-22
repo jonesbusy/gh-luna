@@ -54,15 +54,8 @@ public class Git {
 
     /** Lists each untracked file, not its folder, with its path written as {@link #files} writes it. */
     public GitStatus status(Path repository) throws IOException {
-        GitStatus status = GitStatus.parse(run(
-                repository,
-                List.of(
-                        "-c",
-                        "core.quotePath=false",
-                        "status",
-                        "--porcelain=v2",
-                        "--branch",
-                        "--untracked-files=all")));
+        GitStatus status = GitStatus.parseRecords(
+                records(repository, List.of("status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z")));
         return status.upstream().isPresent() ? status : status.withPull(pullOf(repository, status.branch()));
     }
 
@@ -284,20 +277,9 @@ public class Git {
      * without being tracked, or that sit under a path that is such a file.
      */
     List<String> resetWouldOverwrite(Path repository) throws IOException {
-        List<String> added = run(
-                        repository,
-                        List.of(
-                                "-c",
-                                "core.quotePath=false",
-                                "diff",
-                                "--name-only",
-                                "--no-renames",
-                                "--diff-filter=A",
-                                "HEAD",
-                                "@{upstream}"))
-                .stream()
-                .filter(line -> !line.isBlank())
-                .toList();
+        List<String> added = records(
+                repository,
+                List.of("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", "@{upstream}"));
         List<String> present = new ArrayList<>();
         for (String path : added) {
             blocking(repository, path).ifPresent(found -> {
@@ -309,24 +291,29 @@ public class Git {
         if (present.isEmpty()) {
             return List.of();
         }
-        List<String> arguments = new ArrayList<>(List.of("-c", "core.quotePath=false", "ls-files", "--"));
+        // Each path is matched as written, not as a pattern
+        List<String> arguments = new ArrayList<>(List.of("--literal-pathspecs", "ls-files", "-z", "--"));
         arguments.addAll(present);
-        List<String> tracked = run(repository, arguments);
+        List<String> tracked = records(repository, arguments);
         return present.stream().filter(path -> !tracked.contains(path)).toList();
     }
 
-    /** The path on disk that stands where the upstream adds {@code path}: the path itself, or a file in its place. */
-    private static Optional<String> blocking(Path repository, String path) {
-        if (Files.exists(repository.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
-            return Optional.of(path);
-        }
+    /**
+     * The path on disk that stands where the upstream adds {@code path}: a file or a link in the place of one of its
+     * folders, else the path itself. A link to a folder counts: the reset would replace it with a folder.
+     */
+    static Optional<String> blocking(Path repository, String path) {
         int slash = path.indexOf('/');
         while (slash > 0) {
             String parent = path.substring(0, slash);
-            if (Files.isRegularFile(repository.resolve(parent), LinkOption.NOFOLLOW_LINKS)) {
+            Path onDisk = repository.resolve(parent);
+            if (Files.isSymbolicLink(onDisk) || Files.isRegularFile(onDisk, LinkOption.NOFOLLOW_LINKS)) {
                 return Optional.of(parent);
             }
             slash = path.indexOf('/', slash + 1);
+        }
+        if (Files.exists(repository.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(path);
         }
         return Optional.empty();
     }
@@ -527,11 +514,7 @@ public class Git {
 
     /** The files of the working tree, tracked or not, without the ignored ones: paths relative to the clone. */
     public List<String> files(Path repository) throws IOException {
-        return run(
-                        repository,
-                        List.of("-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"))
-                .stream()
-                .filter(line -> !line.isBlank())
+        return records(repository, List.of("ls-files", "--cached", "--others", "--exclude-standard", "-z")).stream()
                 .distinct()
                 .toList();
     }
@@ -855,12 +838,10 @@ public class Git {
                         "--no-ext-diff",
                         "--no-textconv",
                         "--find-renames"))));
-        List<String> untracked = run(
-                        repository, List.of("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"))
-                .stream()
-                .filter(line -> !line.isBlank())
-                .sorted()
-                .toList();
+        List<String> untracked =
+                records(repository, List.of("ls-files", "--others", "--exclude-standard", "-z")).stream()
+                        .sorted()
+                        .toList();
         for (String path : untracked) {
             files.add(LocalDiff.untracked(path, readable(repository, path)));
         }
@@ -973,6 +954,50 @@ public class Git {
      * does not meet a lock this screen holds.
      */
     private List<String> run(Path directory, List<String> arguments, Duration timeout) throws IOException {
+        Processes.Result result = execute(directory, arguments, timeout, true);
+        List<String> lines = result.lines();
+        if (!result.ok()) {
+            throw new IOException(lastLine(lines, "git " + name(arguments) + " failed"));
+        }
+        return lines;
+    }
+
+    /**
+     * Runs a git command given {@code -z}, and returns its output split on NUL: each path as it is, where a line would
+     * quote one that holds a quote, a backslash, a tab or a line break. The error output stays out of the records, so
+     * a warning cannot glue itself to a path. On a failure the command runs once more to read git's reason.
+     */
+    private List<String> records(Path directory, List<String> arguments) throws IOException {
+        Processes.Result result = execute(directory, arguments, TIMEOUT, false);
+        if (!result.ok()) {
+            run(directory, arguments, TIMEOUT);
+            throw new IOException("git " + name(arguments) + " failed");
+        }
+        return splitRecords(result.output());
+    }
+
+    /** The records of {@code -z} output: each one ends with a NUL. */
+    static List<String> splitRecords(String output) {
+        List<String> records = new ArrayList<>();
+        int start = 0;
+        for (int end = output.indexOf('\0'); end >= 0; end = output.indexOf('\0', start)) {
+            if (end > start) {
+                records.add(output.substring(start, end));
+            }
+            start = end + 1;
+        }
+        return records;
+    }
+
+    private static String name(List<String> arguments) {
+        return arguments.stream()
+                .filter(argument -> !argument.startsWith("-") && !argument.contains("="))
+                .findFirst()
+                .orElse("");
+    }
+
+    private Processes.Result execute(Path directory, List<String> arguments, Duration timeout, boolean mergeErrors)
+            throws IOException {
         List<String> command = new ArrayList<>(arguments.size() + 1);
         command.add(executable);
         command.addAll(arguments);
@@ -982,21 +1007,11 @@ public class Git {
         if (timeout.equals(NETWORK_TIMEOUT) && sshUnconfigured(directory)) {
             environment.put("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         }
-        String name = arguments.stream()
-                .filter(argument -> !argument.startsWith("-") && !argument.contains("="))
-                .findFirst()
-                .orElse("");
-        Processes.Result result;
         try {
-            result = Processes.run(command, Optional.of(directory), environment, true, timeout);
+            return Processes.run(command, Optional.of(directory), environment, mergeErrors, timeout);
         } catch (Processes.TimedOut late) {
-            throw new IOException("git " + name + " did not finish in time", late);
+            throw new IOException("git " + name(arguments) + " did not finish in time", late);
         }
-        List<String> lines = result.lines();
-        if (!result.ok()) {
-            throw new IOException(lastLine(lines, "git " + name + " failed"));
-        }
-        return lines;
     }
 
     /**
