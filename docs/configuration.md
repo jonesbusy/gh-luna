@@ -197,7 +197,9 @@ issue reads its timeline the same way. While a part is read again, the previous 
 
 On the overview of a clone, `e` opens the file under the cursor (or the one in the file viewer) in your editor:
 `VISUAL`, then `EDITOR`, otherwise `vi` (`notepad` on Windows). The value goes through the shell as git runs it, so it
-may carry arguments. gh-luna leaves the screen to the editor and comes back when it exits, then reads the clone again
+may carry arguments. The file name is never part of that command text: `sh` gets it as an argument, and `cmd.exe` on
+Windows reads it from the `GH_LUNA_FILE` variable, in quotes, and does not look for the editor in the clone (a
+`notepad.bat` there does not run). gh-luna leaves the screen to the editor and comes back when it exits, then reads the clone again
 for its changes. An editor that opens its own window must wait until the file is closed: `code --wait`, `subl -w`.
 
 ```sh
