@@ -302,8 +302,9 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙`
   before a bot) and age (a diff comment says "on the diff", a hidden one says why and folds its text), with its first
   lines laid out from Markdown.
-  The tile is only as tall as the conversation, and a long one scrolls with the cursor. Enter on an entry shows it in
-  full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
+  The tile is only as tall as the conversation, and a long one scrolls with the cursor. A long description takes the
+  rows the conversation leaves free, so with few or no comments it fills the tile; in a busy conversation it shows its
+  first lines, as a comment does. Enter on an entry shows it in full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
