@@ -550,6 +550,13 @@ the background.
   deleted accounts are not mentioned. Write Markdown; Enter breaks the line, `Ctrl+S` proposes the comment and a
   second Enter posts it. A comment GitHub refuses comes back with your text. Comments on the diff are answered on
   GitHub, in their thread; gh-luna never edits a comment.
+- **Mentions and references:** in the comment composer and the description editor, `@` lists the conversation's
+  participants (the newest commenters first, the author last), then the users the repository lets be assigned; `#`
+  lists the repository's 100 most recently updated issues and pull requests, open or closed, with the open ones its
+  tabs have listed. The list narrows as you type: a login, a number or words of a title, the ones that start with
+  what you typed first. `↑` `↓` choose, `Enter` or `Tab` puts the choice in, and `Esc` closes the list and keeps your
+  text. You, bots and deleted accounts are not offered, nor the item you are writing on. Each list is read once per
+  editor (`GET /repos/{repo}/assignees`, and GitHub's search, `GET /search/issues`), the first time you type its sign.
 - **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
   outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
   and Enter still reads it in full. A review's text is not hidden or deleted with `H`: do it on GitHub.

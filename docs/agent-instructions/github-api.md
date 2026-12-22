@@ -240,6 +240,8 @@
   list (with the pinned issues for the issues tab) and saved, so it shows at once. The dashboard searches read one page of 30, and `more` comes from `total_count`. The actions tab shows
   the latest 30 runs. Do not add paging to another list without asking for it. The actions and releases tabs read their lists the first time they are
   shown, not with the repository.
+- The references offered after `#` in an editor are one search, `GET /search/issues?q=repo:{repo}` sorted by update,
+  100 items, not saved (`WorkClient.references`); the mentions after `@` reuse `PullClient.assignable`.
 - Rate and abuse limits fail fast (`GitHubRateLimitHandler.FAIL`). Do not add a retry loop that blocks the UI.
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `PagedList`
   reports the saved copy first, then GitHub's answer. Repository, pull request, issue and release lists send

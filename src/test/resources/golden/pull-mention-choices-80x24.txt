@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ New comment on #42 · line 1 of 1 · Markdown                              │ │
+│ │ Thanks @d                                                                │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ───────────────────────────────────────────────────────────────────────  │ │
+╰─│ @dave  in the conversation                                               │─╯
+  │ @dan  can be assigned                                                    │
+  │ ctrl+s done, then enter to post · enter new line · esc cancel            │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  enter  pick  ↑↓  choose  ctrl+s  done  esc  close list                ✓ 13:00

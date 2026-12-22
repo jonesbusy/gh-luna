@@ -111,8 +111,13 @@ public sealed interface PullPopup {
      *
      * @param original the description GitHub has, which Ctrl+S compares the edit with
      * @param discarding whether Esc was pressed once with unsaved edits: a second Esc drops them
+     * @param completion the mentions and references offered as they are typed
      */
-    record Body(String original, TextEdit edit, boolean discarding) implements PullPopup {
+    record Body(String original, TextEdit edit, boolean discarding, Completion completion) implements PullPopup {
+
+        Body(String original, TextEdit edit, boolean discarding) {
+            this(original, edit, discarding, Completion.NONE);
+        }
 
         static Body of(String description) {
             return new Body(description, TextEdit.of(description), false);
@@ -123,11 +128,15 @@ public sealed interface PullPopup {
         }
 
         Body with(TextEdit value) {
-            return new Body(original, value, false);
+            return new Body(original, value, false, completion.edited());
         }
 
         Body askingToDiscard() {
-            return new Body(original, edit, true);
+            return new Body(original, edit, true, completion);
+        }
+
+        Body withCompletion(Completion value) {
+            return new Body(original, edit, discarding, value);
         }
 
         /** The new description, or empty when it is what GitHub has. An empty description removes it. */
@@ -142,8 +151,14 @@ public sealed interface PullPopup {
      * @param replyTo the author of the comment it replies to
      * @param start the text the composer opened with, which Esc and Ctrl+S compare the edit with
      * @param discarding whether Esc was pressed once with unsent text: a second Esc drops it
+     * @param completion the mentions and references offered as they are typed
      */
-    record Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) implements PullPopup {
+    record Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, Completion completion)
+            implements PullPopup {
+
+        Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) {
+            this(replyTo, start, edit, discarding, Completion.NONE);
+        }
 
         /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
         static final int QUOTED_LINES = 8;
@@ -189,11 +204,15 @@ public sealed interface PullPopup {
         }
 
         Compose with(TextEdit value) {
-            return new Compose(replyTo, start, value, false);
+            return new Compose(replyTo, start, value, false, completion.edited());
         }
 
         Compose askingToDiscard() {
-            return new Compose(replyTo, start, edit, true);
+            return new Compose(replyTo, start, edit, true, completion);
+        }
+
+        Compose withCompletion(Completion value) {
+            return new Compose(replyTo, start, edit, discarding, value);
         }
 
         /**
