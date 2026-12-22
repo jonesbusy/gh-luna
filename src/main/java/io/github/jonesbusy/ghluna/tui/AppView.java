@@ -4745,8 +4745,9 @@ public final class AppView {
                                 .filter(head ->
                                         RepoPlan.checkOutRefusal(open, head).isEmpty())
                                 .isPresent();
-                List<KeyMap.Hint> hints =
-                        KeyMap.withCheckOut(pullHints(pull, state.picker().login()), checkOut);
+                boolean shell = RepoPlan.shellRefusal(open, Optional.of(pull)).isEmpty();
+                List<KeyMap.Hint> hints = KeyMap.withShell(
+                        KeyMap.withCheckOut(pullHints(pull, state.picker().login()), checkOut), shell);
                 return state.home() == Screen.INBOX ? KeyMap.backToInbox(hints) : hints;
             }
             if (open.work().issue().isPresent()) {

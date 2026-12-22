@@ -74,6 +74,7 @@ import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.process.Editor;
 import io.github.jonesbusy.ghluna.process.Processes;
+import io.github.jonesbusy.ghluna.process.Shell;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.CloneRemover;
@@ -142,6 +143,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final DoctorClient doctor;
     private final AppView view;
     private final Editor editor = Editor.system();
+    private final Shell shell = Shell.system();
 
     private static final String JLINE_PROVIDER = "org.jline.terminal.provider";
 
@@ -151,10 +153,14 @@ public final class GhLunaApp extends ToolkitApp {
     /** The real path of the file handed to the editor, checked to stay inside the clone. */
     private volatile Path editingFile;
 
-    /** Results that came back while the editor had the terminal, run once the screen is back. */
+    /** The clone the user's shell runs in: set before the screen stops, cleared once it is back. */
+    private volatile AppModel.Effect.OpenShell shelling;
+
+    /** Results that came back while the editor or the shell had the terminal, run once the screen is back. */
     private final Queue<Runnable> held = new ConcurrentLinkedQueue<>();
 
     private Optional<String> editorFailure = Optional.empty();
+    private Optional<String> shellFailure = Optional.empty();
     private boolean started;
 
     public GhLunaApp(
@@ -210,11 +216,11 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * Hands a result to the render thread. While the editor has the terminal, it waits for the screen to come back. A
-     * call still running when the app quits finds no runner: it is dropped.
+     * Hands a result to the render thread. While the editor or the shell has the terminal, it waits for the screen to
+     * come back. A call still running when the app quits finds no runner: it is dropped.
      */
     private void post(Runnable action) {
-        if (editing != null) {
+        if (editing != null || shelling != null) {
             held.add(action);
             return;
         }
@@ -226,7 +232,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     /**
      * Runs the screen. TamboUI cannot lend its terminal to another program while it reads the keys, so the screen stops
-     * for the editor and starts again on the same model once the editor exits.
+     * for the editor or the shell and starts again on the same model once it exits.
      */
     @Override
     public void run() throws Exception {
@@ -238,10 +244,14 @@ public final class GhLunaApp extends ToolkitApp {
         while (true) {
             super.run();
             AppModel.Effect.EditFile edit = editing;
-            if (edit == null) {
+            AppModel.Effect.OpenShell opened = shelling;
+            if (edit != null) {
+                editorFailure = editor.edit(editingFile, edit.checkout());
+            } else if (opened != null) {
+                shellFailure = shell.open(opened.checkout(), System.out);
+            } else {
                 return;
             }
-            editorFailure = editor.edit(editingFile, edit.checkout());
         }
     }
 
@@ -255,11 +265,17 @@ public final class GhLunaApp extends ToolkitApp {
             return;
         }
         AppModel.Effect.EditFile edit = editing;
+        AppModel.Effect.OpenShell opened = shelling;
         editing = null;
+        shelling = null;
         for (Runnable action = held.poll(); action != null; action = held.poll()) {
             runner().runOnRenderThread(action);
         }
-        run(model.onEdited(edit.checkout(), edit.path(), editorFailure));
+        if (edit != null) {
+            run(model.onEdited(edit.checkout(), edit.path(), editorFailure));
+        } else if (opened != null) {
+            run(model.onShellExited(opened.checkout(), shellFailure));
+        }
     }
 
     @Override
@@ -546,6 +562,10 @@ public final class GhLunaApp extends ToolkitApp {
                     return;
                 }
                 editing = edit;
+                quit();
+            }
+            case AppModel.Effect.OpenShell open -> {
+                shelling = open;
                 quit();
             }
             case AppModel.Effect.CommitChanges commit ->

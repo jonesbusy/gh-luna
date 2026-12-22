@@ -52,6 +52,8 @@ public sealed interface Action {
         /** Ctrl+P: in the comment composer, switches between the Markdown source and the laid-out comment. */
         PREVIEW,
         EDIT_TITLE,
+        /** $: a shell in the clone, on the overview or on a pull request checked out in it. */
+        SHELL,
         EDIT_LABELS,
         /** L: on the overview, the commits of the default branch; elsewhere, as l. */
         HISTORY,

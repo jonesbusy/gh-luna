@@ -70,6 +70,7 @@ class RepoPlanTest {
         RepoPlan plan = RepoPlan.of(cloned(onMain(2, 3, 0, 0)));
         assertFalse(plan.update().isPresent());
         assertTrue(plan.blocked().orElseThrow().contains("diverged"));
+        assertTrue(plan.blocked().orElseThrow().endsWith("resolve it in a terminal, press $ to open a shell here"));
     }
 
     @Test

@@ -229,6 +229,7 @@
   There is no "next step" tile: the screens do not list their keys in the body.
 - `e` on a clone's file returns `Effect.EditFile`. TamboUI cannot lend the terminal, so `GhLunaApp.run` stops the
   screen, runs `Editor` (`process`), and starts a new screen on the same model, which `AppModel.onEdited` refreshes.
+  `$` works the same way: `Effect.OpenShell`, then `Shell` (`process`), then `AppModel.onShellExited`.
   Results that arrive meanwhile wait in `GhLunaApp.held`. On the JVM, `GhLunaApp` makes JLine use its exec terminal
   (the native image has no other): JLine's FFM terminal leaves a thread reading the keys that takes the editor's first one.
 - The status bar lists the keys that work on the current screen, most relevant first. On the overview of a clone,

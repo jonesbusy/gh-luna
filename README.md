@@ -27,7 +27,8 @@ confirm it.
 - **Notifications:** `W` watches a repository as GitHub's watch menu does (participating and @mentions, all activity,
   or ignore), and subscribes to a pull request or an issue, or unsubscribes from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
-  fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
+  fork and sync, with a file viewer that hands a file to your editor (`e`), the diff of your local changes (`v`), and
+  your shell in the clone (`$`), to resolve there what gh-luna leaves to git.
   Read the commit history of any branch on GitHub (`L`, then `b` to pick the branch, with how far each is ahead of and
   behind the default branch), cloned or not, and compare two branches or tags there (`c`): the commits one has that the
   other lacks, and the diff of the whole range. The history counts each commit's comments; its diff shows them, each

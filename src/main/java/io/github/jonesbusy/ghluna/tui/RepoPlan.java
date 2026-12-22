@@ -327,6 +327,36 @@ public record RepoPlan(
                         "No remote of the clone is " + pull.repo().fullName() + ": " + name + " cannot be fetched");
     }
 
+    /** Whether the clone has {@code pull} checked out now, on the branch s would check it out on. */
+    public static boolean checkedOut(AppState.OpenRepo open, PullRequest pull) {
+        return open.git()
+                .filter(git -> !git.detached())
+                .filter(git -> checkOut(open, pull)
+                        .filter(target -> target.local().equals(git.branch()))
+                        .isPresent())
+                .isPresent();
+    }
+
+    /**
+     * Why $ cannot open a shell now, in words: empty when it can. On the overview it needs a clone; on a pull request,
+     * one that has it checked out.
+     */
+    public static Optional<String> shellRefusal(AppState.OpenRepo open, Optional<PullScreen> pull) {
+        if (open.path().isEmpty()) {
+            return Optional.of("Not cloned: there is no folder to open a shell in");
+        }
+        if (pull.isEmpty()) {
+            return Optional.empty();
+        }
+        String name = "#" + pull.get().number();
+        if (pull.get().head().isEmpty() || open.git().isEmpty()) {
+            return Optional.of("Reading " + name);
+        }
+        return checkedOut(open, pull.get().head().get())
+                ? Optional.empty()
+                : Optional.of(name + " is not checked out in the clone: s checks it out");
+    }
+
     /** What s will do, for its confirmation. */
     public static String checkOutWords(AppState.OpenRepo open, PullRequest pull) {
         PullCheckout target = checkOut(open, pull).orElseThrow();
@@ -626,7 +656,7 @@ public record RepoPlan(
                     Optional.empty(),
                     sync,
                     Optional.of(branch + " has diverged from " + upstream + " (" + git.ahead() + " ahead, "
-                            + git.behind() + " behind): resolve it in a terminal"));
+                            + git.behind() + " behind): resolve it in a terminal, press $ to open a shell here"));
         }
         if (git.behind() > 0) {
             return new RepoPlan(

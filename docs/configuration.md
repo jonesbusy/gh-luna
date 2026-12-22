@@ -226,6 +226,18 @@ for its changes. An editor that opens its own window must wait until the file is
 EDITOR="code --wait" gh-luna
 ```
 
+## Shell
+
+On the overview of a clone, or on a pull request the clone has checked out, `$` opens your shell in the clone's
+folder: `SHELL`, otherwise `sh`. On Windows it is `COMSPEC` when it is an absolute path, otherwise `cmd.exe` from
+`%SystemRoot%\System32`, never a program found in the clone. gh-luna prints `gh-luna: type exit to come back`, leaves
+the screen to the shell, and comes back when it exits, then reads the clone again. The shell gets `GH_LUNA_SHELL=1`,
+so a prompt can show it, for example in `~/.bashrc`:
+
+```sh
+[ -n "$GH_LUNA_SHELL" ] && PS1="(gh-luna) $PS1"
+```
+
 ## Requirements
 
 - Java 25 for the runner JAR. The native executable has no dependencies.

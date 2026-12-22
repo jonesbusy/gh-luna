@@ -682,6 +682,12 @@ public final class AppModel {
         record EditFile(Path checkout, String path) implements Effect {}
 
         /**
+         * Hands the terminal to the user's shell in the clone at {@code checkout}, then reports back through
+         * {@link #onShellExited}. gh-luna writes nothing itself: what the user runs there is theirs.
+         */
+        record OpenShell(Path checkout) implements Effect {}
+
+        /**
          * Forks {@code repo} into {@code target}, the user or one of their organisations, after the user confirmed it.
          * Reported through {@link #onRepoActionDone}.
          */
@@ -1508,6 +1514,7 @@ public final class AppModel {
             case BACKSPACE -> backspace();
             case DELETE, SAVE, PREVIEW -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
+            case SHELL -> openShell();
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
             case REVIEWERS -> openReviewers();
@@ -1860,7 +1867,8 @@ public final class AppModel {
             updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
-        Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.UPDATE_BRANCH);
+        Optional<String> refusal =
+                PullPlan.refusal(pull.detail(), PullOperation.UPDATE_BRANCH).map(this::withShell);
         if (refusal.isPresent()) {
             String reason = refusal.get();
             updatePull(current -> current.withNote(Optional.of(new Note(false, reason))));
@@ -9877,6 +9885,54 @@ public final class AppModel {
         return effects.isEmpty() ? Effect.NONE : new Effect.Batch(effects);
     }
 
+    /**
+     * The key $: the user's shell in the clone, from the overview or from a pull request checked out in it. Anywhere
+     * else in the repository, the note says why not.
+     */
+    private Effect openShell() {
+        boolean overview = onOverview() && !state.helpVisible();
+        if (!overview && !(popupAllowed() && pullOpen())) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        Optional<PullScreen> pull = overview ? Optional.empty() : open.work().pull();
+        Optional<String> refusal = RepoPlan.shellRefusal(open, pull);
+        if (refusal.isPresent()) {
+            Note note = new Note(false, refusal.get());
+            if (pull.isPresent()) {
+                updatePull(current -> current.withNote(Optional.of(note)));
+            } else {
+                setOpen(open.withNote(Optional.of(note)));
+            }
+            return Effect.NONE;
+        }
+        return new Effect.OpenShell(open.path().orElseThrow());
+    }
+
+    /**
+     * Back from the shell: the clone is read again for what the user changed there, as after the editor. A shell that
+     * could not start is reported.
+     */
+    public Effect onShellExited(Path checkout, Optional<String> failure) {
+        OpenRepo open = state.open();
+        if (state.screen() != Screen.REPOSITORY
+                || open == null
+                || !open.path().filter(checkout::equals).isPresent()) {
+            return Effect.NONE;
+        }
+        if (failure.isPresent()) {
+            Note note = new Note(false, failure.get());
+            if (open.work().pull().isPresent()) {
+                updatePull(current -> current.withNote(Optional.of(note)));
+            } else {
+                setOpen(open.withNote(Optional.of(note)));
+            }
+            return Effect.NONE;
+        }
+        // A read still running started before the shell: this one replaces it
+        return isBusy(state.open()) ? Effect.NONE : reloadRepo();
+    }
+
     /** Columns ← and → shift a file sideways. */
     private static final int SHIFT = 8;
 
@@ -10187,7 +10243,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         Optional<PullDetail> detail = open.work().pull().get().detail();
-        Optional<String> refusal = PullPlan.mergeRefusal(detail);
+        Optional<String> refusal = PullPlan.mergeRefusal(detail).map(this::withShell);
         if (refusal.isPresent()) {
             updatePull(
                     pull -> pull.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
@@ -10264,10 +10320,32 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /**
+     * A refusal for conflicts on the open pull request, with the way to resolve them when the clone has it checked
+     * out: $ opens a shell there. Any other refusal stays as it is.
+     */
+    private String withShell(String refusal) {
+        OpenRepo open = state.open();
+        boolean conflicts = open.work()
+                .pull()
+                .flatMap(PullScreen::detail)
+                .filter(detail -> PullPlan.conflicts(detail.pull()))
+                .isPresent();
+        boolean here = open.work()
+                .pull()
+                .flatMap(PullScreen::head)
+                .filter(head -> RepoPlan.checkedOut(open, head))
+                .isPresent();
+        return conflicts && here && refusal.endsWith("resolve the conflicts first")
+                ? refusal + ", press $ to open a shell here"
+                : refusal;
+    }
+
     /** Why {@code operation} must wait on the open pull request: a check-out depends on the clone too. */
     private Optional<String> pullRefusal(OpenRepo open, PullOperation operation) {
         PullScreen pull = open.work().pull().orElseThrow();
         return PullPlan.refusal(pull.detail(), operation, state.picker().login())
+                .map(this::withShell)
                 .or(() -> operation == PullOperation.CHECK_OUT
                         ? RepoPlan.checkOutRefusal(open, pull.head().orElseThrow())
                         : Optional.empty());

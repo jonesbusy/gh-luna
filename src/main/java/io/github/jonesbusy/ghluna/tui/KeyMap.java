@@ -804,6 +804,17 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /** $ before o on a pull request the clone has checked out: $ opens a shell there. */
+    public static List<Hint> withShell(List<Hint> hints, boolean shell) {
+        if (!shell) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        int browser = next.stream().map(Hint::key).toList().indexOf("o");
+        next.add(browser < 0 ? next.size() : browser, new Hint("$", "shell"));
+        return List.copyOf(next);
+    }
+
     /** O after o, wherever o opens a link and the bar does not offer O already: O copies the link o opens. */
     public static List<Hint> withCopyLink(List<Hint> hints) {
         List<String> keys = hints.stream().map(Hint::key).toList();
@@ -1132,6 +1143,7 @@ public final class KeyMap {
             hints.add(new Hint("/", "find file"));
             hints.add(new Hint("g", "search"));
             hints.add(new Hint("e", "edit"));
+            hints.add(new Hint("$", "shell"));
             hints.add(new Hint("v", "diff"));
             hints.add(new Hint("←→", "fold"));
         }
@@ -1585,6 +1597,7 @@ public final class KeyMap {
                     List.of(
                             new Hint("/ g", "Overview: find a file; search text in a clone"),
                             new Hint("-", "Overview: close every folder of the tree"),
+                            new Hint("$", "A shell in the clone, or the PR checked out"),
                             new Hint("enter", "Diff of a clone: show the file at the line"))),
             new HelpSection(
                     "Pull requests and issues",
@@ -1870,6 +1883,9 @@ public final class KeyMap {
         }
         if (event.isChar('e') || event.isChar('E')) {
             return Command.EDIT_TITLE;
+        }
+        if (event.isChar('$')) {
+            return Command.SHELL;
         }
         // l edits the topics on the overview, and the labels elsewhere: the model tells them apart
         if (event.isChar('l')) {

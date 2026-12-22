@@ -21,6 +21,7 @@ class KeyMapTest {
         assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('q'), KeyMap.Mode.BROWSE));
         assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.REFRESH, KeyMap.actionFor(KeyEvent.ofChar('r'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.SHELL, KeyMap.actionFor(KeyEvent.ofChar('$'), KeyMap.Mode.BROWSE));
         assertEquals(Command.TOGGLE_HELP, KeyMap.actionFor(KeyEvent.ofChar('?'), KeyMap.Mode.BROWSE));
         assertEquals(Command.DOCTOR, KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('!'), KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.FILTER));

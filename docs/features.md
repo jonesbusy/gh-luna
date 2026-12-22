@@ -270,6 +270,13 @@ the background.
   as a pull request's diff; it opens at the file under the cursor when that file changed. Nothing is staged. Enter on a
   line of that diff shows the file as it is on disk at that line (a removed line, at the line that took its place), and
   `Esc` comes back to the diff where it was.
+- **Shell in the clone:** `$` on the overview of a clone, or on a pull request the clone has checked out (see
+  [Check out in the clone](#pull-requests)), leaves the screen to your shell (`SHELL`, otherwise `sh`; `COMSPEC` on
+  Windows, otherwise `cmd.exe`) in the clone's folder, after one line: `gh-luna: type exit to come back`. The shell
+  gets `GH_LUNA_SHELL=1`, so a prompt can show that gh-luna waits behind it. When it exits, gh-luna comes back and
+  reads the clone again, as after `e`. A message that asks to resolve something in a terminal, a diverged branch or a
+  pull request that conflicts with its base, says `press $ to open a shell here` where `$` works. On a pull request
+  the clone has not checked out, `$` says that `s` checks it out.
 - **Find a file:** `/` on the overview, cloned or not, lists the tree's files and filters them as you type: the letters
   typed must appear in the path in that order, ignoring case (`apv` finds `AppView.java`). A match in the file's own
   name comes first, then a run of letters before scattered ones, then the shorter path; the letters that matched are in
@@ -519,7 +526,7 @@ the background.
   rather than change the pull request: create a branch from it with `b` to push your work. As for a branch switch, no
   tracked file may be changed, and git refuses when an untracked file is in the way. A local branch of the same name
   that tracks something else, or that gh-luna did not make, is left alone. The status bar offers `s` where the clone can
-  do it now.
+  do it now. Once checked out, `$` opens your shell in the clone, to resolve a conflict with git, say.
 - **Update the branch:** `b` brings the latest base branch into the pull request's branch, as GitHub's *Update
   branch* button does, with a merge commit or by rebasing its commits. The status bar offers it where branch protection
   asks for an up-to-date branch, but `b` works on any open pull request without conflicts. A rebase gives the commits
@@ -827,4 +834,4 @@ The full list of writes:
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.
 
-It never edits another person's comment, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
+It never edits another person's comment, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna. `$` opens your own shell in a clone: what you run there is up to you, not gh-luna.
