@@ -28,9 +28,10 @@
 
 ## Errors
 
-- Map HTTP errors in one place: `GitHubConnection.failure` for the client library, `GitHubHttp` for REST calls. A 401 becomes `RejectedTokenException`. Other errors
-  become an `IOException` that names the status and the URL without its query string.
-- Report rate limits as errors. Do not wait for them. This is set in `GitHubConnection.open`.
+- Map HTTP errors in one place: `GitHubHttp`. A 401 becomes `RejectedTokenException`. Other errors become an
+  `IOException` with GitHub's own message (`GitHubHttp.failure`), or with the status and the path without its query
+  string when GitHub gave none or the bare message is too vague (`GitHubHttp.listFailure`).
+- Report rate limits as errors. Do not wait for them, and do not retry: `GitHubHttp` does neither.
 - Strip a secret from any message that a library builds. The code already does this in `AccountLookup` and
   `RepoLister`: follow that pattern.
 

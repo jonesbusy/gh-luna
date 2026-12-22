@@ -9,6 +9,9 @@
   listed in `quarkus.native.resources.includes`. The app starts in the native image only with those entries.
 - On Windows, `native-image.cmd` passes arguments through a `cmd.exe` loop. Keep the `--exclude-config` regexes free of
   `|`, `()`, `*` and `?`, and use one `--exclude-config` per directory.
+- `quarkus.ssl.native=true` stays on: no extension asks for SSL support any more, and without it the executable
+  cannot reach `api.github.com`. The tests use no network, so the native CI job runs `whoami` with an invalid token:
+  "GitHub rejected the token" proves the HTTPS call worked.
 - Verify a native change with `./mvnw verify -Dnative`. The CI pseudo-terminal step catches a backend that fails to
   load, so look at that step's log too.
 

@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * The REST calls the GitHub client library does not make well: one place builds the request, maps a 401 to {@link
+ * Every call to GitHub, REST and GraphQL: one place builds the request, sets its timeout, maps a 401 to {@link
  * ViewerClient.RejectedTokenException}, and keeps GitHub's own {@code message} in an error.
  */
 final class GitHubHttp {

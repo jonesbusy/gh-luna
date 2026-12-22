@@ -32,8 +32,8 @@ import java.util.function.Supplier;
 /**
  * Read-only lists of pull requests and issues: one repository at a time, or the signed-in user's own work. A
  * repository's list is read page by page: {@link #FIRST_PAGES} when it opens, reported as they arrive, then {@link
- * #MORE_PAGES} more each time the user nears its end, up to {@link #LAST_PAGE}. A dashboard search is one request. The
- * GitHub client library refetches every pull request to read its draft flag, so the JSON is read directly.
+ * #MORE_PAGES} more each time the user nears its end, up to {@link #LAST_PAGE}. A dashboard search is one request. Each
+ * entry is read from the list's own JSON, draft flag included: no pull request is read again on its own.
  *
  * <p>Every page is saved by {@link ListCache}. A saved list is reported first, then GitHub's answer replaces it. The
  * pull request and issue lists send each page's saved ETag, so an unchanged list costs no rate limit. The search has no
