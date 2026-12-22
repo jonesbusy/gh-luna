@@ -1,21 +1,21 @@
  ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
-╭ Your pull requests 3 · by number ────────────────────────────────────────────╮
+╭ Your pull requests 3 · by newest ────────────────────────────────────────────╮
 │   ● #43    Change 43                       octocat   octocat/gh-luna      3h │
 │ › ● #42    Change 42           enhancement octocat   octocat/gh-luna      3h │
 │   ● #5     Change 5                        octocat   octocat/dotfiles     3h │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Review requested 0 ──────────────────────────────────────────────────────────╮
-│ None              ╭ Sort by ─────────────────────────────╮                   │
-╰───────────────────│  recently updated (default)          │───────────────────╯
-╭ Assigned to you 4 │  least recently updated              │───────────────────╮
-│   ● #7     Problem│  number ✓                            │at/dotfiles     1d │
-│   ● #8     Problem│› title                               │at/gh-luna      1d │
-│   ● #9     Problem│  author                              │at/gh-luna      1d │
+╰───────────────────╭ Sort by ─────────────────────────────╮───────────────────╯
+╭ Review requested 0│  recently updated (default)          │───────────────────╮
+│ None              │  least recently updated              │                   │
+╰───────────────────│  newest ✓                            │───────────────────╯
+╭ Assigned to you 4 │› oldest                              │───────────────────╮
+│   ● #7     Problem│  title                               │at/dotfiles     1d │
+│   ● #8     Problem│  author                              │at/gh-luna      1d │
+│   ● #9     Problem│  assignee                            │at/gh-luna      1d │
 │   … 1 more        │  labels                              │                   │
-╰───────────────────│  repository                          │───────────────────╯
-╭ Reviewed by you 1 │enter sort · esc close                │───────────────────╮
-│   ● #100   Change ╰──────────────────────────────────────╯at/dotfiles     3h │
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰───────────────────│  ready for review                    │───────────────────╯
+╭ Reviewed by you 1 │  repository                          │───────────────────╮
+│   ● #100   Change │enter sort · esc close                │at/dotfiles     3h │
+╰───────────────────╰──────────────────────────────────────╯───────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
 │ #42  Change 42  enhancement                                                  │
 │ open · pull request · octocat/gh-luna · by octocat · 3h ago                  │

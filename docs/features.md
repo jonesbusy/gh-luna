@@ -76,7 +76,7 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   keyword, so a repository of any owner can be found by name, its forks included, and opened on its repository screens
   without cloning it (see [Repositories of any owner](configuration.md#repositories-of-any-owner)).
 - **Filter and sort every list:** `/` filters with GitHub-style qualifiers (`label:bug -is:draft`), and `S` sorts by
-  date, number, title, author, labels, repository or last push. See
+  last update, age, title, author, assignee, labels, draft or ready for review, repository or last push. See
   [Filtering and sorting](configuration.md#filtering-and-sorting).
 - **Watch:** `W` on any repository tab opens the watch popup with GitHub's three states, the one you have marked `●`:
   *Participating and @mentions* (GitHub's default), *All Activity* and *Ignore*. It reads how you watch the repository

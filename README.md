@@ -66,10 +66,10 @@ confirm it.
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On
   the repository list, a change that is hard to take back waits until you type what it does (`delete 3 forks`).
-- **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort. On a repository with more
-  pull requests or issues than gh-luna has read, `Enter` asks GitHub's search for the same keyword. On the repository
-  list, `Enter` searches every repository on GitHub, so `opencode` finds the original and its forks, which open without
-  a clone.
+- **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort, for example ready for
+  review first. On a repository with more pull requests or issues than gh-luna has read, `Enter` asks GitHub's search
+  for the same keyword. On the repository list, `Enter` searches every repository on GitHub, so `opencode` finds the
+  original and its forks, which open without a clone.
 - **Works offline:** lists are cached on disk and shown instantly, and the `local` scope needs no token at all.
 - **Fits your terminal:** native binaries for Linux, macOS and Windows, mouse support (`V` hands the mouse back to the
   terminal to copy text), six themes, and `NO_COLOR`.

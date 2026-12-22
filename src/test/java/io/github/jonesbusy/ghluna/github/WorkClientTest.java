@@ -175,6 +175,7 @@ class WorkClientTest {
                  "assignees":[{"login":"alice"},{"login":"bob"}],
                  "head":{"ref":"feat/%1$d","sha":"abc","label":"octocat:feat/%1$d"},
                  "base":{"ref":"main","sha":"def"},
+                 "created_at":"2026-11-30T10:00:00Z",
                  "updated_at":"2026-12-12T10:00:00Z","merged_at":%5$s}""".formatted(
                         number,
                         title,
@@ -218,6 +219,7 @@ class WorkClientTest {
         assertEquals(List.of("alice", "bob"), draft.assignees());
         assertEquals("https://github.com/octocat/gh-luna/pull/42", draft.url());
         assertEquals(GH_LUNA, draft.repo());
+        assertEquals(Instant.parse("2026-11-30T10:00:00Z"), draft.createdAt());
         assertEquals(WorkItem.State.MERGED, items.get(1).state());
     }
 
@@ -602,7 +604,7 @@ class WorkClientTest {
         bodies.put("/graphql", """
                 {"data":{"repository":{"pinnedIssues":{"nodes":[
                   {"issue":{"number":9,"title":"Dependency Dashboard","state":"OPEN",
-                    "updatedAt":"2026-12-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/9",
+                    "createdAt":"2024-05-01T09:00:00Z","updatedAt":"2026-12-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/9",
                     "author":{"login":"renovate"},"labels":{"nodes":[{"name":"deps","color":"0366d6"}]},
                     "assignees":{"nodes":[{"login":"carol"}]}}},
                   {"issue":{"number":3,"title":"Roadmap","state":"OPEN",
@@ -624,6 +626,13 @@ class WorkClientTest {
         assertEquals("ghost", last(reports).items().get(1).author());
         assertEquals(Map.of("deps", 0x0366d6), last(reports).items().get(0).labelColors());
         assertEquals(List.of("carol"), last(reports).items().get(0).assignees());
+        assertEquals(
+                Instant.parse("2024-05-01T09:00:00Z"),
+                last(reports).items().get(0).createdAt());
+        // An issue listed without its creation counts its last update
+        assertEquals(
+                last(reports).items().get(2).updatedAt(),
+                last(reports).items().get(2).createdAt());
 
         // A second open shows the saved pinned issues at once, before GitHub answers
         List<WorkClient.Listed> again = new ArrayList<>();

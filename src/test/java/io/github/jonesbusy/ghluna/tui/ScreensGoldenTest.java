@@ -157,7 +157,7 @@ class ScreensGoldenTest {
     }
 
     @Test
-    void dashboardSortedByNumberWithAQualifiedFilter() throws IOException {
+    void dashboardSortedByNewestWithAQualifiedFilter() throws IOException {
         AppModel model = dashboard();
         model.update(Command.SORT);
         model.update(Command.MOVE_DOWN);

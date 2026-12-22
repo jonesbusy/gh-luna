@@ -63,7 +63,7 @@ class SortingTest {
                 new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = find(model.start(), Effect.LoadDashboard.class).requestId();
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(ITEMS));
-        sort(model, 3);
+        sort(model, 4);
 
         model.update(Command.SORT);
         AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
@@ -99,7 +99,7 @@ class SortingTest {
         assertEquals(
                 9, model.state().dashboard().selected().orElseThrow().item().number());
 
-        sort(model, 2);
+        sort(model, 3);
         assertEquals(ListSort.TITLE, model.state().dashboard().filter(mine).sort());
         assertEquals(List.of(9, 5, 7), numbers(model.state().dashboard().rows(mine)));
         assertEquals(
@@ -120,25 +120,46 @@ class SortingTest {
         model.update(Command.TAB_PULLS);
 
         model.update(Command.SORT);
-        // Six orders, not seven: the cursor stops on the last, labels
+        // Every order but the repository: the cursor stops on the last, ready for review
         for (int press = 0; press < ListSort.values().length + 2; press++) {
             model.update(Command.MOVE_DOWN);
         }
         AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
         assertEquals(ListSort.values().length - 1, menu.options().size());
-        assertEquals("labels", menu.options().get(menu.cursor()));
+        assertEquals("ready for review", menu.options().get(menu.cursor()));
         model.update(Command.OPEN);
         assertEquals(
-                ListSort.LABELS, model.state().open().work().pulls().filter().sort());
-        // The popup opens on labels: four up is least recently updated. Sorting survives a refresh
+                ListSort.READY, model.state().open().work().pulls().filter().sort());
+        // The popup opens on ready for review: seven up is least recently updated. Sorting survives a refresh
         model.update(Command.SORT);
-        for (int press = 0; press < 4; press++) {
+        for (int press = 0; press < 7; press++) {
             model.update(Command.MOVE_UP);
         }
         model.update(Command.OPEN);
         model.onPulls(model.state().open().requestId(), new Items.Ready(ITEMS));
         assertEquals(
                 ListSort.STALEST, model.state().open().work().pulls().filter().sort());
+    }
+
+    @Test
+    void theIssuesTabLeavesOutTheDraftOrder() {
+        AppModel model =
+                new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.of(LUNA), false), TestClock.FIXED);
+        model.start();
+        model.onIssues(model.state().open().requestId(), new Items.Ready(ITEMS));
+        model.update(Command.TAB_ISSUES);
+
+        model.update(Command.SORT);
+        for (int press = 0; press < ListSort.values().length + 2; press++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
+        assertEquals(ListSort.choices(false, false).size(), menu.options().size());
+        assertTrue(!menu.options().contains("ready for review"));
+        assertEquals("labels", menu.options().get(menu.cursor()));
+        model.update(Command.OPEN);
+        assertEquals(
+                ListSort.LABELS, model.state().open().work().issues().filter().sort());
     }
 
     @Test
