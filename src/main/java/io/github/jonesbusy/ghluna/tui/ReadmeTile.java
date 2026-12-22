@@ -38,7 +38,10 @@ public record ReadmeTile(
     ReadmeTile withReadme(Optional<ContentClient.Readme> value, CommentText.Links base) {
         boolean same = value.map(ContentClient.Readme::path).equals(readme.map(ContentClient.Readme::path));
         CommentText.Links next = new CommentText.Links(
-                base.root(), value.map(ContentClient.Readme::path).orElse(""), same ? links.badges() : Map.of());
+                base.root(),
+                value.map(ContentClient.Readme::path).orElse(""),
+                same ? links.badges() : Map.of(),
+                base.repo());
         // The focus goes back to the files when there is nothing left to scroll
         return new ReadmeTile(true, value, Optional.empty(), same ? scroll : 0, focused && value.isPresent(), next);
     }

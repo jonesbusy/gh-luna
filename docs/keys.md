@@ -141,7 +141,9 @@ browser either: `o` does.
   scope (see [Repositories of any owner](configuration.md#repositories-of-any-owner)). `Enter` again opens the
   repository under the cursor, without cloning it.
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
-  `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes).
+  `Home` `End` scroll; `R` replies, `c` comments, `H` hides or deletes, `+` reacts; `Esc` or `Enter` closes). `Tab`
+  and `Shift+Tab` choose a link or a reference such as `#12` in the text: `o` opens it in the browser, `O` copies it,
+  and `Enter` opens an issue or a pull request of this repository in gh-luna (`Esc` comes back).
 - **Commit history (`L`):** show the diff of the commit under the cursor (`Esc` goes back to the commits).
 - **Branches on GitHub (`b`):** list the commits of the branch under the cursor, or of the full name typed (`Esc`
   clears the filter, then goes back).
@@ -173,7 +175,7 @@ browser either: `o` does.
 | --- | --- |
 | Click a tab | Switch to it, as `Tab` or `1` to `5` would |
 | Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal |
-| Click a link | Open it in your browser, as `o` would |
+| Click a link | Open it in your browser, as `o` would. On a pull request or an issue, a reference to an issue or a pull request of the same repository (`#12`, `GH-12`, or a link to it) opens it in gh-luna instead, as `J` does; `Esc` comes back |
 | Wheel | Move the selection, as `↑` `↓` would. Over the README tile of the overview, scroll the README |
 
 Clicks do nothing while the help or a dialog is open. Terminals without mouse reporting send no mouse events, and the

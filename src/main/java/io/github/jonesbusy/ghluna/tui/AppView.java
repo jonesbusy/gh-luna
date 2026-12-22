@@ -83,7 +83,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -227,7 +226,7 @@ public final class AppView {
             return stack(screen, sortDialog(state.sortMenu().get(), height));
         }
         if (state.reader().isPresent()) {
-            return stack(screen, readerDialog(state.reader().get(), width, height, now));
+            return stack(screen, readerDialog(state.reader().get(), state.open().textLinks(), width, height, now));
         }
         if (state.detailPopup().isPresent()) {
             DetailScreen detail = state.open().work().detail().orElseThrow();
@@ -266,7 +265,8 @@ public final class AppView {
                         case RepoPopup.RerunJob rerun -> rerunJobDialog(rerun, width);
                         case RepoPopup.Watch watch ->
                             watchDialog(watch, state.open().repo(), width);
-                        case RepoPopup.ReleasePage page -> releaseDialog(page, width, height, now);
+                        case RepoPopup.ReleasePage page ->
+                            releaseDialog(page, state.open().textLinks(), width, height, now);
                     });
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
@@ -873,7 +873,7 @@ public final class AppView {
             return pullScreen(open, work.pull().get(), login, bodyRows, inner, now);
         }
         if (work.issue().isPresent()) {
-            return issueScreen(work.issue().get(), login, bodyRows, inner, now);
+            return issueScreen(open, work.issue().get(), login, bodyRows, inner, now);
         }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, login, width, bodyRows);
@@ -1622,12 +1622,13 @@ public final class AppView {
      * A release: its facts, its notes, which the arrows scroll, then its files, which the arrows choose once Tab moved
      * them there, and the link of the chosen file, which y copies.
      */
-    private Element releaseDialog(RepoPopup.ReleasePage page, int width, int height, Instant now) {
+    private Element releaseDialog(
+            RepoPopup.ReleasePage page, CommentText.Links links, int width, int height, Instant now) {
         Release release = page.release();
         int inner = readerWidth(width) - 4;
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(padded(releaseFacts(release, now))));
-        List<CommentText.Row> rows = CommentText.layout(release.notes(), readerTextWidth(width));
+        List<CommentText.Row> rows = CommentText.layout(release.notes(), readerTextWidth(width), links);
         int visible = releaseNotesRows(height, release);
         int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
@@ -2344,7 +2345,14 @@ public final class AppView {
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? comments(count) : "");
         List<Element> conversation = conversationTiles(
-                pull, pull.comments(), pull.failure(PullScreen.Part.COMMENTS), commentNote, room, inner, now);
+                pull,
+                pull.comments(),
+                pull.failure(PullScreen.Part.COMMENTS),
+                commentNote,
+                room,
+                inner,
+                open.textLinks(),
+                now);
         List<Element> parts = new ArrayList<>();
         parts.add(fitted("Pull request", refreshing(pull, PullScreen.Part.HEAD, ""), false, summary));
         if (ownTile) {
@@ -2771,7 +2779,8 @@ public final class AppView {
      * One issue in two tiles: its title, state and facts, and its conversation, with the cursor's entry kept in
      * view. What runs and what the last change reported take one line under them.
      */
-    private Column issueScreen(IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
+    private Column issueScreen(
+            AppState.OpenRepo open, IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
         List<Line> summary = new ArrayList<>(issueHead(issue, now));
         List<Line> activity =
                 issue.shownPopup().isPresent() ? new ArrayList<>() : activity(issue.running(), issue.note());
@@ -2783,7 +2792,14 @@ public final class AppView {
         List<Element> parts = new ArrayList<>();
         parts.add(fitted("Issue", headNote, false, summary));
         parts.addAll(conversationTiles(
-                issue, issue.comments(), issue.failure(IssueScreen.Part.COMMENTS), commentNote, room, inner, now));
+                issue,
+                issue.comments(),
+                issue.failure(IssueScreen.Part.COMMENTS),
+                commentNote,
+                room,
+                inner,
+                open.textLinks(),
+                now));
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
         }
@@ -2829,6 +2845,7 @@ public final class AppView {
             String note,
             int room,
             int inner,
+            CommentText.Links links,
             Instant now) {
         List<Comment> conversation = detail.conversation();
         int cursor = detail.clampedCursor();
@@ -2841,7 +2858,7 @@ public final class AppView {
         int first = Math.max(0, cursor - rows);
         int last = Math.min(conversation.size(), cursor + rows + 1);
         Layout layout = conversationLayout(
-                detail, comments, failure, first, last, cursor, bodyLimit, bodyLimit, airy, inner, now);
+                detail, comments, failure, first, last, cursor, bodyLimit, bodyLimit, airy, inner, links, now);
         // A conversation that leaves rows free gives them to the description, so a long one is read without Enter. A
         // busy conversation keeps the cap, as the cursor's entry must stay whole and in view. The description waits
         // for the comments, so it does not grow and then shrink back when they arrive.
@@ -2849,7 +2866,18 @@ public final class AppView {
         boolean settled = comments.isPresent() || failure.isPresent();
         if (spare > 0 && settled && first == 0 && !conversation.isEmpty() && detail.isDescription(0) && bodyLimit > 0) {
             layout = conversationLayout(
-                    detail, comments, failure, first, last, cursor, bodyLimit + spare, bodyLimit, airy, inner, now);
+                    detail,
+                    comments,
+                    failure,
+                    first,
+                    last,
+                    cursor,
+                    bodyLimit + spare,
+                    bodyLimit,
+                    airy,
+                    inner,
+                    links,
+                    now);
         }
         List<Line> lines = layout.lines();
         List<Line> shown =
@@ -2875,6 +2903,7 @@ public final class AppView {
             int commentLimit,
             boolean airy,
             int inner,
+            CommentText.Links links,
             Instant now) {
         List<Comment> conversation = detail.conversation();
         List<Line> lines = new ArrayList<>();
@@ -2901,6 +2930,7 @@ public final class AppView {
                     inner,
                     description ? descriptionLimit : commentLimit,
                     airy,
+                    links,
                     now));
             if (selected) {
                 end = lines.size();
@@ -2979,7 +3009,14 @@ public final class AppView {
      * gutter that wears the accent under the cursor. A hidden comment shows only its heading, as GitHub folds it.
      */
     private List<Line> entryLines(
-            Comment comment, boolean description, boolean selected, int inner, int limit, boolean airy, Instant now) {
+            Comment comment,
+            boolean description,
+            boolean selected,
+            int inner,
+            int limit,
+            boolean airy,
+            CommentText.Links links,
+            Instant now) {
         boolean hidden = !description && comment.moderation().hidden();
         List<Span> heading = new ArrayList<>(List.of(marker(selected)));
         heading.addAll(authorSpans(comment.author(), hidden));
@@ -3016,8 +3053,8 @@ public final class AppView {
             return lines;
         }
         int width = Math.max(10, inner - 4);
-        List<CommentText.Row> rows =
-                new ArrayList<>(comment.body().isBlank() ? List.of() : CommentText.layout(comment.body(), width));
+        List<CommentText.Row> rows = new ArrayList<>(
+                comment.body().isBlank() ? List.of() : CommentText.layout(comment.body(), width, links));
         while (!rows.isEmpty() && rows.getFirst().text().isBlank()) {
             rows.removeFirst();
         }
@@ -3106,12 +3143,17 @@ public final class AppView {
      * reads as secondary text, so its bars stay apart from the text.
      */
     private List<Span> rowSpans(CommentText.Row row, String text) {
+        return rowSpans(row, text, Set.of());
+    }
+
+    /** A row of laid out Markdown, the runs {@code chosen} reversed: the link Tab chose in the comment popup. */
+    private List<Span> rowSpans(CommentText.Row row, String text, Set<Integer> chosen) {
         if (row.margin() > 0) {
             int cut = Math.min(row.margin(), text.length());
             List<Span> spans = new ArrayList<>();
             spans.add(Span.styled(text.substring(0, cut), theme.label()));
             spans.addAll(rowSpans(
-                    new CommentText.Row(row.text(), row.kind(), row.alert(), row.runs()), text.substring(cut)));
+                    new CommentText.Row(row.text(), row.kind(), row.alert(), row.runs()), text.substring(cut), chosen));
             return spans;
         }
         if (row.runs().isEmpty()) {
@@ -3120,7 +3162,7 @@ public final class AppView {
         if (row.kind() == CommentText.Kind.CODE) {
             return codeSpans(row, text);
         }
-        return markedSpans(plainSpans(row, text), row.runs());
+        return markedSpans(plainSpans(row, text), row.runs(), chosen);
     }
 
     private List<Span> plainSpans(CommentText.Row row, String text) {
@@ -3161,22 +3203,26 @@ public final class AppView {
      * A row's spans with its links and badges drawn over them: a link in the accent, underlined, a badge as a chip, its
      * label reversed and what it says in its status's colour. Either opens its GitHub page on a click.
      */
-    private List<Span> markedSpans(List<Span> plain, List<CommentText.Run> runs) {
+    private List<Span> markedSpans(List<Span> plain, List<CommentText.Run> runs, Set<Integer> chosen) {
         List<Span> spans = new ArrayList<>();
-        Iterator<CommentText.Run> remaining = runs.iterator();
-        CommentText.Run run = remaining.hasNext() ? remaining.next() : null;
+        int index = 0;
+        CommentText.Run run = runs.isEmpty() ? null : runs.getFirst();
         int left = run == null ? 0 : run.length();
         for (Span span : plain) {
             String content = span.content();
             int at = 0;
             while (at < content.length()) {
                 while (run != null && left == 0) {
-                    run = remaining.hasNext() ? remaining.next() : null;
+                    index++;
+                    run = index < runs.size() ? runs.get(index) : null;
                     left = run == null ? 0 : run.length();
                 }
                 int end = run == null ? content.length() : Math.min(content.length(), at + left);
                 String piece = content.substring(at, end).replace('\u00A0', ' ');
-                spans.add(run == null ? Span.styled(piece, span.style()) : markedSpan(piece, span.style(), run));
+                spans.add(
+                        run == null
+                                ? Span.styled(piece, span.style())
+                                : markedSpan(piece, span.style(), run, chosen.contains(index)));
                 left -= end - at;
                 at = end;
             }
@@ -3184,7 +3230,7 @@ public final class AppView {
         return spans;
     }
 
-    private Span markedSpan(String piece, Style base, CommentText.Run run) {
+    private Span markedSpan(String piece, Style base, CommentText.Run run, boolean chosen) {
         Style style = switch (run.tone()) {
             case LINK -> base.patch(Style.EMPTY.fg(theme.accent()).underlined());
             case BADGE -> Style.EMPTY.reversed();
@@ -3193,6 +3239,10 @@ public final class AppView {
             case BADGE_FAILING -> Style.EMPTY.fg(theme.error()).reversed().bold();
             default -> base;
         };
+        if (chosen) {
+            // The link Tab chose: a link turns into a chip, a badge, already one, takes a line under it
+            style = run.tone() == CommentText.Tone.LINK ? style.reversed() : style.underlined();
+        }
         return Span.styled(
                 piece, run.target().isEmpty() ? style : MouseMap.clicking(style, new Action.OpenLink(run.target())));
     }
@@ -4170,6 +4220,34 @@ public final class AppView {
         return KeyMap.withCopyLink(screenHints(state, width));
     }
 
+    /**
+     * The comment popup's keys, with Tab after the scroll when its text holds a link, and o and Enter once Tab chose one:
+     * Enter only for an issue or a pull request of this repository, which it opens here.
+     */
+    private static List<KeyMap.Hint> withReaderLinks(
+            List<KeyMap.Hint> hints, AppState.Reader reader, AppState.OpenRepo open, int width) {
+        List<CommentText.Link> links = CommentText.links(
+                CommentText.layout(reader.comment().body(), readerTextWidth(width), open.textLinks()));
+        if (links.isEmpty()) {
+            return hints;
+        }
+        List<KeyMap.Hint> shown = new ArrayList<>(hints);
+        List<KeyMap.Hint> added = new ArrayList<>(List.of(new KeyMap.Hint("tab", "link")));
+        if (reader.link() >= 0 && reader.link() < links.size()) {
+            String target = links.get(reader.link()).target();
+            boolean here = CommentText.numbered(target)
+                    .filter(numbered ->
+                            numbered.repo().equalsIgnoreCase(open.repo().fullName()))
+                    .isPresent();
+            if (here) {
+                added.add(new KeyMap.Hint("enter", "open"));
+            }
+            added.add(new KeyMap.Hint("o", "browser"));
+        }
+        shown.addAll(1, added);
+        return List.copyOf(shown);
+    }
+
     private static List<KeyMap.Hint> screenHints(AppState state, int width) {
         if (state.quitAsked()) {
             return KeyMap.QUIT_HINTS;
@@ -4199,15 +4277,21 @@ public final class AppView {
                 return KeyMap.READER_HINTS;
             }
             if (reader.description()) {
-                return KeyMap.DESCRIPTION_HINTS;
+                return withReaderLinks(KeyMap.DESCRIPTION_HINTS, reader, state.open(), width);
             }
             List<KeyMap.Hint> hints = reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
             // H on a comment the user may not hide or delete is refused: the bar does not offer it
             boolean manage = reader.comment().identified()
                     && PullPopup.Moderate.of(reader.comment()).isPresent();
-            return manage
-                    ? hints
-                    : hints.stream().filter(hint -> !hint.key().equals("H")).toList();
+            return withReaderLinks(
+                    manage
+                            ? hints
+                            : hints.stream()
+                                    .filter(hint -> !hint.key().equals("H"))
+                                    .toList(),
+                    reader,
+                    state.open(),
+                    width);
         }
         if (state.repoPopup().isPresent()) {
             return switch (state.repoPopup().get()) {
@@ -5056,9 +5140,13 @@ public final class AppView {
     }
 
     /** One comment in full: who wrote it and when, then its text wrapped to the popup, scrolled by the arrows. */
-    private Element readerDialog(AppState.Reader reader, int width, int height, Instant now) {
+    private Element readerDialog(AppState.Reader reader, CommentText.Links links, int width, int height, Instant now) {
         Comment comment = reader.comment();
-        List<CommentText.Row> rows = CommentText.layout(comment.body(), readerTextWidth(width));
+        List<CommentText.Row> rows = CommentText.layout(comment.body(), readerTextWidth(width), links);
+        List<CommentText.Link> found = CommentText.links(rows);
+        List<CommentText.Place> chosen = reader.link() >= 0 && reader.link() < found.size()
+                ? found.get(reader.link()).places()
+                : List.of();
         int visible = readerRows(height);
         int start = Math.min(Math.max(0, reader.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
@@ -5072,16 +5160,23 @@ public final class AppView {
         elements.add(lineElement(Line.from(
                 Span.raw(" "), Span.styled(comment.author(), Style.EMPTY.bold()), Span.styled(about, theme.label()))));
         List<Line> text = new ArrayList<>();
-        for (CommentText.Row row : rows.subList(start, end)) {
-            text.add(indented(rowSpans(row)));
+        for (int index = start; index < end; index++) {
+            int at = index;
+            Set<Integer> runs = chosen.stream()
+                    .filter(place -> place.row() == at)
+                    .map(CommentText.Place::run)
+                    .collect(Collectors.toSet());
+            text.add(indented(rowSpans(rows.get(index), rows.get(index).text(), runs)));
         }
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        // The keys of the chosen link, Enter and o, are in the status bar: the popup's line keeps to its width
+        String linkKeys = found.isEmpty() ? "" : " · tab link";
         String keys = reader.description()
-                ? " ↑↓ scroll · e edit · R reply · + react · esc close"
+                ? " ↑↓ scroll" + linkKeys + " · e edit · R reply · + react · esc close"
                 : comment.inline()
-                        ? " ↑↓ scroll · H manage · + react · esc close"
-                        : " ↑↓ scroll · R reply · H manage · + react · esc close";
+                        ? " ↑↓ scroll" + linkKeys + " · H manage · + react · esc close"
+                        : " ↑↓ scroll" + linkKeys + " · R reply · H manage · + react · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(reader.description() ? " Description " : " Comment ", elements.toArray(Element[]::new))
                 .rounded()

@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.buffer.Buffer;
@@ -111,6 +112,26 @@ class ColourTest {
         assertTrue(link.addModifiers().contains(Modifier.UNDERLINED));
         assertTrue(styleOf(buffer, "license").addModifiers().contains(Modifier.REVERSED));
         assertEquals(Optional.of(THEME.accent()), styleOf(buffer, "MIT").fg());
+    }
+
+    @Test
+    void aReferenceReadsAsALinkAndTheOneTabChoseIsReversed() {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(),
+                List.of(PullFixtures.comment("dave", "Fixes #7, see o/r#5, not `#8`", "2026-12-12T09:00:00Z")),
+                List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_TAB);
+        model.update(Command.NEXT_TAB);
+        Buffer buffer = render(model);
+
+        Style same = styleOf(buffer, "#7,");
+        assertEquals(Optional.of(THEME.accent()), same.fg());
+        assertTrue(same.addModifiers().contains(Modifier.UNDERLINED));
+        assertFalse(same.addModifiers().contains(Modifier.REVERSED));
+        assertTrue(styleOf(buffer, "o/r#5").addModifiers().contains(Modifier.REVERSED));
+        assertFalse(styleOf(buffer, "#8").addModifiers().contains(Modifier.UNDERLINED));
     }
 
     @Test

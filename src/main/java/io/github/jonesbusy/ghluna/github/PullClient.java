@@ -320,6 +320,27 @@ public class PullClient {
                         }""", variables).path("data").path("repository").path("issueOrPullRequest");
     }
 
+    /**
+     * Blocking. Whether #{@code number} is an issue or a pull request, as a short reference such as {@code #12} does not
+     * say. Read-only: one GraphQL query.
+     */
+    public WorkItem.Kind kind(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("number", number);
+        JsonNode item = graphql("""
+                        query($owner: String!, $name: String!, $number: Int!) {
+                          repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename } }
+                        }""", variables).path("data").path("repository").path("issueOrPullRequest");
+        return switch (text(item, "__typename")) {
+            case "PullRequest" -> WorkItem.Kind.PULL_REQUEST;
+            case "Issue" -> WorkItem.Kind.ISSUE;
+            default ->
+                throw new IOException("GitHub has no issue or pull request #" + number + " in " + repo.fullName());
+        };
+    }
+
     /** Blocking. Gives the issue a new title; nothing else about it changes. */
     public void renameIssue(RepoRef repo, int number, String title) throws IOException {
         patch(repo, ISSUES, number, "title", requireTitle(title));
