@@ -105,4 +105,30 @@ class FileTreeTest {
         assertEquals(List.of(), readme.markedAmong(java.util.Set.of("pom.xml")));
         assertEquals(java.util.Set.of(), readme.withoutMarks().marked());
     }
+
+    @Test
+    void pathsListEveryFileInTheTreesOrder() {
+        assertEquals(
+                List.of("src/main/App.java", "src/main/Util.java", "src/test/AppTest.java", "README.md", "pom.xml"),
+                FileTree.of(PATHS).paths());
+    }
+
+    @Test
+    void revealedOpensTheFoldersOfAFileAndPutsTheCursorOnIt() {
+        FileTree tree = FileTree.of(PATHS).revealed("src/test/AppTest.java");
+        assertEquals("src/test/AppTest.java", selected(tree));
+        assertEquals(
+                List.of("src", "src/main", "src/test", "src/test/AppTest.java", "README.md", "pom.xml"), visible(tree));
+        FileTree unknown = FileTree.of(PATHS).revealed("nowhere/else.txt");
+        assertEquals(FileTree.of(PATHS), unknown);
+    }
+
+    @Test
+    void collapsedAllClosesEveryFolderAndKeepsTheCursorOnItsTopFolder() {
+        FileTree tree = FileTree.of(PATHS).revealed("src/main/Util.java").collapsedAll();
+        assertEquals(List.of("src", "README.md", "pom.xml"), visible(tree));
+        assertEquals("src", selected(tree));
+        FileTree onFile = FileTree.of(PATHS).moved(2).collapsedAll();
+        assertEquals("pom.xml", selected(onFile));
+    }
 }

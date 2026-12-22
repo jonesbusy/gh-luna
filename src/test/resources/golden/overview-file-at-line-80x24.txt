@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ App.java ────────────────────────────────────────────────────────────────╮─╮
+│ │ src/App.java · 8 lines · java · read-only                                │ │
+│ │ 1 package demo;                                                          │ │
+│ │ 2                                                                        │ │
+╰─│ 3 /** The app. */                                                        │─╯
+╭ │ 4 public class App {                                                     │─╮
+│ │ 5     public static void main(String[] args) {                           │ │
+│ │ 6         System.out.println("Hello");                                   │ │
+│ │ 7     }                                                                  │ │
+╰─│ 8 }                                                                      │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ scroll · ←→ shift · e edit · b blame · esc back                       │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  back  q  quit      ✓ 13:00

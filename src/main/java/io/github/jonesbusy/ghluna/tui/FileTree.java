@@ -153,6 +153,62 @@ public record FileTree(Node root, Set<String> expanded, int cursor, Set<String> 
         return withExpanded(path, !expanded.contains(path));
     }
 
+    /** Every file of the tree, folders left out, in the order the tree shows them once all folders are open. */
+    public List<String> paths() {
+        List<String> paths = new ArrayList<>();
+        collectFiles(root.children(), paths);
+        return paths;
+    }
+
+    private static void collectFiles(List<Node> nodes, List<String> paths) {
+        for (Node node : nodes) {
+            if (node.directory()) {
+                collectFiles(node.children(), paths);
+            } else {
+                paths.add(node.path());
+            }
+        }
+    }
+
+    /**
+     * Opens the folders that hold {@code path} and puts the cursor on it, so the tree shows the file a jump opened. A
+     * path the tree does not list leaves it as it is.
+     */
+    public FileTree revealed(String path) {
+        Set<String> next = new HashSet<>(expanded);
+        for (int slash = path.indexOf('/'); slash > 0; slash = path.indexOf('/', slash + 1)) {
+            next.add(path.substring(0, slash));
+        }
+        FileTree opened = new FileTree(root, next, cursor, marked);
+        List<Row> rows = opened.rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).node().path().equals(path)) {
+                return new FileTree(root, next, index, marked);
+            }
+        }
+        return this;
+    }
+
+    /** Closes every folder; the cursor goes to the top-level row that held it. */
+    public FileTree collapsedAll() {
+        Optional<String> top = selected().map(row -> {
+            String path = row.node().path();
+            int slash = path.indexOf('/');
+            return slash < 0 ? path : path.substring(0, slash);
+        });
+        FileTree closed = new FileTree(root, Set.of(), 0, marked);
+        if (top.isEmpty()) {
+            return closed;
+        }
+        List<Row> rows = closed.rows();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).node().path().equals(top.get())) {
+                return new FileTree(root, Set.of(), index, marked);
+            }
+        }
+        return closed;
+    }
+
     private FileTree withExpanded(String path, boolean open) {
         Set<String> next = new HashSet<>(expanded);
         if (open) {

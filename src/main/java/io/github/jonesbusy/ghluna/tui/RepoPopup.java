@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -36,8 +38,8 @@ import java.util.regex.Pattern;
  * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone, the commits of a branch or
  * the branches on GitHub over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
- * the actions tab, a release over the releases tab, or the tags, a new tag and the topics over the
- * overview. One at a time.
+ * the actions tab, a release over the releases tab, or the tags, a new tag, the topics, the file finder
+ * and the text search over the overview. One at a time.
  */
 public sealed interface RepoPopup {
 
@@ -301,6 +303,8 @@ public sealed interface RepoPopup {
     /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
     default boolean readOnly() {
         return this instanceof File
+                || this instanceof FindFile
+                || this instanceof Search
                 || this instanceof Changes
                 || this instanceof History
                 || this instanceof Compare
@@ -2302,6 +2306,9 @@ public sealed interface RepoPopup {
      * @param commit the commit the file is read at on GitHub, or empty for a clone's file
      * @param markdown whether the text is laid out as Markdown rather than shown line by line: a Markdown file
      * @param blaming the blame shown beside the lines, once b asked for it
+     * @param line the line a jump opened the file at, from 0, marked in the viewer: a match of a search, or the line of
+     *     a diff
+     * @param back the popup Esc goes back to: the search or the diff the file was opened from
      */
     record File(
             long requestId,
@@ -2312,8 +2319,34 @@ public sealed interface RepoPopup {
             int column,
             Optional<String> commit,
             boolean markdown,
-            Optional<Blaming> blaming)
+            Optional<Blaming> blaming,
+            OptionalInt line,
+            Optional<RepoPopup> back)
             implements RepoPopup {
+
+        File(
+                long requestId,
+                String path,
+                Optional<String> text,
+                Optional<String> failure,
+                int scroll,
+                int column,
+                Optional<String> commit,
+                boolean markdown,
+                Optional<Blaming> blaming) {
+            this(
+                    requestId,
+                    path,
+                    text,
+                    failure,
+                    scroll,
+                    column,
+                    commit,
+                    markdown,
+                    blaming,
+                    OptionalInt.empty(),
+                    Optional.empty());
+        }
 
         static File loading(long requestId, String path) {
             return loading(requestId, path, false);
@@ -2346,6 +2379,30 @@ public sealed interface RepoPopup {
                     Optional.empty());
         }
 
+        /**
+         * Opened at {@code value}, from 0, a third of {@code visible} rows below the top so the lines before it show
+         * too. A Markdown file then shows its source: a line number means nothing in the laid out text.
+         */
+        File at(int value, int visible) {
+            int top = Math.max(0, value - Math.max(0, visible / 3));
+            return new File(
+                    requestId,
+                    path,
+                    text,
+                    failure,
+                    top,
+                    column,
+                    commit,
+                    false,
+                    blaming,
+                    OptionalInt.of(Math.max(0, value)),
+                    back);
+        }
+
+        File withBack(Optional<RepoPopup> value) {
+            return new File(requestId, path, text, failure, scroll, column, commit, markdown, blaming, line, value);
+        }
+
         public int lineCount() {
             return text.map(value -> (int) value.lines().count()).orElse(0);
         }
@@ -2373,16 +2430,20 @@ public sealed interface RepoPopup {
                     column,
                     commit,
                     markdown,
-                    Optional.empty());
+                    Optional.empty(),
+                    line,
+                    back);
         }
 
         /** The same file read again: it stays on screen until the new text comes, without its blame. */
         File rereading(long id) {
-            return new File(id, path, text, Optional.empty(), scroll, column, commit, markdown, Optional.empty());
+            return new File(
+                    id, path, text, Optional.empty(), scroll, column, commit, markdown, Optional.empty(), line, back);
         }
 
         File withFailure(String message) {
-            return new File(requestId, path, text, Optional.of(message), scroll, column, commit, markdown, blaming);
+            return new File(
+                    requestId, path, text, Optional.of(message), scroll, column, commit, markdown, blaming, line, back);
         }
 
         File scrolledTo(int row, int last) {
@@ -2395,7 +2456,9 @@ public sealed interface RepoPopup {
                     column,
                     commit,
                     markdown,
-                    blaming);
+                    blaming,
+                    line,
+                    back);
         }
 
         File shifted(int delta) {
@@ -2409,16 +2472,126 @@ public sealed interface RepoPopup {
                     Math.min(Math.max(0, column + delta), last),
                     commit,
                     markdown,
-                    blaming);
+                    blaming,
+                    line,
+                    back);
         }
 
         File withBlaming(Optional<Blaming> value) {
-            return new File(requestId, path, text, failure, scroll, column, commit, markdown, value);
+            return new File(requestId, path, text, failure, scroll, column, commit, markdown, value, line, back);
         }
 
         /** Laid out from Markdown: the README, unless the blame shows its lines. */
         public boolean laidOut() {
             return markdown && blaming.isEmpty();
+        }
+    }
+
+    /**
+     * The files of the overview's tree, found by a typed name: the clone's, or those of the branch on GitHub. Nothing is
+     * read: the tree already holds every path.
+     *
+     * @param paths every file of the tree
+     * @param found the paths that match the filter, best first
+     */
+    record FindFile(List<String> paths, String filter, FileFinder.Found found, int cursor) implements RepoPopup {
+
+        public FindFile {
+            paths = List.copyOf(paths);
+        }
+
+        static FindFile of(List<String> paths) {
+            return new FindFile(paths, "", FileFinder.find(paths, ""), 0);
+        }
+
+        FindFile withFilter(String value) {
+            return new FindFile(paths, value, FileFinder.find(paths, value), 0);
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, found.matches().size() - 1));
+        }
+
+        FindFile moved(int delta) {
+            int last = Math.max(0, found.matches().size() - 1);
+            return new FindFile(paths, filter, found, Math.min(Math.max(clampedCursor() + delta, 0), last));
+        }
+
+        public Optional<FileFinder.Match> selected() {
+            List<FileFinder.Match> matches = found.matches();
+            return matches.isEmpty() ? Optional.empty() : Optional.of(matches.get(clampedCursor()));
+        }
+    }
+
+    /**
+     * Text searched in the clone's files with git grep, as typed. Enter searches the text typed, and once the matches
+     * are those of that text, opens the file of the one under the cursor at its line; Esc there comes back here.
+     *
+     * @param requestId id of the last search: an answer with another id is dropped
+     * @param query the text typed
+     * @param searched the text the matches are for, once a search was asked
+     * @param found the lines git found, empty while it searches
+     * @param failure why git could not search
+     */
+    record Search(
+            long requestId,
+            String query,
+            Optional<String> searched,
+            Optional<GrepMatch.Found> found,
+            Optional<String> failure,
+            int cursor)
+            implements RepoPopup {
+
+        static final Search EMPTY = new Search(0, "", Optional.empty(), Optional.empty(), Optional.empty(), 0);
+
+        /** Whether git is searching. */
+        public boolean searching() {
+            return searched.isPresent() && found.isEmpty() && failure.isEmpty();
+        }
+
+        /** Whether the matches shown are those of the text typed: Enter then opens one instead of searching. */
+        public boolean current() {
+            return searched.filter(text -> text.equals(query.strip())).isPresent() && found.isPresent();
+        }
+
+        public List<GrepMatch> matches() {
+            return found.map(GrepMatch.Found::matches).orElse(List.of());
+        }
+
+        public int clampedCursor() {
+            return Math.min(Math.max(cursor, 0), Math.max(0, matches().size() - 1));
+        }
+
+        public Optional<GrepMatch> selected() {
+            List<GrepMatch> matches = matches();
+            return matches.isEmpty() ? Optional.empty() : Optional.of(matches.get(clampedCursor()));
+        }
+
+        /** The text typed changes; the matches of the last search stay until another is asked. */
+        Search withQuery(String value) {
+            return new Search(requestId, value, searched, found, failure, cursor);
+        }
+
+        Search searching(long id) {
+            return new Search(id, query, Optional.of(query.strip()), Optional.empty(), Optional.empty(), 0);
+        }
+
+        Search withFound(GrepMatch.Found value) {
+            return new Search(requestId, query, searched, Optional.of(value), Optional.empty(), 0);
+        }
+
+        Search withFailure(String message) {
+            return new Search(requestId, query, searched, Optional.empty(), Optional.of(message), 0);
+        }
+
+        Search moved(int delta) {
+            int last = Math.max(0, matches().size() - 1);
+            return new Search(
+                    requestId, query, searched, found, failure, Math.min(Math.max(clampedCursor() + delta, 0), last));
+        }
+
+        Search cleared() {
+            return EMPTY;
         }
     }
 

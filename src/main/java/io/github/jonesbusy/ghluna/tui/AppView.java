@@ -24,6 +24,7 @@ import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Association;
@@ -83,6 +84,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -263,6 +265,8 @@ public final class AppView {
                         case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
                         case RepoPopup.Topics topics ->
                             topicsDialog(topics, state.open().repo(), width, height);
+                        case RepoPopup.FindFile find -> findFileDialog(find, width, height);
+                        case RepoPopup.Search search -> searchDialog(search, width, height);
                         case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
                         case RepoPopup.CommitCompose compose -> commitComposeDialog(compose, width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
@@ -4466,9 +4470,18 @@ public final class AppView {
                                     KeyMap.blameHints(
                                             file.blaming().get().diff().isPresent()),
                                     file.blaming().get().diff())
-                            : file.commit().isPresent()
-                                    ? KeyMap.remoteFileHints(file.laidOut())
-                                    : KeyMap.fileHints(file.laidOut());
+                            : file.back().isPresent()
+                                    ? KeyMap.withBack(
+                                            file.commit().isPresent()
+                                                    ? KeyMap.remoteFileHints(file.laidOut())
+                                                    : KeyMap.fileHints(file.laidOut()))
+                                    : file.commit().isPresent()
+                                            ? KeyMap.remoteFileHints(file.laidOut())
+                                            : KeyMap.fileHints(file.laidOut());
+                case RepoPopup.FindFile find ->
+                    KeyMap.findFileHints(!find.filter().isEmpty());
+                case RepoPopup.Search search ->
+                    KeyMap.searchHints(search.current(), !search.query().isEmpty());
                 case RepoPopup.Changes changes ->
                     diffHints(width, KeyMap.LOCAL_DIFF_HINTS, Optional.of(changes.diff()));
                 case RepoPopup.History history ->
@@ -7042,6 +7055,161 @@ public final class AppView {
                 .length(Math.min(height - 2, rows.size() + 2));
     }
 
+    /** The tree's files found by the name typed, best first, with the letters that matched in the accent colour. */
+    private Element findFileDialog(RepoPopup.FindFile find, int width, int height) {
+        int inner = readerTextWidth(width);
+        List<Element> rows = new ArrayList<>();
+        FileFinder.Found found = find.found();
+        String count = find.filter().isBlank()
+                ? plural(String.valueOf(found.total()), "file")
+                : found.total() + " of " + plural(String.valueOf(find.paths().size()), "file");
+        rows.add(lineElement(Line.from(
+                Span.styled(" file  ", theme.label()),
+                Span.styled(find.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled("  " + count, theme.label()))));
+        int visible = Math.max(1, readerRows(height) - 2);
+        if (found.matches().isEmpty()) {
+            rows.add(lineElement(line(" No file matches.", theme.label())));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            int cursor = find.clampedCursor();
+            int start = windowStart(found.matches().size(), cursor, visible);
+            int end = Math.min(found.matches().size(), start + visible);
+            for (int index = start; index < end; index++) {
+                FileFinder.Match match = found.matches().get(index);
+                List<Span> spans = new ArrayList<>();
+                spans.add(marker(index == cursor));
+                spans.addAll(matchSpans(match, Math.max(4, inner - 2)));
+                lines.add(selectable(spans, index == cursor, inner));
+            }
+            lines.forEach(row -> rows.add(lineElement(row)));
+            if (found.total() > found.matches().size() && end == found.matches().size()) {
+                rows.add(lineElement(line(
+                        " … " + (found.total() - found.matches().size()) + " more: type more of the name",
+                        theme.label())));
+            }
+        }
+        return dialog(" Find a file ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** A path cut to {@code room} from its start, so the file's name stays, the matched letters in the accent. */
+    private List<Span> matchSpans(FileFinder.Match match, int room) {
+        String path = match.path();
+        int cut = Math.max(0, path.length() - room);
+        Set<Integer> matched = new HashSet<>(match.positions());
+        List<Span> spans = new ArrayList<>();
+        if (cut > 0) {
+            spans.add(Span.styled("…", theme.label()));
+            cut++;
+        }
+        StringBuilder run = new StringBuilder();
+        boolean inMatch = false;
+        for (int index = cut; index < path.length(); index++) {
+            boolean here = matched.contains(index);
+            if (here != inMatch && !run.isEmpty()) {
+                spans.add(
+                        inMatch
+                                ? Span.styled(
+                                        run.toString(),
+                                        Style.EMPTY.fg(theme.accent()).bold())
+                                : Span.raw(run.toString()));
+                run.setLength(0);
+            }
+            inMatch = here;
+            run.append(path.charAt(index));
+        }
+        if (!run.isEmpty()) {
+            spans.add(
+                    inMatch
+                            ? Span.styled(
+                                    run.toString(),
+                                    Style.EMPTY.fg(theme.accent()).bold())
+                            : Span.raw(run.toString()));
+        }
+        return spans;
+    }
+
+    /** The text searched in the clone's files, and the lines git found: the file and line, then the line itself. */
+    private Element searchDialog(RepoPopup.Search search, int width, int height) {
+        int inner = readerTextWidth(width);
+        List<Element> rows = new ArrayList<>();
+        List<GrepMatch> matches = search.matches();
+        String status = search.found()
+                .map(found -> "  " + (found.cut() ? "first " : "") + matches.size()
+                        + (matches.size() == 1 ? " match" : " matches")
+                        + (search.current() ? "" : " for " + search.searched().orElse("")))
+                .orElse("");
+        rows.add(lineElement(Line.from(
+                Span.styled(" text  ", theme.label()),
+                Span.styled(search.query() + "▏", Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(status, theme.label()))));
+        int visible = Math.max(1, readerRows(height) - 3);
+        if (search.failure().isPresent()) {
+            rows.add(lineElement(failure(search.failure().get())));
+        } else if (search.searching()) {
+            rows.add(lineElement(pending("Searching the files of the clone")));
+        } else if (search.searched().isEmpty()) {
+            rows.add(lineElement(line(
+                    " Type a text and press Enter: git searches the files, as typed, ignoring case unless it has a"
+                            + " capital.",
+                    theme.label())));
+        } else if (matches.isEmpty()) {
+            rows.add(lineElement(line(" No file holds this text.", theme.label())));
+        } else {
+            int cursor = search.clampedCursor();
+            int start = windowStart(matches.size(), cursor, visible);
+            int end = Math.min(matches.size(), start + visible);
+            String typed = search.searched().orElse("");
+            for (int index = start; index < end; index++) {
+                GrepMatch match = matches.get(index);
+                String where = match.path() + ":" + match.line() + "  ";
+                String place = fit(where, Math.max(8, inner / 2));
+                List<Span> spans = new ArrayList<>();
+                spans.add(marker(index == cursor));
+                spans.add(Span.styled(place, theme.label()));
+                spans.addAll(foundSpans(match.text().strip(), typed, Math.max(4, inner - 2 - place.length())));
+                rows.add(lineElement(selectable(spans, index == cursor, inner)));
+            }
+            if (search.found().map(GrepMatch.Found::cut).orElse(false) && end == matches.size()) {
+                rows.add(lineElement(line(" … git found more: type more of the text", theme.label())));
+            }
+        }
+        return dialog(" Search the files ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    /** A line of a file with the text searched in bold accent, cut to {@code room}, tabs as spaces. */
+    private List<Span> foundSpans(String text, String typed, int room) {
+        String shown = fit(text.replace("\t", "    "), room);
+        boolean ignoreCase = typed.equals(typed.toLowerCase(Locale.ROOT));
+        String haystack = ignoreCase ? shown.toLowerCase(Locale.ROOT) : shown;
+        String needle = ignoreCase ? typed.toLowerCase(Locale.ROOT) : typed;
+        List<Span> spans = new ArrayList<>();
+        int from = 0;
+        int at = needle.isEmpty() || haystack.length() != shown.length() ? -1 : haystack.indexOf(needle);
+        while (at >= 0) {
+            if (at > from) {
+                spans.add(Span.raw(shown.substring(from, at)));
+            }
+            spans.add(Span.styled(
+                    shown.substring(at, at + needle.length()),
+                    Style.EMPTY.fg(theme.accent()).bold()));
+            from = at + needle.length();
+            at = haystack.indexOf(needle, from);
+        }
+        if (from < shown.length()) {
+            spans.add(Span.raw(shown.substring(from)));
+        }
+        return spans;
+    }
+
     /** The topics of the repository, in GitHub's order. A typed name it lacks is offered as a new topic. */
     private Element topicsDialog(RepoPopup.Topics topics, RepoRef repo, int width, int height) {
         int inner = Math.min(readerTextWidth(width), 64);
@@ -7370,7 +7538,9 @@ public final class AppView {
                 spans.add(Span.styled(padLeft(String.valueOf(index + 1), gutter) + " ", theme.label()));
                 spans.addAll(
                         CodeView.slice(code.get(index), file.column(), room).spans());
-                boolean chosen = blaming.isPresent() && blaming.get().cursor() == index;
+                boolean chosen = blaming.isPresent()
+                        ? blaming.get().cursor() == index
+                        : file.line().isPresent() && file.line().getAsInt() == index;
                 shown.add(chosen ? selectable(spans, true, readerTextWidth(width)) : Line.from(spans));
             }
             elements.add(lines(shown));
@@ -7382,7 +7552,8 @@ public final class AppView {
         String keys = file.blaming().isPresent()
                 ? " ↑↓ line · enter commit · o commit on github · esc back"
                 : (file.laidOut() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
-                        + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc close";
+                        + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc "
+                        + (file.back().isPresent() ? "back" : "close");
         elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(
                         " " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ",
@@ -7650,7 +7821,7 @@ public final class AppView {
                 changes.diff(),
                 " Against the last commit",
                 " Local changes ",
-                List.of("↑↓ line", "space range", "←→ file", "esc close"),
+                List.of("↑↓ line", "enter open file", "space range", "←→ file", "esc close"),
                 false,
                 "Asking git for the changes",
                 width,

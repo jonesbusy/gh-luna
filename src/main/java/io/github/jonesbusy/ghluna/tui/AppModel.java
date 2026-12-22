@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
@@ -647,6 +648,9 @@ public final class AppModel {
 
         /** Reads one file of the clone for the file viewer, reported through {@link #onFile}. Read-only. */
         record ReadFile(long requestId, Path checkout, String path) implements Effect {}
+
+        /** Searches the clone's files for a text with git grep, reported through {@link #onSearch}. Read-only. */
+        record SearchFiles(long requestId, Path checkout, String text) implements Effect {}
 
         /**
          * Reads the files of {@code branch} on GitHub, or of the default branch when empty, for a repository that is not
@@ -1482,7 +1486,13 @@ public final class AppModel {
             case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR -> Effect.NONE;
             case UPSTREAM -> upstream();
             case FORKS -> forks();
-            case START_FILTER -> startFilter();
+            case START_FILTER -> onFiles() && !state.helpVisible() ? openFinder() : startFilter();
+            case COLLAPSE_ALL -> {
+                if (onFiles()) {
+                    setFiles(state.open().work().files().collapsedAll());
+                }
+                yield Effect.NONE;
+            }
             case TOGGLE_STALE -> toggleStale();
             case MODERATE ->
                 detailOpen() ? (popupAllowed() ? openModerate(Optional.empty()) : Effect.NONE) : toggleStale();
@@ -1517,7 +1527,10 @@ public final class AppModel {
                 }
                 yield state.screen() == Screen.REPOSITORY ? repositoryCommand(RepoOperation.PUSH) : showPicker();
             }
-            case COPILOT -> popupAllowed() && pullOpen() ? openCopilot() : Effect.NONE;
+            case COPILOT ->
+                popupAllowed() && pullOpen()
+                        ? openCopilot()
+                        : onFiles() && !state.helpVisible() ? openSearch() : Effect.NONE;
             case LOCK -> popupAllowed() && detailOpen() ? lockOrUnlock() : Effect.NONE;
             case WATCH -> {
                 if (detailOpen()) {
@@ -4724,6 +4737,12 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
             return setRepoPopup(Optional.of(topics.withFilter(topics.filter() + text)));
         }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.FindFile find) {
+            return setRepoPopup(Optional.of(find.withFilter(find.filter() + text)));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Search search) {
+            return setRepoPopup(Optional.of(search.withQuery(search.query() + text)));
+        }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
             return setPopup(Optional.of(labels.withFilter(labels.filter() + text)));
         }
@@ -6704,6 +6723,129 @@ public final class AppModel {
     }
 
     /**
+     * A file opened at a line, from 0, by a jump: a match of the search, or a line of the clone's diff. The tree shows
+     * the file under its cursor, and Esc in the viewer goes back to {@code back}.
+     */
+    private Effect openFileAt(String path, int line, Optional<RepoPopup> back) {
+        setFiles(state.open().work().files().revealed(path));
+        Effect read = openFile(path);
+        state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.File.class::isInstance)
+                .map(RepoPopup.File.class::cast)
+                .ifPresent(file -> setRepoPopup(
+                        Optional.of(file.at(line, AppView.readerRows(height)).withBack(back))));
+        return read;
+    }
+
+    // File finder and text search
+
+    /** / on the overview: the tree's files, found by a typed name. */
+    private Effect openFinder() {
+        List<String> paths = state.open().work().files().paths();
+        if (paths.isEmpty()) {
+            return Effect.NONE;
+        }
+        setOpen(state.open().withNote(Optional.empty()));
+        return setRepoPopup(Optional.of(RepoPopup.FindFile.of(paths)));
+    }
+
+    /**
+     * Typing filters the files, the arrows choose, Enter shows the one under the cursor and leaves the tree on it. Esc
+     * clears the name typed, then closes.
+     */
+    private Effect findFileCommand(RepoPopup.FindFile find, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(find.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(find.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(find.moved(-page)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(find.moved(page)));
+            case HOME -> setRepoPopup(Optional.of(find.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(find.moved(FAR)));
+            case BACKSPACE ->
+                find.filter().isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(find.withFilter(withoutLast(find.filter()))));
+            case CLOSE_OVERLAY ->
+                find.filter().isEmpty()
+                        ? setRepoPopup(Optional.empty())
+                        : setRepoPopup(Optional.of(find.withFilter("")));
+            case OPEN ->
+                find.selected()
+                        .map(match -> {
+                            setRepoPopup(Optional.empty());
+                            setFiles(state.open().work().files().revealed(match.path()));
+                            return openFile(match.path());
+                        })
+                        .orElse(Effect.NONE);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** g on the overview: the text search, in a clone only, where git can search the files on disk. */
+    private Effect openSearch() {
+        OpenRepo open = state.open();
+        if (open.path().isEmpty()) {
+            setOpen(open.withNote(
+                    Optional.of(Note.info("Searching the text of the files needs a clone: c clones it"))));
+            return Effect.NONE;
+        }
+        setOpen(open.withNote(Optional.empty()));
+        return setRepoPopup(Optional.of(RepoPopup.Search.EMPTY));
+    }
+
+    /**
+     * Typing writes the text, Enter searches it, and once the matches are those of the text typed, Enter shows the file
+     * of the one under the cursor at its line. Esc clears the text, then closes.
+     */
+    private Effect searchCommand(RepoPopup.Search search, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 3);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(search.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(search.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(search.moved(-page)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(search.moved(page)));
+            case HOME -> setRepoPopup(Optional.of(search.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(search.moved(FAR)));
+            case BACKSPACE ->
+                search.query().isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(search.withQuery(withoutLast(search.query()))));
+            case CLOSE_OVERLAY ->
+                search.query().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(Optional.of(search.cleared()));
+            case OPEN -> {
+                if (search.current()) {
+                    yield search.selected()
+                            .map(match -> openFileAt(match.path(), match.line() - 1, Optional.of(search)))
+                            .orElse(Effect.NONE);
+                }
+                if (search.query().isBlank() || state.open().path().isEmpty()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                RepoPopup.Search next = search.searching(id);
+                setRepoPopup(Optional.of(next));
+                yield new Effect.SearchFiles(
+                        id, state.open().path().get(), next.searched().orElseThrow());
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    public void onSearch(long requestId, GrepMatch.Found found) {
+        updateRepoPopup(requestId, RepoPopup.Search.class, search -> search.withFound(found));
+    }
+
+    public void onSearchFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId, RepoPopup.Search.class, search -> search.withFailure("Cannot search the files: " + message));
+    }
+
+    /**
      * The key R on the overview: the whole README in the file viewer, from the text the tile holds, whatever row the
      * tree is on. Nothing is read again.
      */
@@ -6772,6 +6914,13 @@ public final class AppModel {
 
     /** The diff of the clone: the keys of the pull request's diff, without its commits or GitHub. */
     private Effect localDiffCommand(RepoPopup.Changes changes, Command command) {
+        if (command == Command.OPEN) {
+            Optional<DiffText.Anchor> line = DiffText.layout(changes.diff(), AppView.readerTextWidth(width), false)
+                    .fileLineAt(changes.diff().cursor());
+            if (line.isPresent()) {
+                return openFileAt(line.get().path(), line.get().line() - 1, Optional.of(changes));
+            }
+        }
         return switch (command) {
             case NEXT_TAB, PREVIOUS_TAB, OPEN_BROWSER -> Effect.NONE;
             default ->
@@ -7317,6 +7466,8 @@ public final class AppModel {
                     case RepoPopup.NewTag ignored -> false;
                     case RepoPopup.CommitCompose ignored -> false;
                     case RepoPopup.Topics topics -> topics.requestId() == requestId;
+                    case RepoPopup.FindFile ignored -> false;
+                    case RepoPopup.Search search -> search.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -7349,6 +7500,8 @@ public final class AppModel {
             case RepoPopup.NewTag tag -> newTagCommand(tag, command);
             case RepoPopup.CommitCompose compose -> commitComposeCommand(compose, command);
             case RepoPopup.Topics topics -> topicsCommand(topics, command);
+            case RepoPopup.FindFile find -> findFileCommand(find, command);
+            case RepoPopup.Search search -> searchCommand(search, command);
         };
     }
 
@@ -9560,7 +9713,7 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
             case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
-            case CLOSE_OVERLAY, OPEN -> setRepoPopup(Optional.empty());
+            case CLOSE_OVERLAY, OPEN -> setRepoPopup(file.back());
             case EDIT_TITLE -> editFile(file.path());
             case OPEN_BROWSER ->
                 file.commit()

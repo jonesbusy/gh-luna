@@ -1,11 +1,14 @@
 package io.github.jonesbusy.ghluna.process;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -91,6 +94,84 @@ public final class Processes {
             Thread.currentThread().interrupt();
             stop(process);
             throw new IOException(name + " was interrupted", e);
+        }
+    }
+
+    /**
+     * The first lines of a command's output. {@code cut} says the command printed more and was stopped there, so its
+     * exit code is not known.
+     */
+    public record Head(int exitCode, List<String> lines, boolean cut) {
+
+        public Head {
+            lines = List.copyOf(lines);
+        }
+    }
+
+    /**
+     * Runs {@code command} with no input and reads at most {@code limit} lines of its output, its error output dropped.
+     * A command that prints more is stopped once the limit is passed, so a search that matches everything never holds
+     * its whole output in memory.
+     *
+     * @throws IOException when the command cannot start or fails to finish before {@code timeout}
+     */
+    public static Head head(
+            List<String> command,
+            Optional<Path> directory,
+            Map<String, String> environment,
+            int limit,
+            Duration timeout)
+            throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(command)
+                .redirectInput(ProcessBuilder.Redirect.from(nullDevice()))
+                .redirectError(ProcessBuilder.Redirect.DISCARD);
+        directory.ifPresent(dir -> builder.directory(dir.toFile()));
+        builder.environment().putAll(environment);
+        Process process = builder.start();
+        CompletableFuture<List<String>> output =
+                CompletableFuture.supplyAsync(() -> readLines(process, limit), READERS);
+        String name =
+                command.isEmpty() ? "command" : Path.of(command.getFirst()).getFileName() + "";
+        try {
+            List<String> lines = output.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            if (lines.size() > limit) {
+                stop(process);
+                return new Head(-1, lines.subList(0, limit), true);
+            }
+            if (!process.waitFor(GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                stop(process);
+                throw new TimedOut(name + " closed its output but did not finish");
+            }
+            return new Head(process.exitValue(), lines, false);
+        } catch (TimeoutException e) {
+            stop(process);
+            throw new TimedOut(name + " did not finish in time");
+        } catch (ExecutionException e) {
+            stop(process);
+            throw new IOException("Could not read the output of " + name, e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            stop(process);
+            throw new IOException(name + " was interrupted", e);
+        }
+    }
+
+    /** Up to {@code limit} + 1 lines: one past the limit says there were more. */
+    private static List<String> readLines(Process process, int limit) {
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader reader =
+                new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while (lines.size() <= limit && (line = reader.readLine()) != null) {
+                lines.add(line);
+            }
+            return lines;
+        } catch (IOException e) {
+            // The process was stopped once the limit passed: what was read is the answer
+            if (lines.size() > limit) {
+                return lines;
+            }
+            throw new UncheckedIOException(e);
         }
     }
 

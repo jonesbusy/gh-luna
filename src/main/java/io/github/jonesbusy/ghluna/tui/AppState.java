@@ -597,6 +597,8 @@ public record AppState(
                         .isPresent()
                 || repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()
                 || repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()
+                || repoPopup().orElse(null) instanceof RepoPopup.FindFile
+                || repoPopup().orElse(null) instanceof RepoPopup.Search
                 || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
             return true;
         }

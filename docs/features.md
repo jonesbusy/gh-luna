@@ -200,7 +200,9 @@ the background.
   files, as in a clone (see the README under [Local clones](#local-clones)). Enter on a file shows it, read-only, with syntax colours;
   on a Markdown file, laid out (see Markdown under [Local clones](#local-clones)). Files over 1 MB, binary files and files that are not UTF-8 are not shown, as
   in a clone. The tree, the files and the README are read at one commit, so a file opened later matches the tree. `o`
-  in the viewer opens the file on GitHub; `r` reads the branch again.
+  in the viewer opens the file on GitHub; `r` reads the branch again. `/` finds a file of the branch by name and `-`
+  closes every folder, as in a clone (see the file navigator under [Local clones](#local-clones)); the text search
+  needs a clone.
 - **Blame:** `b` in the file viewer, of a clone or of a branch on GitHub, shows who last changed each line: the
   commit's short hash, its author and its age, on the first line of each run of lines from one commit (and on the
   first line in view). The arrows move a cursor along the lines, and the line above the file names the commit under
@@ -241,7 +243,24 @@ the background.
   colours for common languages; files over 1 MB, binary files and files that are not UTF-8 are not shown. `e` opens
   the file in your editor (`VISUAL` or `EDITOR`), and the clone is read again when the editor exits. `v` shows the
   diff of the clone against its last commit, staged or not, then each untracked file as a new one, in the same popup
-  as a pull request's diff; it opens at the file under the cursor when that file changed. Nothing is staged.
+  as a pull request's diff; it opens at the file under the cursor when that file changed. Nothing is staged. Enter on a
+  line of that diff shows the file as it is on disk at that line (a removed line, at the line that took its place), and
+  `Esc` comes back to the diff where it was.
+- **Find a file:** `/` on the overview, cloned or not, lists the tree's files and filters them as you type: the letters
+  typed must appear in the path in that order, ignoring case (`apv` finds `AppView.java`). A match in the file's own
+  name comes first, then a run of letters before scattered ones, then the shorter path; the letters that matched are in
+  the accent colour. `↑` `↓` choose, Enter shows the file and leaves the tree on it, its folders opened, and `Esc`
+  clears the name, then closes. Nothing is read: the tree already holds every path.
+- **Search the text of the files:** `g` on the overview of a clone. Type a text and press Enter: git searches the files
+  the tree lists (tracked and untracked, without the ignored and the binary ones), the text as typed rather than as a
+  pattern, ignoring case unless it holds a capital. Each match shows its file, its line number and the line, with the
+  text in the accent colour; at most 1000 are listed, and the popup says when git found more. Enter on a match shows
+  the file at its line, marked, with the tree on it, and `Esc` comes back to the matches; a changed text is searched
+  again on Enter. Without a clone, `g` says it needs one: GitHub's code search covers only the default branch, without
+  line numbers.
+- **Folders:** `←` `→` close and open the folder under the cursor, and `-` closes every folder, the cursor going to the
+  top-level row that held it. The folders open stay open while the overview is read again (`r`, after `e`, a switch
+  or a pull), for as long as the repository stays open; nothing is saved to disk.
 - **README:** from 100 columns, the overview shows the README beside the files, cloned or not. In a clone it is read
   from the disk, chosen as GitHub chooses it: in `.github/`, then at the root, then in `docs/`, a file named `README`
   with any extension, in any case. A Markdown README is laid out as a comment is; any other shows as plain text. The

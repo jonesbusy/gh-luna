@@ -76,7 +76,7 @@
   `Effect.CountLostCommits` checks whether each loses work (shown as merged or unmerged, never as a count), and Enter
   proposes `DELETE_BRANCH`; `RepoPlan.deleteBranchRefusal`
   keeps the default and the checked-out branch), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
-  the theme's colours), the local diff (`v`, `RepoPopup.Changes`), the commit form (`C`, `RepoPopup.Commit`, of the
+  the theme's colours), the local diff (`v`, `RepoPopup.Changes`; Enter on a line opens `RepoPopup.File` at `DiffText.Layout.fileLineAt`, with the diff in `File.back`), the file finder (`/`, `RepoPopup.FindFile`, ranked by `FileFinder` over `FileTree.paths`, on a GitHub tree too), the text search (`g`, `RepoPopup.Search`, `Effect.SearchFiles` running `Git.grep`, which stops git past its limit through `Processes.head`; a match opens `File` at its line with the search in `back`, and `FileTree.revealed` leaves the tree on the file), the commit form (`C`, `RepoPopup.Commit`, of the
   files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull
   requests tab). `L` (`Command.HISTORY`, which is `EDIT_LABELS` off the overview) opens `RepoPopup.History` on any
   overview, cloned or not: the default branch's commits in a `PullPopup.Commits`, newest first; a move onto the last

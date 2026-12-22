@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -1056,6 +1057,65 @@ class ScreensGoldenTest {
                 }
                 """);
         assertGolden("overview-file-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void fileFinder80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(
+                model.state().open().requestId(),
+                List.of(
+                        "README.md",
+                        "pom.xml",
+                        "src/main/java/demo/App.java",
+                        "src/main/java/demo/AppView.java",
+                        "src/test/java/demo/AppTest.java"));
+        model.update(Command.START_FILTER);
+        "appv".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("overview-find-file-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void textSearch80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.COPILOT);
+        "render".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        Effect.SearchFiles search = (Effect.SearchFiles) model.update(Command.OPEN);
+        model.onSearch(
+                search.requestId(),
+                new GrepMatch.Found(
+                        List.of(
+                                new GrepMatch("src/App.java", 3, "\t\trender(screen);"),
+                                new GrepMatch("src/App.java", 12, "\tvoid render(Screen screen) {"),
+                                new GrepMatch("README.md", 8, "It can Render nothing yet.")),
+                        false));
+        model.update(Command.MOVE_DOWN);
+        assertGolden("overview-search-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void fileOpenedAtTheLineOfAMatch80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.COPILOT);
+        "main".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        Effect.SearchFiles search = (Effect.SearchFiles) model.update(Command.OPEN);
+        model.onSearch(
+                search.requestId(),
+                new GrepMatch.Found(
+                        List.of(new GrepMatch("src/App.java", 5, "\tpublic static void main(String[] args) {")),
+                        false));
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                package demo;
+
+                /** The app. */
+                public class App {
+                \tpublic static void main(String[] args) {
+                \t\tSystem.out.println("Hello");
+                \t}
+                }
+                """);
+        assertGolden("overview-file-at-line-80x24.txt", model, 80, 24);
     }
 
     @Test

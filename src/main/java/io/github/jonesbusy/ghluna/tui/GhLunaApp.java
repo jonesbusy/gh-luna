@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
@@ -539,6 +540,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-local-diff").start(() -> loadLocalDiff(load));
             case AppModel.Effect.ReadFile read ->
                 Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
+            case AppModel.Effect.SearchFiles search ->
+                Thread.ofVirtual().name("gh-luna-search").start(() -> searchFiles(search));
             case AppModel.Effect.LoadRemoteFiles load ->
                 Thread.ofVirtual().name("gh-luna-remote-files").start(() -> loadRemoteFiles(load));
             case AppModel.Effect.ReadRemoteFile read ->
@@ -1450,6 +1453,19 @@ public final class GhLunaApp extends ToolkitApp {
             post(() -> model.onLocalDiffFailure(load.requestId(), message));
         }
     }
+
+    /** At most {@link #SEARCH_LIMIT} lines: enough to choose from, and git stops there on a text found everywhere. */
+    private void searchFiles(AppModel.Effect.SearchFiles search) {
+        try {
+            GrepMatch.Found found = git.grep(search.checkout(), search.text(), SEARCH_LIMIT);
+            post(() -> model.onSearch(search.requestId(), found));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onSearchFailure(search.requestId(), message));
+        }
+    }
+
+    static final int SEARCH_LIMIT = 1000;
 
     private void readFile(AppModel.Effect.ReadFile read) {
         try {
