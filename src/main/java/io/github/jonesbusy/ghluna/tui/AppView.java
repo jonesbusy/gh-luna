@@ -204,7 +204,7 @@ public final class AppView {
         };
         Element screen = column(header(state, width), body, statusBar(state, width));
         if (state.helpVisible()) {
-            return stack(screen, help(width, height));
+            return stack(screen, help(state.help(), width, height));
         }
         if (state.quitAsked()) {
             return stack(screen, quitDialog(width));
@@ -7853,37 +7853,85 @@ public final class AppView {
         };
     }
 
-    /** Every key, in one column, or in two when one does not fit the height, so ? and q stay on screen. */
-    private Element help(int width, int height) {
-        List<KeyMap.Hint> hints = KeyMap.ALL_HINTS;
-        int fits = Math.max(1, height - 2);
-        int columns = hints.size() <= fits ? 1 : 2;
-        int perColumn = (hints.size() + columns - 1) / columns;
-        int dialogWidth = Math.min(width, columns == 1 ? 60 : 2 * 38);
-        int cell = (dialogWidth - 2) / columns;
-        int keyWidth = columns == 1 ? 12 : 10;
-        List<Element> rows = new ArrayList<>();
-        for (int row = 0; row < Math.min(perColumn, fits); row++) {
-            List<Span> spans = new ArrayList<>();
-            for (int column = 0; column < columns; column++) {
-                int index = column * perColumn + row;
-                if (index < hints.size()) {
-                    KeyMap.Hint hint = hints.get(index);
-                    spans.add(Span.styled(
-                            pad(hint.key(), keyWidth), Style.EMPTY.bold().fg(theme.accent())));
-                    spans.add(Span.raw(
-                            column + 1 < columns
-                                    ? pad(fit(hint.label(), cell - keyWidth - 1), cell - keyWidth)
-                                    : hint.label()));
-                }
-            }
-            rows.add(lineElement(Line.from(spans)));
+    /**
+     * The shortcuts under their headings, one column that scrolls when it is taller than the terminal. The keyword typed
+     * after {@code /} narrows them, and its line shows while it is set.
+     */
+    private Element help(KeyHelp help, int width, int height) {
+        List<KeyMap.HelpSection> sections = KeyMap.matching(help.keyword());
+        List<HelpRow> rows = new ArrayList<>();
+        for (KeyMap.HelpSection section : sections) {
+            rows.add(HelpRow.heading(section.title()));
+            section.hints().forEach(hint -> rows.add(HelpRow.shortcut(hint)));
         }
-        return dialog(" Keys ", rows.toArray(Element[]::new))
+        int visible = help.visibleRows(height);
+        int first = Math.min(help.scroll(), Math.max(0, rows.size() - visible));
+        List<Element> elements = new ArrayList<>();
+        if (help.active()) {
+            elements.add(lineElement(helpKeyword(help)));
+        }
+        int dialogWidth = Math.min(width, 60);
+        int cell = dialogWidth - 2;
+        if (rows.isEmpty()) {
+            elements.add(lineElement(Line.from(Span.styled(
+                    fit("No shortcut matches \"" + help.keyword() + "\".", cell - 2),
+                    Style.EMPTY.fg(theme.warning())))));
+            elements.add(lineElement(Line.from(Span.styled(fit("Esc clears the keyword.", cell - 2), theme.label()))));
+        }
+        for (HelpRow row : rows.subList(first, Math.min(rows.size(), first + visible))) {
+            elements.add(lineElement(Line.from(helpCell(row, cell))));
+        }
+        String title;
+        if (help.active()) {
+            title = " Keyboard shortcuts · %d of %d "
+                    .formatted(KeyMap.hintCount(sections), KeyMap.hintCount(KeyMap.SECTIONS));
+        } else if (rows.size() > visible) {
+            title = " Keyboard shortcuts · ↑ ↓ scroll · / filter ";
+        } else {
+            title = " Keyboard shortcuts · / filter ";
+        }
+        return dialog(title, elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)
-                .length(rows.size() + 2);
+                .length(elements.size() + 2);
+    }
+
+    /** The keyword typed after {@code /}, with a caret while it takes text and what Enter and Esc do with it. */
+    private Line helpKeyword(KeyHelp help) {
+        Style accent = Style.EMPTY.fg(theme.accent()).bold();
+        String hint = help.typing() ? "  enter keeps it, esc clears it" : "  esc clears it";
+        return Line.from(
+                Span.styled("/ ", accent),
+                Span.raw(help.keyword()),
+                Span.styled(help.typing() ? "▏" : "", accent),
+                Span.styled(hint, theme.label()));
+    }
+
+    /** A heading across the row, or a key in bold with its description after it. */
+    private List<Span> helpCell(HelpRow row, int cell) {
+        if (row.heading()) {
+            return List.of(Span.styled(fit(row.title(), cell), Style.EMPTY.bold()));
+        }
+        return List.of(
+                Span.styled(pad(row.hint().key(), 12), Style.EMPTY.bold().fg(theme.accent())),
+                Span.raw(row.hint().label()));
+    }
+
+    /** A row of the help popup: a section heading, or one shortcut. */
+    private record HelpRow(String title, KeyMap.Hint hint) {
+
+        static HelpRow heading(String title) {
+            return new HelpRow(title, null);
+        }
+
+        static HelpRow shortcut(KeyMap.Hint hint) {
+            return new HelpRow(null, hint);
+        }
+
+        boolean heading() {
+            return hint == null;
+        }
     }
 
     private Element tooSmall(int width, int height) {

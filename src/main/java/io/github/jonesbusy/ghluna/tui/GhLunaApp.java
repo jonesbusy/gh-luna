@@ -456,6 +456,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
+        // The help covers everything under it: its keyword takes the keys only while it is typed
+        if (state.helpVisible()) {
+            return state.help().typing() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
+        }
         if (state.typingRepoName()) {
             return KeyMap.Mode.CONTEXT;
         }

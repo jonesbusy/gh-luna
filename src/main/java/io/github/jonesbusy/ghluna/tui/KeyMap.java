@@ -5,7 +5,9 @@ import dev.tamboui.tui.event.KeyEvent;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -1462,29 +1464,84 @@ public final class KeyMap {
     /** Leads the status bar while V leaves the mouse to the terminal's own text selection, until the next key. */
     public static final Hint SELECTING_HINT = new Hint("esc", "end text selection");
 
-    public static final List<Hint> ALL_HINTS = List.of(
-            new Hint("↑ ↓ j k J K", "Move the selection; J linked, K relationships"),
-            new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
-            new Hint("tab", "Next tab; shift+tab goes back"),
-            new Hint("d N p", "Dashboard, inbox, or the repository list"),
-            new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
-            new Hint("enter", "Open, read, toggle a folder, or confirm"),
-            new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
-            new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
-            new Hint("← →", "Fold or unfold a group or folder"),
-            new Hint("/ S h", "Filter, sort, or show items idle a month"),
-            new Hint("c", "Comment; scope, clone, or show closed"),
-            new Hint("r R H +", "Refresh; reply, manage, react; README"),
-            new Hint("s f F", "Sync the fork, open its upstream, or your fork"),
-            new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
-            new Hint("a v", "List: archive, or change visibility"),
-            new Hint("space C", "Mark for a bulk change or a commit; commit"),
-            new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
-            new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
-            new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
-            new Hint("v e l g C b", "Diff, title, labels or topics, Copilot, checks"),
-            new Hint("esc", "Close, or leave a repository (back home)"),
-            new Hint("? q", "Help; quit after a question (ctrl+c: at once)"));
+    /** A group of the help popup's shortcuts, under a heading. */
+    public record HelpSection(String title, List<Hint> hints) {
+
+        public HelpSection {
+            hints = List.copyOf(hints);
+        }
+    }
+
+    /** Every shortcut, grouped the way the help popup shows them. */
+    public static final List<HelpSection> SECTIONS = List.of(
+            new HelpSection(
+                    "Move around",
+                    List.of(
+                            new Hint("↑ ↓ j k J K", "Move the selection; J linked, K relationships"),
+                            new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
+                            new Hint("← →", "Fold or unfold a group or folder"),
+                            new Hint("tab", "Next tab; shift+tab goes back"),
+                            new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
+                            new Hint("d N p", "Dashboard, inbox, or the repository list"),
+                            new Hint("esc", "Close, or leave a repository (back home)"),
+                            new Hint("? q", "Help; quit after a question (ctrl+c: at once)"))),
+            new HelpSection(
+                    "Open and change",
+                    List.of(
+                            new Hint("enter", "Open, read, toggle a folder, or confirm"),
+                            new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
+                            new Hint("u U B b w P", "Update, default, pull, branch, reset, push"),
+                            new Hint("c", "Comment; scope, clone, or show closed"),
+                            new Hint("r R H +", "Refresh; reply, manage, react; README"),
+                            new Hint("s f F", "Sync the fork, open its upstream, or your fork"),
+                            new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
+                            new Hint("a v", "List: archive, or change visibility"))),
+            new HelpSection(
+                    "Lists",
+                    List.of(
+                            new Hint("/ S h", "Filter, sort, or show items idle a month"),
+                            new Hint("space C", "Mark for a bulk change or a commit; commit"))),
+            new HelpSection(
+                    "Pull requests and issues",
+                    List.of(
+                            new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
+                            new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
+                            new Hint("v e l g C b", "Diff, title, labels or topics, Copilot, checks"))),
+            new HelpSection("Inbox", List.of(new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"))));
+
+    /** The number of shortcuts in {@code sections}. */
+    public static int hintCount(List<HelpSection> sections) {
+        return sections.stream().mapToInt(section -> section.hints().size()).sum();
+    }
+
+    /** The rows the help popup lists {@code sections} on: each heading, then each shortcut. */
+    public static int helpRows(List<HelpSection> sections) {
+        return hintCount(sections) + sections.size();
+    }
+
+    /**
+     * The sections with the shortcuts that hold every word of {@code keyword} in their key or description, case
+     * ignored. A section left with no shortcut goes; an empty keyword keeps them all.
+     */
+    public static List<HelpSection> matching(String keyword) {
+        List<String> words = Arrays.stream(
+                        keyword.toLowerCase(Locale.ROOT).trim().split("\\s+"))
+                .filter(word -> !word.isEmpty())
+                .toList();
+        List<HelpSection> matching = new ArrayList<>();
+        for (HelpSection section : SECTIONS) {
+            List<Hint> hints = section.hints().stream()
+                    .filter(hint -> {
+                        String text = (hint.key() + " " + hint.label()).toLowerCase(Locale.ROOT);
+                        return words.stream().allMatch(text::contains);
+                    })
+                    .toList();
+            if (!hints.isEmpty()) {
+                matching.add(new HelpSection(section.title(), hints));
+            }
+        }
+        return List.copyOf(matching);
+    }
 
     private KeyMap() {}
 

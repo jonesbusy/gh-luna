@@ -698,4 +698,31 @@ class KeyMapTest {
                 KeyMap.backToInbox(List.of(new KeyMap.Hint("esc", "back to dashboard"), new KeyMap.Hint("q", "quit")));
         assertEquals(List.of(new KeyMap.Hint("esc", "back to inbox"), new KeyMap.Hint("q", "quit")), hints);
     }
+
+    @Test
+    void helpMatchesEveryWordOfTheKeywordInTheKeyOrTheDescription() {
+        List<KeyMap.Hint> all = KeyMap.SECTIONS.stream()
+                .flatMap(section -> section.hints().stream())
+                .toList();
+        assertEquals(all.size(), KeyMap.hintCount(KeyMap.matching("")));
+        assertEquals(all.size(), KeyMap.hintCount(KeyMap.matching("   ")));
+        // Case is ignored, in the key and in the description
+        assertEquals(KeyMap.hintCount(KeyMap.matching("tab")), KeyMap.hintCount(KeyMap.matching("TAB")));
+        assertTrue(KeyMap.matching("ENTER").stream()
+                .flatMap(section -> section.hints().stream())
+                .anyMatch(hint -> hint.key().equals("enter")));
+        // Every word must match: "review merge" leaves only the row that holds both
+        List<KeyMap.Hint> both = KeyMap.matching("review merge").stream()
+                .flatMap(section -> section.hints().stream())
+                .toList();
+        assertEquals(List.of(new KeyMap.Hint("a w m x t", "Approve, review, merge, close, draft; workflow")), both);
+        assertEquals(0, KeyMap.hintCount(KeyMap.matching("no such shortcut")));
+    }
+
+    @Test
+    void aSectionWithNoMatchingShortcutDisappears() {
+        List<String> titles =
+                KeyMap.matching("inbox").stream().map(KeyMap.HelpSection::title).toList();
+        assertEquals(List.of("Move around", "Inbox"), titles);
+    }
 }

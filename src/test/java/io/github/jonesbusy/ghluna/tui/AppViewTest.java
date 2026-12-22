@@ -255,11 +255,45 @@ class AppViewTest {
     void helpOverlayListsEveryBinding() {
         AppModel model = picker(Optional.of(listed()));
         model.update(Action.Command.TOGGLE_HELP);
-        String frame = frame(model, 80, 24);
-        assertTrue(frame.contains("Keys"), frame);
-        for (KeyMap.Hint hint : KeyMap.ALL_HINTS) {
-            assertTrue(frame.contains(hint.label()), hint.label() + "\n" + frame);
+        // Taller than the list, so no row is scrolled out of sight
+        String frame = frame(model, 80, 40);
+        assertTrue(frame.contains("Keyboard shortcuts · / filter"), frame);
+        for (KeyMap.HelpSection section : KeyMap.SECTIONS) {
+            assertTrue(frame.contains(section.title()), section.title() + "\n" + frame);
+            for (KeyMap.Hint hint : section.hints()) {
+                assertTrue(frame.contains(hint.label()), hint.label() + "\n" + frame);
+            }
         }
+    }
+
+    @Test
+    void helpFilterShowsOnlyTheMatchingShortcuts() {
+        AppModel model = picker(Optional.of(listed()));
+        model.update(Action.Command.TOGGLE_HELP);
+        model.update(Action.Command.START_FILTER);
+        model.update(new Action.Type('i'));
+        model.update(new Action.Type('n'));
+        model.update(new Action.Type('b'));
+        String frame = frame(model, 80, 24);
+        // "inbox" is in the dashboard's row and in the inbox's own; no other section has a match
+        assertTrue(frame.contains("/ inb▏"), frame);
+        assertTrue(frame.contains("Keyboard shortcuts · 2 of "), frame);
+        assertTrue(frame.contains("Inbox: done, read, unsubscribe"), frame);
+        assertFalse(frame.contains("Pull requests and issues"), frame);
+        assertFalse(frame.contains("Approve, review, merge"), frame);
+    }
+
+    @Test
+    void helpFilterWithNoMatchSaysSo() {
+        AppModel model = picker(Optional.of(listed()));
+        model.update(Action.Command.TOGGLE_HELP);
+        model.update(Action.Command.START_FILTER);
+        for (char c : "zzz".toCharArray()) {
+            model.update(new Action.Type(c));
+        }
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("No shortcut matches \"zzz\"."), frame);
+        assertTrue(frame.contains("Esc clears the keyword."), frame);
     }
 
     @Test
@@ -320,13 +354,18 @@ class AppViewTest {
     }
 
     @Test
-    void theHelpKeepsEveryKeyOnScreenAtTheMinimumSize() {
+    void theHelpScrollsToEveryKeyAtTheMinimumSize() {
         AppModel model = new AppModel(
                 new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
-        model.update(Action.Command.TOGGLE_HELP);
+        model.update(Action.Command.TOGGLE_HELP, 10, 60, 16);
         String frame = frame(model, 60, 16);
-        assertTrue(frame.contains("quit"), frame);
-        assertTrue(frame.contains("help"), frame);
+        assertTrue(frame.contains("↑ ↓ scroll"), frame);
+        assertTrue(frame.contains("Move the selection"), frame);
+        assertFalse(frame.contains("Inbox: done"), frame);
+        model.update(Action.Command.END, 10, 60, 16);
+        frame = frame(model, 60, 16);
+        assertTrue(frame.contains("Inbox: done"), frame);
+        assertFalse(frame.contains("Move the selection"), frame);
     }
 
     @Test

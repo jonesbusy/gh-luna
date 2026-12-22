@@ -981,4 +981,73 @@ class AppModelTest {
         assertEquals(
                 Optional.of("offline"), model.state().upstream().orElseThrow().note());
     }
+
+    @Test
+    void helpFilterTypesKeepsAndClearsItsKeyword() {
+        AppModel model = picker();
+        model.update(Command.TOGGLE_HELP);
+        model.update(Command.START_FILTER);
+        assertTrue(model.state().help().typing());
+        // While typing, q is a letter of the keyword and does not quit
+        model.update(new Action.Type('q'));
+        model.update(new Action.Type('?'));
+        assertEquals("q?", model.state().help().keyword());
+        model.update(Command.BACKSPACE);
+        assertEquals("q", model.state().help().keyword());
+        // Enter keeps the keyword and gives the keys back to the popup
+        model.update(Command.OPEN);
+        assertFalse(model.state().help().typing());
+        assertEquals("q", model.state().help().keyword());
+        assertTrue(model.state().helpVisible());
+        // Esc clears the keyword first, then closes the popup
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("", model.state().help().keyword());
+        assertTrue(model.state().helpVisible());
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.state().helpVisible());
+    }
+
+    @Test
+    void escapeWhileTypingClearsTheKeywordAndStopsTyping() {
+        AppModel model = picker();
+        model.update(Command.TOGGLE_HELP);
+        model.update(Command.START_FILTER);
+        model.update(new Action.Type('x'));
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.state().help().typing());
+        assertEquals("", model.state().help().keyword());
+        assertTrue(model.state().helpVisible());
+    }
+
+    @Test
+    void helpClosesWithItsQuestionMarkEvenWithAKeyword() {
+        AppModel model = picker();
+        model.update(Command.TOGGLE_HELP);
+        model.update(Command.START_FILTER);
+        model.update(new Action.Type('a'));
+        model.update(Command.OPEN);
+        model.update(Command.TOGGLE_HELP);
+        assertFalse(model.state().helpVisible());
+        // Reopened, the popup starts with every shortcut
+        model.update(Command.TOGGLE_HELP);
+        assertEquals("", model.state().help().keyword());
+    }
+
+    @Test
+    void helpScrollsToItsLastRowAndTypingStartsOver() {
+        AppModel model = picker();
+        model.update(Command.TOGGLE_HELP, 10, 80, 24);
+        // 27 rows (headings and shortcuts) and 22 fit in 80x24: the last five are below
+        model.update(Command.END, 10, 80, 24);
+        assertEquals(5, model.state().help().scroll());
+        model.update(Command.MOVE_DOWN, 10, 80, 24);
+        assertEquals(5, model.state().help().scroll());
+        model.update(Command.HOME, 10, 80, 24);
+        assertEquals(0, model.state().help().scroll());
+        model.update(Command.PAGE_DOWN, 10, 80, 24);
+        assertEquals(5, model.state().help().scroll());
+        model.update(Command.START_FILTER, 10, 80, 24);
+        model.update(new Action.Type('q'), 10, 80, 24);
+        assertEquals(0, model.state().help().scroll());
+    }
 }
