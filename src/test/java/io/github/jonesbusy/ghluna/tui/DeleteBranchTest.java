@@ -73,7 +73,7 @@ class DeleteBranchTest {
         Effect after = model.onPullActionDone(new PullActionResult(
                 run.requestId(), PullOperation.DELETE_BRANCH, 42, true, "Deleted the branch feature"));
         Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, after);
-        assertEquals(EnumSet.of(PullScreen.Part.HEAD), load.parts());
+        assertEquals(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), load.parts());
     }
 
     @Test

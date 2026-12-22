@@ -61,6 +61,7 @@ import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -2406,6 +2407,7 @@ public final class AppView {
             case COMMENTS -> pull.comments().isPresent();
             case CHECKS -> pull.checks().isPresent();
             case LINKED -> pull.linked().isPresent();
+            case EVENTS -> pull.events().isPresent();
         };
         if (!shown || !pull.loading(part)) {
             return note;
@@ -2930,13 +2932,26 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         if (first == 0) {
             failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
+            detail.eventsFailure().ifPresent(message -> lines.add(warning("Cannot read the timeline: " + message)));
         }
         int start = 0;
         int end = lines.size();
         List<Integer> heads = new ArrayList<>();
+        // The events wait for the comments, so they do not show in one place and then move between them
+        boolean timeline = comments.isPresent();
         for (int index = first; index < last; index++) {
             if (airy && index > 0) {
                 lines.add(Line.from(Span.raw("")));
+            }
+            if (timeline) {
+                List<TimelineEvent> events = TimelineText.above(detail, conversation, index);
+                events.forEach(event -> {
+                    heads.add(lines.size());
+                    lines.add(eventLine(event, inner, now));
+                });
+                if (airy && !events.isEmpty()) {
+                    lines.add(Line.from(Span.raw("")));
+                }
             }
             heads.add(lines.size());
             boolean selected = index == cursor;
@@ -2965,6 +2980,16 @@ public final class AppView {
         } else if (comments.get().isEmpty()) {
             after = Optional.of(line("No comments yet.", theme.label()));
         }
+        if (last == conversation.size() && timeline) {
+            List<TimelineEvent> events = TimelineText.below(detail, conversation);
+            if (airy && !events.isEmpty() && !conversation.isEmpty()) {
+                lines.add(Line.from(Span.raw("")));
+            }
+            events.forEach(event -> {
+                heads.add(lines.size());
+                lines.add(eventLine(event, inner, now));
+            });
+        }
         if (last == conversation.size()) {
             after.ifPresent(value -> {
                 if (airy && !conversation.isEmpty()) {
@@ -2978,6 +3003,25 @@ public final class AppView {
 
     private static String comments(int count) {
         return plural(String.valueOf(count), "comment");
+    }
+
+    /**
+     * One event between the comments, on a line of its own under the entries' headings: its sign, who did it, what they
+     * did and when. What they did is cut first, so the age always shows.
+     */
+    private Line eventLine(TimelineEvent event, int inner, Instant now) {
+        List<Span> spans =
+                new ArrayList<>(List.of(Span.raw("  "), quiet(event.kind().sign() + " ")));
+        spans.add(Span.styled(event.actor(), referenceStyle()));
+        String age = " · " + ago(event.at(), now);
+        int room = inner - Line.from(spans).width() - CharWidth.of(age) - 1;
+        String words = " " + event.words();
+        if (CharWidth.of(words) > room) {
+            words = room <= 1 ? "" : CharWidth.truncateWithEllipsis(words, room, CharWidth.TruncatePosition.END);
+        }
+        spans.add(quiet(words));
+        spans.add(quiet(age));
+        return Line.from(spans);
     }
 
     /** The sign before Copilot's name. */

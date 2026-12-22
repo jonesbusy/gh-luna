@@ -45,6 +45,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -6173,11 +6174,25 @@ public final class AppModel {
         return loadPull(parts, id, Duration.ZERO);
     }
 
-    private Effect loadPull(Set<PullScreen.Part> parts, long id, Duration delay) {
+    private Effect loadPull(Set<PullScreen.Part> asked, long id, Duration delay) {
+        Set<PullScreen.Part> parts = withEvents(asked, PullScreen.Part.HEAD, PullScreen.Part.EVENTS);
         updatePull(pull -> pull.requesting(parts, id));
         PullScreen pull = state.open().work().pull().orElseThrow();
         return new Effect.LoadPull(
                 id, state.open().repo(), pull.number(), parts, pull.head().map(PullRequest::headSha), delay);
+    }
+
+    /**
+     * The parts asked, with the timeline when the head is among them: whatever changed the head (a label, an assignee,
+     * a close, a rename, a push) is also an event between the comments.
+     */
+    private static <P extends Enum<P>> Set<P> withEvents(Set<P> asked, P head, P events) {
+        if (!asked.contains(head) || asked.contains(events)) {
+            return asked;
+        }
+        Set<P> parts = EnumSet.copyOf(asked);
+        parts.add(events);
+        return parts;
     }
 
     /** Reads the checks again once GitHub has had time to start the runs just approved or asked for. */
@@ -10020,6 +10035,10 @@ public final class AppModel {
         updatePullPart(number, pull -> pull.withChecks(requestId, checks));
     }
 
+    public void onPullEvents(long requestId, int number, List<TimelineEvent> events) {
+        updatePullPart(number, pull -> pull.withEvents(requestId, events));
+    }
+
     /** The pull request itself could not be read. */
     public void onPullFailure(long requestId, int number, String message) {
         onPullFailure(requestId, number, PullScreen.Part.HEAD, message);
@@ -10241,7 +10260,8 @@ public final class AppModel {
         return issueOpen() ? loadIssue(parts, nextId()) : Effect.NONE;
     }
 
-    private Effect loadIssue(Set<IssueScreen.Part> parts, long id) {
+    private Effect loadIssue(Set<IssueScreen.Part> asked, long id) {
+        Set<IssueScreen.Part> parts = withEvents(asked, IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS);
         updateIssue(issue -> issue.requesting(parts, id));
         IssueScreen issue = state.open().work().issue().orElseThrow();
         return new Effect.LoadIssue(id, state.open().repo(), issue.number(), parts);
@@ -10315,6 +10335,10 @@ public final class AppModel {
                     .ifPresent(old -> movedOnDashboard(head.number(), old.assignees(), head.assignees()));
         }
         return askMentions();
+    }
+
+    public void onIssueEvents(long requestId, int number, List<TimelineEvent> events) {
+        updateIssuePart(number, issue -> issue.withEvents(requestId, events));
     }
 
     public Effect onIssueComments(long requestId, int number, List<Comment> comments) {

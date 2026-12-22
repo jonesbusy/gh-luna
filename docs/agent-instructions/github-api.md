@@ -10,7 +10,10 @@
   newest pages kept past it): each thread reply is a review, and a decision older than the last pages must still count. Comments, of an issue and of a pull
   request's conversation and diff, are read whole (`GitHubHttp.every`: 100 a page, the pages after the first side by
   side, at most `GitHubHttp.MAX_CONCURRENT` at once, up to `PullClient.COMMENTS_PAGES`), so the conversation tile
-  counts them all. Their GraphQL moderation batches are bound the same way.
+  counts them all. Their GraphQL moderation batches are bound the same way. The timeline of a pull request or an
+  issue (`GET .../issues/{n}/timeline`, `PullClient.timeline`) is read whole the same way, and `Timeline.events` keeps
+  the events worth showing between comments, worded and grouped (one person's label changes within
+  `Timeline.TOGETHER`, a run of commits), newest first.
   Do not build another HTTP client.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork

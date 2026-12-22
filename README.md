@@ -59,6 +59,9 @@ confirm it.
   On a large repository the newest issues show at once, the tab counts every one, and the list grows as you scroll.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
+- **Timeline:** between the comments, the conversation shows what happened to a pull request or an issue, as GitHub
+  does: labels added or removed, assignees, references from commits and other issues, closes and reopens, renames,
+  review requests and approvals, pushed and force-pushed commits, merges.
 - **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links.
   A click on one opens it in gh-luna, in this repository or another (`Esc` comes back), a commit opens in the browser;
   in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in the browser.

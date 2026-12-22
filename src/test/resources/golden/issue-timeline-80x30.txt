@@ -1,0 +1,30 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 1   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ Labels    bug                                                                │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Conversation 2 comments ─────────────────────────────────────────────────────╮
+│ › bob · opened 2d ago · description ──────────────────────────────────────── │
+│   │                                                                          │
+│   │ It crashes every time.                                                   │
+│                                                                              │
+│   ✗ carol closed this as completed · 21h ago                                 │
+│                                                                              │
+│   carol · 22h ago ────────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Fixed on main, please check.                                             │
+│                                                                              │
+│   ↗ carol referenced this in commit 0123abc · 23h ago                        │
+│   @ bob assigned carol · 1d ago                                              │
+│                                                                              │
+│   alice · 1d ago ─────────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ Same here on Linux.                                                      │
+│                                                                              │
+│   ◇ bob labelled bug, crash · 1d ago                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  esc  back  x  close  i  assign me  u  unassign me  ?  help  q  quit   ✓ 13:00

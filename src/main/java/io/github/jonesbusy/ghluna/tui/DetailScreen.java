@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.github.TimelineEvent;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +32,12 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
     List<Comment> conversation();
 
     boolean isDescription(int row);
+
+    /** What happened between the comments, newest first, once GitHub said: drawn between them, never under the cursor. */
+    Optional<List<TimelineEvent>> events();
+
+    /** Why the timeline could not be read. */
+    Optional<String> eventsFailure();
 
     int clampedCursor();
 

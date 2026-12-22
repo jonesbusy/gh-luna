@@ -1219,6 +1219,14 @@ public final class GhLunaApp extends ToolkitApp {
                     },
                     message -> () -> run(model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message)));
         }
+        if (parts.contains(PullScreen.Part.EVENTS)) {
+            part(
+                    () -> {
+                        var events = pulls.timeline(load.repo(), number);
+                        return () -> model.onPullEvents(id, number, events);
+                    },
+                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.EVENTS, message));
+        }
         if (parts.contains(PullScreen.Part.LINKED)) {
             part(
                     () -> {
@@ -1254,7 +1262,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** The issue and its comments, each on its own thread and reported as soon as it arrives. */
+    /** The issue, its comments and its timeline, each on its own thread and reported as soon as it arrives. */
     private void loadIssue(AppModel.Effect.LoadIssue load) {
         long id = load.requestId();
         int number = load.number();
@@ -1273,6 +1281,14 @@ public final class GhLunaApp extends ToolkitApp {
                         return () -> model.onIssueLinked(id, number, linked);
                     },
                     message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message));
+        }
+        if (load.parts().contains(IssueScreen.Part.EVENTS)) {
+            part(
+                    () -> {
+                        var events = pulls.timeline(load.repo(), number);
+                        return () -> model.onIssueEvents(id, number, events);
+                    },
+                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.EVENTS, message));
         }
         if (load.parts().contains(IssueScreen.Part.COMMENTS)) {
             part(

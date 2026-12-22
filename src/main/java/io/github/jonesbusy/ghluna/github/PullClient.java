@@ -231,6 +231,16 @@ public class PullClient {
     }
 
     /**
+     * Blocking. The events between the comments of a pull request or an issue, newest first, from its whole timeline:
+     * read as the comments are, pages side by side, up to {@link #COMMENTS_PAGES}.
+     */
+    public List<TimelineEvent> timeline(RepoRef repo, int number) throws IOException {
+        JsonNode nodes = http.every(
+                "/repos/" + repo.fullName() + "/issues/" + number + "/timeline", COMMENTS_LIMIT, COMMENTS_PAGES);
+        return Timeline.events(nodes, repo.fullName());
+    }
+
+    /**
      * Blocking. Closes the issue as completed or as not planned. GitHub accepts it on a closed issue too, and only the
      * reason changes then.
      */

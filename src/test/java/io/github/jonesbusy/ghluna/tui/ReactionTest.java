@@ -99,7 +99,8 @@ class ReactionTest {
         Effect.LoadPull reload = assertInstanceOf(
                 Effect.LoadPull.class,
                 model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.REACT, 42, true, "Done")));
-        assertEquals(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS), reload.parts());
+        assertEquals(
+                EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS, PullScreen.Part.COMMENTS), reload.parts());
     }
 
     @Test
@@ -178,7 +179,8 @@ class ReactionTest {
         Effect.LoadIssue reload = assertInstanceOf(
                 Effect.LoadIssue.class,
                 model.onIssueActionDone(new PullActionResult(run.requestId(), PullOperation.REACT, 7, true, "Done")));
-        assertEquals(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS), reload.parts());
+        assertEquals(
+                EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS, IssueScreen.Part.COMMENTS), reload.parts());
     }
 
     @Test

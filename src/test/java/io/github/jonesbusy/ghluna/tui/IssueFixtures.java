@@ -75,6 +75,7 @@ final class IssueFixtures {
         model.onIssueHead(id, open());
         model.onIssueComments(id, 7, List.of());
         model.onIssueLinked(id, 7, links);
+        model.onIssueEvents(id, 7, List.of());
         return model;
     }
 
@@ -85,6 +86,7 @@ final class IssueFixtures {
         model.onIssueHead(id, issue);
         model.onIssueComments(id, 7, comments);
         model.onIssueLinked(id, 7, List.of());
+        model.onIssueEvents(id, 7, List.of());
         return model;
     }
 }

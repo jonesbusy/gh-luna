@@ -57,6 +57,9 @@
   description, past `ENTRY_ROWS`, keeping its `… N more lines` hint while it is still cut; a conversation that does
   not fit keeps the cap. The cursor moves by entry and starts on the description, row 0 of
   `DetailScreen.conversation`; `AppView.entryWindow` keeps the cursor's entry whole when the conversation scrolls.
+  The timeline's events (`DetailScreen.events`, the `EVENTS` part, read again whenever `HEAD` is: `AppModel.withEvents`)
+  are lines between the entries, never rows of the cursor: `TimelineText.above` and `below` find the events of each gap
+  by halving, and they show once the comments are in, so they do not move when the comments arrive.
   An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in
   the issues tab, opens the issue screen (`IssueScreen`): the issue, its description and comments, `e`, `l`, `i` and

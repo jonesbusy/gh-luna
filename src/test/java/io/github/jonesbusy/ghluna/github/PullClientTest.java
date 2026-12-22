@@ -331,6 +331,26 @@ class PullClientTest {
     }
 
     @Test
+    void theTimelineIsReadWholeAcrossItsPages() throws IOException {
+        String path = "/repos/octocat/gh-luna/issues/7/timeline";
+        String base = "http://127.0.0.1:" + server.getAddress().getPort() + path + "?per_page=100&page=";
+        links.put("GET " + path, "<" + base + "2>; rel=\"next\", <" + base + "2>; rel=\"last\"");
+        reply("GET", path, 200, """
+                [{"event":"labeled","actor":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","label":{"name":"bug"}}]""");
+        reply("GET", path + "?per_page=100&page=2", 200, """
+                [{"event":"closed","actor":{"login":"bob"},"created_at":"2026-12-02T10:00:00Z"}]""");
+
+        List<TimelineEvent> events = client(Optional.of(TOKEN)).timeline(REPO, 7);
+
+        assertEquals(
+                List.of("bob closed this", "alice labelled bug"),
+                events.stream()
+                        .map(event -> event.actor() + " " + event.words())
+                        .toList());
+        assertEquals(List.of("GET " + path, "GET " + path), requests);
+    }
+
+    @Test
     void reviewsAreReadWholeSoAnOldDecisionCounts() throws IOException {
         // kubernetes/kubernetes#140186: the change request is review 200 of 267, followed by replies in threads
         replyWithThreePagesOfReviews(

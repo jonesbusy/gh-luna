@@ -105,6 +105,8 @@ class IssueScreenTest {
         model.onIssueComments(id, 7, COMMENTS);
         assertTrue(issue(model).updatedAt().isEmpty(), "the linked pull requests are still on their way");
         model.onIssueLinked(id, 7, List.of());
+        assertTrue(issue(model).updatedAt().isEmpty(), "the timeline is still on its way");
+        model.onIssueEvents(id, 7, List.of());
         assertTrue(issue(model).updatedAt().isPresent());
         assertFalse(issue(model).busy());
     }
@@ -247,7 +249,7 @@ class IssueScreenTest {
                 .map(Effect.LoadIssue.class::cast)
                 .findFirst()
                 .orElseThrow();
-        assertEquals(Set.of(IssueScreen.Part.HEAD), reload.parts());
+        assertEquals(Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS), reload.parts());
         assertEquals("Renamed #7", issue(model).note().orElseThrow().text());
         assertTrue(issue(model).running().isEmpty());
     }

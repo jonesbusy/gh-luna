@@ -583,6 +583,7 @@ class ScreensGoldenTest {
                 id,
                 42,
                 List.of(PullFixtures.comment("alice", "Waits for tamboui/tamboui#659", "2026-12-01T10:00:00Z")));
+        model.onPullEvents(id, 42, List.of());
         model.onPullLinked(
                 id,
                 42,

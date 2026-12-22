@@ -337,6 +337,14 @@ the background.
   scrolling. Each entry sits under a ruled heading with its author (`✦` before Copilot, `⚙`
   before a bot) and age (a diff comment says "on the diff", a hidden one says why and folds its text), with its first
   lines laid out from Markdown.
+- **Timeline:** between the comments, one line each, the conversation shows what happened in between, as GitHub's
+  timeline does: a sign, who did it, what they did and when. Labels added or removed (`◇ alice labelled bug, docs`),
+  assignees (`@`), references from a commit or from another issue or pull request (`↗`), closes with their reason
+  (`✗`) and reopens (`↺`), renames (`✎`), review requests and reviews without a text (`◎`), pushed commits (`●`, a run
+  of them as one line) and force-pushes (`⇡`), merges (`✓`), and the rest GitHub records (milestones, a locked
+  conversation, a deleted branch, a draft marked ready) with `○`. Changes made together by one person are one line, as
+  GitHub groups them. The events take no place under the cursor, which moves from comment to comment. They are read
+  whole with the pull request or the issue, and again whenever it is, so a label change or a close shows at once.
   The tile is only as tall as the conversation, and a long one scrolls with the cursor. A long description takes the
   rows the conversation leaves free, so with few or no comments it fills the tile; in a busy conversation it shows its
   first lines, as a comment does. Enter on an entry shows it in full in a popup. See [how the screen loads](configuration.md#pull-request-screen).
@@ -498,7 +506,8 @@ the background.
 ## Issues
 
 - **Issue screen:** its title, its state (open, or closed as completed, not planned or a duplicate), author, labels, assignees and
-  link, then its description and every comment, as one conversation, newest first. `e`, `l`, `i`, `u` and `I` work as on a pull request,
+  link, then its description and every comment, as one conversation, newest first, with the
+  [timeline](#pull-requests) between the comments. `e`, `l`, `i`, `u` and `I` work as on a pull request,
   and so do the references in the conversation (see [References in the conversation](#pull-requests)).
 - **Parent, sub-issues, dependencies and linked pull requests:** under its labels, the issue shows its parent, its
   sub-issues with how many are closed (`Sub-issues 1/2 done`), the issues it is blocked by and the ones it blocks, each
