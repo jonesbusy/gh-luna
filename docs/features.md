@@ -712,7 +712,8 @@ the token:
   `gh auth refresh -s` command that adds them. A fine-grained token has no scopes: its permissions are set on GitHub.
 - **Rate limits:** what is left of GitHub's REST, search and GraphQL limits, and when each is full again. Reading them
   does not count against them.
-- **Tools:** where `git` and `gh` are on the `PATH`, and their version.
+- **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
+  folders of the `PATH` only (see [requirements](configuration.md#requirements)).
 - **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
   [configuration](configuration.md)).
 

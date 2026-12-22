@@ -207,7 +207,10 @@ EDITOR="code --wait" gh-luna
 ## Requirements
 
 - Java 25 for the runner JAR. The native executable has no dependencies.
-- `git` on the `PATH`, to read the remotes of local clones.
+- `git` on the `PATH`, to read the remotes of local clones. gh-luna only runs `git` and `gh` from an absolute folder of
+  the `PATH`: an empty or relative entry such as `.` is skipped, so a program in the current clone is never started. On
+  Windows only a `.exe` counts (never a `.cmd` or `.bat`), and `cmd.exe`, `clip.exe` and `rundll32.exe` come from
+  `%SystemRoot%\System32`.
 - A UTF-8 terminal of at least 60×16. The layout is designed for 80×24, and from 100 columns the overview places its
   tiles side by side.
 

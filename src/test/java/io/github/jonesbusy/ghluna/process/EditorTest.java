@@ -55,7 +55,7 @@ class EditorTest {
     void cmdRunsItOnWindows() {
         Path file = Path.of("README.md");
         assertEquals(
-                List.of("cmd.exe", "/c", "notepad", "README.md"),
+                List.of("C:\\Windows\\System32\\cmd.exe", "/c", "notepad", "README.md"),
                 editor(Map.of(), true).command(file));
     }
 

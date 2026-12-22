@@ -65,7 +65,8 @@ public final class Processes {
             boolean mergeErrors,
             Duration timeout)
             throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.from(nullDevice()));
+        ProcessBuilder builder = new ProcessBuilder(Executables.resolve(command, environment))
+                .redirectInput(ProcessBuilder.Redirect.from(nullDevice()));
         directory.ifPresent(dir -> builder.directory(dir.toFile()));
         builder.environment().putAll(environment);
         if (mergeErrors) {
@@ -122,7 +123,7 @@ public final class Processes {
             int limit,
             Duration timeout)
             throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(command)
+        ProcessBuilder builder = new ProcessBuilder(Executables.resolve(command, environment))
                 .redirectInput(ProcessBuilder.Redirect.from(nullDevice()))
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
         directory.ifPresent(dir -> builder.directory(dir.toFile()));
@@ -182,7 +183,7 @@ public final class Processes {
      * @throws IOException when the command cannot start or fails to finish before {@code timeout}
      */
     public static int feed(List<String> command, String input, Duration timeout) throws IOException {
-        Process process = new ProcessBuilder(command)
+        Process process = new ProcessBuilder(Executables.resolve(command, Map.of()))
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                 .start();

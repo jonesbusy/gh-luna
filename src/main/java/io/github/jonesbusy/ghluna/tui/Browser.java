@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.process.Executables;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +24,8 @@ final class Browser {
     static List<String> command(String osName, String url) {
         String os = osName.toLowerCase(Locale.ROOT);
         if (os.contains("win")) {
-            return List.of("rundll32", "url.dll,FileProtocolHandler", url);
+            // Never searched: Windows would look in the current folder, the clone, first
+            return List.of(Executables.system("rundll32"), "url.dll,FileProtocolHandler", url);
         }
         if (os.contains("mac")) {
             return List.of("open", url);

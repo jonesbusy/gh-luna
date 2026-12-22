@@ -3,13 +3,11 @@ package io.github.jonesbusy.ghluna.github;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
+import io.github.jonesbusy.ghluna.process.Executables;
 import io.github.jonesbusy.ghluna.process.Processes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -153,28 +151,9 @@ public class DoctorClient {
         return new Diagnosis.Tool(name, path.map(Path::toString), found, usedFor);
     }
 
-    /** The first executable called {@code name} in the folders of {@code path}, as the shell would run it. */
+    /** The program gh-luna runs for {@code name}: relative folders of {@code path} are skipped, as when it runs. */
     static Optional<Path> onPath(String name, String path, boolean windows) {
-        if (path == null || path.isBlank()) {
-            return Optional.empty();
-        }
-        List<String> names = windows ? List.of(name + ".exe", name + ".cmd", name + ".bat") : List.of(name);
-        for (String folder : path.split(File.pathSeparator)) {
-            if (folder.isBlank()) {
-                continue;
-            }
-            for (String candidate : names) {
-                try {
-                    Path file = Path.of(folder.strip(), candidate);
-                    if (Files.isRegularFile(file) && Files.isExecutable(file)) {
-                        return Optional.of(file);
-                    }
-                } catch (InvalidPathException ignored) {
-                    // A folder the system cannot name is skipped, as the shell skips it
-                }
-            }
-        }
-        return Optional.empty();
+        return Executables.onPath(name, path, windows);
     }
 
     private Diagnosis.Environment environment() {

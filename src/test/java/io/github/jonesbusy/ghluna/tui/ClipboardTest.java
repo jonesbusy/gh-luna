@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.process.Executables;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,7 @@ class ClipboardTest {
     @Test
     void eachSystemHasItsCommand() {
         assertEquals(List.of(List.of("pbcopy")), Clipboard.commands("Mac OS X", Map.of()));
-        assertEquals(List.of(List.of("clip")), Clipboard.commands("Windows 11", Map.of()));
+        assertEquals(List.of(List.of(Executables.system("clip"))), Clipboard.commands("Windows 11", Map.of()));
         assertEquals(List.of(List.of("wl-copy")), Clipboard.commands("Linux", Map.of("WAYLAND_DISPLAY", "wayland-0")));
         assertEquals(
                 List.of(List.of("xclip", "-selection", "clipboard"), List.of("xsel", "--clipboard", "--input")),

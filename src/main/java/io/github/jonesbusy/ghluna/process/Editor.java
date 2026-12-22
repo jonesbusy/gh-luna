@@ -37,7 +37,7 @@ public final class Editor {
     /** The command that opens {@code file}: the file is an argument, never part of the shell text. */
     List<String> command(Path file) {
         if (windows) {
-            return List.of("cmd.exe", "/c", name(), file.toString());
+            return List.of(Executables.system("cmd", environment.apply("SystemRoot")), "/c", name(), file.toString());
         }
         return List.of("sh", "-c", name() + " \"$@\"", name(), file.toString());
     }
