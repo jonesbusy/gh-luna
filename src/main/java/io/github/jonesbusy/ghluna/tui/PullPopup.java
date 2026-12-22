@@ -54,6 +54,9 @@ public sealed interface PullPopup {
 
         public Title {
             cursor = Math.min(Math.max(cursor, 0), text.length());
+            if (cursor > 0 && cursor < text.length() && Character.isLowSurrogate(text.charAt(cursor))) {
+                cursor--;
+            }
         }
 
         static Title of(String title) {

@@ -9,6 +9,19 @@ import org.junit.jupiter.api.Test;
 class TextEditTest {
 
     @Test
+    void backspaceOnAnEmptyLineOrTitleErasesNothing() {
+        assertEquals("", AppModel.withoutLast(""));
+        assertEquals("a", AppModel.withoutLast("a\uD83D\uDE80"));
+        assertEquals("", TextEdit.of("").backspace().text());
+        PullPopup.Title empty = new PullPopup.Title("", "", 0);
+        assertEquals(empty, empty.backspace());
+        // A cursor inside an emoji moves before it, so Backspace never splits it
+        PullPopup.Title rocket = new PullPopup.Title("", "\uD83D\uDE80", 1);
+        assertEquals(0, rocket.cursor());
+        assertEquals("\uD83D\uDE80", rocket.backspace().text());
+    }
+
+    @Test
     void typingInsertsAtTheCursorAndALineBreakSplitsTheLine() {
         TextEdit edit =
                 TextEdit.of("hello world").right().right().right().right().right();
