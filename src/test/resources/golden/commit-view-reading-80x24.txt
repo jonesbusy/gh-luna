@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Fix the parser                                                       ────╮─╮
+│ │ main · 0123456 · unverified · 1 file · +1 -1                             │ │
+│ │ Fix the parser                                                           │ │
+│ │                                                                          │ │
+╰─│ It failed on empty input.                                                │─╯
+╭ │                                                                          │─╮
+│ │ Co-authored-by: Bob <bob@example.com>                                    │ │
+│ │                                                                          │ │
+│ │ Commit     0123456789abcdef0123456789abcdef01234567                      │ │
+╰─│ Author     Alice · 2026-12-12 07:00 UTC                                  │─╯
+╭ │ Committer  GitHub (web-flow) · 2026-12-12 08:00 UTC                      │─╮
+│ │ Co-author  Bob <bob@example.com>                                         │ │
+│ │ Parents    aaaaaaa bbbbbbb                                               │ │
+│ │ Signature  ! Unverified: the key is on no GitHub account                 │ │
+│ │ Checks     ⋯ Reading the checks and the pull requests                    │ │
+│ │                                                                          │ │
+│ │ ⋯ Reading the commit's comments                                          │ │
+│ │                                                                          │ │
+│ │ M src/Parser.java +1 -1                                                  │ │
+│ │                                                                          │ │
+╰─│ ↑↓ line · space range · c comment · esc back  lines 1–18 of 22           │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  line  space  range  c  comment  o  browser  esc  back  q  quit    ✓ 13:00

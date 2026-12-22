@@ -23,6 +23,7 @@ import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
@@ -586,6 +587,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-commit-diff").start(() -> loadCommitDiff(load));
             case AppModel.Effect.LoadCommitComments load ->
                 Thread.ofVirtual().name("gh-luna-commit-comments").start(() -> loadCommitComments(load));
+            case AppModel.Effect.LoadCommitChecks load ->
+                Thread.ofVirtual().name("gh-luna-commit-checks").start(() -> loadCommitChecks(load));
             case AppModel.Effect.EditCommitComment edit ->
                 Thread.ofVirtual().name("gh-luna-commit-comment-edit").start(() -> editCommitComment(edit));
             case AppModel.Effect.DeleteCommitComment delete ->
@@ -1607,11 +1610,24 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadCommitDiff(AppModel.Effect.LoadCommitDiff load) {
         try {
-            List<FileDiff> files = pulls.commitFiles(load.repo(), load.sha());
-            post(() -> model.onDiff(load.requestId(), files));
+            PullClient.CommitRead read = pulls.commit(load.repo(), load.sha());
+            post(() -> model.onCommitDiff(load.requestId(), read));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onDiffFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadCommitChecks(AppModel.Effect.LoadCommitChecks load) {
+        try {
+            CommitChecks checks = pulls.commitChecks(load.repo(), load.sha());
+            post(() -> model.onCommitChecks(load.requestId(), checks));
+        } catch (RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCommitChecks(
+                    load.requestId(),
+                    new CommitChecks(
+                            new PullDetail.Checks(List.of(), Optional.of(message)), List.of(), Optional.of(message))));
         }
     }
 

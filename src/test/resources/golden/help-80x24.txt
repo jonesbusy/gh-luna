@@ -11,14 +11,14 @@
 │   ● #7  │Open and change                                           │s     1d │
 │   ● #8  │enter       Open, read, toggle a folder, or confirm       │      1d │
 │   ● #9  │o O L T V   GitHub, copy its link, history, tags, select  │      1d │
-│   … 1 mo│u U B b w P Update, default, pull, branch, reset, push    │         │
-╰─────────│c           Comment; scope, clone, or show closed         │─────────╯
-╭ Reviewed│r R H +     Refresh; reply, manage, react; README         │─────────╮
-│   ● #100│s f F       Sync the fork, open its upstream, or your fork│s     3h │
-╰─────────│n x         Fork, new issue or PR; delete forks or clones │─────────╯
-╭ Selected│a v         List: archive, or change visibility           │─────────╮
-│ #42  Cha│Lists                                                     │         │
-│ open · p│/ S h       Filter, sort, or show items idle a month      │         │
-│ https://│space C     Mark for a bulk change or a commit; commit    │         │
-╰─────────│Pull requests and issues                                  │─────────╯
+│   … 1 mo│y           Copy the full hash of a commit                │         │
+╰─────────│u U B b w P Update, default, pull, branch, reset, push    │─────────╯
+╭ Reviewed│c           Comment; scope, clone, or show closed         │─────────╮
+│   ● #100│r R H +     Refresh; reply, manage, react; README         │s     3h │
+╰─────────│s f F       Sync the fork, open its upstream, or your fork│─────────╯
+╭ Selected│n x         Fork, new issue or PR; delete forks or clones │─────────╮
+│ #42  Cha│a v         List: archive, or change visibility           │         │
+│ open · p│Lists                                                     │         │
+│ https://│/ S h       Filter, sort, or show items idle a month      │         │
+╰─────────│space C     Mark for a bulk change or a commit; commit    │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

@@ -1620,7 +1620,7 @@ public final class AppView {
 
     /**
      * A release: its facts, its notes, which the arrows scroll, then its files, which the arrows choose once Tab moved
-     * them there, and the link of the chosen file, which y copies.
+     * them there, and the link of the chosen file, which O copies.
      */
     private Element releaseDialog(
             RepoPopup.ReleasePage page, CommentText.Links links, int width, int height, Instant now) {
@@ -1686,8 +1686,8 @@ public final class AppView {
                         files.isEmpty()
                                 ? " ↑↓ scroll · o browser · esc close"
                                 : page.onFiles()
-                                        ? " ↑↓ file · y copy link · tab notes · o browser · esc close"
-                                        : " ↑↓ scroll · y copy link · tab files · o browser · esc close",
+                                        ? " ↑↓ file · O copy link · tab notes · o browser · esc close"
+                                        : " ↑↓ scroll · O copy link · tab files · o browser · esc close",
                         theme.label()))));
         String title = release.title().equals(release.tag()) ? release.tag() : release.tag() + " · " + release.title();
         return dialog(" " + fit(title, Math.max(8, inner - 4)).strip() + " ", elements.toArray(Element[]::new))
@@ -7002,7 +7002,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back"),
+                    List.of("↑↓ line", "space range", "o browser", "y copy sha", "←→ file", "esc back"),
                     file.commit().isPresent(),
                     file.commit().isPresent()
                             ? "Asking GitHub for the changed files"
@@ -7322,7 +7322,7 @@ public final class AppView {
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha() + signedWord(commit))
                 .orElse(" #" + pull.number());
         List<String> keys = diff.commit().isPresent()
-                ? List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back")
+                ? List.of("↑↓ line", "space range", "o browser", "y copy sha", "←→ file", "esc back")
                 : List.of("↑↓ line", "space range", "tab commits", "o browser", "←→ file", "esc close");
         String title = diff.commit()
                 .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
@@ -7723,7 +7723,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back"),
+                    List.of("↑↓ line", "space range", "o browser", "y copy sha", "←→ file", "esc back"),
                     true,
                     "Asking GitHub for the changed files",
                     width,
@@ -7769,7 +7769,7 @@ public final class AppView {
                     diff,
                     subject,
                     title,
-                    List.of("↑↓ line", "space range", "o browser", "←→ file", "esc back"),
+                    List.of("↑↓ line", "space range", "o browser", "y copy sha", "←→ file", "esc back"),
                     true,
                     "Asking GitHub for the changed files",
                     width,
@@ -7981,6 +7981,12 @@ public final class AppView {
             case THEIRS -> Style.EMPTY.fg(theme.warning());
             case COMMENT_HEAD -> Style.EMPTY.fg(theme.accent()).bold();
             case COMMENT -> Style.EMPTY;
+            case HEADLINE -> Style.EMPTY.bold();
+            case MESSAGE -> Style.EMPTY;
+            case FACT -> Style.EMPTY;
+            case PASSED -> Style.EMPTY.fg(theme.success());
+            case PENDING -> Style.EMPTY.fg(theme.warning());
+            case FAILED -> Style.EMPTY.fg(theme.error()).bold();
         };
     }
 

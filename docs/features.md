@@ -109,6 +109,15 @@ dashboard, or the first time you open the inbox. `r` reads it again; nothing is 
   shown only when some commit has any), author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
   `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
+- **Commit view:** the diff of a commit read from GitHub (from a pull request's commits, the history, a comparison, or
+  blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the
+  committer when someone else committed it (GitHub's `web-flow` for a commit made on the web, say), the co-authors
+  the message credits with `Co-authored-by`, the full hash, the parents (two or more for a merge) and the signature,
+  *Verified* or *Unverified* with GitHub's reason, or not signed. Below them, read beside the files, every check of
+  the commit, failing first, and the pull requests that contain it with their state. Each is read on its own: a token
+  that cannot read the checks or the pull requests says so on that line, and the rest still shows. `y` copies the
+  commit's full hash, there and in the lists of commits (a pull request's, the history, a comparison). A commit
+  read with git in a clone shows its diff only.
 - **Commit comments:** the diff of a commit read from GitHub (from the history, a comparison, or blame without a
   clone) shows the commit's comments as its page on GitHub does: a comment on a line under that line, and the
   comments on the whole commit, or on a line the diff does not show, above the files. The heading counts them. `c`

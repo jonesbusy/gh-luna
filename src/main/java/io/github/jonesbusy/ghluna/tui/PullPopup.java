@@ -3,7 +3,9 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
+import io.github.jonesbusy.ghluna.github.CommitDetail;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
@@ -606,7 +608,8 @@ public sealed interface PullPopup {
             OptionalInt mark,
             Optional<CommitComments> comments,
             Optional<ReviewThreads> threads,
-            Optional<Viewed> viewed)
+            Optional<Viewed> viewed,
+            Optional<About> about)
             implements PullPopup {
 
         public Diff {
@@ -625,6 +628,7 @@ public sealed interface PullPopup {
                     OptionalInt.empty(),
                     Optional.empty(),
                     Optional.empty(),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -639,6 +643,7 @@ public sealed interface PullPopup {
                     Optional.of(Conflicts.checking(base)),
                     0,
                     OptionalInt.empty(),
+                    Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty());
@@ -656,6 +661,7 @@ public sealed interface PullPopup {
                     OptionalInt.empty(),
                     Optional.empty(),
                     Optional.empty(),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -671,7 +677,8 @@ public sealed interface PullPopup {
                     OptionalInt.empty(),
                     comments,
                     threads,
-                    viewed);
+                    viewed,
+                    about);
         }
 
         Diff withFailure(String message) {
@@ -686,7 +693,8 @@ public sealed interface PullPopup {
                     mark,
                     comments,
                     threads,
-                    viewed);
+                    viewed,
+                    about);
         }
 
         Diff withConflicts(Conflicts value) {
@@ -701,12 +709,14 @@ public sealed interface PullPopup {
                     mark,
                     comments,
                     threads,
-                    viewed);
+                    viewed,
+                    about);
         }
 
         Diff withCommit(Optional<Commit> value) {
             return new Diff(
-                    requestId, files, failure, scroll, value, conflicts, cursor, mark, comments, threads, viewed);
+                    requestId, files, failure, scroll, value, conflicts, cursor, mark, comments, threads, viewed,
+                    about);
         }
 
         Diff withComments(CommitComments value) {
@@ -721,7 +731,8 @@ public sealed interface PullPopup {
                     mark,
                     Optional.of(value),
                     threads,
-                    viewed);
+                    viewed,
+                    about);
         }
 
         Diff withViewed(Viewed value) {
@@ -736,6 +747,23 @@ public sealed interface PullPopup {
                     mark,
                     comments,
                     threads,
+                    Optional.of(value),
+                    about);
+        }
+
+        Diff withAbout(About value) {
+            return new Diff(
+                    requestId,
+                    files,
+                    failure,
+                    scroll,
+                    commit,
+                    conflicts,
+                    cursor,
+                    mark,
+                    comments,
+                    threads,
+                    viewed,
                     Optional.of(value));
         }
 
@@ -751,7 +779,8 @@ public sealed interface PullPopup {
                     mark,
                     comments,
                     Optional.of(value),
-                    viewed);
+                    viewed,
+                    about);
         }
 
         /** Whether {@code c} starts a review thread: the diff of a pull request, or of one of its commits. */
@@ -782,28 +811,55 @@ public sealed interface PullPopup {
                     mark,
                     comments,
                     threads,
-                    viewed);
+                    viewed,
+                    about);
         }
 
         /** The cursor on {@code row}, shown at the top as far as the rows below it fill the popup: a file's header. */
         Diff openedAt(int row, int visible, int total) {
             int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
             int top = Math.min(at, Math.max(0, total - visible));
-            return new Diff(requestId, files, failure, top, commit, conflicts, at, mark, comments, threads, viewed);
+            return new Diff(
+                    requestId, files, failure, top, commit, conflicts, at, mark, comments, threads, viewed, about);
         }
 
         /** A range starting at the cursor, or none: space sets it, space again or Esc drops it. */
         Diff marked(OptionalInt value) {
             return new Diff(
-                    requestId, files, failure, scroll, commit, conflicts, cursor, value, comments, threads, viewed);
+                    requestId, files, failure, scroll, commit, conflicts, cursor, value, comments, threads, viewed,
+                    about);
         }
 
         /** The cursor and the mark on other rows, as after the rows moved: comments shown or hidden above them. */
         Diff placed(int cursorRow, OptionalInt markRow, int visible, int total) {
             return new Diff(
                             requestId, files, failure, scroll, commit, conflicts, cursor, markRow, comments, threads,
-                            viewed)
+                            viewed, about)
                     .movedTo(cursorRow, visible, total);
+        }
+    }
+
+    /**
+     * What GitHub's commit page says about the commit of a diff, above its files: the message, the people, the parents
+     * and the signature come with the files; the checks and the pull requests that contain it come from a read of their
+     * own.
+     *
+     * @param checksId id of the read of the checks: an answer with another id is dropped
+     * @param detail empty until the files arrive
+     * @param checks empty while GitHub is asked
+     */
+    record About(long checksId, Optional<CommitDetail> detail, Optional<CommitChecks> checks) {
+
+        static About reading(long checksId) {
+            return new About(checksId, Optional.empty(), Optional.empty());
+        }
+
+        About withDetail(CommitDetail value) {
+            return new About(checksId, Optional.of(value), checks);
+        }
+
+        About withChecks(CommitChecks value) {
+            return new About(checksId, detail, Optional.of(value));
         }
     }
 

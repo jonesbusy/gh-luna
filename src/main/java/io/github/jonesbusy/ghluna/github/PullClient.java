@@ -1202,11 +1202,91 @@ public class PullClient {
 
     /** Blocking. The files one commit changes, with their patches, in GitHub's order. */
     public List<FileDiff> commitFiles(RepoRef repo, String sha) throws IOException {
-        JsonNode commit = send(
+        return commit(repo, sha).files();
+    }
+
+    /** One commit as GitHub's commit page shows it: what it says about the commit, and the files it changes. */
+    public record CommitRead(CommitDetail detail, List<FileDiff> files) {
+
+        public CommitRead {
+            files = List.copyOf(files);
+        }
+    }
+
+    /**
+     * Blocking. One commit, in the single read GitHub answers with everything: its message, its author and committer,
+     * its parents, its signature and its files with their patches, in GitHub's order.
+     */
+    public CommitRead commit(RepoRef repo, String sha) throws IOException {
+        JsonNode node = send(
                 "GET",
                 "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8),
                 null);
-        return fileDiffs(commit.path("files"));
+        return new CommitRead(commitDetail(node), fileDiffs(node.path("files")));
+    }
+
+    static CommitDetail commitDetail(JsonNode node) {
+        JsonNode commit = node.path("commit");
+        List<String> parents = new ArrayList<>();
+        node.path("parents").forEach(parent -> parents.add(text(parent, "sha")));
+        return new CommitDetail(
+                text(node, "sha"),
+                text(commit, "message"),
+                person(commit.path("author"), node.path("author")),
+                person(commit.path("committer"), node.path("committer")),
+                parents.stream().filter(parent -> !parent.isEmpty()).toList(),
+                Signature.of(commit.path("verification")));
+    }
+
+    private static CommitDetail.Person person(JsonNode git, JsonNode account) {
+        return new CommitDetail.Person(
+                text(git, "name"), text(git, "email"), text(account, "login"), instant(git, "date"));
+    }
+
+    /**
+     * Blocking. The checks of one commit and the pull requests that contain it, read side by side. Neither throws: a
+     * token that cannot read one still gets the other, and the failure is in the answer.
+     */
+    public CommitChecks commitChecks(RepoRef repo, String sha) {
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Checks> checks = pool.submit(() -> checks(repo, sha));
+            Future<List<CommitChecks.Pull>> pulls = pool.submit(() -> commitPulls(repo, sha));
+            Checks read;
+            try {
+                read = GitHubHttp.join(checks);
+            } catch (IOException failure) {
+                read = new Checks(List.of(), Optional.of(reasonOf(failure)));
+            }
+            try {
+                return new CommitChecks(read, GitHubHttp.join(pulls), Optional.empty());
+            } catch (IOException failure) {
+                String message = failure.getMessage();
+                return new CommitChecks(
+                        read,
+                        List.of(),
+                        Optional.of(
+                                message == null || message.isBlank()
+                                        ? "GitHub could not list the pull requests"
+                                        : message));
+            }
+        }
+    }
+
+    /** The first hundred pull requests GitHub associates with a commit: plenty for one commit. */
+    private List<CommitChecks.Pull> commitPulls(RepoRef repo, String sha) throws IOException {
+        JsonNode answer = send(
+                "GET",
+                "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8)
+                        + "/pulls?per_page=100",
+                null);
+        List<CommitChecks.Pull> pulls = new ArrayList<>();
+        answer.forEach(node -> pulls.add(new CommitChecks.Pull(
+                node.path("number").asInt(0),
+                text(node, "title"),
+                !text(node, "merged_at").isEmpty()
+                        ? WorkItem.State.MERGED
+                        : "closed".equals(text(node, "state")) ? WorkItem.State.CLOSED : WorkItem.State.OPEN)));
+        return pulls.stream().filter(pull -> pull.number() > 0).toList();
     }
 
     private static List<FileDiff> fileDiffs(JsonNode files) {

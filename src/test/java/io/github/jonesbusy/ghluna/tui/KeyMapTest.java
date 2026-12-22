@@ -652,7 +652,8 @@ class KeyMapTest {
         assertEquals(Command.TAB_RELEASES, KeyMap.actionFor(KeyEvent.ofChar('5'), KeyMap.Mode.BROWSE));
         assertEquals(Command.OPEN_BROWSER, KeyMap.actionFor(KeyEvent.ofChar('o'), KeyMap.Mode.BROWSE));
         assertEquals(Command.COPY_LINK, KeyMap.actionFor(KeyEvent.ofChar('O'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.COPY_SHA, KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('y'), KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.FILTER));
         assertEquals(new Action.Type('O'), KeyMap.actionFor(KeyEvent.ofChar('O'), KeyMap.Mode.FILTER));
     }
 

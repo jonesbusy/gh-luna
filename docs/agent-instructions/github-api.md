@@ -196,7 +196,12 @@
   answers. The organisations for the scope dialog are read beside the list, not before it.
 - The commit history of the overview reads a branch's commits a page of 100 at a time (`GET
   .../commits?sha={branch}`, `PullClient.branchCommits`), the next page only when the cursor reaches the last commit
-  read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commitFiles`.
+  read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commit` (`GET .../commits/{sha}`,
+  one read for the files and the `CommitDetail`: message, author, committer, parents, verification; co-authors are
+  the message's `Co-authored-by` trailers). Its checks and the pull requests that contain it are
+  `PullClient.commitChecks`, read beside it (`Effect.LoadCommitChecks`, its own id in `PullPopup.About`): the same
+  check runs and statuses as a pull request's head, and `GET .../commits/{sha}/pulls` (the first 100), each failure
+  kept in the answer, never thrown.
 - Two refs are compared with `GET .../compare/{base}...{head}` (`PullClient.compare`): asked without a page, GitHub
   sends the newest `Comparison.COMMIT_LIMIT` commits, oldest first (reversed for the popup), `total_commits`, and up to
   `Comparison.FILE_LIMIT` files. Older commits are pages of 100 of `{base sha}...{newest sha}`

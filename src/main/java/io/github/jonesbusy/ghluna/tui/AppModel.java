@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
@@ -309,6 +310,9 @@ public final class AppModel {
 
         /** The comments of a commit, read beside its diff and again after a new one. */
         record LoadCommitComments(long requestId, RepoRef repo, String sha) implements Effect {}
+
+        /** The checks of one commit and the pull requests that contain it, answered by {@link #onCommitChecks}. */
+        record LoadCommitChecks(long requestId, RepoRef repo, String sha) implements Effect {}
 
         /**
          * Posts a comment on a commit, after Enter in its confirmation: on the line at {@code place}, or on the whole
@@ -1328,7 +1332,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             // command() answers V and O before any screen sees them
-            case SELECT_TEXT, COPY_LINK -> Effect.NONE;
+            case SELECT_TEXT, COPY_LINK, COPY_SHA -> Effect.NONE;
             case UPSTREAM -> upstream();
             case FORKS -> forks();
             case START_FILTER -> startFilter();
@@ -2296,6 +2300,7 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             case RESET -> inPullDiff(diff) ? openReview(Optional.of(pullPopup())) : Effect.NONE;
             case NEXT_TAB, PREVIOUS_TAB -> diff.commit().isEmpty() ? openCommits() : Effect.NONE;
+            case COPY_SHA -> copySha(diff.commit());
             case OPEN_BROWSER ->
                 pullUrl()
                         .<Effect>map(url -> new Effect.OpenUrl(atLines(
@@ -2324,13 +2329,22 @@ public final class AppModel {
     private Effect commitDiff(Commit commit, Consumer<PullPopup.Diff> show) {
         long id = nextId();
         long comments = nextId();
+        long checks = nextId();
         show.accept(PullPopup.Diff.loading(id, commit)
                 .withComments(PullPopup.CommitComments.reading(
-                        comments, state.picker().login())));
+                        comments, state.picker().login()))
+                .withAbout(PullPopup.About.reading(checks)));
         RepoRef repo = state.open().repo();
         return new Effect.Batch(List.of(
                 new Effect.LoadCommitDiff(id, repo, commit.sha()),
-                new Effect.LoadCommitComments(comments, repo, commit.sha())));
+                new Effect.LoadCommitComments(comments, repo, commit.sha()),
+                new Effect.LoadCommitChecks(checks, repo, commit.sha())));
+    }
+
+    /** The key y on a commit: its full hash on the clipboard. */
+    private static Effect copySha(Optional<Commit> commit) {
+        return commit.<Effect>map(chosen -> new Effect.Copy(chosen.sha(), "commit " + chosen.sha()))
+                .orElse(Effect.NONE);
     }
 
     /** The comment under the cursor of a commit's diff, when the signed-in user wrote it: Delete offers to delete it. */
@@ -3347,6 +3361,7 @@ public final class AppModel {
             case MOVE_DOWN -> setPopup(Optional.of(commits.moved(1)));
             case PAGE_UP -> setPopup(Optional.of(commits.moved(-DEFAULT_PAGE_ROWS)));
             case PAGE_DOWN -> setPopup(Optional.of(commits.moved(DEFAULT_PAGE_ROWS)));
+            case COPY_SHA -> copySha(commits.chosen());
             case HOME -> setPopup(Optional.of(commits.moved(-FAR)));
             case END -> setPopup(Optional.of(commits.moved(FAR)));
             case OPEN ->
@@ -3354,12 +3369,15 @@ public final class AppModel {
                         .map(commit -> {
                             long id = nextId();
                             long threads = nextId();
+                            long checks = nextId();
                             setPopup(Optional.of(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit)
                                     .withThreads(PullPopup.ReviewThreads.reading(
-                                            threads, state.picker().login()))))));
+                                            threads, state.picker().login()))
+                                    .withAbout(PullPopup.About.reading(checks))))));
                             RepoRef repo = state.open().repo();
                             return (Effect) new Effect.Batch(List.of(
                                     new Effect.LoadCommitDiff(id, repo, commit.sha()),
+                                    new Effect.LoadCommitChecks(checks, repo, commit.sha()),
                                     new Effect.LoadReviewThreads(
                                             threads,
                                             repo,
@@ -3828,6 +3846,26 @@ public final class AppModel {
     /** The changed files, for the diff that asked for them: of the pull request, or of one commit. */
     public void onDiff(long requestId, List<FileDiff> files) {
         updateDiff(requestId, diff -> diff.withFiles(files));
+    }
+
+    /** One commit's files, and what GitHub says about the commit, for the diff that asked for them. */
+    public void onCommitDiff(long requestId, PullClient.CommitRead read) {
+        updateDiff(requestId, diff -> {
+            PullPopup.Diff filled = diff.withFiles(read.files());
+            return diff.about()
+                    .map(about -> filled.withAbout(about.withDetail(read.detail())))
+                    .orElse(filled);
+        });
+    }
+
+    /** The checks of a commit and the pull requests that contain it, above its files: the cursor stays on its line. */
+    public void onCommitChecks(long requestId, CommitChecks checks) {
+        updateDiff(
+                diff -> diff.about()
+                        .filter(about -> about.checksId() == requestId)
+                        .isPresent(),
+                diff -> keepingCursor(
+                        diff, diff.withAbout(diff.about().orElseThrow().withChecks(checks))));
     }
 
     public void onDiffFailure(long requestId, String message) {
@@ -6993,6 +7031,7 @@ public final class AppModel {
             case PAGE_DOWN -> moveHistory(history, DEFAULT_PAGE_ROWS);
             case HOME -> moveHistory(history, -FAR);
             case END -> moveHistory(history, FAR);
+            case COPY_SHA -> copySha(commits.chosen());
             case OPEN ->
                 commits.chosen()
                         .map(commit -> commitDiff(
@@ -7175,6 +7214,7 @@ public final class AppModel {
             case PAGE_DOWN -> moveCompare(compare, DEFAULT_PAGE_ROWS);
             case HOME -> moveCompare(compare, -FAR);
             case END -> moveCompare(compare, FAR);
+            case COPY_SHA -> copySha(commits.chosen());
             case OPEN ->
                 commits.chosen()
                         .map(commit -> commitDiff(
