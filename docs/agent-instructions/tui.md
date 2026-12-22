@@ -44,7 +44,9 @@
   The description and the comments share one tile, the conversation (`AppView.conversationTiles`): the description,
   then the comments newest first. Each entry is a heading ruled to the tile's edge and at most `AppView.ENTRY_ROWS`
   lines of its text, with a blank line between entries and under each heading once the tile has `AppView.AIRY_ROWS`
-  rows. The tile is as tall as its content. The cursor moves by entry and starts on the description, row 0 of
+  rows. The tile is as tall as its content. Once the comments are read, the rows the conversation leaves free go to the
+  description, past `ENTRY_ROWS`, keeping its `… N more lines` hint while it is still cut; a conversation that does
+  not fit keeps the cap. The cursor moves by entry and starts on the description, row 0 of
   `DetailScreen.conversation`; `AppView.entryWindow` keeps the cursor's entry whole when the conversation scrolls.
   An edit becomes a proposal on Enter, and its editor waits behind
   the confirmation popup, so Esc goes back to it. Enter on an issue, on the dashboard or in

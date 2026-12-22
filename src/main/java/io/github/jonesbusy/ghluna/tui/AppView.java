@@ -2807,7 +2807,10 @@ public final class AppView {
         return Math.max(1, available - summary.size() - next.size());
     }
 
-    /** An entry of the conversation shows this many lines of its text at most: Enter reads the rest. */
+    /**
+     * An entry of the conversation shows this many lines of its text at most: Enter reads the rest. The description
+     * takes more when the conversation leaves rows of the tile free.
+     */
     static final int ENTRY_ROWS = 6;
 
     /** From this many rows, a blank line parts the entries and another parts a heading from its text. */
@@ -2815,8 +2818,8 @@ public final class AppView {
 
     /**
      * The whole conversation in one tile, as GitHub shows it: the description, then the comments newest first, each
-     * under a heading with its author, age and state, its text laid out as the reader lays it out. The tile is as tall as the conversation, so a
-     * pull request without comments leaves the rest of the screen empty; a longer one scrolls, keeping the cursor's
+     * under a heading with its author, age and state, its text laid out as the reader lays it out. The tile is as tall as the conversation; the
+     * rows it would leave free go to a long description first. A longer conversation scrolls, keeping the cursor's
      * entry whole and near the middle.
      */
     private List<Element> conversationTiles(
@@ -2837,6 +2840,43 @@ public final class AppView {
         // lines laid out are a slice of the whole conversation's, and the window over them is the same
         int first = Math.max(0, cursor - rows);
         int last = Math.min(conversation.size(), cursor + rows + 1);
+        Layout layout = conversationLayout(
+                detail, comments, failure, first, last, cursor, bodyLimit, bodyLimit, airy, inner, now);
+        // A conversation that leaves rows free gives them to the description, so a long one is read without Enter. A
+        // busy conversation keeps the cap, as the cursor's entry must stay whole and in view. The description waits
+        // for the comments, so it does not grow and then shrink back when they arrive.
+        int spare = rows - layout.lines().size();
+        boolean settled = comments.isPresent() || failure.isPresent();
+        if (spare > 0 && settled && first == 0 && !conversation.isEmpty() && detail.isDescription(0) && bodyLimit > 0) {
+            layout = conversationLayout(
+                    detail, comments, failure, first, last, cursor, bodyLimit + spare, bodyLimit, airy, inner, now);
+        }
+        List<Line> lines = layout.lines();
+        List<Line> shown =
+                lines.size() <= rows ? lines : entryWindow(lines, layout.heads(), layout.start(), layout.end(), rows);
+        return List.of(fitted("Conversation", note, true, shown));
+    }
+
+    /** The lines of a conversation's slice, where each entry begins, and the rows of the cursor's entry. */
+    private record Layout(List<Line> lines, List<Integer> heads, int start, int end) {}
+
+    /**
+     * The entries from {@code first} to {@code last} with the line under them, the description showing at most {@code
+     * descriptionLimit} lines of its text and each comment {@code commentLimit}.
+     */
+    private Layout conversationLayout(
+            DetailScreen detail,
+            Optional<List<Comment>> comments,
+            Optional<String> failure,
+            int first,
+            int last,
+            int cursor,
+            int descriptionLimit,
+            int commentLimit,
+            boolean airy,
+            int inner,
+            Instant now) {
+        List<Comment> conversation = detail.conversation();
         List<Line> lines = new ArrayList<>();
         if (first == 0) {
             failure.ifPresent(message -> lines.add(warning("Cannot read the comments: " + message)));
@@ -2853,8 +2893,15 @@ public final class AppView {
             if (selected) {
                 start = lines.size();
             }
+            boolean description = detail.isDescription(index);
             lines.addAll(entryLines(
-                    conversation.get(index), detail.isDescription(index), selected, inner, bodyLimit, airy, now));
+                    conversation.get(index),
+                    description,
+                    selected,
+                    inner,
+                    description ? descriptionLimit : commentLimit,
+                    airy,
+                    now));
             if (selected) {
                 end = lines.size();
             }
@@ -2875,8 +2922,7 @@ public final class AppView {
                 lines.add(value);
             });
         }
-        List<Line> shown = lines.size() <= rows ? lines : entryWindow(lines, heads, start, end, rows);
-        return List.of(fitted("Conversation", note, true, shown));
+        return new Layout(lines, heads, start, end);
     }
 
     private static String comments(int count) {

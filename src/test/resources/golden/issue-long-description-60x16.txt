@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls   Issues 1   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────╮
+│ #7  Crash on start                                       │
+│ octocat/gh-luna · by bob · opened 2d ago                 │
+│ State     ● Open                                         │
+│ https://github.com/octocat/gh-luna/issues/7              │
+╰──────────────────────────────────────────────────────────╯
+╭ Conversation 0 comments ─────────────────────────────────╮
+│ › bob · opened 2d ago · description ──────────────────── │
+│   │                                                      │
+│   │ Fixes the login loop.                                │
+│   │                                                      │
+│   │ • Step 1                                             │
+│   │ … 29 more lines                                      │
+╰──────────────────────────────────────────────────────────╯
+  esc  back  x  close  i  assign me  ?  help  q  quit      ✓
