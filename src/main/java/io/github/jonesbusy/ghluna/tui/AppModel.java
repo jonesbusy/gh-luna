@@ -1610,8 +1610,12 @@ public final class AppModel {
                         .map(this::openReference)
                         .orElseGet(() -> setReader(Optional.empty()));
             case CLOSE_OVERLAY -> setReader(Optional.empty());
-            // e on the description edits it: the reader closes, the editor opens on the same text
-            case EDIT_TITLE -> reader.description() && popupAllowed() ? openBodyEditor() : Effect.NONE;
+            // e on the description, or on the user's own comment, edits it: the reader closes, the editor opens on
+            // the same text
+            case EDIT_TITLE ->
+                !popupAllowed()
+                        ? Effect.NONE
+                        : reader.description() ? openBodyEditor() : openCommentEditor(reader.comment());
             case CHANGE_SCOPE -> popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
             case REPLY -> popupAllowed() ? openReply(Optional.of(reader.comment())) : Effect.NONE;
             case MODERATE ->
@@ -1961,6 +1965,39 @@ public final class AppModel {
     }
 
     /**
+     * The editor of one of the user's own comments, filled with the text GitHub has. Another person's comment, and a
+     * review's text, which GitHub edits as a review, are refused with the reason.
+     */
+    private Effect openCommentEditor(Comment comment) {
+        if (detailBusy(state.open())) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        Optional<String> refusal = !mine(comment)
+                ? Optional.of("You can edit only your own comments")
+                : comment.id() <= 0
+                        ? Optional.of(
+                                comment.nodeId().isBlank()
+                                        ? "GitHub gave no id for this comment: refresh with r"
+                                        : "A review's text is not edited as a comment: do it on GitHub")
+                        : Optional.empty();
+        if (refusal.isPresent()) {
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        setReader(Optional.empty());
+        return openEditor(ignored -> {
+            updateDetail(detail -> detail.withPopup(Optional.of(PullPopup.Body.editing(comment))));
+            return Effect.NONE;
+        });
+    }
+
+    /** Whether the signed-in user wrote {@code comment}: unknown before the login is read, so never. */
+    private boolean mine(Comment comment) {
+        return state.picker().login().filter(comment.author()::equalsIgnoreCase).isPresent();
+    }
+
+    /**
      * Pasted text goes into the open editor, a title staying on one line, or into the filter or the scope typed, on one
      * line. The name typed to confirm a deletion must be typed: a paste there is ignored, as it is everywhere else.
      */
@@ -2083,7 +2120,15 @@ public final class AppModel {
             case BACKSPACE -> setPopup(Optional.of(body.with(edit.backspace())));
             case DELETE -> setPopup(Optional.of(body.with(edit.delete())));
             case OPEN -> setPopup(Optional.of(body.with(edit.newline())));
-            case SAVE -> finishEdit(body.change(), PullOperation.EDIT_BODY, "The description is unchanged");
+            case SAVE ->
+                finishEdit(
+                        body.change(),
+                        body.operation(),
+                        body.comment().isEmpty()
+                                ? "The description is unchanged"
+                                : body.edit().text().isBlank()
+                                        ? "A comment cannot be blank: delete it with H"
+                                        : "The comment is unchanged");
             case CLOSE_OVERLAY ->
                 body.changed() && !body.discarding()
                         ? setPopup(Optional.of(body.askingToDiscard()))
@@ -10080,7 +10125,8 @@ public final class AppModel {
             // The head lists who is asked to review
             case REQUEST_REVIEWS -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
-            case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
+            case EDIT_COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
+                loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
             case APPROVE, WITHDRAW_REVIEW -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
@@ -10167,6 +10213,7 @@ public final class AppModel {
                     RENAME,
                     RELABEL,
                     EDIT_BODY,
+                    EDIT_COMMENT,
                     COMMENT,
                     HIDE_COMMENT,
                     UNHIDE_COMMENT,
@@ -10393,7 +10440,7 @@ public final class AppModel {
         if (result.ok() && result.operation() == PullOperation.COMMENT) {
             return postedCommentRead(loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS)));
         }
-        if (result.ok() && result.operation().moderates()) {
+        if (result.ok() && (result.operation().moderates() || result.operation() == PullOperation.EDIT_COMMENT)) {
             return loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS));
         }
         if (result.ok() && result.operation() == PullOperation.REACT) {

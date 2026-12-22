@@ -2503,6 +2503,13 @@ public final class GhLunaApp extends ToolkitApp {
                 pulls.comment(repo, number, comment.body());
                 yield comment.replyTo().isPresent() ? "Replied on #" + number : "Commented on #" + number;
             }
+            case EDIT_COMMENT -> {
+                if (!(change.orElse(null) instanceof PullChange.EditComment target)) {
+                    throw new IllegalStateException("No comment chosen on #" + number);
+                }
+                pulls.editComment(repo, target.id(), target.inline(), target.body());
+                yield "Edited your comment on #" + number;
+            }
             case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> {
                 if (!(change.orElse(null) instanceof PullChange.Moderation target)) {
                     throw new IllegalStateException("No comment chosen on #" + number);
@@ -2590,6 +2597,8 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
                     case PullChange.Moderation ignored ->
                         throw new IllegalStateException("A hidden or deleted comment is not an edit");
+                    case PullChange.EditComment ignored ->
+                        throw new IllegalStateException("A comment's new text is not a title or description");
                     case PullChange.Reactions ignored -> throw new IllegalStateException("A reaction is not an edit");
                     case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
                     case PullChange.CopilotReview ignored ->
@@ -2814,6 +2823,7 @@ public final class GhLunaApp extends ToolkitApp {
                         RENAME,
                         RELABEL,
                         EDIT_BODY,
+                        EDIT_COMMENT,
                         COMMENT,
                         HIDE_COMMENT,
                         UNHIDE_COMMENT,

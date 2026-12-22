@@ -3679,7 +3679,8 @@ public final class AppView {
                         + BulkLabels.summary(Picking.ASSIGNEES, proposal.items(), proposal.labels()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
-            case HIDE_COMMENT,
+            case EDIT_COMMENT,
+                    HIDE_COMMENT,
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
                     REACT,
@@ -4415,15 +4416,17 @@ public final class AppView {
                 return withReaderLinks(KeyMap.DESCRIPTION_HINTS, reader, state.open(), width);
             }
             List<KeyMap.Hint> hints = reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
-            // H on a comment the user may not hide or delete is refused: the bar does not offer it
+            // H on a comment the user may not hide or delete is refused, and so is e on another person's comment:
+            // the bar does not offer them
             boolean manage = reader.comment().identified()
                     && PullPopup.Moderate.of(reader.comment()).isPresent();
+            boolean editable =
+                    PullPopup.Body.editable(reader.comment(), state.picker().login());
             return withReaderLinks(
-                    manage
-                            ? hints
-                            : hints.stream()
-                                    .filter(hint -> !hint.key().equals("H"))
-                                    .toList(),
+                    hints.stream()
+                            .filter(hint -> manage || !hint.key().equals("H"))
+                            .filter(hint -> editable || !hint.key().equals("e"))
+                            .toList(),
                     reader,
                     state.open(),
                     width);
@@ -6068,10 +6071,13 @@ public final class AppView {
         Line footer = body.discarding()
                 ? warningLine("Esc again drops your edits; ctrl+s keeps them")
                 : line(" ctrl+s done, then enter to save · enter new line · esc cancel", theme.label());
+        String what = body.comment()
+                .map(comment -> (comment.inline() ? " Your diff comment on #" : " Your comment on #") + detail.number())
+                .orElse(" Description of #" + detail.number());
         return textDialog(
-                " Edit description ",
-                " Description of #" + detail.number() + " · line " + (edit.row() + 1) + " of "
-                        + edit.lines().size() + (body.changed() ? " · edited" : ""),
+                body.comment().isPresent() ? " Edit comment " : " Edit description ",
+                what + " · line " + (edit.row() + 1) + " of " + edit.lines().size()
+                        + (body.changed() ? " · edited" : ""),
                 edit,
                 footer,
                 width,

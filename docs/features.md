@@ -558,7 +558,12 @@ the background.
   the reply starts with its first lines quoted and a mention of its author, as GitHub's quote reply does. You, bots and
   deleted accounts are not mentioned. Write Markdown; Enter breaks the line, `Ctrl+S` proposes the comment and a
   second Enter posts it. A comment GitHub refuses comes back with your text. Comments on the diff are answered on
-  GitHub, in their thread; gh-luna never edits a comment.
+  GitHub, in their thread.
+- **Edit your own comment:** `Enter` on one of your own comments shows it in full, and `e` there edits it as the
+  description editor does: Enter breaks the line, `Ctrl+S` proposes the new text and a second Enter saves it, then the
+  comments are read again. Your own diff comments, listed in the conversation, are edited the same way. A comment cannot
+  be blank (delete it with `H`), another person's comment is not offered, and the text of a review is edited on
+  GitHub.
 - **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
   outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
   and Enter still reads it in full. A review's text is not hidden or deleted with `H`: do it on GitHub.
@@ -722,7 +727,8 @@ The full list of writes:
   or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
   among the repository's assignable users (`I`), post
-  a comment or a reply, hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
+  a comment or a reply, edit one of your own comments (`PATCH /repos/{repo}/issues/comments/{id}`, or
+  `/repos/{repo}/pulls/comments/{id}` for a diff comment, `body` only), hide, unhide or delete one comment (only those GitHub lets you), add or remove your own
   reactions on the description or a comment, lock the conversation (with a reason or none) or unlock it, subscribe to
   it or unsubscribe from it (GraphQL `updateSubscription`).
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
@@ -733,4 +739,4 @@ The full list of writes:
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.
 
-It never edits a comment, comments on the diff, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
+It never edits another person's comment, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.

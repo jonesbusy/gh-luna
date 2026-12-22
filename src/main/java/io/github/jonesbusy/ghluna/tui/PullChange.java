@@ -31,6 +31,12 @@ public sealed interface PullChange {
     record Comment(String body, Optional<String> replyTo) implements PullChange {}
 
     /**
+     * The new text of one of the user's own comments, by its REST id: in the conversation, or on the diff when {@code
+     * inline}.
+     */
+    record EditComment(long id, boolean inline, String author, String body) implements PullChange {}
+
+    /**
      * The comment the comment popup hides, unhides or deletes, by its ids.
      *
      * @param reason why it is hidden: set for a hide only

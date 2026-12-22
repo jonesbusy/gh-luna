@@ -140,11 +140,12 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /**
-     * The reader on a conversation comment: R replies to it, H hides or deletes it, c comments. A diff comment is
-     * answered on GitHub.
+     * The reader on a conversation comment: e edits the user's own, R replies to it, H hides or deletes it, c
+     * comments. A diff comment is answered on GitHub.
      */
     public static final List<Hint> COMMENT_HINTS = List.of(
             new Hint("↑↓", "scroll"),
+            new Hint("e", "edit"),
             new Hint("R", "reply"),
             new Hint("c", "comment"),
             new Hint("H", "manage"),
@@ -153,9 +154,13 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The reader on a diff comment: it is answered on GitHub, but H still hides or deletes it, and c comments. */
+    /**
+     * The reader on a diff comment: it is answered on GitHub, but e still edits the user's own, H hides or deletes it,
+     * and c comments.
+     */
     public static final List<Hint> DIFF_COMMENT_HINTS = List.of(
             new Hint("↑↓", "scroll"),
+            new Hint("e", "edit"),
             new Hint("c", "comment"),
             new Hint("H", "manage"),
             new Hint("+", "react"),
