@@ -1009,8 +1009,7 @@ class PullClientTest {
                 {"number":42,"title":"Add the thing","state":"open","user":{"login":"alice"},
                  "head":{"ref":"feature","sha":"abc123","repo":null},"base":{"ref":"main"}}
                 """);
-        assertEquals(
-                Optional.empty(), client(Optional.of(TOKEN)).pull(REPO, 42).headRepo());
+        assertEquals(Optional.empty(), client(Optional.of(TOKEN)).pull(REPO, 42).headRepo());
     }
 
     @Test
