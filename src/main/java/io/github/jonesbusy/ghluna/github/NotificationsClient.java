@@ -58,10 +58,10 @@ public class NotificationsClient {
 
     /**
      * Blocking. The latest threads, newest first. With {@code all}, the ones already read too; a thread marked done is
-     * never listed.
+     * never listed. GitHub lists done threads with {@code all=true} unless {@code is_done=false} says otherwise.
      */
     public List<Notification> list(boolean all) throws IOException {
-        String path = "/notifications?all=" + all + "&per_page=" + LIMIT;
+        String path = "/notifications?all=" + all + "&is_done=false&per_page=" + LIMIT;
         GitHubHttp.Response response = http.get(path);
         if (response.status() == 403 || response.status() == 404) {
             throw new InboxRefused(refusal(response.message()));
