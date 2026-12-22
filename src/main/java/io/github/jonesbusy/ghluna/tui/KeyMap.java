@@ -664,7 +664,7 @@ public final class KeyMap {
      *
      * @param openable whether the thread under the cursor is one Enter opens in gh-luna: a pull request, an issue or a
      *     release
-     * @param unreadOnly whether only unread threads are listed: c then lists the read ones too
+     * @param unreadOnly whether only unread threads are listed: c switches to the read ones too, or back to unread only
      * @param escapable whether Esc has marks or a note to clear
      */
     public static List<Hint> inboxHints(boolean marked, boolean openable, boolean unreadOnly, boolean escapable) {

@@ -46,7 +46,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `S` | Sort the list on screen |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20. In a diff: start a range of lines at the cursor, or drop it |
-| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub; `starred` the repositories you starred, of any owner). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list the read threads too, or unread ones only again |
+| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub; `starred` the repositories you starred, of any owner). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list unread threads only, or the read ones too again |
 
 ## Pull requests and issues
 

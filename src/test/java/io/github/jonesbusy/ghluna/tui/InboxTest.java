@@ -107,7 +107,7 @@ class InboxTest {
                 new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         assertInstanceOf(Effect.Load.class, model.start());
         Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.SHOW_INBOX));
-        assertTrue(load.unreadOnly(), "unread threads only at first, as on GitHub");
+        assertFalse(load.unreadOnly(), "read threads too at first, as on GitHub");
         assertEquals(Screen.INBOX, model.state().screen());
         assertEquals(Screen.INBOX, model.state().home());
 
@@ -151,7 +151,7 @@ class InboxTest {
                         run.requestId(),
                         InboxOperation.DONE,
                         List.of(new InboxResult.Outcome("101", REVIEW.title(), true, "")))));
-        assertTrue(reread.unreadOnly());
+        assertFalse(reread.unreadOnly());
         Inbox inbox = model.state().inbox();
         assertTrue(inbox.loading(), "read again, so the page fills up behind the thread that left");
         assertEquals(List.of(MENTION, RELEASE), inbox.allRows());
@@ -188,6 +188,9 @@ class InboxTest {
     @Test
     void markingReadLeavesOutTheThreadsAlreadyRead() {
         AppModel model = inbox();
+        // c lists unread threads only: one marked read then leaves the list
+        Effect.LoadInbox unread = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        model.onInbox(unread.requestId(), model.state().inbox().allRows());
         model.update(Command.MARK);
         model.update(Command.END);
         model.update(Command.MARK);
@@ -214,11 +217,9 @@ class InboxTest {
     }
 
     @Test
-    void markingReadWhileReadThreadsAreListedKeepsTheThreadAsRead() {
+    void markingReadKeepsTheThreadInTheListAsRead() {
         AppModel model = inbox();
-        Effect.LoadInbox all = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
-        assertFalse(all.unreadOnly());
-        model.onInbox(all.requestId(), List.of(REVIEW, MENTION, RELEASE));
+        assertFalse(model.state().inbox().unreadOnly());
 
         model.update(Command.ASSIGN);
         Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
@@ -432,14 +433,14 @@ class InboxTest {
     }
 
     @Test
-    void cListsTheReadThreadsTooThenUnreadOnlyAgain() {
+    void cListsUnreadThreadsOnlyThenTheReadOnesAgain() {
         AppModel model = inbox();
-        assertTrue(model.state().inbox().unreadOnly());
-        Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
-        assertFalse(load.unreadOnly());
         assertFalse(model.state().inbox().unreadOnly());
-        load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        Effect.LoadInbox load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
         assertTrue(load.unreadOnly());
+        assertTrue(model.state().inbox().unreadOnly());
+        load = assertInstanceOf(Effect.LoadInbox.class, model.update(Command.CHANGE_SCOPE));
+        assertFalse(load.unreadOnly());
     }
 
     @Test
@@ -511,9 +512,14 @@ class InboxTest {
 
     @Test
     void inboxWithTheReadThreadsToo80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("inbox-all-80x24.txt", inbox(), 80, 24);
+    }
+
+    @Test
+    void inboxWithUnreadThreadsOnly80x24() throws IOException {
         AppModel model = inbox();
         Effect.LoadInbox load = (Effect.LoadInbox) model.update(Command.CHANGE_SCOPE);
-        model.onInbox(load.requestId(), List.of(REVIEW, MENTION, RELEASE));
-        ScreensGoldenTest.assertGolden("inbox-all-80x24.txt", model, 80, 24);
+        model.onInbox(load.requestId(), List.of(REVIEW, MENTION));
+        ScreensGoldenTest.assertGolden("inbox-unread-80x24.txt", model, 80, 24);
     }
 }

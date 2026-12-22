@@ -323,4 +323,29 @@ class ColourTest {
         assertEquals(styleOf(buffer, "Show a logo"), styleOf(buffer, "Render the README"), "the title stays plain");
         assertEquals(styleOf(buffer, "sub-issue  #18"), styleOf(buffer, "sub-issue  #56"));
     }
+
+    @Test
+    void aReadNotificationStepsBackAndAnUnreadOneStandsOut() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(java.nio.file.Path.of("/work"), Optional.empty(), Optional.empty(), true),
+                TestClock.FIXED);
+        model.start();
+        AppModel.Effect.LoadInbox load = (AppModel.Effect.LoadInbox) model.update(Command.SHOW_INBOX);
+        model.onInbox(load.requestId(), List.of(InboxTest.REVIEW, InboxTest.MENTION, InboxTest.RELEASE));
+
+        Buffer buffer = render(model);
+        Style unread = styleOf(buffer, "Shell is slow");
+        assertTrue(unread.addModifiers().contains(Modifier.BOLD));
+        assertEquals(Optional.empty(), unread.fg());
+        assertEquals(Optional.of(THEME.accent()), styleOf(buffer, "● issue").fg());
+        Style read = styleOf(buffer, "v1.2.0");
+        assertEquals(Optional.of(THEME.muted()), read.fg());
+        assertFalse(read.addModifiers().contains(Modifier.BOLD));
+        assertEquals(Optional.of(THEME.muted()), styleOf(buffer, "1d │").fg(), "a read thread's age stays quiet");
+
+        Buffer mono =
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24);
+        assertTrue(styleOf(mono, "v1.2.0").addModifiers().contains(Modifier.DIM), "read is dim without colour");
+        assertFalse(styleOf(mono, "Shell is slow").addModifiers().contains(Modifier.DIM));
+    }
 }

@@ -22,7 +22,7 @@ confirm it.
 
 - **Dashboard:** your pull requests, review requests, everything assigned to you, and the open pull requests you
   already reviewed, in one screen.
-- **Inbox:** your unread GitHub notifications. Open a thread on its screen, mark it read or done, or unsubscribe from it.
+- **Inbox:** your GitHub notifications, the read ones dimmed. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Notifications:** `W` watches a repository as GitHub's watch menu does (participating and @mentions, all activity,
   or ignore), and subscribes to a pull request or an issue, or unsubscribes from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,

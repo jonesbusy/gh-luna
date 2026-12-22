@@ -27,7 +27,8 @@ import java.util.function.Predicate;
  * @param failure why GitHub could not list them
  * @param signIn whether there is no token to ask with
  * @param loading whether a read is on its way; the threads read before stay on screen meanwhile
- * @param unreadOnly whether GitHub is asked for unread threads only, as at first; {@code c} lists the read ones too
+ * @param unreadOnly whether GitHub is asked for unread threads only; read ones are listed too at first, as on GitHub,
+ *     and {@code c} switches
  * @param cursor the row under the cursor, among the rows the filter keeps
  * @param filter the keyword typed after {@code /}; its stale flag and order are not used here
  * @param sort the order of the rows
@@ -160,7 +161,7 @@ public record Inbox(
                 Optional.empty(),
                 false,
                 false,
-                true,
+                false,
                 0,
                 ListFilter.initial(),
                 InboxSort.NEWEST,
@@ -282,7 +283,7 @@ public record Inbox(
                 Optional.of(at));
     }
 
-    /** {@code c}: read threads are listed too, or not. The marks go: they named threads of the other list. */
+    /** {@code c}: unread threads only, or read ones too. The marks go: they named threads of the other list. */
     Inbox toggledUnreadOnly() {
         return new Inbox(
                 requestId, threads, failure, signIn, loading, !unreadOnly, 0, filter, sort, Triage.none(), doneAt);
