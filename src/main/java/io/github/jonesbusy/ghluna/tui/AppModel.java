@@ -859,6 +859,9 @@ public final class AppModel {
 
     private AppState state;
 
+    /** Whether the histories draw their graph: g changes it for every branch opened after. */
+    private boolean graphShown = true;
+
     /**
      * Whether V released the mouse, until V again or any other key. Kept here, since a new screen starts a new state.
      */
@@ -8657,7 +8660,7 @@ public final class AppModel {
 
     private Effect openHistory(String branch) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.History.loading(id, nextId(), branch)));
+        setRepoPopup(Optional.of(RepoPopup.History.loading(id, nextId(), branch, graphShown)));
         return new Effect.LoadHistory(id, state.open().repo(), branch, 1);
     }
 
@@ -8691,6 +8694,10 @@ public final class AppModel {
             case CHANGE_SCOPE ->
                 pickCompareSide(history, new RepoPopup.Comparing(true, history.branch(), Optional.empty()));
             case TAGS -> openTags(commits.chosen(), Optional.of(history));
+            case COPILOT -> {
+                graphShown = !history.graphShown();
+                yield setRepoPopup(Optional.of(history.withGraphShown(graphShown)));
+            }
             case MOVE_UP -> moveHistory(history, -1);
             case MOVE_DOWN -> moveHistory(history, 1);
             case PAGE_UP -> moveHistory(history, -DEFAULT_PAGE_ROWS);

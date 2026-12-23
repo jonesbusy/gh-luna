@@ -170,6 +170,12 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   shown only when some commit has any), author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
   `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
+- <a id="commit-graph"></a>**Commit graph:** the commit history draws how its commits relate before their hashes, as
+  `git log --graph` does: `●` for a commit, `○` for a merge, and a lane per line of development, each in its own
+  colour and readable without any. The lanes come from the parents GitHub sends with each commit, so they cost no
+  request, and the rows already read keep theirs when the next 100 commits arrive: a parent not read yet leaves its
+  lane open. The graph takes at most a fifth of the width: a row with more lanes ends with `…`, and the line above
+  the list says how many show (`graph cut to 7 of 12 lanes`). `g` hides the graph, or shows it again.
 - **Commit view:** the diff of a commit read from GitHub (from a pull request's commits, the history, a comparison, or
   blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the
   committer when someone else committed it (GitHub's `web-flow` for a commit made on the web, say), the co-authors

@@ -124,6 +124,17 @@ public record Theme(Depth depth, Palette palette) {
         };
     }
 
+    /** A lane of the commit graph: it keeps its colour from its first commit to its last. */
+    public Color lane(int index) {
+        return switch (Math.floorMod(index, 5)) {
+            case 0 -> reference();
+            case 1 -> number();
+            case 2 -> string();
+            case 3 -> type();
+            default -> pick(palette.function(), Color.BLUE);
+        };
+    }
+
     /** What only some can see: a private repository. */
     public Color restricted() {
         return pick(palette.restricted(), Color.MAGENTA);

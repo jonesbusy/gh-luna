@@ -99,6 +99,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -8948,6 +8949,7 @@ public final class AppView {
                 " #" + pull.number(),
                 newestOnly ? " (newest " + PullClient.PAGE_LIMIT + ")" : "",
                 Optional.empty(),
+                Optional.empty(),
                 " Commits ",
                 " enter diff · tab all files · o browser · esc close",
                 width,
@@ -8989,8 +8991,11 @@ public final class AppView {
                 " " + refName(history.branch()),
                 history.more() ? " so far" : "",
                 last,
+                Optional.of(history.graph()).filter(ignored -> history.graphShown()),
                 " History ",
-                " enter diff · b branch · c compare · esc close",
+                readerTextWidth(width) < 56
+                        ? " enter diff · b branch · g graph · esc close"
+                        : " enter diff · b branch · c compare · g graph · esc close",
                 width,
                 height);
     }
@@ -9055,6 +9060,7 @@ public final class AppView {
                 refs + standing,
                 unread > 0 ? " of " + compare.comparison().orElseThrow().total() : "",
                 last,
+                Optional.empty(),
                 " Compare ",
                 " enter diff · v files · c base · b head · esc back",
                 width,
@@ -9066,12 +9072,14 @@ public final class AppView {
      *
      * @param more said after the count
      * @param last a row under the commits, such as the read of the next page
+     * @param graph the lanes drawn before the hashes, where the list has a graph
      */
     private Element commitList(
             PullPopup.Commits popup,
             String subject,
             String more,
             Optional<Line> last,
+            Optional<CommitGraph> graph,
             String title,
             String keys,
             int width,
@@ -9079,25 +9087,31 @@ public final class AppView {
         int inner = readerWidth(width) - 4;
         Instant now = Instant.now(clock);
         List<Element> elements = new ArrayList<>();
-        List<Line> rows = new ArrayList<>();
-        int cursorLine = 0;
+        List<Line> before = new ArrayList<>();
+        List<Line> after = new ArrayList<>();
+        IntFunction<Line> row = index -> Line.empty();
+        int count = 0;
         if (popup.commits().isEmpty()) {
             elements.add(lineElement(line(subject, theme.label())));
-            rows.add(popup.failure()
+            before.add(popup.failure()
                     .map(message -> failure("Cannot read the commits: " + message))
                     .orElseGet(() -> pending("Asking GitHub for the commits")));
         } else {
             List<Commit> commits = popup.commits().get();
-            elements.add(lineElement(
-                    line(subject + " · " + plural(String.valueOf(commits.size()), "commit") + more, theme.label())));
+            int laneCap = graphLanes(inner);
+            int lanes = graph.map(drawn -> Math.min(drawn.width(), laneCap)).orElse(0);
+            String cut = graph.filter(drawn -> drawn.width() > laneCap)
+                    .map(drawn -> " · graph cut to " + laneCap + " of " + drawn.width() + " lanes")
+                    .orElse("");
+            elements.add(lineElement(line(
+                    subject + " · " + plural(String.valueOf(commits.size()), "commit") + more + cut, theme.label())));
             // A failed next page is told under the commits it follows; a failed first read has none
             if (last.isEmpty()) {
-                popup.failure().ifPresent(message -> rows.add(failure(message)));
+                popup.failure().ifPresent(message -> before.add(failure(message)));
             }
             if (commits.isEmpty()) {
-                rows.add(line("No commits.", theme.label()));
+                before.add(line("No commits.", theme.label()));
             }
-            cursorLine = rows.size() + popup.cursor();
             int authorWidth = Math.min(16, Math.max(6, inner / 5));
             boolean signatures =
                     commits.stream().anyMatch(commit -> commit.signature().isPresent());
@@ -9114,38 +9128,48 @@ public final class AppView {
             int mostComments = commits.stream().mapToInt(Commit::comments).max().orElse(0);
             int commentWidth = mostComments > 0 ? String.valueOf(mostComments).length() + 3 : 0;
             int headlineWidth = Math.max(
-                    8, inner - 2 - 8 - checksWidth - signWidth - commentWidth - authorWidth - 1 - AGE_WIDTH - 1);
-            for (int index = 0; index < commits.size(); index++) {
+                    8,
+                    inner
+                            - 2
+                            - lanes * 2
+                            - 8
+                            - checksWidth
+                            - signWidth
+                            - commentWidth
+                            - authorWidth
+                            - 1
+                            - AGE_WIDTH
+                            - 1);
+            row = index -> {
                 Commit commit = commits.get(index);
                 boolean selected = index == popup.cursor();
-                rows.add(selectable(
-                        List.of(
-                                marker(selected),
-                                Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
-                                checksMark(rollups.getOrDefault(commit.sha(), CheckRollup.NONE), " ", checksWidth),
-                                signatures ? signMark(commit) : Span.raw(""),
-                                Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
-                                commentWidth == 0
-                                        ? Span.raw("")
-                                        : Span.styled(
-                                                pad(
-                                                        commit.comments() > 0 ? "✎ " + commit.comments() : "",
-                                                        commentWidth),
-                                                Style.EMPTY.fg(theme.accent())),
-                                Span.styled(pad(fit(commit.author(), authorWidth), authorWidth + 1), theme.label()),
-                                Span.styled(
-                                        padLeft(
-                                                commit.authoredAt().equals(Instant.EPOCH)
-                                                        ? ""
-                                                        : age(commit.authoredAt(), now),
-                                                AGE_WIDTH),
-                                        theme.label())),
-                        selected,
-                        inner));
-            }
-            last.ifPresent(rows::add);
+                List<Span> spans = new ArrayList<>();
+                spans.add(marker(selected));
+                if (lanes > 0) {
+                    spans.addAll(graphSpans(graph.get().rows().get(index), lanes));
+                }
+                spans.addAll(List.of(
+                        Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
+                        checksMark(rollups.getOrDefault(commit.sha(), CheckRollup.NONE), " ", checksWidth),
+                        signatures ? signMark(commit) : Span.raw(""),
+                        Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
+                        commentWidth == 0
+                                ? Span.raw("")
+                                : Span.styled(
+                                        pad(commit.comments() > 0 ? "✎ " + commit.comments() : "", commentWidth),
+                                        Style.EMPTY.fg(theme.accent())),
+                        Span.styled(pad(fit(commit.author(), authorWidth), authorWidth + 1), theme.label()),
+                        Span.styled(
+                                padLeft(
+                                        commit.authoredAt().equals(Instant.EPOCH) ? "" : age(commit.authoredAt(), now),
+                                        AGE_WIDTH),
+                                theme.label())));
+                return selectable(spans, selected, inner);
+            };
+            count = commits.size();
+            last.ifPresent(after::add);
             if (last.isPresent()) {
-                popup.failure().ifPresent(message -> rows.add(failure(message)));
+                popup.failure().ifPresent(message -> after.add(failure(message)));
             }
         }
         // Why the commit under the cursor is or is not verified, which its mark alone cannot say
@@ -9154,7 +9178,7 @@ public final class AppView {
                 .flatMap(commits -> commits.get(popup.cursor()).signature())
                 .map(this::signatureLine);
         int room = Math.max(1, height - 2 - 2 - 2 - (signed.isPresent() ? 1 : 0));
-        elements.add(lines(window(rows, cursorLine, room)));
+        elements.add(lines(windowed(before, count, row, after, popup.cursor(), room)));
         signed.ifPresent(line -> elements.add(lineElement(line)));
         elements.add(lineElement(line(keys, theme.label())));
         return dialog(title, elements.toArray(Element[]::new))
@@ -9162,6 +9186,43 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /**
+     * The rows of {@link #window} over {@code before}, {@code count} rows and {@code after}: only the ones that show are
+     * built, as a history grows to thousands of commits.
+     */
+    private static List<Line> windowed(
+            List<Line> before, int count, IntFunction<Line> row, List<Line> after, int cursor, int room) {
+        int size = before.size() + count + after.size();
+        int start = windowStart(size, before.size() + cursor, room);
+        List<Line> shown = new ArrayList<>();
+        for (int index = start; index < Math.min(size, start + room); index++) {
+            int commit = index - before.size();
+            shown.add(commit < 0 ? before.get(index) : commit < count ? row.apply(commit) : after.get(commit - count));
+        }
+        return shown;
+    }
+
+    /** The lanes a commit graph may take of {@code inner} columns: past them the headlines have no room left. */
+    static int graphLanes(int inner) {
+        return Math.max(3, inner / 10);
+    }
+
+    /** A row of the commit graph on {@code lanes} lanes: a row that has more ends with {@code …}. */
+    private List<Span> graphSpans(CommitGraph.Row row, int lanes) {
+        int room = lanes * 2 - 1;
+        boolean cut = row.cells().size() > room;
+        List<Span> spans = new ArrayList<>();
+        for (int index = 0; index < room; index++) {
+            CommitGraph.Cell cell = index < row.cells().size() ? row.cells().get(index) : CommitGraph.Cell.BLANK;
+            spans.add(
+                    cut && index == room - 1
+                            ? Span.styled("…", theme.label())
+                            : Span.styled(String.valueOf(cell.symbol()), Style.EMPTY.fg(theme.lane(cell.colour()))));
+        }
+        spans.add(Span.raw(" "));
+        return spans;
     }
 
     /**

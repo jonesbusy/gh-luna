@@ -541,12 +541,13 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The commits of a branch: Enter opens the diff of one, b chooses another branch. */
+    /** The commits of a branch: Enter opens the diff of one, b chooses another branch, g shows or hides the graph. */
     public static final List<Hint> HISTORY_HINTS = List.of(
             new Hint("↑↓", "move"),
             new Hint("enter", "diff"),
             new Hint("b", "branch"),
             new Hint("c", "compare"),
+            new Hint("g", "graph"),
             new Hint("T", "tags"),
             new Hint("o", "browser"),
             new Hint("y", "copy sha"),

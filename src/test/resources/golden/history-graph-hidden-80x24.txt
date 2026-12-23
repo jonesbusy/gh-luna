@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ History ─────────────────────────────────────────────────────────────────╮─╮
+│ │ main · 6 commits so far                                                  │ │
+│ │› m1      Change m1                                 alice           now   │ │
+│ │  x2      Change x2                                 alice           now   │ │
+╰─│  b2      Change b2                                 alice           now   │─╯
+╭ │  x1      Change x1                                 alice           now   │─╮
+│ │  b1      Change b1                                 alice           now   │ │
+│ │  a0      Change a0                                 alice           now   │ │
+│ │  More on GitHub: move down to read them                                  │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ enter diff · b branch · c compare · g graph · esc close                  │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move  enter  diff  b  branch  c  compare  esc  close  q  quit     ✓ 13:00

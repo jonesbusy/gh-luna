@@ -776,12 +776,28 @@ public sealed interface RepoPopup {
      * @param pages the pages read so far
      * @param more whether GitHub has a page after them
      * @param reading the read of the next page, while it runs
+     * @param graph the lanes of the commits read
+     * @param graphShown whether the graph is drawn beside them
      */
-    record History(String branch, PullPopup.Commits commits, int pages, boolean more, Optional<Long> reading)
+    record History(
+            String branch,
+            PullPopup.Commits commits,
+            int pages,
+            boolean more,
+            Optional<Long> reading,
+            CommitGraph graph,
+            boolean graphShown)
             implements RepoPopup {
 
-        static History loading(long requestId, long rollupsId, String branch) {
-            return new History(branch, PullPopup.Commits.loading(requestId, rollupsId), 0, false, Optional.empty());
+        static History loading(long requestId, long rollupsId, String branch, boolean graphShown) {
+            return new History(
+                    branch,
+                    PullPopup.Commits.loading(requestId, rollupsId),
+                    0,
+                    false,
+                    Optional.empty(),
+                    CommitGraph.EMPTY,
+                    graphShown);
         }
 
         /** The commits of the next page after the ones read, the cursor where it was. */
@@ -789,19 +805,30 @@ public sealed interface RepoPopup {
             List<io.github.jonesbusy.ghluna.github.Commit> all =
                     new ArrayList<>(commits.commits().orElse(List.of()));
             all.addAll(page.commits());
-            return new History(branch, commits.withCommits(all), pages + 1, page.more(), Optional.empty());
+            return new History(
+                    branch,
+                    commits.withCommits(all),
+                    pages + 1,
+                    page.more(),
+                    Optional.empty(),
+                    graph.with(page.commits()),
+                    graphShown);
         }
 
         History withFailure(String message) {
-            return new History(branch, commits.withFailure(message), pages, more, Optional.empty());
+            return new History(branch, commits.withFailure(message), pages, more, Optional.empty(), graph, graphShown);
         }
 
         History reading(long requestId) {
-            return new History(branch, commits, pages, more, Optional.of(requestId));
+            return new History(branch, commits, pages, more, Optional.of(requestId), graph, graphShown);
         }
 
         History with(PullPopup.Commits value) {
-            return new History(branch, value, pages, more, reading);
+            return new History(branch, value, pages, more, reading, graph, graphShown);
+        }
+
+        History withGraphShown(boolean value) {
+            return new History(branch, commits, pages, more, reading, graph, value);
         }
 
         boolean waitsForFirstPage() {

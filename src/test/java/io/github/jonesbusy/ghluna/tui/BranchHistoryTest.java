@@ -187,6 +187,60 @@ class BranchHistoryTest {
         assertInstanceOf(Effect.LoadLabels.class, model.update(Command.HISTORY));
     }
 
+    private static final String[] MERGED = {"m1: b2 x2", "x2: x1", "b2: b1", "x1: b1", "b1: a0", "a0:"};
+
+    /** A merge of {@code count} branches of one commit each, wider than any screen. */
+    private static List<Commit> octopus(int count) {
+        List<String> rows = new java.util.ArrayList<>();
+        rows.add("m: "
+                + IntStream.range(0, count)
+                        .mapToObj(index -> "p" + index)
+                        .collect(java.util.stream.Collectors.joining(" ")));
+        IntStream.range(0, count).forEach(index -> rows.add("p" + index + ": a"));
+        rows.add("a:");
+        return CommitGraphTest.commits(rows.toArray(String[]::new));
+    }
+
+    @Test
+    void gHidesTheGraphAndTheNextHistoryOpensWithoutIt() {
+        AppModel model = withHistory(CommitGraphTest.commits(MERGED), false);
+        assertTrue(history(model).graphShown());
+
+        assertEquals(Effect.NONE, model.update(Command.COPILOT));
+        assertFalse(history(model).graphShown());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.HISTORY);
+
+        assertFalse(history(model).graphShown());
+        model.update(Command.COPILOT);
+        assertTrue(history(model).graphShown());
+    }
+
+    @Test
+    void theNextPageExtendsTheGraph() {
+        List<Commit> all = CommitGraphTest.commits(MERGED);
+        AppModel model = withHistory(all.subList(0, 3), true);
+        Effect.LoadHistory next = (Effect.LoadHistory) model.update(Command.END);
+
+        model.onHistory(next.requestId(), new PullClient.CommitPage(all.subList(3, 6), false));
+
+        assertEquals(CommitGraph.of(all), history(model).graph());
+    }
+
+    @Test
+    void historyGraph80x24() throws IOException {
+        AppModel model = withHistory(CommitGraphTest.commits(MERGED), true);
+        ScreensGoldenTest.assertGolden("history-graph-80x24.txt", model, 80, 24);
+        model.update(Command.COPILOT);
+        ScreensGoldenTest.assertGolden("history-graph-hidden-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void aGraphTooWideSaysHowManyLanesItCuts() throws IOException {
+        AppModel model = withHistory(octopus(9), false);
+        ScreensGoldenTest.assertGolden("history-graph-cut-60x16.txt", model, 60, 16);
+    }
+
     @Test
     void history80x24() throws IOException {
         AppModel model = withHistory(commits(0, 3), true);

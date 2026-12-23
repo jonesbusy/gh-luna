@@ -1258,7 +1258,15 @@ public class PullClient {
                 login.isEmpty() ? text(commit.path("author"), "name") : login,
                 instant(commit.path("author"), "date"),
                 Signature.of(commit.path("verification")),
-                commit.path("comment_count").asInt(0));
+                commit.path("comment_count").asInt(0),
+                parents(node));
+    }
+
+    /** The full hashes of a commit's parents, the first parent first. */
+    private static List<String> parents(JsonNode node) {
+        List<String> parents = new ArrayList<>();
+        node.path("parents").forEach(parent -> parents.add(text(parent, "sha")));
+        return parents.stream().filter(parent -> !parent.isEmpty()).toList();
     }
 
     /**
@@ -1629,14 +1637,12 @@ public class PullClient {
 
     static CommitDetail commitDetail(JsonNode node) {
         JsonNode commit = node.path("commit");
-        List<String> parents = new ArrayList<>();
-        node.path("parents").forEach(parent -> parents.add(text(parent, "sha")));
         return new CommitDetail(
                 text(node, "sha"),
                 text(commit, "message"),
                 person(commit.path("author"), node.path("author")),
                 person(commit.path("committer"), node.path("committer")),
-                parents.stream().filter(parent -> !parent.isEmpty()).toList(),
+                parents(node),
                 Signature.of(commit.path("verification")));
     }
 
