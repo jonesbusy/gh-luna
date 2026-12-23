@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -25,7 +26,8 @@ import java.util.regex.Pattern;
 
 /**
  * A repository's security alerts and advisories, one {@link SecurityKind} at a time, one read alone, and the pull request
- * that fixes a Dependabot alert. Read-only: it makes no change. A secret scanning alert's secret is never read.
+ * that fixes a Dependabot alert. Its one change is {@link #dismiss}, which the user confirms first. A secret scanning
+ * alert's secret is never read.
  */
 @Singleton
 public class SecurityClient {
@@ -166,6 +168,62 @@ public class SecurityClient {
         };
     }
 
+    /**
+     * Blocking. Dismisses an open alert with {@code reason}, and the comment when there is one: Dependabot's and code
+     * scanning's become {@code dismissed}, a secret scanning alert {@code resolved}. Only a {@link NumberedAlert} can be:
+     * GitHub does not dismiss a repository security advisory. The answer is the alert as GitHub now has it, read by the
+     * same parser as a read, so a secret's value is still never read; the comment is not read back either. A refusal
+     * says which scope or permission writes them.
+     */
+    public NumberedAlert dismiss(RepoRef repo, NumberedAlert alert, DismissReason reason, Optional<String> comment)
+            throws IOException {
+        if (reason.kind() != alert.kind()) {
+            throw new IOException("Not a reason to dismiss a " + alert.kind().singular() + ": " + reason.label());
+        }
+        String note = comment.map(String::strip).orElse("");
+        if (note.codePointCount(0, note.length()) > DismissReason.MAX_COMMENT) {
+            throw new IOException("A comment holds " + DismissReason.MAX_COMMENT + " characters at most");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        String base = "/repos/" + repo.fullName() + "/";
+        String path = switch (alert) {
+            case DependabotAlert dependabot -> {
+                body.put("state", "dismissed");
+                body.put("dismissed_reason", reason.value());
+                if (!note.isEmpty()) {
+                    body.put("dismissed_comment", note);
+                }
+                yield base + "dependabot/alerts/" + dependabot.number();
+            }
+            case CodeScanningAlert scanning -> {
+                body.put("state", "dismissed");
+                body.put("dismissed_reason", reason.value());
+                if (!note.isEmpty()) {
+                    body.put("dismissed_comment", note);
+                }
+                yield base + "code-scanning/alerts/" + scanning.number();
+            }
+            case SecretScanningAlert secret -> {
+                body.put("state", "resolved");
+                body.put("resolution", reason.value());
+                if (!note.isEmpty()) {
+                    body.put("resolution_comment", note);
+                }
+                yield base + "secret-scanning/alerts/" + secret.number() + "?hide_secret=true";
+            }
+        };
+        GitHubHttp.Response answer =
+                http.exchange(http.token(), "PATCH", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (!answer.ok()) {
+            throw refused(alert.kind(), answer, path, true);
+        }
+        return switch (alert) {
+            case DependabotAlert ignored -> dependabotAlert(answer.json());
+            case CodeScanningAlert ignored -> codeScanningAlert(answer.json());
+            case SecretScanningAlert ignored -> secretScanningAlert(answer.json());
+        };
+    }
+
     /** The first page of the places a secret was found, in place of the one place the alert names. */
     private SecretScanningAlert withLocations(SecretScanningAlert alert, String base) throws IOException {
         String path = base + "?per_page=" + PER_PAGE;
@@ -214,7 +272,17 @@ public class SecurityClient {
      * repository's settings, or the user's access. GitHub's own reason is kept, and the token never is.
      */
     static IOException refused(SecurityKind kind, GitHubHttp.Response answer, String path) {
+        return refused(kind, answer, path, false);
+    }
+
+    /**
+     * As {@link #refused(SecurityKind, GitHubHttp.Response, String)}, for a read or, with {@code write}, a dismissal:
+     * writing the alerts needs the same scope, the fine-grained permission set to "Read and write", and the access.
+     */
+    static IOException refused(SecurityKind kind, GitHubHttp.Response answer, String path, boolean write) {
         String message = answer.message();
+        String verb = write ? "dismiss" : "read";
+        String permission = write ? "\" permission set to Read and write" : "\" read permission";
         String lower = message.toLowerCase(Locale.ROOT);
         String what = kind.title();
         if (lower.contains("no analysis found")) {
@@ -231,7 +299,7 @@ public class SecurityClient {
             return new IOException(message.strip()
                     + " Turn secret scanning on in the repository's security settings on GitHub. If it is on, they"
                     + " need admin access to the repository, and a token with the security_events scope or the \""
-                    + kind.permission() + "\" read permission.");
+                    + kind.permission() + permission + ".");
         }
         if (lower.contains("disabled") || lower.contains("not enabled")) {
             return new IOException(message.strip() + " Turn them on in the repository's security settings on GitHub.");
@@ -239,20 +307,21 @@ public class SecurityClient {
         if (answer.status() == 403) {
             if (answer.scopes().isPresent()
                     && !classicReads(kind, answer.scopes().get())) {
-                return new IOException("The token cannot read " + what + ": it needs the " + kind.scope()
+                return new IOException("The token cannot " + verb + " " + what + ": it needs the " + kind.scope()
                         + " scope (with gh: gh auth refresh -s " + kind.scope() + ")");
             }
-            return new IOException("GitHub refused the " + what + (message.isEmpty() ? "" : " (" + message + ")")
-                    + ": a classic token needs the " + kind.scope() + " scope, a fine-grained token the \""
-                    + kind.permission()
-                    + "\" read permission, and you need " + kind.access() + " to the repository");
+            return new IOException((write ? "GitHub refused to dismiss the " : "GitHub refused the ") + what
+                    + (message.isEmpty() ? "" : " (" + message + ")")
+                    + ": a classic token needs the " + kind.scope() + (write ? " (or repo)" : "")
+                    + " scope, a fine-grained token the \"" + kind.permission() + permission
+                    + ", and you need " + kind.access() + " to the repository");
         }
         if (answer.status() == 404) {
             return new IOException("GitHub shows no " + what + " here (HTTP 404): they need " + kind.access()
                     + " to the repository, and a token with the " + kind.scope() + " scope or the \""
-                    + kind.permission() + "\" read permission");
+                    + kind.permission() + permission);
         }
-        return GitHubHttp.listFailure(answer, path);
+        return write ? GitHubHttp.failure(answer, path) : GitHubHttp.listFailure(answer, path);
     }
 
     /** Whether a classic token's scopes read {@code kind}: {@code repo} reads them all. */

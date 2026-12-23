@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ╭ Security ────────────────────────────────────────────────────────────────╮ │
+│ │ Depe╭ Dismiss in octocat/gh-luna ──────────────────────────────────╮     │ │
+│ │     │ Dependabot alert #5: Prototype pollution in lodash           │     │ │
+│ │› ✗ c│                                                              │mo   │ │
+╰─│  ! m│ Reason  A fix has already been started                       │2d   │─╯
+╭ │     │ Comment none                                                 │     │─╮
+│ │ #5 ·│                                                              │0-...│ │
+│ │ ente│ ⋯ Asking GitHub to dismiss it                                │     │ │
+│ ╰─────╰──────────────────────────────────────────────────────────────╯─────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  q  quit                                                             ⋯ loading

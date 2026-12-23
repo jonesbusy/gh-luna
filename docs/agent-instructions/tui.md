@@ -202,6 +202,17 @@
   `alertAbout`, `alertDialog` and `alertEnter`). A secret scanning alert is read alone as a code scanning one is, for
   every place its secret was found; its page lists them (`AppModel.secretDescription`) and Enter opens the first one
   (`openSecretLocation`): a commit's file through `openFileAt`, as for code scanning, any other place on GitHub.
+- `x` (`Command.CLOSE`) in the security popup, on the list or the page, dismisses the alert `Security.dismissable()`
+  names: a `NumberedAlert` only (an advisory gets a note, never a dismissal) and only an open one. The steps live in
+  `Security.Dismissal` (`Step.REASON`, `COMMENT`, `CONFIRM`, `RUNNING`): the reasons are `DismissReason.of(kind)`,
+  the comment is typed in `FILTER` mode (`AppState.filtering`, `AppModel.type` through `typingDismissal`) and capped at
+  `DismissReason.MAX_COMMENT`, and `AppView.confirmDialog` asks `dismissalQuestion` (repository, kind, number, reason,
+  comment). Enter in the confirmation alone returns `Effect.DismissAlert`; `Esc` goes back one step (confirmation to
+  comment to reason to none), and while it runs only `q` answers. `onAlertDismissed` matches the dismissal's own
+  request id, puts GitHub's answer on the page with what it leaves out kept (`keptOver`: a secret's places, a rule's
+  help), notes `Dismissed #n: reason` and returns a new `LoadSecurityAlerts` (`Security.rereading`), so the alert
+  leaves the open list; `onAlertDismissFailure` closes the steps and notes `Not dismissed: …`. While a dismissal is
+  under way the popup is no longer `readOnly()`.
 - **Never show a secret.** A secret scanning alert holds no secret (`SecretScanningAlert` has no field for it), and no
   view, note, hint or message may add one: show the kind of secret (`typeName`, `secretType`) and where it was found,
   never a value, a snippet or a comment that may repeat it. Opening the file at a place is the user's own content.

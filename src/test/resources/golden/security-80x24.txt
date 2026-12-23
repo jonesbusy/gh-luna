@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  read  ↑↓  choose  tab  kind  r  refresh  esc  close  q  quit ⋯ loading
+  enter  read  x  dismiss  ↑↓  choose  tab  kind  esc  close  q  quit ⋯ loading

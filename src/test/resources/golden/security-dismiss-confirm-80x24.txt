@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      asking GitHub                                                      │
+│ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Topics│ ? Dismiss the Dependabot alert #5 in octocat/gh-luna as      │       │
+│ Commit│ “Risk is tolerable to this project”, with the comment “Only  │       │
+╰───────│ reached from the build scripts”?                             │───────╯
+╭ Files │ GitHub closes it as dismissed; it can be reopened there.     │───────╮
+│ ⋯ Read│                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                ⋯ loading

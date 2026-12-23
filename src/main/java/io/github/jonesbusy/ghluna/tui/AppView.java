@@ -48,6 +48,7 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
+import io.github.jonesbusy.ghluna.github.DismissReason;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FeedSource;
@@ -61,6 +62,7 @@ import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.Notification;
+import io.github.jonesbusy.ghluna.github.NumberedAlert;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullRequest;
@@ -346,7 +348,15 @@ public final class AppView {
                         case RepoPopup.Watch watch ->
                             watchDialog(watch, state.open().repo(), width);
                         case RepoPopup.Security security ->
-                            securityDialog(security, state.open().textLinks(), width, height, now);
+                            security.dismissal().isPresent()
+                                    ? stack(
+                                            securityDialog(
+                                                    security, state.open().textLinks(), width, height, now),
+                                            dismissalDialog(
+                                                    security.dismissal().get(),
+                                                    state.open().repo(),
+                                                    width))
+                                    : securityDialog(security, state.open().textLinks(), width, height, now);
                         case RepoPopup.ReleasePage page ->
                             releaseDialog(page, state.open().textLinks(), width, height, now);
                         case RepoPopup.DefaultBranch choice -> defaultBranchDialog(choice, width);
@@ -2112,12 +2122,86 @@ public final class AppView {
                 .orElse(Line.empty())));
         String keys = (alerts.isEmpty() ? "" : " enter read ·") + " r refresh · o browser · esc close";
         String withTab = (alerts.isEmpty() ? "" : " enter read ·") + " tab kind · r refresh · o browser · esc close";
-        elements.add(lineElement(line(withTab.length() <= inner ? withTab : keys, theme.label())));
+        elements.add(lineElement(popup.note()
+                .map(note -> padded(noteLine(note)))
+                .orElseGet(() -> line(withTab.length() <= inner ? withTab : keys, theme.label()))));
         return dialog(" Security ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(Math.min(height - 2, elements.size() + 2));
+    }
+
+    /**
+     * The dismissal of an alert ({@code x}), over the security popup: the reasons GitHub takes for its kind, then the
+     * comment typed, then, once confirmed, GitHub making it. The confirmation itself is {@link #confirmDialog}.
+     */
+    private Element dismissalDialog(RepoPopup.Security.Dismissal dismissal, RepoRef repo, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        NumberedAlert alert = dismissal.alert();
+        List<Element> rows = new ArrayList<>();
+        wrap(line(alert.kind().singular() + " " + alert.reference() + ": " + alert.summary(), theme.label()), inner - 1)
+                .forEach(row -> rows.add(lineElement(padded(row))));
+        rows.add(lineElement(Line.empty()));
+        if (dismissal.step() == RepoPopup.Security.Dismissal.Step.REASON) {
+            rows.add(lineElement(padded(Line.from(Span.styled("Why dismiss it?", Style.EMPTY.bold())))));
+            List<DismissReason> reasons = dismissal.reasons();
+            for (int index = 0; index < reasons.size(); index++) {
+                boolean selected = index == dismissal.cursor();
+                rows.add(lineElement(selectable(
+                        List.of(marker(selected), Span.raw(reasons.get(index).label())), selected, inner)));
+            }
+        } else {
+            rows.add(lineElement(padded(Line.from(
+                    Span.styled("Reason  ", theme.label()),
+                    Span.raw(dismissal.reason().label())))));
+            String comment = dismissal.comment();
+            int room = Math.max(4, inner - 12);
+            // The end of a long comment is where the cursor is, so it is the part shown
+            String shown = CharWidth.of(comment) > room
+                    ? "…" + comment.substring(Math.max(0, comment.length() - room + 1))
+                    : comment;
+            boolean typing = dismissal.typing();
+            rows.add(lineElement(padded(Line.from(
+                    Span.styled("Comment ", theme.label()),
+                    typing
+                            ? Span.styled(
+                                    shown + "▏", Style.EMPTY.fg(theme.accent()).bold())
+                            : comment.isBlank() ? Span.styled("none", theme.label()) : Span.raw(shown)))));
+            if (typing) {
+                rows.add(lineElement(Line.empty()));
+                rows.add(lineElement(line(
+                        " Optional, " + comment.codePointCount(0, comment.length()) + "/" + DismissReason.MAX_COMMENT
+                                + " characters: GitHub shows it with the alert.",
+                        theme.label())));
+            }
+        }
+        if (dismissal.running()) {
+            rows.add(lineElement(Line.empty()));
+            rows.add(lineElement(padded(pending("Asking GitHub to dismiss it"))));
+        }
+        return dialog(" Dismiss in " + repo.fullName() + " ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /** The question the confirmation of a dismissal asks: the repository, the alert, its kind, the reason and comment. */
+    static String dismissalQuestion(RepoRef repo, RepoPopup.Security.Dismissal dismissal) {
+        NumberedAlert alert = dismissal.alert();
+        String kind = alert.kind() == SecurityKind.DEPENDABOT
+                ? alert.kind().singular()
+                : alert.kind().singular().toLowerCase(Locale.ROOT);
+        return "Dismiss the " + kind + " " + alert.reference() + " in " + repo.fullName()
+                + " as \u201c"
+                + dismissal.reason().label() + "\u201d"
+                + dismissal
+                        .note()
+                        .map(note -> ", with the comment \u201c" + note + "\u201d")
+                        .orElse(", with no comment")
+                + "?";
     }
 
     /** The width of the column of an advisory's GHSA identifier, which has 19 characters, and a space. */
@@ -2280,6 +2364,11 @@ public final class AppView {
     }
 
     /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
+    /** Whether x dismisses {@code alert}: an open alert of the three numbered kinds. */
+    static boolean dismissable(SecurityAlert alert) {
+        return alert instanceof NumberedAlert && alert.state().equals("open");
+    }
+
     static Optional<String> alertEnter(RepoPopup.Security.AlertPage page) {
         return switch (page.alert()) {
             case DependabotAlert ignored -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
@@ -6169,13 +6258,23 @@ public final class AppView {
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
+                case RepoPopup.Security security
+                when security.dismissal().isPresent() ->
+                    switch (security.dismissal().get().step()) {
+                        case REASON -> KeyMap.CHOICE_HINTS_BACK;
+                        case COMMENT -> KeyMap.DISMISS_COMMENT_HINTS;
+                        case CONFIRM -> KeyMap.CONFIRM_HINTS;
+                        case RUNNING -> List.of(new KeyMap.Hint("q", "quit"));
+                    };
                 case RepoPopup.Security security ->
                     security.page().isPresent()
-                            ? KeyMap.alertHints(alertEnter(security.page().get()))
+                            ? KeyMap.alertHints(
+                                    alertEnter(security.page().get()),
+                                    dismissable(security.page().get().alert()))
                             : security.alerts()
                                             .filter(alerts -> !alerts.isEmpty())
                                             .isPresent()
-                                    ? KeyMap.SECURITY_HINTS
+                                    ? KeyMap.securityHints(security.kind() != SecurityKind.ADVISORIES)
                                     : KeyMap.SECURITY_EMPTY_HINTS;
                 case RepoPopup.Run run ->
                     run.log().isPresent()
@@ -7417,6 +7516,18 @@ public final class AppView {
                 CloneChangeText.listed(change).forEach(text -> question.add(line(text, theme.label())));
                 CloneChangeText.caution(change).ifPresent(text -> question.add(line(text, theme.label())));
                 danger = CloneChangeText.dangerous(change);
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Security security
+                    && security.dismissal()
+                            .filter(RepoPopup.Security.Dismissal::proposed)
+                            .isPresent()) {
+                question.add(questionLine(
+                        dismissalQuestion(open.repo(), security.dismissal().get())));
+                question.add(line(
+                        security.dismissal().get().alert() instanceof SecretScanningAlert
+                                ? "GitHub closes it as resolved; it can be reopened there. The secret stays valid until"
+                                        + " it is revoked."
+                                : "GitHub closes it as dismissed; it can be reopened there.",
+                        theme.label()));
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {
                 question.add(questionLine(watchQuestion(open.repo(), watch.chosen())));
             } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {

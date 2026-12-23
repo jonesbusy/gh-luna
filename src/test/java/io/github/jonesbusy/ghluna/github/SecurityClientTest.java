@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -765,5 +766,148 @@ class SecurityClientTest {
     void noAdvisoryIsAnEmptyList() throws IOException {
         reply(ADVISORIES, 200, "[]");
         assertEquals(List.of(), client().advisories(REPO).alerts());
+    }
+
+    // Dismissing an alert: the one write, after the user confirmed it
+
+    private static JsonNode json(String body) throws IOException {
+        return GitHubHttp.JSON.readTree(body);
+    }
+
+    @Test
+    void dismissesADependabotAlertWithItsReasonAndComment() throws IOException {
+        String path = "PATCH /repos/octocat/gh-luna/dependabot/alerts/5";
+        reply(path, 200, alert(5, "high", "lodash").replace("\"state\": \"open\"", "\"state\": \"dismissed\""));
+        DependabotAlert open = assertInstanceOf(
+                DependabotAlert.class, SecurityClient.dependabotAlert(json(alert(5, "high", "lodash"))));
+        NumberedAlert dismissed = client().dismiss(
+                        REPO, open, DismissReason.DEPENDABOT_TOLERABLE_RISK, Optional.of("  only in the build  "));
+        assertEquals(List.of(path), requests);
+        assertEquals(
+                json("{\"state\":\"dismissed\",\"dismissed_reason\":\"tolerable_risk\","
+                        + "\"dismissed_comment\":\"only in the build\"}"),
+                json(bodies.getFirst()));
+        assertEquals(
+                "dismissed", assertInstanceOf(DependabotAlert.class, dismissed).state());
+        assertEquals(5, dismissed.number());
+    }
+
+    @Test
+    void dismissesACodeScanningAlertWithGitHubsWordsAndNoCommentWhenNoneWasTyped() throws IOException {
+        String path = "PATCH /repos/octocat/gh-luna/code-scanning/alerts/9";
+        reply(path, 200, scanning(9, "critical", "error").replace("\"state\": \"open\"", "\"state\": \"dismissed\""));
+        CodeScanningAlert open = SecurityClient.codeScanningAlert(json(scanning(9, "critical", "error")));
+        NumberedAlert dismissed =
+                client().dismiss(REPO, open, DismissReason.CODE_SCANNING_WONT_FIX, Optional.of("   "));
+        assertEquals(List.of(path), requests);
+        assertEquals(json("{\"state\":\"dismissed\",\"dismissed_reason\":\"won't fix\"}"), json(bodies.getFirst()));
+        assertEquals(
+                "dismissed",
+                assertInstanceOf(CodeScanningAlert.class, dismissed).state());
+    }
+
+    @Test
+    void resolvesASecretScanningAlertWithoutReadingTheSecretOrTheCommentBack() throws IOException {
+        String path = "PATCH /repos/octocat/gh-luna/secret-scanning/alerts/3?hide_secret=true";
+        reply(path, 200, SecretScanningFixtures.resolved(3));
+        SecretScanningAlert open =
+                SecurityClient.secretScanningAlert(json(SecretScanningFixtures.alert(3, "active", false)));
+        NumberedAlert dismissed =
+                client().dismiss(REPO, open, DismissReason.SECRET_SCANNING_REVOKED, Optional.of("rotated today"));
+        assertEquals(List.of(path), requests);
+        assertEquals(
+                json("{\"state\":\"resolved\",\"resolution\":\"revoked\","
+                        + "\"resolution_comment\":\"rotated today\"}"),
+                json(bodies.getFirst()));
+        SecretScanningAlert resolved = assertInstanceOf(SecretScanningAlert.class, dismissed);
+        assertEquals("resolved", resolved.state());
+        assertEquals("false_positive", resolved.resolution().orElseThrow().reason());
+        assertFalse(resolved.toString().contains(SecretScanningFixtures.SECRET_PART));
+    }
+
+    @Test
+    void aReasonOfAnotherKindOrATooLongCommentNeverReachesGitHub() throws IOException {
+        DependabotAlert open = SecurityClient.dependabotAlert(json(alert(5, "high", "lodash")));
+        assertThrows(
+                IOException.class,
+                () -> client().dismiss(REPO, open, DismissReason.CODE_SCANNING_FALSE_POSITIVE, Optional.empty()));
+        assertThrows(
+                IOException.class,
+                () -> client().dismiss(
+                                REPO,
+                                open,
+                                DismissReason.DEPENDABOT_NOT_USED,
+                                Optional.of("x".repeat(DismissReason.MAX_COMMENT + 1))));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void eachKindHasGitHubsReasonsAndAnAdvisoryHasNone() {
+        assertEquals(
+                List.of("fix_started", "no_bandwidth", "tolerable_risk", "inaccurate", "not_used"),
+                DismissReason.of(SecurityKind.DEPENDABOT).stream()
+                        .map(DismissReason::value)
+                        .toList());
+        assertEquals(
+                List.of("false positive", "won't fix", "used in tests"),
+                DismissReason.of(SecurityKind.CODE_SCANNING).stream()
+                        .map(DismissReason::value)
+                        .toList());
+        assertEquals(
+                List.of("false_positive", "wont_fix", "revoked", "used_in_tests"),
+                DismissReason.of(SecurityKind.SECRET_SCANNING).stream()
+                        .map(DismissReason::value)
+                        .toList());
+        assertTrue(DismissReason.of(SecurityKind.ADVISORIES).isEmpty());
+    }
+
+    @Test
+    void aRefusedDismissalNamesTheWriteScopeAndPermission() throws IOException {
+        DependabotAlert open = SecurityClient.dependabotAlert(json(alert(5, "high", "lodash")));
+        String path = "PATCH /repos/octocat/gh-luna/dependabot/alerts/5";
+        replies.put(
+                path,
+                new Reply(
+                        403,
+                        "{\"message\":\"Resource not accessible by integration\"}",
+                        Map.of("X-OAuth-Scopes", "read:org")));
+        IOException classic = assertThrows(
+                IOException.class,
+                () -> client().dismiss(REPO, open, DismissReason.DEPENDABOT_NOT_USED, Optional.empty()));
+        assertEquals(
+                "The token cannot dismiss Dependabot alerts: it needs the security_events scope (with gh: gh auth"
+                        + " refresh -s security_events)",
+                classic.getMessage());
+        reply(path, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
+        IOException fineGrained = assertThrows(
+                IOException.class,
+                () -> client().dismiss(REPO, open, DismissReason.DEPENDABOT_NOT_USED, Optional.empty()));
+        assertEquals(
+                "GitHub refused to dismiss the Dependabot alerts (Resource not accessible by personal access token):"
+                        + " a classic token needs the security_events (or repo) scope, a fine-grained token the"
+                        + " \"Dependabot alerts\" permission set to Read and write, and you need write access to the"
+                        + " repository",
+                fineGrained.getMessage());
+        assertFalse(fineGrained.getMessage().contains(TOKEN.value()));
+        reply(path, 422, "{\"message\":\"Alert is already dismissed\"}");
+        IOException invalid = assertThrows(
+                IOException.class,
+                () -> client().dismiss(REPO, open, DismissReason.DEPENDABOT_NOT_USED, Optional.empty()));
+        assertEquals("Alert is already dismissed", invalid.getMessage());
+    }
+
+    @Test
+    void aRefusedSecretDismissalNeverCarriesTheSecret() throws IOException {
+        SecretScanningAlert open =
+                SecurityClient.secretScanningAlert(json(SecretScanningFixtures.alert(3, "active", false)));
+        reply(
+                "PATCH /repos/octocat/gh-luna/secret-scanning/alerts/3?hide_secret=true",
+                500,
+                "{\"message\":\"Server Error\",\"secret\":\"" + SecretScanningFixtures.SECRET + "\"}");
+        IOException refused = assertThrows(
+                IOException.class,
+                () -> client().dismiss(REPO, open, DismissReason.SECRET_SCANNING_FALSE_POSITIVE, Optional.empty()));
+        assertFalse(refused.getMessage().contains(SecretScanningFixtures.SECRET_PART), refused.getMessage());
+        assertFalse(refused.getMessage().contains(TOKEN.value()));
     }
 }

@@ -974,8 +974,23 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   enabled`) says to turn it on. For secret scanning, GitHub answers `Secret scanning is disabled for the repository`
   both when it is off and when the user may not read it: the popup says to turn it on, or else names the access and
   the scope or permission it needs. See [Authentication](configuration.md#authentication).
-- **Read-only:** the popup changes nothing on GitHub: it never dismisses or reopens an alert, and never creates,
-  edits, publishes or closes an advisory.
+- **Dismiss one:** `x` on an open Dependabot, code scanning or secret scanning alert, in the list or on its page,
+  dismisses it after three steps. First the reason, among the ones GitHub takes for its kind, worded as GitHub's own
+  menu: for Dependabot *A fix has already been started*, *No bandwidth to fix this*, *Risk is tolerable to this
+  project*, *This alert is inaccurate or incorrect* or *Vulnerable code is not actually used*; for code scanning
+  *False positive*, *Won't fix* or *Used in tests*; for secret scanning *False positive*, *Won't fix*, *Revoked* or
+  *Used in tests*. Enter takes the reason under the cursor. Then a comment, which may stay empty: the keys type it
+  (280 characters at most, GitHub's limit) and Enter goes on. Last, the confirmation names the repository, the kind of
+  alert, its number, the reason and the comment: Enter alone dismisses it, `Esc` goes back one step at a time (to the
+  comment, to the reason, then out), and a mouse click never confirms. GitHub marks a Dependabot or code scanning alert
+  `dismissed` and a secret scanning alert `resolved` (a secret stays valid until its provider revokes it). The page then
+  shows the alert as GitHub has it, the list is read again so the alert leaves the open ones, and a line says
+  `Dismissed #5: …`. A refusal leaves the alert as it was and says why: writing needs the same `security_events` (or
+  `repo`) scope of a classic token, or the fine-grained permission set to `Read and write`, and the access above. An
+  advisory is never dismissed (GitHub closes one through an edit, which gh-luna does not make), nor an alert that is
+  not open: `x` says so. gh-luna never reopens an alert.
+- **Read-only otherwise:** apart from the dismissal you confirm, the popup changes nothing on GitHub: it never reopens
+  an alert, and never creates, edits, publishes or closes an advisory.
 
 ## Bulk changes
 
@@ -1098,6 +1113,12 @@ The full list of writes:
   it or unsubscribe from it (GraphQL `updateSubscription`).
 - **Inbox:** mark a notification read, mark it done, unsubscribe from its thread. Opening a notification changes
   nothing.
+- **Security alerts on GitHub:** dismiss an open alert with a reason and an optional comment of up to 280 characters
+  (`x` in the security popup): a Dependabot alert (`PATCH /repos/{repo}/dependabot/alerts/{number}` with `state`
+  `dismissed`, `dismissed_reason` and `dismissed_comment`), a code scanning alert (`PATCH
+  /repos/{repo}/code-scanning/alerts/{number}`, the same fields) or a secret scanning alert (`PATCH
+  /repos/{repo}/secret-scanning/alerts/{number}?hide_secret=true` with `state` `resolved`, `resolution` and
+  `resolution_comment`). Never a repository security advisory, and never a reopen.
 - **Watching:** watch a repository (all activity), stop watching it (participating and @mentions) or ignore it, with
   GraphQL `updateSubscription`. GitHub's custom watch is not in its API, so gh-luna never sets it.
 - **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job, approve a workflow run

@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 │ │ enter pull request · ↑↓ scroll · o browser · esc back                    │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  enter  pull request  ↑↓  scroll  o  browser  esc  back  q  quit     ⋯ loading
+  enter  pull request  ↑↓  scroll  x  dismiss  esc  back  q  quit     ⋯ loading

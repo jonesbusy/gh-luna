@@ -38,7 +38,9 @@ security managers). The advisories tab needs admin access to the repository or t
 classic token with the `repo` scope (`gh auth refresh -s repo`) or a fine-grained token with `Repository security
 advisories: Read-only`. Finding the pull request that fixes an alert also reads pull requests (`Pull requests: Read-only`),
 and opening the file of a code scanning alert or of a secret's place reads the repository's contents (`Contents:
-Read-only`).
+Read-only`). Dismissing an alert (`x`) is a write: the same classic scope (`security_events` or `repo`), or the
+fine-grained permission of its kind set to `Read and write` (`Dependabot alerts`, `Code scanning alerts`, `Secret
+scanning alerts`), and the same access (write access, admin access for secret scanning).
 
 The inbox needs a classic token with the `notifications` or `repo` scope; `gh auth login` grants `repo`. GitHub
 refuses notifications to fine-grained tokens, so with one in `GH_TOKEN` the inbox says so and the rest of gh-luna keeps

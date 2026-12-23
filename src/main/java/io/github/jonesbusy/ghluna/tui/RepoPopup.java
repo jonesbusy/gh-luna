@@ -17,10 +17,12 @@ import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
+import io.github.jonesbusy.ghluna.github.DismissReason;
 import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.NumberedAlert;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RunApproval;
@@ -839,7 +841,7 @@ public sealed interface RepoPopup {
                 || this instanceof Workflows
                 || this instanceof Run
                 || this instanceof ReleasePage
-                || this instanceof Security;
+                || this instanceof Security security && security.dismissal().isEmpty();
     }
 
     /**
@@ -2474,6 +2476,9 @@ public sealed interface RepoPopup {
      * @param cursor the alert under the cursor, by its place in {@link #alerts}; a new list keeps it on the same
      *     {@link SecurityAlert#id}
      * @param page the alert read in full, over the list until Esc closes it
+     * @param dismissal the dismissal of an open alert ({@code x}) while its reason, its comment and its confirmation
+     *     are chosen, and while GitHub makes it
+     * @param note what the last dismissal said, under the list; the page has its own
      */
     record Security(
             SecurityKind kind,
@@ -2482,7 +2487,9 @@ public sealed interface RepoPopup {
             boolean more,
             Optional<String> failure,
             int cursor,
-            Optional<AlertPage> page)
+            Optional<AlertPage> page,
+            Optional<Dismissal> dismissal,
+            Optional<AppState.OpenRepo.Note> note)
             implements RepoPopup {
 
         /** Worst first, then newest first, as GitHub's security tab sorts them. */
@@ -2497,7 +2504,16 @@ public sealed interface RepoPopup {
         }
 
         static Security loading(SecurityKind kind, long requestId) {
-            return new Security(kind, requestId, Optional.empty(), false, Optional.empty(), 0, Optional.empty());
+            return new Security(
+                    kind,
+                    requestId,
+                    Optional.empty(),
+                    false,
+                    Optional.empty(),
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
         }
 
         /**
@@ -2511,7 +2527,7 @@ public sealed interface RepoPopup {
 
         /** A new read of the alerts: the ones read stay on screen until it answers. */
         Security rereading(long id) {
-            return new Security(kind, id, alerts, more, Optional.empty(), cursor, page);
+            return new Security(kind, id, alerts, more, Optional.empty(), cursor, page, dismissal, note);
         }
 
         /** The alerts GitHub listed, sorted; the cursor stays on the alert it was on, when it is still open. */
@@ -2522,21 +2538,145 @@ public sealed interface RepoPopup {
                             sorted.stream().map(SecurityAlert::id).toList().indexOf(kept))
                     .orElse(-1);
             int kept = index >= 0 ? index : Math.min(cursor, Math.max(0, sorted.size() - 1));
-            return new Security(kind, requestId, Optional.of(sorted), listed.more(), Optional.empty(), kept, page);
+            return new Security(
+                    kind, requestId, Optional.of(sorted), listed.more(), Optional.empty(), kept, page, dismissal, note);
         }
 
         Security withFailure(String message) {
-            return new Security(kind, requestId, alerts, more, Optional.of(message), cursor, page);
+            return new Security(kind, requestId, alerts, more, Optional.of(message), cursor, page, dismissal, note);
         }
 
+        /** A move clears the note: it was about the alert the cursor left. */
         Security moved(int delta) {
             int last = Math.max(0, alerts.map(List::size).orElse(0) - 1);
             return new Security(
-                    kind, requestId, alerts, more, failure, Math.min(Math.max(cursor + delta, 0), last), page);
+                    kind,
+                    requestId,
+                    alerts,
+                    more,
+                    failure,
+                    Math.min(Math.max(cursor + delta, 0), last),
+                    page,
+                    dismissal,
+                    Optional.empty());
         }
 
         Security withPage(Optional<AlertPage> value) {
-            return new Security(kind, requestId, alerts, more, failure, cursor, value);
+            return new Security(kind, requestId, alerts, more, failure, cursor, value, dismissal, note);
+        }
+
+        Security withDismissal(Optional<Dismissal> value) {
+            return new Security(kind, requestId, alerts, more, failure, cursor, page, value, Optional.empty());
+        }
+
+        /** A note under the list, or on the page when one is open. */
+        Security withNote(AppState.OpenRepo.Note value) {
+            if (page.isPresent()) {
+                return new Security(
+                        kind,
+                        requestId,
+                        alerts,
+                        more,
+                        failure,
+                        cursor,
+                        page.map(open -> open.withNote(Optional.of(value))),
+                        dismissal,
+                        note);
+            }
+            return new Security(kind, requestId, alerts, more, failure, cursor, page, dismissal, Optional.of(value));
+        }
+
+        /**
+         * The alert {@code x} dismisses: the one on the page, else the one under the cursor. Empty when it is a
+         * repository security advisory, which GitHub does not dismiss.
+         */
+        Optional<NumberedAlert> dismissable() {
+            return page.map(AlertPage::alert)
+                    .or(this::selected)
+                    .filter(NumberedAlert.class::isInstance)
+                    .map(NumberedAlert.class::cast);
+        }
+
+        /**
+         * The dismissal of one open alert ({@code x}): a reason among the ones GitHub takes for its kind, then a comment
+         * that may stay empty, then the confirmation, which alone sends it.
+         *
+         * @param cursor the reason under the cursor, among {@link #reasons()}
+         * @param comment what was typed, at most {@link DismissReason#MAX_COMMENT} characters
+         * @param requestId id of the dismissal while GitHub makes it, 0 before
+         */
+        record Dismissal(NumberedAlert alert, Step step, int cursor, String comment, long requestId) {
+
+            /** Where the dismissal is: Esc goes back one step, from the reason it gives up. */
+            enum Step {
+                REASON,
+                COMMENT,
+                CONFIRM,
+                RUNNING
+            }
+
+            public Dismissal {
+                cursor = Math.min(
+                        Math.max(cursor, 0),
+                        Math.max(0, DismissReason.of(alert.kind()).size() - 1));
+            }
+
+            static Dismissal of(NumberedAlert alert) {
+                return new Dismissal(alert, Step.REASON, 0, "", 0);
+            }
+
+            /** The reasons GitHub takes for the alert's kind, in the order its own menu lists them. */
+            public List<DismissReason> reasons() {
+                return DismissReason.of(alert.kind());
+            }
+
+            public DismissReason reason() {
+                return reasons().get(cursor);
+            }
+
+            /** The comment sent, when one was typed. */
+            public Optional<String> note() {
+                String text = comment.strip();
+                return text.isEmpty() ? Optional.empty() : Optional.of(text);
+            }
+
+            Dismissal moved(int delta) {
+                return new Dismissal(alert, step, cursor + delta, comment, requestId);
+            }
+
+            Dismissal at(Step value) {
+                return new Dismissal(alert, value, cursor, comment, 0);
+            }
+
+            /** Text typed into the comment, on one line, cut at {@link DismissReason#MAX_COMMENT} characters. */
+            Dismissal typed(String text) {
+                String joined = comment + text.replaceAll("[\\r\\n\\t]", " ");
+                int length = joined.codePointCount(0, joined.length());
+                if (length > DismissReason.MAX_COMMENT) {
+                    joined = joined.substring(0, joined.offsetByCodePoints(0, DismissReason.MAX_COMMENT));
+                }
+                return new Dismissal(alert, step, cursor, joined, requestId);
+            }
+
+            Dismissal erased() {
+                return new Dismissal(alert, step, cursor, AppModel.withoutLast(comment), requestId);
+            }
+
+            Dismissal started(long id) {
+                return new Dismissal(alert, Step.RUNNING, cursor, comment, id);
+            }
+
+            public boolean typing() {
+                return step == Step.COMMENT;
+            }
+
+            public boolean proposed() {
+                return step == Step.CONFIRM;
+            }
+
+            public boolean running() {
+                return step == Step.RUNNING;
+            }
         }
 
         Optional<SecurityAlert> selected() {

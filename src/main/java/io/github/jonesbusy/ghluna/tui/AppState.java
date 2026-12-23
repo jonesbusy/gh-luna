@@ -671,6 +671,10 @@ public record AppState(
                 || repoPopup().orElse(null) instanceof RepoPopup.FindFile
                 || repoPopup().orElse(null) instanceof RepoPopup.Search
                 || lineInput(repoPopup()).isPresent()
+                || repoPopup().orElse(null) instanceof RepoPopup.Security security
+                        && security.dismissal()
+                                .filter(RepoPopup.Security.Dismissal::typing)
+                                .isPresent()
                 || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
             return true;
         }
