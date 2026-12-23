@@ -43,6 +43,7 @@ import java.util.Set;
  * @param marked repositories marked with space for a change on several at once, at most {@link #MAX_MARKS}
  * @param search what GitHub's repository search found for the filter, shown beside the list while the filter is the
  *     keyword searched
+ * @param commits the commits of the last year of the repositories shown so far, for the graph of their row
  */
 public record PickerState(
         Path root,
@@ -62,7 +63,8 @@ public record PickerState(
         RepoSort sort,
         List<LocalClone> remembered,
         List<RepoRef> marked,
-        PickerSearch search) {
+        PickerSearch search,
+        RowCommits commits) {
 
     /** The most repositories one change may act on: a bulk change runs one call or one deletion per repository. */
     public static final int MAX_MARKS = 20;
@@ -107,6 +109,7 @@ public record PickerState(
         remembered = remembered == null ? List.of() : List.copyOf(remembered);
         marked = marked == null ? List.of() : List.copyOf(marked);
         search = search == null ? PickerSearch.NONE : search;
+        commits = commits == null ? RowCommits.NONE : commits;
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
@@ -128,7 +131,8 @@ public record PickerState(
                 RepoSort.NAME,
                 List.of(),
                 List.of(),
-                PickerSearch.NONE);
+                PickerSearch.NONE,
+                RowCommits.NONE);
     }
 
     public PickerState withLoad(long newRequestId) {
@@ -150,7 +154,8 @@ public record PickerState(
                 sort,
                 List.of(),
                 marked,
-                search);
+                search,
+                commits.stale());
     }
 
     /**
@@ -176,7 +181,8 @@ public record PickerState(
                 sort,
                 List.of(),
                 marked,
-                search);
+                search,
+                commits);
     }
 
     /** Without the clones in {@code folders}, deleted from the disk: their rows go before the scan says so. */
@@ -201,7 +207,8 @@ public record PickerState(
                         .filter(clone -> !folders.contains(clone.path()))
                         .toList(),
                 marked,
-                search);
+                search,
+                commits);
     }
 
     /** The cursor on the repository it was on in {@code before}, when this list still has it. */
@@ -239,7 +246,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     /** The scan's answer, with the clones remembered since the load started that it did not find yet. */
@@ -267,7 +275,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     /** A clone made or found here: listed now, and kept when the running scan answers without it. */
@@ -280,7 +289,7 @@ public record PickerState(
         kept.add(clone);
         return new PickerState(
                 root, requestId, scanned, list, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, gone, sort, kept, marked, search);
+                cursor, gone, sort, kept, marked, search, commits);
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -306,7 +315,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     public PickerState withOwners(RepoListing.Owners found) {
@@ -328,7 +338,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     public PickerState withContext(Context value) {
@@ -350,7 +361,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     public PickerState withScope(RepoScope value) {
@@ -372,7 +384,8 @@ public record PickerState(
                 sort,
                 remembered,
                 List.of(),
-                search);
+                search,
+                commits);
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
@@ -394,7 +407,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     public PickerState withFolded(Set<String> value) {
@@ -416,7 +430,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     public PickerState withCursor(int newCursor) {
@@ -438,7 +453,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
     }
 
     /** A new order keeps the cursor on the repository it was on. */
@@ -462,7 +478,8 @@ public record PickerState(
                 value,
                 remembered,
                 marked,
-                search);
+                search,
+                commits);
         if (before.isEmpty()) {
             return next;
         }
@@ -508,7 +525,8 @@ public record PickerState(
                 sort,
                 remembered,
                 value,
-                search);
+                search,
+                commits);
     }
 
     public boolean isMarked(RepoRef repo) {
@@ -579,6 +597,29 @@ public record PickerState(
         return RepoCatalog.build(inScope, current, who, remoteRepos, flags);
     }
 
+    public PickerState withCommits(RowCommits value) {
+        return new PickerState(
+                root,
+                requestId,
+                scanned,
+                locals,
+                current,
+                scope,
+                remote,
+                owners,
+                context,
+                filter,
+                filtering,
+                folded,
+                cursor,
+                gone,
+                sort,
+                remembered,
+                marked,
+                search,
+                value);
+    }
+
     /** The qualifiers {@link #matchesQualifier} knows, suggested while the filter is typed. */
     public static final List<String> QUALIFIERS =
             List.of("owner:", "is:fork", "is:archived", "is:private", "is:public", "is:cloned", "is:gone");
@@ -603,7 +644,8 @@ public record PickerState(
                 sort,
                 remembered,
                 marked,
-                value);
+                value,
+                commits);
     }
 
     /**
@@ -687,7 +729,7 @@ public record PickerState(
     }
 
     /** When GitHub says the repository was last pushed to, if it was listed. */
-    private Optional<Instant> pushed(Entry entry) {
+    Optional<Instant> pushed(Entry entry) {
         return found().map(listing -> listing.pushed().get(entry.repo()))
                 .or(() -> search.found().map(answer -> answer.pushed().get(entry.repo())));
     }

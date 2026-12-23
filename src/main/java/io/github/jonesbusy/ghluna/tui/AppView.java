@@ -168,6 +168,21 @@ public final class AppView {
     /** A graph of commits with fewer bars says too little: only the total shows. */
     private static final int MIN_BARS = 12;
 
+    /** Weeks of the last year, as GitHub counts it. */
+    private static final int WEEKS = 52;
+
+    /** The marks of a graph written as text, lowest first. */
+    private static final String MARKS = "▁▂▃▄▅▆▇█";
+
+    /** Columns before the name on a row of the repository list: the cursor, the mark and the current repository. */
+    private static final int ROW_LEAD = 4;
+
+    /** Columns of a repository's name in the list: a longer one is cut. */
+    private static final int NAME_COLUMNS = 48;
+
+    /** Columns left to the flags of a row before its graph: enough for "private · archived". */
+    private static final int FLAG_COLUMNS = 18;
+
     /** Rows the repository's description may take over the fact tiles: a longer one is cut. */
     private static final int DESCRIPTION_ROWS = 3;
 
@@ -604,24 +619,83 @@ public final class AppView {
 
     // Picker
 
-    private Column picker(PickerState picker, int bodyRows, int inner) {
+    /**
+     * The two tiles of the picker, laid out for a terminal.
+     *
+     * @param head the lines over the rows: the filter and GitHub's search
+     * @param start the first row on screen
+     * @param end past the last row on screen
+     */
+    private record PickerLayout(List<Line> context, List<Line> head, List<PickerState.Row> rows, int start, int end) {}
+
+    private PickerLayout layout(PickerState picker, int bodyRows) {
         List<Line> context = new ArrayList<>(summary(picker));
         context.add(scopeLine(picker));
         context.add(folder(picker));
-        Element contextTile = fitted("GitHub", "", false, context);
-
-        List<Line> list = new ArrayList<>();
+        List<Line> head = new ArrayList<>();
         if (picker.filtering() || !picker.filter().isEmpty()) {
-            list.add(filterLine(picker));
+            head.add(filterLine(picker));
         }
-        repoSearchLine(picker).ifPresent(list::add);
+        repoSearchLine(picker).ifPresent(head::add);
         List<PickerState.Row> rows = picker.rows();
-        if (rows.isEmpty()) {
-            list.addAll(emptyList(picker));
-        } else {
-            int room = Math.max(1, bodyRows - context.size() - 2 * TILE_ROWS - list.size());
-            list.addAll(windowed(picker, rows, room, inner));
+        int room = Math.max(1, bodyRows - context.size() - 2 * TILE_ROWS - head.size());
+        int start = rows.isEmpty() ? 0 : windowStart(rows.size(), cursorOf(picker, rows), room);
+        return new PickerLayout(context, head, rows, start, Math.min(rows.size(), start + room));
+    }
+
+    /** As {@link PickerState#clampedCursor}, without building the rows again. */
+    private static int cursorOf(PickerState picker, List<PickerState.Row> rows) {
+        return Math.min(Math.max(picker.cursor(), 0), rows.size() - 1);
+    }
+
+    /**
+     * The repositories whose row, at this size, has room for the graph of their commits: what the model reads. None away
+     * from the list, or when it shows no graph.
+     */
+    List<Entry> graphedRows(AppState state, int width, int height) {
+        if (state.screen() != Screen.PICKER || width < MIN_WIDTH || height < MIN_HEIGHT) {
+            return List.of();
         }
+        PickerState picker = state.picker();
+        int inner = width - TILE_COLUMNS;
+        int bars = rowBars(picker, inner);
+        if (bars == 0) {
+            return List.of();
+        }
+        PickerLayout layout = layout(picker, height - CHROME_ROWS);
+        return layout.rows().subList(layout.start(), layout.end()).stream()
+                .filter(PickerState.Row.Item.class::isInstance)
+                .map(row -> ((PickerState.Row.Item) row).entry())
+                .filter(entry -> graphFits(widthOf(entryFlags(entry, starsOf(picker, entry))), bars, inner))
+                .toList();
+    }
+
+    /**
+     * Bars of the graph at the end of each row of the repository list: one per week, or per few weeks, in what is left
+     * beside a whole name and the usual flags. 0 when that is too little, or when GitHub is not asked or gave no list.
+     */
+    private static int rowBars(PickerState picker, int inner) {
+        if (picker.remote().isPresent() && picker.found().isEmpty()) {
+            return 0;
+        }
+        int room = inner - ROW_LEAD - NAME_COLUMNS - 1 - FLAG_COLUMNS - 1;
+        if (room < MIN_BARS) {
+            return 0;
+        }
+        return Math.ceilDiv(WEEKS, Math.ceilDiv(WEEKS, room));
+    }
+
+    /** A row whose flags need the room of the graph goes without one: nothing it says is cut for it. */
+    private static boolean graphFits(int flagWidth, int bars, int inner) {
+        return bars > 0 && ROW_LEAD + NAME_COLUMNS + 1 + flagWidth + 1 + bars <= inner;
+    }
+
+    private Column picker(PickerState picker, int bodyRows, int inner) {
+        PickerLayout layout = layout(picker, bodyRows);
+        Element contextTile = fitted("GitHub", "", false, layout.context());
+        List<Line> list = new ArrayList<>(layout.head());
+        List<PickerState.Row> rows = layout.rows();
+        list.addAll(rows.isEmpty() ? emptyList(picker) : windowed(picker, layout, inner));
         String note = picker.locals().isEmpty() && picker.remote().isEmpty()
                 ? ""
                 : entries(rows)
@@ -685,12 +759,12 @@ public final class AppView {
         return rows.stream().filter(PickerState.Row.Item.class::isInstance).count();
     }
 
-    private List<Line> windowed(PickerState picker, List<PickerState.Row> rows, int room, int inner) {
+    private List<Line> windowed(PickerState picker, PickerLayout layout, int inner) {
         List<Line> lines = new ArrayList<>();
-        // As clampedCursor, without building the rows again
-        int cursor = Math.min(Math.max(picker.cursor(), 0), rows.size() - 1);
-        int start = windowStart(rows.size(), cursor, room);
-        for (int index = start; index < Math.min(rows.size(), start + room); index++) {
+        List<PickerState.Row> rows = layout.rows();
+        int cursor = cursorOf(picker, rows);
+        int bars = rowBars(picker, inner);
+        for (int index = layout.start(); index < layout.end(); index++) {
             boolean selected = index == cursor;
             Line row = switch (rows.get(index)) {
                 case PickerState.Row.Header header -> groupHeader(header, selected, inner);
@@ -699,13 +773,18 @@ public final class AppView {
                             item.entry(),
                             selected,
                             picker.isMarked(item.entry().repo()),
-                            picker.search()
-                                    .starsFor(picker.filter(), item.entry().repo()),
+                            starsOf(picker, item.entry()),
+                            picker.commits().year(item.entry().repo()),
+                            bars,
                             inner);
             };
             lines.add(MouseMap.picking(row, Optional.empty(), index));
         }
         return lines;
+    }
+
+    private static Optional<Integer> starsOf(PickerState picker, Entry entry) {
+        return picker.search().starsFor(picker.filter(), entry.repo());
     }
 
     /** One or two lines saying what GitHub answered, and what to do about it. Each line fits in 80 columns. */
@@ -895,12 +974,8 @@ public final class AppView {
                 inner);
     }
 
-    /**
-     * A repository of the list: its name, then what GitHub says about it, private, a fork, archived or gone, each in its
-     * colour. Where
-     * it was found goes without saying: the group it sits under says it.
-     */
-    private Line entryRow(Entry entry, boolean selected, boolean marked, Optional<Integer> stars, int inner) {
+    /** What GitHub says about a repository of the list: its stars, private, a fork, archived or gone. */
+    private List<Span> entryFlags(Entry entry, Optional<Integer> stars) {
         List<Span> flags = new ArrayList<>();
         stars.ifPresent(count -> flags.add(quiet("★ " + starCount(count))));
         if (entry.flags().privateRepo()) {
@@ -927,9 +1002,29 @@ public final class AppView {
             }
             flags.add(Span.styled("✗ not on GitHub", Style.EMPTY.fg(theme.error())));
         }
-        int flagWidth =
-                flags.stream().mapToInt(span -> CharWidth.of(span.content())).sum();
-        int nameWidth = Math.max(20, Math.min(48, inner - 4 - flagWidth - 2));
+        return flags;
+    }
+
+    private static int widthOf(List<Span> spans) {
+        return spans.stream().mapToInt(span -> CharWidth.of(span.content())).sum();
+    }
+
+    /**
+     * A repository of the list: its name, then what GitHub says about it, each in its colour, then the graph of its
+     * commits of the last year once they are read. Where it was found goes without saying: the group it sits under says
+     * it.
+     */
+    private Line entryRow(
+            Entry entry,
+            boolean selected,
+            boolean marked,
+            Optional<Integer> stars,
+            Optional<Activity> year,
+            int bars,
+            int inner) {
+        List<Span> flags = entryFlags(entry, stars);
+        int flagWidth = widthOf(flags);
+        int nameWidth = Math.max(20, Math.min(NAME_COLUMNS, inner - ROW_LEAD - flagWidth - 2));
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(
                         (selected ? "›" : " ") + (marked ? "+" : " "),
@@ -939,7 +1034,26 @@ public final class AppView {
                         entry.current() ? Style.EMPTY.fg(theme.success()) : theme.label()),
                 Span.styled(fit(entry.repo().fullName(), nameWidth) + " ", Style.EMPTY)));
         spans.addAll(flags);
+        if (year.isPresent() && graphFits(flagWidth, bars, inner)) {
+            spans.add(Span.raw(" ".repeat(inner - bars - widthOf(spans))));
+            spans.add(Span.styled(graph(year.get(), bars), Style.EMPTY.fg(theme.accent())));
+        }
         return selectable(spans, selected, inner);
+    }
+
+    /** The commits of the last year as text, one mark per bar, against the busiest one. A bar without commits is blank. */
+    private static String graph(Activity year, int columns) {
+        long[] bars = barHeights(weekly(year), columns, 1);
+        long most = Arrays.stream(bars).max().orElse(0);
+        StringBuilder marks = new StringBuilder();
+        for (long bar : bars) {
+            marks.append(bar == 0 ? ' ' : MARKS.charAt((int) (bar * MARKS.length() / most) - 1));
+        }
+        return marks.toString();
+    }
+
+    private static int[] weekly(Activity year) {
+        return year.weeks().stream().mapToInt(Activity.Week::commits).toArray();
     }
 
     /** A star count as GitHub shows it: {@code 950}, {@code 12.3k}, {@code 120k}. */
@@ -1227,8 +1341,7 @@ public final class AppView {
 
     /** One bar per week, or per few weeks when the year does not fit in {@code columns}. */
     private Element bars(Activity year, int columns, int rows) {
-        return sparkline(barHeights(
-                        year.weeks().stream().mapToInt(Activity.Week::commits).toArray(), columns, rows))
+        return sparkline(barHeights(weekly(year), columns, rows))
                 .color(theme.accent())
                 .fill();
     }

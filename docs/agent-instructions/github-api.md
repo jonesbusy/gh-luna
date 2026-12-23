@@ -186,6 +186,10 @@
   out merge commits, so its totals can differ from the participation's: `Activity` says so. `lastYear` first asks for the
   default branch's head (`GET /repos/{repo}/commits?per_page=1`) and keeps each count in memory by path, head and week
   (`ActivityClient.once`): a `NotReady` is never kept, and a head that cannot be read only means that nothing is.
+  For a row of the repository list, `lastYear(repo, pushed)` keeps the count by the last push the list gave instead, so
+  it costs one call. These reads share `ActivityClient.ROWS_AT_ONCE` slots, held during a call and not during a pause,
+  and throw `ActivityClient.Limited` once GitHub refuses for its rate limit or `GitHubHttp.Response.limit` falls under
+  `ActivityClient.RESERVE`: a decoration must not spend the requests the user needs.
 - The feed is read only, in `FeedClient`: `GET /users/{login}/received_events` (or, by `FeedSource`, the user's
   `/events`, `/repos/{repo}/events`, and `/users/{login}/events/orgs/{org}` falling back to `/orgs/{org}/events` on a
   403 or 404), 100 events a page, `FeedClient.PAGES`

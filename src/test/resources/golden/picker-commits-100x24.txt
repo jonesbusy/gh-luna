@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                                        v1.2.3
+╭ GitHub ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ ✓ signed in as octocat · 6 repositories in this scope · token from GH_TOKEN                      │
+│ Scope     personal (octocat)   c to change                                                       │
+│ Folder    /home/octocat/git · depth 3 · 0 clones                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Repositories 6 ──────────────────────────────────────────────────────────────────────────────────╮
+│   ▾ Personal (6)                                                                                 │
+│ › ○ octocat/repo-00                                                            ▄▃▂▅█▃▃▇▇▃▅▄▃▂▄▁▄ │
+│   ○ octocat/repo-01                                  fork                      ▅▂▄▄▅▄▅▁▃█▆▄▇▁▆▁▆ │
+│   ○ octocat/repo-02                                  archived                  ▄▆▄▃█▄▃▃▅▂▅▆▆▄▆▁▃ │
+│   ○ octocat/repo-03                                                            ▃▃▃▅▅█▂▅▄▅▅▄▅▄▃▁▃ │
+│   ○ octocat/repo-04                                                                              │
+│   ○ octocat/repo-05                                                                              │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter  open  a  archive  v  make private  *  star  space  mark  ?  help  q  quit        ✓ 6 repos

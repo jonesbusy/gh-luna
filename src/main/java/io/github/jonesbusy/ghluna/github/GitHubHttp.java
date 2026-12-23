@@ -72,7 +72,7 @@ final class GitHubHttp {
     /**
      * An answer, whatever its status.
      *
-     * @param limitResetAt when the rate limit the request counted against is spent, the time GitHub restores it
+     * @param limit what is left of the rate limit the request counted against, when GitHub says it
      * @param scopes the {@code X-OAuth-Scopes} header: what a classic or OAuth token may do, absent for any other
      * @param pollInterval the {@code X-Poll-Interval} header: how long GitHub asks a poller to wait before it asks again
      */
@@ -82,12 +82,17 @@ final class GitHubHttp {
             String body,
             Optional<String> location,
             Optional<String> link,
-            Optional<Instant> limitResetAt,
+            Optional<Limit> limit,
             Optional<String> scopes,
             Optional<Duration> pollInterval) {
 
         boolean ok() {
             return status >= 200 && status < 300;
+        }
+
+        /** When the rate limit the request counted against is spent, the time GitHub restores it. */
+        Optional<Instant> limitResetAt() {
+            return limit.filter(left -> left.remaining() == 0).map(Limit::resetAt);
         }
 
         JsonNode json() throws IOException {
@@ -103,6 +108,9 @@ final class GitHubHttp {
             }
         }
     }
+
+    /** The requests left of a rate limit, and when GitHub restores it. */
+    record Limit(int remaining, Instant resetAt) {}
 
     private final Supplier<Optional<Token>> tokens;
     private final Runnable rejected;
@@ -183,7 +191,7 @@ final class GitHubHttp {
                 text(response),
                 response.headers().firstValue("Location"),
                 response.headers().firstValue("Link"),
-                limitResetAt(response),
+                limit(response),
                 response.headers().firstValue("X-OAuth-Scopes"),
                 pollInterval(response));
     }
@@ -215,15 +223,17 @@ final class GitHubHttp {
         }
     }
 
-    /** The {@code X-RateLimit-Reset} of an answer that spent the last request of its rate limit. */
-    private static Optional<Instant> limitResetAt(HttpResponse<?> response) {
-        if (!response.headers().firstValue("X-RateLimit-Remaining").orElse("").equals("0")) {
+    /** The {@code X-RateLimit-Remaining} and {@code X-RateLimit-Reset} of an answer; empty when absent or broken. */
+    private static Optional<Limit> limit(HttpResponse<?> response) {
+        Optional<String> remaining = response.headers().firstValue("X-RateLimit-Remaining");
+        Optional<String> reset = response.headers().firstValue("X-RateLimit-Reset");
+        if (remaining.isEmpty() || reset.isEmpty()) {
             return Optional.empty();
         }
         try {
-            return response.headers()
-                    .firstValue("X-RateLimit-Reset")
-                    .map(seconds -> Instant.ofEpochSecond(Long.parseLong(seconds.trim())));
+            return Optional.of(new Limit(
+                    Integer.parseInt(remaining.get().trim()),
+                    Instant.ofEpochSecond(Long.parseLong(reset.get().trim()))));
         } catch (NumberFormatException broken) {
             return Optional.empty();
         }

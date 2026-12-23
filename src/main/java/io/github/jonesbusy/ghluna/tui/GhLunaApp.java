@@ -105,6 +105,7 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -172,6 +173,14 @@ public final class GhLunaApp extends ToolkitApp {
     private Optional<CommitsRead> commitsRead = Optional.empty();
 
     private record CommitsRead(long requestId, Thread thread) {}
+
+    /** The reads of the commits of the list's rows, by request id. Only the render thread uses it. */
+    private final Map<Long, RowRead> rowReads = new HashMap<>();
+
+    private record RowRead(RepoRef repo, Thread thread) {}
+
+    /** How long a row stays on screen before its commits are asked for: a page passed by costs no call. */
+    private static final Duration ROW_SETTLE = Duration.ofMillis(300);
 
     private Optional<String> editorFailure = Optional.empty();
     private boolean started;
@@ -296,6 +305,8 @@ public final class GhLunaApp extends ToolkitApp {
     @Override
     protected Element render() {
         Size size = runner().tuiRunner().terminal().size();
+        // Here rather than after a key: a resize and an answer change the rows on screen too
+        run(model.onRowsShown(view.graphedRows(model.state(), size.width(), size.height())));
         return view.render(model.state(), size.width(), size.height());
     }
 
@@ -559,6 +570,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void run(AppModel.Effect effect) {
         stopUnwantedCommits();
+        stopUnwantedRows();
         switch (effect) {
             case AppModel.Effect.Quit ignored -> quit();
             case AppModel.Effect.Load load ->
@@ -777,6 +789,12 @@ public final class GhLunaApp extends ToolkitApp {
                 commitsRead = Optional.of(new CommitsRead(
                         load.requestId(),
                         Thread.ofVirtual().name("gh-luna-commits").start(() -> loadYearCommits(load))));
+            case AppModel.Effect.LoadRowCommits load ->
+                rowReads.put(
+                        load.requestId(),
+                        new RowRead(
+                                load.repo(),
+                                Thread.ofVirtual().name("gh-luna-row-commits").start(() -> loadRowCommits(load))));
             case AppModel.Effect.LoadWatch load ->
                 Thread.ofVirtual().name("gh-luna-watching").start(() -> loadWatch(load));
             case AppModel.Effect.Watch watch ->
@@ -2636,6 +2654,31 @@ public final class GhLunaApp extends ToolkitApp {
         commitsRead.filter(read -> !model.wantsYearCommits(read.requestId())).ifPresent(read -> {
             read.thread().interrupt();
             commitsRead = Optional.empty();
+        });
+    }
+
+    private void loadRowCommits(AppModel.Effect.LoadRowCommits load) {
+        try {
+            Thread.sleep(ROW_SETTLE);
+            ActivityClient.Read read = activity.lastYear(load.repo(), load.pushed());
+            post(() -> model.onRowCommits(load.repo(), load.requestId(), read));
+        } catch (InterruptedException left) {
+            // The row left the screen: nobody waits for the answer
+        } catch (ActivityClient.Limited limited) {
+            post(() -> model.onRowCommitsLimited(load.repo(), load.requestId()));
+        } catch (IOException | RuntimeException failure) {
+            post(() -> model.onRowCommitsFailure(load.repo(), load.requestId()));
+        }
+    }
+
+    /** Ends the reads of the rows that left the screen, and forgets those that answered. */
+    private void stopUnwantedRows() {
+        rowReads.entrySet().removeIf(read -> {
+            boolean unwanted = !model.wantsRowCommits(read.getValue().repo(), read.getKey());
+            if (unwanted) {
+                read.getValue().thread().interrupt();
+            }
+            return unwanted;
         });
     }
 

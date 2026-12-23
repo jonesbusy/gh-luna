@@ -17,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
@@ -50,7 +51,21 @@ class ActivityClientTest {
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     private HttpServer server;
 
-    private record Reply(int status, String body) {}
+    private record Reply(int status, String body, Map<String, String> headers) {
+        Reply(int status, String body) {
+            this(status, body, Map.of());
+        }
+    }
+
+    private static final Optional<Instant> PUSHED = Optional.of(Instant.parse("2026-01-01T00:00:00Z"));
+
+    private static Map<String, String> limit(int remaining) {
+        return Map.of(
+                "X-RateLimit-Remaining",
+                Integer.toString(remaining),
+                "X-RateLimit-Reset",
+                Long.toString(Instant.now().plusSeconds(600).getEpochSecond()));
+    }
 
     @BeforeEach
     void startServer() throws IOException {
@@ -63,6 +78,7 @@ class ActivityClientTest {
             Reply reply = queue == null
                     ? new Reply(404, "{\"message\":\"Not Found\"}")
                     : queue.size() > 1 ? queue.poll() : queue.peek();
+            reply.headers().forEach(exchange.getResponseHeaders()::set);
             if (reply.status() == 204) {
                 exchange.sendResponseHeaders(204, -1);
                 exchange.close();
@@ -144,6 +160,57 @@ class ActivityClientTest {
         assertEquals(List.of(COMMITS, PARTICIPATION, COMMITS), requests);
 
         assertEquals(8, assertReady(client.lastYear(REPO)).weeks().getLast().commits());
+    }
+
+    @Test
+    void aRowOfAListCostsOneCallUntilTheNextPush() throws IOException {
+        answer(PARTICIPATION, new Reply(200, fiftyTwo(7)), new Reply(200, fiftyTwo(8)));
+        ActivityClient client = client(NO_PAUSE);
+
+        Activity first = assertReady(client.lastYear(REPO, PUSHED));
+        assertEquals(first, assertReady(client.lastYear(REPO, PUSHED)));
+        assertEquals(List.of(PARTICIPATION), requests);
+
+        Optional<Instant> later = PUSHED.map(at -> at.plusSeconds(1));
+        assertEquals(
+                8, assertReady(client.lastYear(REPO, later)).weeks().getLast().commits());
+    }
+
+    @Test
+    void aRowWhosePushIsUnknownIsAskedEachTime() throws IOException {
+        answer(PARTICIPATION, new Reply(200, fiftyTwo(7)));
+        ActivityClient client = client(NO_PAUSE);
+
+        client.lastYear(REPO, Optional.empty());
+        client.lastYear(REPO, Optional.empty());
+
+        assertEquals(List.of(PARTICIPATION, PARTICIPATION), requests);
+    }
+
+    @Test
+    void theRowsLeaveTheLastRequestsOfTheRateLimit() throws IOException {
+        answer(PARTICIPATION, new Reply(200, fiftyTwo(7), limit(ActivityClient.RESERVE - 1)));
+        ActivityClient client = client(NO_PAUSE);
+
+        assertReady(client.lastYear(REPO, PUSHED));
+        assertThrows(ActivityClient.Limited.class, () -> client.lastYear(REPO, Optional.empty()));
+        assertEquals(List.of(PARTICIPATION), requests);
+
+        assertReady(client.lastYear(REPO));
+        assertEquals(List.of(PARTICIPATION, COMMITS, PARTICIPATION), requests, "the overview still asks");
+    }
+
+    @Test
+    void aRowTellsTheRateLimitFromARepositoryRefused() {
+        ActivityClient client = client(NO_PAUSE);
+        answer(PARTICIPATION, new Reply(403, "{\"message\":\"You have exceeded a secondary rate limit.\"}"));
+        assertThrows(ActivityClient.Limited.class, () -> client.lastYear(REPO, PUSHED));
+        answer(PARTICIPATION, new Reply(429, "{}"));
+        assertThrows(ActivityClient.Limited.class, () -> client.lastYear(REPO, PUSHED));
+
+        answer(PARTICIPATION, new Reply(403, "{\"message\":\"Resource protected by organization SAML\"}"));
+        IOException refused = assertThrows(IOException.class, () -> client.lastYear(REPO, PUSHED));
+        assertFalse(refused instanceof ActivityClient.Limited);
     }
 
     @Test

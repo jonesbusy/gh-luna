@@ -18,10 +18,12 @@ import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -52,14 +54,41 @@ public class ActivityClient {
         record NotReady() implements Read {}
     }
 
+    /** Reads for the rows of a list wait for one of these: a screen of rows must not become a burst of requests. */
+    static final int ROWS_AT_ONCE = 4;
+
+    /** The requests a list leaves of the rate limit for what the user asks: under it, its rows are not read. */
+    static final int RESERVE = 500;
+
+    /** The rows of a list are not read for now: the rate limit is spent, or down to {@link #RESERVE}. */
+    public static final class Limited extends IOException {
+        Limited(String message) {
+            super(message);
+        }
+    }
+
     private final GitHubHttp http;
     private final Duration pause;
+    private final Semaphore rows = new Semaphore(ROWS_AT_ONCE);
+
+    /** When the rate limit is restored, once a read for a row found it down to {@link #RESERVE}. */
+    private volatile Instant sparedUntil = Instant.MIN;
 
     /** What GitHub counted, until the default branch or the week moves on. */
     private final Map<Counted, Activity> counted = new ConcurrentHashMap<>();
 
-    /** The same commit in a later week is another year: its first weeks have gone. */
-    private record Counted(String path, String head, LocalDate week) {}
+    /**
+     * The same commit in a later week is another year: its first weeks have gone.
+     *
+     * @param version the head commit of the default branch, or the last push for a row of a list
+     */
+    private record Counted(String path, String version, LocalDate week) {}
+
+    /** How one read asks GitHub: at once, or as a row of a list does. */
+    @FunctionalInterface
+    private interface Ask {
+        GitHubHttp.Response get(String path) throws IOException;
+    }
 
     @Inject
     public ActivityClient(TokenSource tokens) {
@@ -78,25 +107,69 @@ public class ActivityClient {
      */
     public Read lastYear(RepoRef repo) throws IOException {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        return once(
-                repo,
-                "/repos/" + repo.fullName() + "/stats/participation",
-                today,
-                body -> lastYearOf(body.path("all"), today));
+        return lastYear(repo, head(repo), today, http::get);
     }
 
-    private Read once(RepoRef repo, String path, LocalDate today, Function<JsonNode, Activity> parse)
+    /**
+     * Blocking. As {@link #lastYear(RepoRef)}, for a row of a list: one call, and none while the repository's last push,
+     * which the list gave, stays {@code pushed}. At most {@link #ROWS_AT_ONCE} of these ask at once.
+     *
+     * @throws Limited when the rate limit is spent or nearly: the other rows need not be asked either
+     */
+    public Read lastYear(RepoRef repo, Optional<Instant> pushed) throws IOException {
+        return lastYear(repo, pushed.map(Instant::toString), LocalDate.now(ZoneOffset.UTC), this::getSparingly);
+    }
+
+    private Read lastYear(RepoRef repo, Optional<String> version, LocalDate today, Ask ask) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/stats/participation";
+        return once(
+                version.map(value -> new Counted(path, value, weekOf(today))),
+                path,
+                body -> lastYearOf(body.path("all"), today),
+                ask);
+    }
+
+    private Read once(Optional<Counted> key, String path, Function<JsonNode, Activity> parse, Ask ask)
             throws IOException {
-        Optional<Counted> key = head(repo).map(head -> new Counted(path, head, weekOf(today)));
         Optional<Activity> known = key.map(counted::get);
         if (known.isPresent()) {
             return new Read.Ready(known.get());
         }
-        Read read = read(path, parse);
+        Read read = read(path, parse, ask);
         if (key.isPresent() && read instanceof Read.Ready ready) {
             counted.put(key.get(), ready.activity());
         }
         return read;
+    }
+
+    private GitHubHttp.Response getSparingly(String path) throws IOException {
+        try {
+            rows.acquire();
+        } catch (InterruptedException cancelled) {
+            Thread.currentThread().interrupt();
+            throw new IOException("The wait to ask GitHub was cancelled", cancelled);
+        }
+        try {
+            if (Instant.now().isBefore(sparedUntil)) {
+                throw new Limited("GitHub's rate limit is nearly spent until " + sparedUntil);
+            }
+            GitHubHttp.Response response = http.get(path);
+            response.limit().filter(left -> left.remaining() < RESERVE).ifPresent(left -> sparedUntil = left.resetAt());
+            if (refusedByLimit(response)) {
+                throw new Limited(GitHubHttp.failure(response, path).getMessage());
+            }
+            return response;
+        } finally {
+            rows.release();
+        }
+    }
+
+    /** A 403 is also how GitHub refuses one repository alone: only its message names the secondary limit. */
+    private static boolean refusedByLimit(GitHubHttp.Response response) {
+        return response.status() == 429
+                || (response.status() == 403
+                        && (response.limitResetAt().isPresent()
+                                || response.message().toLowerCase(Locale.ROOT).contains("rate limit")));
     }
 
     /** The last commit of the default branch, or empty when GitHub names none: the statistics then say why. */
@@ -116,12 +189,12 @@ public class ActivityClient {
      * Activity#CONTRIBUTOR_LIMIT} contributors, each with their commits by week. Merge commits are left out by GitHub.
      */
     public Read history(RepoRef repo) throws IOException {
-        return read("/repos/" + repo.fullName() + "/stats/contributors", ActivityClient::historyOf);
+        return read("/repos/" + repo.fullName() + "/stats/contributors", ActivityClient::historyOf, http::get);
     }
 
-    private Read read(String path, Function<JsonNode, Activity> parse) throws IOException {
+    private Read read(String path, Function<JsonNode, Activity> parse, Ask ask) throws IOException {
         for (int attempt = 1; ; attempt++) {
-            GitHubHttp.Response response = http.get(path);
+            GitHubHttp.Response response = ask.get(path);
             if (response.status() == 202) {
                 if (attempt >= TRIES) {
                     return new Read.NotReady();

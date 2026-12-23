@@ -90,6 +90,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -550,6 +551,15 @@ public final class AppModel {
          * Read-only.
          */
         record LoadYearCommits(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * The commits of the last year of one repository of the list, reported through {@link #onRowCommits}, {@link
+         * #onRowCommitsFailure} or {@link #onRowCommitsLimited}. It stops once {@link #wantsRowCommits} says no.
+         * Read-only.
+         *
+         * @param pushed the repository's last push, when the list says it: the same one is not counted twice
+         */
+        record LoadRowCommits(long requestId, RepoRef repo, Optional<Instant> pushed) implements Effect {}
 
         /** How the user watches a repository, reported through {@link #onWatching}. Read-only. */
         record LoadWatch(long requestId, RepoRef repo) implements Effect {}
@@ -1120,6 +1130,67 @@ public final class AppModel {
     public void onYearCommitsFailure(long requestId, String message) {
         if (wantsYearCommits(requestId)) {
             setCommits(state.open().work().commits().failed(message));
+        }
+    }
+
+    /**
+     * The repositories whose row has room for a graph on the frame about to be drawn, none away from the list: those not
+     * read yet are, and the reads of those that left the screen stop. Nothing is asked before GitHub's list is whole, as
+     * the rows still move, nor when GitHub gave no list, nor for a repository not pushed to for a year: it has no commit
+     * to show.
+     */
+    public Effect onRowsShown(List<Entry> shown) {
+        PickerState picker = state.picker();
+        Set<RepoRef> repos = shown.stream().map(Entry::repo).collect(Collectors.toSet());
+        RowCommits commits = picker.commits().onlyReading(repos);
+        Map<RepoRef, RowCommits.Reading> reads = new LinkedHashMap<>();
+        if (picker.remote().orElse(null) instanceof RepoListing.Listed) {
+            Instant yearAgo = Instant.now(clock).minus(RowCommits.YEAR);
+            for (Entry entry : shown) {
+                Optional<Instant> pushed = picker.pushed(entry);
+                boolean dormant = pushed.filter(yearAgo::isAfter).isPresent();
+                if (!dormant
+                        && !entry.flags().gone()
+                        && !reads.containsKey(entry.repo())
+                        && commits.due(entry.repo(), pushed)) {
+                    reads.put(entry.repo(), new RowCommits.Reading(nextId(), pushed));
+                }
+            }
+        }
+        if (reads.isEmpty()) {
+            if (commits != picker.commits()) {
+                setPicker(picker.withCommits(commits));
+            }
+            return Effect.NONE;
+        }
+        setPicker(picker.withCommits(commits.requesting(reads)));
+        List<Effect> effects = new ArrayList<>();
+        reads.forEach((repo, read) -> effects.add(new Effect.LoadRowCommits(read.requestId(), repo, read.pushed())));
+        return new Effect.Batch(effects);
+    }
+
+    /** Whether the read of this row is still of use: it stops once the row left the screen. */
+    public boolean wantsRowCommits(RepoRef repo, long requestId) {
+        return state.picker().commits().waitsFor(repo, requestId);
+    }
+
+    public void onRowCommits(RepoRef repo, long requestId, ActivityClient.Read read) {
+        if (wantsRowCommits(repo, requestId)) {
+            setPicker(state.picker().withCommits(state.picker().commits().answered(repo, read)));
+        }
+    }
+
+    /** The row keeps its place empty: the reason is on the repository's overview. */
+    public void onRowCommitsFailure(RepoRef repo, long requestId) {
+        if (wantsRowCommits(repo, requestId)) {
+            setPicker(state.picker().withCommits(state.picker().commits().failed(repo)));
+        }
+    }
+
+    /** GitHub's rate limit is spent or nearly: the graphs leave what remains to the rest of gh-luna. */
+    public void onRowCommitsLimited(RepoRef repo, long requestId) {
+        if (wantsRowCommits(repo, requestId)) {
+            setPicker(state.picker().withCommits(state.picker().commits().stopped()));
         }
     }
 
