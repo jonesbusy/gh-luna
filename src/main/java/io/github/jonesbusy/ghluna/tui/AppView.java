@@ -8960,7 +8960,7 @@ public final class AppView {
 
     /**
      * One row of a diff: in its kind's style, except the viewed mark after a file's name, green when viewed and yellow
-     * when changed since, so it never reads as part of the name.
+     * when changed since, so it never reads as part of the name, and a fact of the commit, whose name is a label.
      */
     private List<Span> diffSpans(DiffText.Row row) {
         Style style = diffStyle(row.kind());
@@ -8976,7 +8976,36 @@ public final class AppView {
                 }
             }
         }
+        if (row.name() > 0 && row.text().length() > row.name() && factKind(row.kind())) {
+            return factSpans(row);
+        }
         return List.of(Span.raw(" "), Span.styled(row.text(), style));
+    }
+
+    private static boolean factKind(DiffText.Kind kind) {
+        return switch (kind) {
+            case FACT, PASSED, PENDING, FAILED -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * A fact of a commit: its name as a label, like the doctor's, then its text in the plain style. On a check or a
+     * signature, only the symbol before the text takes the state's colour, so the row never reads as a line of the
+     * patch; the symbol still says the state without colour.
+     */
+    private List<Span> factSpans(DiffText.Row row) {
+        String name = row.text().substring(0, row.name());
+        String value = row.text().substring(row.name());
+        if (row.kind() == DiffText.Kind.FACT || value.isBlank() || value.charAt(0) == ' ') {
+            return List.of(Span.raw(" "), Span.styled(name, theme.label()), Span.raw(value));
+        }
+        int symbol = value.offsetByCodePoints(0, 1);
+        return List.of(
+                Span.raw(" "),
+                Span.styled(name, theme.label()),
+                Span.styled(value.substring(0, symbol), diffStyle(row.kind())),
+                Span.raw(value.substring(symbol)));
     }
 
     private Style diffStyle(DiffText.Kind kind) {
