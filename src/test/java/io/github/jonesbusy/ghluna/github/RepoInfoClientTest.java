@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -38,6 +39,7 @@ class RepoInfoClientTest {
     private final List<String> queries = new ArrayList<>();
     private final List<String> stars = new ArrayList<>();
     private int starStatus = 204;
+    private int contributorsStatus = 200;
 
     @BeforeEach
     void startServer() throws IOException {
@@ -92,6 +94,16 @@ class RepoInfoClientTest {
             } else if (path.equals("/graphql")) {
                 queries.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 body = graphqlBody;
+            } else if (path.equals("/repos/octocat/dotfiles/commits")) {
+                synchronized (asked) {
+                    asked.add(exchange.getRequestURI().getQuery());
+                }
+                body = "[{\"commit\":{\"author\":{\"date\":\"2020-01-02T03:04:05Z\"}}}]";
+            } else if (path.equals("/repos/octocat/dotfiles/contributors")) {
+                status = contributorsStatus;
+                body = status == 200 ? "[{\"login\":\"octocat\"}]" : "{\"message\":\"too large\"}";
+                exchange.getResponseHeaders()
+                        .add("Link", "<http://127.0.0.1/x?per_page=1&anon=true&page=37>; rel=\"last\"");
             } else if (path.startsWith("/user/starred/")) {
                 synchronized (stars) {
                     stars.add(exchange.getRequestMethod() + " " + path);
@@ -173,6 +185,69 @@ class RepoInfoClientTest {
             assertEquals(List.of("/graphql"), asked);
         }
         assertTrue(queries.getFirst().contains("licenseInfo"), queries.getFirst());
+    }
+
+    private static final String STATS = """
+            {"data":{"repository":{"isEmpty":false,"defaultBranchRef":{"name":"main"},
+              "object":{"oid":"abc123","authoredDate":"2026-12-01T10:00:00Z","history":{"totalCount":492}},
+              "heads":{"totalCount":5},"tags":{"totalCount":7}}}}""";
+
+    @Test
+    void theStatisticsAreOneGraphQlReadThenTheFirstCommitAndTheContributorsOnce() throws IOException {
+        graphqlBody = STATS;
+        RepoInfoClient client = client(Optional.of(TOKEN));
+        List<RepoStats> parts = new ArrayList<>();
+
+        RepoStats stats = client.stats(FORK, Optional.empty(), parts::add);
+
+        assertFalse(stats.fromClone());
+        assertEquals(Optional.of("main"), stats.branch());
+        assertEquals(
+                new RepoStats.History(
+                        Optional.of(492L),
+                        Optional.of(java.time.Instant.parse("2020-01-02T03:04:05Z")),
+                        Optional.of(37)),
+                stats.history());
+        assertEquals(Optional.of(5), stats.branches());
+        assertEquals(Optional.of(7), stats.tags());
+        assertEquals(2, parts.size());
+        synchronized (asked) {
+            assertTrue(asked.contains("sha=abc123&per_page=1&page=492"), asked.toString());
+            asked.clear();
+        }
+
+        assertEquals(stats, client.stats(FORK, Optional.empty(), parts::add));
+        synchronized (asked) {
+            assertEquals(List.of("/graphql"), asked, "the history of the same commit is not asked again");
+        }
+    }
+
+    @Test
+    void contributorsGitHubRefusesAreLeftOut() throws IOException {
+        graphqlBody = STATS;
+        contributorsStatus = 403;
+
+        RepoStats stats = client(Optional.of(TOKEN)).stats(FORK, Optional.of("dev"), ignored -> {});
+
+        assertEquals(Optional.of("dev"), stats.branch());
+        assertTrue(queries.getFirst().contains("refs/heads/dev"), queries.getFirst());
+        assertEquals(Optional.empty(), stats.history().contributors());
+        assertTrue(stats.history().first().isPresent());
+    }
+
+    @Test
+    void anEmptyRepositoryHasNoCommitToAskAbout() throws IOException {
+        graphqlBody = """
+                {"data":{"repository":{"isEmpty":true,"defaultBranchRef":null,"object":null,
+                  "heads":{"totalCount":0},"tags":{"totalCount":0}}}}""";
+
+        RepoStats stats = client(Optional.of(TOKEN)).stats(FORK, Optional.empty(), ignored -> {});
+
+        assertTrue(stats.empty());
+        assertEquals(RepoStats.History.UNREAD, stats.history());
+        synchronized (asked) {
+            assertEquals(List.of("/graphql"), asked);
+        }
     }
 
     @Test

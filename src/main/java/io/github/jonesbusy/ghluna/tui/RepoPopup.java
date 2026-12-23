@@ -25,6 +25,7 @@ import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -753,6 +754,7 @@ public sealed interface RepoPopup {
                 || this instanceof Changes
                 || this instanceof History
                 || this instanceof CloneGraph
+                || this instanceof GitDetails
                 || this instanceof Compare
                 || this instanceof GitHubBranches
                 || this instanceof Workflows
@@ -1017,6 +1019,27 @@ public sealed interface RepoPopup {
 
         CloneGraph pickerFiltered(String filter) {
             return picking(Optional.of(new RefPicker(filter, 0)));
+        }
+    }
+
+    /**
+     * What git knows of the repository: its figures, from the clone or from GitHub.
+     *
+     * @param done whether every figure that can be read was: until then a missing one is still coming
+     */
+    record GitDetails(long requestId, Optional<RepoStats> stats, boolean done, Optional<String> failure)
+            implements RepoPopup {
+
+        static GitDetails loading(long requestId) {
+            return new GitDetails(requestId, Optional.empty(), false, Optional.empty());
+        }
+
+        GitDetails withStats(RepoStats value, boolean last) {
+            return new GitDetails(requestId, Optional.of(value), last, Optional.empty());
+        }
+
+        GitDetails withFailure(String message) {
+            return new GitDetails(requestId, stats, true, Optional.of(message));
         }
     }
 

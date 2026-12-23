@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -220,6 +221,68 @@ class GitTest {
 
         assertEquals(List.of("merge x"), headlines(log));
         assertEquals(java.util.Set.of(head(clone)), log.cut());
+    }
+
+    @Test
+    void statsCountTheHistoryTheRefsAndTheSizeStepByStep() throws Exception {
+        Path source = merged();
+        List<RepoStats> parts = new java.util.ArrayList<>();
+
+        RepoStats stats = git.stats(source, parts::add);
+
+        assertTrue(stats.fromClone());
+        assertEquals(Optional.of("main"), stats.branch());
+        assertEquals(Optional.of(4L), stats.history().commits());
+        assertTrue(stats.history().first().isPresent());
+        assertTrue(stats.latest().isPresent());
+        assertEquals(Optional.of(1), stats.history().contributors());
+        assertEquals(Optional.of(2), stats.branches());
+        assertEquals(Optional.of(1), stats.remoteBranches(), "a remote's HEAD is no branch");
+        assertEquals(Optional.of(1), stats.tags());
+        assertTrue(stats.size().orElseThrow() > 0);
+        assertEquals(RepoStats.History.UNREAD, parts.getFirst().history(), "the quick figures come first");
+
+        parts.clear();
+        assertEquals(stats, git.stats(source, parts::add));
+        assertEquals(List.of(), parts, "the history of the same head is not walked again");
+    }
+
+    @Test
+    void statsTakeTheOldestOfSeveralRoots() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "--orphan", "other");
+        run(source, "commit", "--quiet", "--allow-empty", "--date=2001-02-03T04:05:06Z", "-m", "imported");
+        run(source, "switch", "--quiet", "main");
+        run(source, "merge", "--quiet", "--allow-unrelated-histories", "-m", "join", "other");
+
+        assertEquals(
+                Optional.of(java.time.Instant.parse("2001-02-03T04:05:06Z")),
+                git.stats(source, ignored -> {}).history().first());
+    }
+
+    @Test
+    void statsOfAShallowCloneLeaveItsHistoryOut() throws Exception {
+        Path source = merged();
+        Path clone = dir.resolve("shallow");
+        run(dir, "clone", "--quiet", "--depth", "1", source.toUri().toString(), clone.toString());
+
+        RepoStats stats = git.stats(clone, ignored -> {});
+
+        assertTrue(stats.shallow());
+        assertEquals(RepoStats.History.UNREAD, stats.history());
+        assertTrue(stats.latest().isPresent());
+    }
+
+    @Test
+    void statsOfARepositoryWithoutACommitSaySo() throws Exception {
+        Path empty = Files.createDirectories(dir.resolve("empty"));
+        run(empty, "init", "--quiet");
+
+        RepoStats stats = git.stats(empty, ignored -> {});
+
+        assertTrue(stats.empty());
+        assertEquals(Optional.of("main"), stats.branch());
+        assertEquals(Optional.empty(), stats.latest());
     }
 
     @Test

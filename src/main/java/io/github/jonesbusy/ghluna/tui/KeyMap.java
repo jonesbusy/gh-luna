@@ -577,6 +577,8 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    public static final List<Hint> GIT_DETAILS_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
+
     /** The branches and tags of a clone, over its commits. */
     public static final List<Hint> REF_PICK_HINTS =
             List.of(new Hint("enter", "list"), new Hint("↑↓", "choose"), new Hint("esc", "back"));
@@ -1187,6 +1189,7 @@ public final class KeyMap {
         }
         // After refresh, as on the lists: the star and the README, inserted before refresh, keep their room
         if (section == Section.OVERVIEW) {
+            hints.add(new Hint("i", "git details"));
             hints.add(new Hint("o", "browser"));
         }
         if (section == Section.OVERVIEW && files) {
@@ -1707,6 +1710,7 @@ public final class KeyMap {
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
                             new Hint("y", "Copy the full hash of a commit"),
+                            new Hint("i", "Overview: git details; assign yourself"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
                             new Hint("z E Y", "Stashes, remotes, worktrees of a clone"),
                             new Hint("c", "Comment; scope, clone, or show closed"),

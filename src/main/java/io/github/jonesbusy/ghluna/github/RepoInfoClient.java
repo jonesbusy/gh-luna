@@ -6,16 +6,24 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Repository facts, forks, and fork sync: the write here needs a token that can write the fork's contents. */
@@ -27,6 +35,9 @@ public class RepoInfoClient {
 
     private final Supplier<Optional<Token>> tokens;
     private final GitHubHttp http;
+
+    /** The history GitHub counted for a commit, by repository and hash: it never changes. */
+    private final Map<String, RepoStats.History> histories = new ConcurrentHashMap<>();
 
     @Inject
     public RepoInfoClient(TokenSource tokens) {
@@ -410,6 +421,110 @@ public class RepoInfoClient {
                         repository.path("viewerHasStarred").asBoolean(false)))
                 : Optional.empty();
         return new LicenceAndWatch(licence.isBlank() ? Optional.empty() : Optional.of(licence), watching, stars);
+    }
+
+    /**
+     * Blocking. The figures of {@code repo} on {@code branch}, or on its default branch: {@code partial} gets what one
+     * GraphQL call says, then the first commit, before the contributors GitHub counts. A figure GitHub refuses, such as
+     * the contributors of a very large repository, stays empty.
+     */
+    public RepoStats stats(RepoRef repo, Optional<String> branch, Consumer<RepoStats> partial) throws IOException {
+        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("ref", branch.map(name -> "refs/heads/" + name).orElse("HEAD"));
+        JsonNode repository =
+                graphql("""
+                query($owner: String!, $name: String!, $ref: String!) {
+                  repository(owner: $owner, name: $name) {
+                    isEmpty defaultBranchRef { name }
+                    object(expression: $ref) { ... on Commit { oid authoredDate history { totalCount } } }
+                    heads: refs(refPrefix: "refs/heads/") { totalCount }
+                    tags: refs(refPrefix: "refs/tags/") { totalCount }
+                  }
+                }""", variables, "GitHub did not answer").path("data").path("repository");
+        if (repository.isMissingNode() || repository.isNull()) {
+            throw new IOException("GitHub cannot find " + repo.fullName());
+        }
+        JsonNode head = repository.path("object");
+        Optional<Long> commits = number(head.path("history").path("totalCount"));
+        RepoStats stats = new RepoStats(
+                false,
+                branch.or(() -> Optional.of(
+                                repository.path("defaultBranchRef").path("name").asText(""))
+                        .filter(name -> !name.isEmpty())),
+                instant(head.path("authoredDate").asText("")),
+                new RepoStats.History(commits, Optional.empty(), Optional.empty()),
+                number(repository.path("heads").path("totalCount")).map(Long::intValue),
+                Optional.empty(),
+                number(repository.path("tags").path("totalCount")).map(Long::intValue),
+                Optional.empty(),
+                repository.path("isEmpty").asBoolean(false),
+                false,
+                Optional.empty());
+        String sha = head.path("oid").asText("");
+        if (sha.isEmpty() || commits.isEmpty()) {
+            return stats;
+        }
+        String key = repo.fullName() + "@" + sha;
+        RepoStats.History known = histories.get(key);
+        if (known != null) {
+            return stats.withHistory(known);
+        }
+        partial.accept(stats);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Optional<Integer>> contributors = pool.submit(() -> contributors(repo));
+            RepoStats.History history = stats.history().withFirst(firstCommit(repo, sha, commits.get()));
+            partial.accept(stats.withHistory(history));
+            history = history.withContributors(GitHubHttp.join(contributors));
+            if (history.complete()) {
+                histories.put(key, history);
+            }
+            return stats.withHistory(history);
+        }
+    }
+
+    /** When the oldest commit was authored: GitHub lists the newest first, so it is alone on the last page. */
+    private Optional<Instant> firstCommit(RepoRef repo, String sha, long commits) {
+        try {
+            GitHubHttp.Response response =
+                    http.get("/repos/" + repo.fullName() + "/commits?sha=" + sha + "&per_page=1&page=" + commits);
+            return response.ok()
+                    ? instant(response.json()
+                            .path(0)
+                            .path("commit")
+                            .path("author")
+                            .path("date")
+                            .asText(""))
+                    : Optional.empty();
+        } catch (IOException refused) {
+            return Optional.empty();
+        }
+    }
+
+    /** One contributor per page, so the last page is how many there are; GitHub refuses it on a very large history. */
+    private Optional<Integer> contributors(RepoRef repo) {
+        try {
+            GitHubHttp.Response response = http.get("/repos/" + repo.fullName() + "/contributors?per_page=1&anon=true");
+            if (!response.ok() || response.json().isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(response.link().map(GitHubHttp::lastPage).orElse(1));
+        } catch (IOException refused) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Long> number(JsonNode node) {
+        return node.isNumber() ? Optional.of(node.asLong()) : Optional.empty();
+    }
+
+    private static Optional<Instant> instant(String text) {
+        try {
+            return Optional.of(Instant.parse(text));
+        } catch (DateTimeParseException missing) {
+            return Optional.empty();
+        }
     }
 
     /**

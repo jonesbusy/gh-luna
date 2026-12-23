@@ -83,6 +83,7 @@ import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.time.Clock;
@@ -281,6 +282,7 @@ public final class AppView {
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.History history ->
                             historyDialog(history, state.open().path().isPresent(), width, height);
+                        case RepoPopup.GitDetails details -> gitDetailsDialog(details, width, height, now);
                         case RepoPopup.CloneGraph clone ->
                             clone.picking().isPresent()
                                     ? refPickerDialog(clone, clone.picking().get(), width, height)
@@ -5042,6 +5044,7 @@ public final class AppView {
                             : state.open().path().isPresent()
                                     ? KeyMap.withCloneTab(KeyMap.HISTORY_HINTS)
                                     : KeyMap.HISTORY_HINTS;
+                case RepoPopup.GitDetails ignored -> KeyMap.GIT_DETAILS_HINTS;
                 case RepoPopup.CloneGraph clone ->
                     clone.commits().diff().isPresent()
                             ? diffHints(
@@ -9137,6 +9140,90 @@ public final class AppView {
             case TAG -> theme.warning();
         };
         return ref.head() ? Style.EMPTY.fg(colour).bold() : Style.EMPTY.fg(colour);
+    }
+
+    /** Columns of the names in the git details. */
+    private static final int DETAIL_WIDTH = 15;
+
+    /** What git knows of the repository, under where the figures come from. */
+    private Element gitDetailsDialog(RepoPopup.GitDetails details, int width, int height, Instant now) {
+        int inner = Math.min(readerTextWidth(width), 64);
+        List<Element> rows = new ArrayList<>();
+        details.stats()
+                .ifPresentOrElse(
+                        stats -> statsRows(stats, details.done(), now).forEach(row -> rows.add(lineElement(row))),
+                        () -> {
+                            if (details.failure().isEmpty()) {
+                                rows.add(lineElement(pending("Reading the statistics")));
+                            }
+                        });
+        details.failure()
+                .ifPresent(message -> wrap(failure("Cannot read the statistics: " + message), inner - 1)
+                        .forEach(row -> rows.add(lineElement(padded(row)))));
+        rows.add(lineElement(line(" esc close", theme.label())));
+        return listDialog(" Git details ", rows, inner, width, height);
+    }
+
+    private List<Line> statsRows(RepoStats stats, boolean done, Instant now) {
+        List<Line> rows = new ArrayList<>();
+        String on = stats.branch().map(name -> ", on " + name).orElse(stats.empty() ? "" : ", on a detached commit");
+        rows.add(line(" " + (stats.fromClone() ? "From this clone" : "From GitHub") + on, theme.label()));
+        if (stats.empty()) {
+            rows.add(detail("Commits", Optional.of("none yet"), done));
+        } else {
+            RepoStats.History history = stats.history();
+            rows.add(detail("Commits", history.commits().map(AppView::grouped), done));
+            rows.add(detail("First commit", history.first().map(at -> dated(at, now)), done));
+            rows.add(detail("Latest commit", stats.latest().map(at -> dated(at, now)), done));
+            rows.add(detail("Contributors", history.contributors().map(AppView::grouped), done));
+        }
+        rows.add(detail(
+                "Branches",
+                stats.branches()
+                        .map(count -> stats.remoteBranches()
+                                .map(remote -> grouped(count) + " local, " + grouped(remote) + " remote")
+                                .orElse(grouped(count))),
+                done));
+        rows.add(detail("Tags", stats.tags().map(AppView::grouped), done));
+        if (stats.fromClone()) {
+            rows.add(detail("Size on disk", stats.size().map(AppView::bytes), done));
+        }
+        if (stats.shallow()) {
+            String warning = stats.historyFrom()
+                    .map(branch -> "GitHub counted its history, on " + branch)
+                    .orElse(done ? "it lacks the history to count" : "asking GitHub for its history");
+            rows.add(line(" ! Shallow clone: " + warning, Style.EMPTY.fg(theme.warning())));
+        }
+        return rows;
+    }
+
+    /** A figure by its name: {@code ⋯} while it is read, and why there is none once the read is over. */
+    private Line detail(String name, Optional<String> value, boolean done) {
+        return Line.from(
+                Span.styled(" " + pad(name, DETAIL_WIDTH), theme.label()),
+                value.map(Span::raw).orElseGet(() -> Span.styled(done ? "not available" : "⋯", theme.label())));
+    }
+
+    private static String grouped(Number count) {
+        return String.format(Locale.ROOT, "%,d", count.longValue());
+    }
+
+    private String dated(Instant at, Instant now) {
+        return at.atZone(clock.getZone()).toLocalDate() + " · " + ago(at, now);
+    }
+
+    /** A size as git writes it: {@code 12.3 MiB}. */
+    static String bytes(long size) {
+        if (size < 1024) {
+            return size + " B";
+        }
+        double value = size;
+        int unit = -1;
+        while (value >= 1024 && unit < 3) {
+            value /= 1024;
+            unit++;
+        }
+        return String.format(Locale.ROOT, "%.1f %siB", value, "KMGT".charAt(unit));
     }
 
     /** The branches and tags of the clone, to list the commits of one: every one of them together comes first. */

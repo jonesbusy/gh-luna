@@ -71,6 +71,7 @@ import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
@@ -670,6 +671,13 @@ public final class AppModel {
          * reported through {@link #onCloneGraph}. Read-only, without the network.
          */
         record LoadCloneGraph(long requestId, Path checkout, Optional<GitLog.Ref> only, int skip) implements Effect {}
+
+        /**
+         * The figures of the repository: the clone's when {@code checkout} is given, otherwise GitHub's on {@code
+         * branch}. Reported through {@link #onStats} as they come. Read-only.
+         */
+        record LoadStats(long requestId, RepoRef repo, Optional<Path> checkout, Optional<String> branch)
+                implements Effect {}
 
         /** The diff of a stash, reported through {@link #onStashDiff}. Read-only. */
         record LoadStashDiff(long requestId, Path checkout, GitStash stash) implements Effect {}
@@ -1618,6 +1626,9 @@ public final class AppModel {
                 }
                 if (repoPullList() || repoIssueList()) {
                     yield proposeRepoAssignment(PullOperation.ASSIGN);
+                }
+                if (onOverview() && !state.helpVisible()) {
+                    yield openGitDetails();
                 }
                 yield detailOpen() ? proposeDetail(PullOperation.ASSIGN) : Effect.NONE;
             }
@@ -8536,6 +8547,7 @@ public final class AppModel {
                     case RepoPopup.Watch watch -> watch.requestId() == requestId;
                     case RepoPopup.History history -> history.commits().requestId() == requestId;
                     case RepoPopup.CloneGraph clone -> clone.waitsFor(requestId);
+                    case RepoPopup.GitDetails details -> details.requestId() == requestId;
                     case RepoPopup.Compare compare -> compare.requestId() == requestId;
                     case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
                     case RepoPopup.Tags tags -> tags.requestId() == requestId;
@@ -8576,6 +8588,7 @@ public final class AppModel {
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
             case RepoPopup.History history -> historyCommand(history, command);
             case RepoPopup.CloneGraph clone -> cloneGraphCommand(clone, command);
+            case RepoPopup.GitDetails details -> gitDetailsCommand(details, command);
             case RepoPopup.Compare compare -> compareCommand(compare, command);
             case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
             case RepoPopup.Tags tags -> tagsCommand(tags, command);
@@ -8753,6 +8766,32 @@ public final class AppModel {
         long id = nextId();
         setRepoPopup(Optional.of(moved.reading(id)));
         return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+    }
+
+    /** The key i on the overview: the figures of the clone, or of the branch shown when there is none. */
+    private Effect openGitDetails() {
+        OpenRepo open = state.open();
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.GitDetails.loading(id)));
+        return new Effect.LoadStats(
+                id, open.repo(), open.path(), open.path().isPresent() ? RepoPlan.defaultBranch(open) : shownBranch());
+    }
+
+    private Effect gitDetailsCommand(RepoPopup.GitDetails details, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case CLOSE_OVERLAY, ASSIGN -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The figures read so far; {@code last} when no more will come. */
+    public void onStats(long requestId, RepoStats stats, boolean last) {
+        updateRepoPopup(requestId, RepoPopup.GitDetails.class, details -> details.withStats(stats, last));
+    }
+
+    public void onStatsFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.GitDetails.class, details -> details.withFailure(message));
     }
 
     /** Tab in the history of a clone, or L without GitHub: the commits git has, of {@code only} or of every ref. */

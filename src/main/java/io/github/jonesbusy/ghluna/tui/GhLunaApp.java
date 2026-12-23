@@ -91,6 +91,7 @@ import io.github.jonesbusy.ghluna.repo.Readmes;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -682,6 +683,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-commit-comment").start(() -> commentOnCommit(comment));
             case AppModel.Effect.LoadHistory load ->
                 Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
+            case AppModel.Effect.LoadStats load ->
+                Thread.ofVirtual().name("gh-luna-stats").start(() -> loadStats(load));
             case AppModel.Effect.LoadCloneGraph load ->
                 Thread.ofVirtual().name("gh-luna-clone-graph").start(() -> loadCloneGraph(load));
             case AppModel.Effect.LoadGitHubBranches load ->
@@ -2026,6 +2029,38 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             post(() -> model.onHistoryFailure(load.requestId(), message));
         }
+    }
+
+    private void loadStats(AppModel.Effect.LoadStats load) {
+        try {
+            RepoStats stats = load.checkout().isPresent()
+                    ? cloneStats(load)
+                    : infos.stats(load.repo(), load.branch(), part -> showStats(load, part, false));
+            showStats(load, stats, true);
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onStatsFailure(load.requestId(), message));
+        }
+    }
+
+    /** The clone's figures; GitHub counts the history a shallow clone does not have. */
+    private RepoStats cloneStats(AppModel.Effect.LoadStats load) throws IOException {
+        RepoStats clone = git.stats(load.checkout().orElseThrow(), part -> showStats(load, part, false));
+        if (!clone.shallow()) {
+            return clone;
+        }
+        showStats(load, clone, false);
+        try {
+            return clone.withHistoryOf(
+                    infos.stats(load.repo(), load.branch(), part -> showStats(load, clone.withHistoryOf(part), false)));
+        } catch (IOException | RuntimeException offline) {
+            // The popup says the clone is shallow, which is why these figures are missing
+            return clone;
+        }
+    }
+
+    private void showStats(AppModel.Effect.LoadStats load, RepoStats stats, boolean last) {
+        post(() -> model.onStats(load.requestId(), stats, last));
     }
 
     private void loadCloneGraph(AppModel.Effect.LoadCloneGraph load) {

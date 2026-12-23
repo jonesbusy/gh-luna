@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
@@ -29,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -58,6 +60,11 @@ public class Git {
 
     /** The folders the user trusts although their own configuration names a program or another work tree. */
     private final TrustedFolders trusted;
+
+    /** The history last counted in each folder, by its head: counting walks every commit. */
+    private final Map<Path, Counted> counted = new ConcurrentHashMap<>();
+
+    private record Counted(String head, RepoStats.History history) {}
 
     /** What each folder's own configuration holds, read once per run and again by {@link #untrusted}. */
     private final Map<Path, Inspection> inspected = new ConcurrentHashMap<>();
@@ -1486,6 +1493,91 @@ public class Git {
         }
         arguments.add("--");
         return GitLog.parse(records(repository, arguments), GitLog.PAGE, shallow(repository), logRefs(repository));
+    }
+
+    /**
+     * The figures of the clone on its checked-out branch, without the network. {@code partial} gets them as they come:
+     * a large history takes seconds to walk. A shallow clone cannot count its history, which stays unread.
+     */
+    public RepoStats stats(Path repository, Consumer<RepoStats> partial) throws IOException {
+        Optional<String> head = commit(repository, "HEAD");
+        String branch = "";
+        try {
+            branch = lastLine(run(repository, List.of("symbolic-ref", "--short", "--quiet", "HEAD")), "");
+        } catch (IOException detached) {
+            // Git fails when HEAD is a commit rather than a branch
+        }
+        int[] refs = new int[3];
+        for (GitLog.Ref ref : logRefs(repository)) {
+            switch (ref.kind()) {
+                case LOCAL -> refs[0]++;
+                case REMOTE -> refs[1]++;
+                default -> refs[2]++;
+            }
+        }
+        boolean shallow = lastLine(run(repository, List.of("rev-parse", "--is-shallow-repository")), "false")
+                .equals("true");
+        RepoStats stats = new RepoStats(
+                true,
+                Optional.of(branch).filter(name -> !name.isEmpty()),
+                head.isEmpty()
+                        ? Optional.empty()
+                        : seconds(run(repository, List.of("log", "-1", "--no-show-signature", "--format=%at"))),
+                RepoStats.History.UNREAD,
+                Optional.of(refs[0]),
+                Optional.of(refs[1]),
+                Optional.of(refs[2]),
+                objectsSize(run(repository, List.of("count-objects", "-v"))),
+                head.isEmpty(),
+                shallow,
+                Optional.empty());
+        if (head.isEmpty() || shallow) {
+            return stats;
+        }
+        Counted known = counted.get(repository);
+        if (known != null && known.head().equals(head.get())) {
+            return stats.withHistory(known.history());
+        }
+        partial.accept(stats);
+        String sha = head.get();
+        RepoStats.History history = new RepoStats.History(
+                Optional.of(Long.parseLong(lastLine(run(repository, List.of("rev-list", "--count", sha)), "0"))),
+                Optional.empty(),
+                Optional.empty());
+        partial.accept(stats.withHistory(history));
+        // Merged histories have a root each: the oldest one is where the repository started
+        history = history.withFirst(seconds(
+                run(repository, List.of("log", "--max-parents=0", "--no-show-signature", "--format=%at", sha))));
+        partial.accept(stats.withHistory(history));
+        history = history.withContributors(Optional.of((int) run(repository, List.of("shortlog", "-s", sha)).stream()
+                .filter(line -> !line.isBlank())
+                .count()));
+        counted.put(repository, new Counted(sha, history));
+        return stats.withHistory(history);
+    }
+
+    /** The oldest of the dates, one per line, that is a date: some old imports have a commit at the epoch. */
+    private static Optional<Instant> seconds(List<String> lines) {
+        return lines.stream()
+                .filter(line -> !line.isBlank())
+                .map(GitLog::instant)
+                .filter(at -> at.isAfter(Instant.EPOCH))
+                .min(Comparator.naturalOrder());
+    }
+
+    /** The loose and packed objects {@code git count-objects -v} counts, in KiB. */
+    private static Optional<Long> objectsSize(List<String> lines) {
+        long kib = 0;
+        for (String line : lines) {
+            if (line.startsWith("size: ") || line.startsWith("size-pack: ")) {
+                try {
+                    kib += Long.parseLong(line.substring(line.indexOf(' ') + 1).strip());
+                } catch (NumberFormatException unreadable) {
+                    return Optional.empty();
+                }
+            }
+        }
+        return Optional.of(kib * 1024);
     }
 
     /** The commits a shallow clone has without their parents, none in a whole one. */

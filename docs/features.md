@@ -184,6 +184,13 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   GitHub and `Tab` goes back to GitHub's history. It is read 200 commits at a time, without the network: `L` opens
   it directly when GitHub cannot be reached. Stashes and git's internal refs are left out. A shallow clone marks the
   commits where its history stops with `! cut`.
+- <a id="git-details"></a>**Git details:** `i` on the overview, cloned or not, shows the figures of the repository: how
+  many commits its branch has, when the first and the latest were authored, its contributors, branches and tags. In a
+  clone git counts them on the checked-out branch, without the network, adds the size its objects take on disk, and
+  counts contributors by author name; without a clone GitHub counts them, on the branch the overview shows. The first
+  line says which. They are read when the popup opens, the quick ones first (`⋯` marks one still counted), and the
+  history is counted once per head commit. GitHub does not count the contributors of a very large repository:
+  `not available` then. A shallow clone lacks the history to count, so GitHub counts it and a line says so.
 - **Commit view:** the diff of a commit read from GitHub (from a pull request's commits, the history, a comparison, or
   blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the
   committer when someone else committed it (GitHub's `web-flow` for a commit made on the web, say), the co-authors

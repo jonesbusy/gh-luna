@@ -7,7 +7,7 @@
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
 │ None                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Assigned╭ Keyboard shortcuts · 1 of 28 ────────────────────────────╮─────────╮
+╭ Assigned╭ Keyboard shortcuts · 1 of 29 ────────────────────────────╮─────────╮
 │   ● #7  │/ merge  esc clears it                                    │s     1d │
 │   ● #8  │Pull requests and issues                                  │      1d │
 │   ● #9  │a w m x t   Approve, review, merge, close, draft; workflow│      1d │
