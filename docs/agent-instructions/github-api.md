@@ -210,7 +210,14 @@
   token. Each alert is a record of the sealed `SecurityAlert` (`DependabotAlert`), with its `AlertSeverity`. The pull
   request that fixes a Dependabot alert (`SecurityClient.fixingPull`) is GraphQL's `vulnerabilityAlert(number:) {
   dependabotUpdate { pullRequest error } }`, which REST does not give; failing that, a search of Dependabot's pull
-  requests that name the package in their title (`FixingPull.searched`). Dismissing an alert is a write: update the
+  requests that name the package in their title (`FixingPull.searched`). Code scanning's are `GET
+  /repos/{repo}/code-scanning/alerts?state=open`, paged the same way (`SecurityClient.listed`), as `CodeScanningAlert`:
+  its severity is the rule's `security_severity_level` when it has one, otherwise the rule's `severity` (`error`,
+  `warning`, `note`), mapped by `AlertSeverity.ofCodeScanning` while `severityLabel` keeps GitHub's word. The list
+  leaves out the rule's `help`, so the page reads the alert alone (`SecurityClient.alert`, `GET
+  .../code-scanning/alerts/{number}`). A repository without an analysis answers `no analysis found` (404) and one
+  without Code Security `Advanced Security must be enabled` (403): `refused` says what to set up for each. The
+  fine-grained permission a refusal names is `SecurityKind.permission`. Dismissing an alert is a write: update the
   scope in `docs/features.md#what-gh-luna-writes` first.
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps

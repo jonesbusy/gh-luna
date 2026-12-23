@@ -7,12 +7,12 @@
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ Fork      asking GitHub                                                      │
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
-│ │ Dependabot  0 open                                                       │ │
+│ │ Dependabot  Code scanning  0 open                                        │ │
 │ │                                                                          │ │
 ╰─│ ✓ No open Dependabot alerts.                                             │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
-│ │ r refresh · o browser · esc close                                        │ │
+│ │ tab kind · r refresh · o browser · esc close                             │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  r  refresh  o  browser  O  copy  esc  close  q  quit                ⋯ loading
+  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit     ⋯ loading

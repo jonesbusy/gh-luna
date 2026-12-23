@@ -18,12 +18,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A repository's security alerts, one {@link SecurityKind} at a time, and the pull request that fixes a Dependabot
+ * A repository's security alerts, one {@link SecurityKind} at a time, one alert read alone, and the pull request that fixes a Dependabot
  * alert. Read-only: it makes no change.
  */
 @Singleton
@@ -34,7 +35,7 @@ public class SecurityClient {
 
     /**
      * Pages read at most, one after the other: Dependabot's list pages with a cursor, so they cannot be asked side by
-     * side. A repository with more open alerts shows the first ones, worst first, and says it holds more.
+     * side, and code scanning's are read the same way. A repository with more open alerts shows the first ones, worst first, and says it holds more.
      */
     static final int MAX_PAGES = 10;
 
@@ -73,6 +74,7 @@ public class SecurityClient {
     public Listed alerts(RepoRef repo, SecurityKind kind) throws IOException {
         return switch (kind) {
             case DEPENDABOT -> dependabotAlerts(repo);
+            case CODE_SCANNING -> codeScanningAlerts(repo);
         };
     }
 
@@ -81,16 +83,56 @@ public class SecurityClient {
      * {@link #MAX_PAGES}. A refusal says what the token or the repository lacks.
      */
     public Listed dependabotAlerts(RepoRef repo) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/dependabot/alerts?state=open&per_page=" + PER_PAGE;
+        return listed(
+                SecurityKind.DEPENDABOT,
+                "/repos/" + repo.fullName() + "/dependabot/alerts?state=open&per_page=" + PER_PAGE,
+                SecurityClient::dependabotAlert);
+    }
+
+    /**
+     * Blocking. The open code scanning alerts of the repository, on its default branch, newest first: every page, one
+     * after the other, up to {@link #MAX_PAGES}. A refusal says what the token or the repository lacks, or that no tool
+     * has analysed it yet.
+     */
+    public Listed codeScanningAlerts(RepoRef repo) throws IOException {
+        return listed(
+                SecurityKind.CODE_SCANNING,
+                "/repos/" + repo.fullName() + "/code-scanning/alerts?state=open&per_page=" + PER_PAGE,
+                SecurityClient::codeScanningAlert);
+    }
+
+    /**
+     * Blocking. One alert read alone, which says more than the list: a code scanning alert's list leaves out its
+     * rule's help.
+     */
+    public SecurityAlert alert(RepoRef repo, SecurityKind kind, int number) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/"
+                + switch (kind) {
+                    case DEPENDABOT -> "dependabot";
+                    case CODE_SCANNING -> "code-scanning";
+                }
+                + "/alerts/" + number;
+        GitHubHttp.Response answer = http.get(path);
+        if (!answer.ok()) {
+            throw refused(kind, answer, path);
+        }
+        return switch (kind) {
+            case DEPENDABOT -> dependabotAlert(answer.json());
+            case CODE_SCANNING -> codeScanningAlert(answer.json());
+        };
+    }
+
+    /** Every page of a list of alerts, one after the other from the {@code Link} header, up to {@link #MAX_PAGES}. */
+    private Listed listed(SecurityKind kind, String path, Function<JsonNode, SecurityAlert> parse) throws IOException {
         List<SecurityAlert> alerts = new ArrayList<>();
         Optional<String> next = Optional.of(path);
         int pages = 0;
         while (next.isPresent() && pages < MAX_PAGES) {
             GitHubHttp.Response answer = http.get(next.get());
             if (!answer.ok()) {
-                throw refused(SecurityKind.DEPENDABOT, answer, path);
+                throw refused(kind, answer, path);
             }
-            answer.json().forEach(alert -> alerts.add(dependabotAlert(alert)));
+            answer.json().forEach(alert -> alerts.add(parse.apply(alert)));
             pages++;
             next = answer.link().flatMap(this::nextPage);
         }
@@ -118,6 +160,15 @@ public class SecurityClient {
         String message = answer.message();
         String lower = message.toLowerCase(Locale.ROOT);
         String what = kind.title();
+        if (lower.contains("no analysis found")) {
+            return new IOException(message.strip()
+                    + ": no tool has analysed the repository yet. Set up code scanning (CodeQL's default setup, say) in"
+                    + " its security settings on GitHub.");
+        }
+        if (lower.contains("advanced security must be enabled") || lower.contains("code security must be enabled")) {
+            return new IOException(message.strip()
+                    + " Turn on GitHub Code Security (Advanced Security) in the repository's settings on GitHub.");
+        }
         if (lower.contains("disabled") || lower.contains("not enabled")) {
             return new IOException(message.strip() + " Turn them on in the repository's security settings on GitHub.");
         }
@@ -130,12 +181,13 @@ public class SecurityClient {
                         + ": it needs the security_events scope (with gh: gh auth refresh -s security_events)");
             }
             return new IOException("GitHub refused the " + what + (message.isEmpty() ? "" : " (" + message + ")")
-                    + ": a classic token needs the security_events scope, a fine-grained token the \"" + what
+                    + ": a classic token needs the security_events scope, a fine-grained token the \""
+                    + kind.permission()
                     + "\" read permission, and you need write access to the repository");
         }
         if (answer.status() == 404) {
             return new IOException("GitHub shows no " + what + " here (HTTP 404): they need write access to the"
-                    + " repository, and a token with the security_events scope or the \"" + what
+                    + " repository, and a token with the security_events scope or the \"" + kind.permission()
                     + "\" read permission");
         }
         return GitHubHttp.listFailure(answer, path);
@@ -179,6 +231,40 @@ public class SecurityClient {
                 Optional.of(text(vulnerability.path("first_patched_version"), "identifier"))
                         .filter(version -> !version.isEmpty()),
                 cvss(advisory),
+                instant(alert, "created_at"),
+                text(alert, "html_url"));
+    }
+
+    static CodeScanningAlert codeScanningAlert(JsonNode alert) {
+        JsonNode rule = alert.path("rule");
+        JsonNode tool = alert.path("tool");
+        JsonNode instance = alert.path("most_recent_instance");
+        JsonNode location = instance.path("location");
+        String securitySeverity = text(rule, "security_severity_level");
+        String ruleSeverity = text(rule, "severity");
+        List<String> tags = new ArrayList<>();
+        rule.path("tags").forEach(tag -> tags.add(tag.asText()));
+        String help = text(rule, "help");
+        return new CodeScanningAlert(
+                alert.path("number").asInt(),
+                text(alert, "state"),
+                AlertSeverity.ofCodeScanning(securitySeverity, ruleSeverity),
+                text(rule, "id"),
+                text(rule, "name"),
+                ruleSeverity,
+                securitySeverity,
+                text(rule, "description"),
+                help.isBlank() ? text(rule, "full_description") : help,
+                tags,
+                text(tool, "name"),
+                text(tool, "version"),
+                new CodeScanningAlert.Instance(
+                        text(instance, "ref"),
+                        text(instance, "commit_sha"),
+                        text(location, "path"),
+                        location.path("start_line").asInt(0),
+                        location.path("end_line").asInt(0),
+                        text(instance.path("message"), "text")),
                 instant(alert, "created_at"),
                 text(alert, "html_url"));
     }

@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
+import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -588,6 +589,12 @@ public final class AppModel {
          * #onFixingPullFailure}. Read-only.
          */
         record LoadFixingPull(long requestId, RepoRef repo, DependabotAlert alert) implements Effect {}
+
+        /**
+         * One security alert read alone, which says more than the list, reported through {@link #onSecurityAlert} or
+         * {@link #onSecurityAlertFailure}. Read-only.
+         */
+        record LoadSecurityAlert(long requestId, RepoRef repo, SecurityKind kind, int number) implements Effect {}
 
         /** The jobs of a workflow run with their steps, reported through {@link #onJobs}. Read-only. */
         record LoadJobs(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {
@@ -8955,6 +8962,17 @@ public final class AppModel {
                 setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
                 return new Effect.LoadLocalDiff(id, state.open().path().orElseThrow());
             }
+            // The alert's read answered while its file was shown, and was dropped
+            case RepoPopup.Security security
+            when security.page().filter(RepoPopup.Security.AlertPage::reading).isPresent() -> {
+                RepoPopup.Security.AlertPage page = security.page().get();
+                setRepoPopup(Optional.of(security.withPage(Optional.of(page.rereading(id)))));
+                return new Effect.LoadSecurityAlert(
+                        id,
+                        state.open().repo(),
+                        page.alert().kind(),
+                        page.alert().number());
+            }
             case RepoPopup.Search search
             when search.requestId() == OUTDATED -> {
                 setRepoPopup(Optional.of(search.rereading(id)));
@@ -10119,6 +10137,13 @@ public final class AppModel {
                 setRepoPopup(Optional.of(security.rereading(id)));
                 yield new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind());
             }
+            // Tab and Shift+Tab move between the kinds of alert, whatever their number
+            case NEXT_TAB, PREVIOUS_TAB -> {
+                long id = nextId();
+                RepoPopup.Security switched = security.switched(command == Command.NEXT_TAB ? 1 : -1, id);
+                setRepoPopup(Optional.of(switched));
+                yield new Effect.LoadSecurityAlerts(id, state.open().repo(), switched.kind());
+            }
             case OPEN -> security.selected().map(this::openAlert).orElse(Effect.NONE);
             case OPEN_BROWSER ->
                 browse(security.selected()
@@ -10135,25 +10160,35 @@ public final class AppModel {
         String base = "https://github.com/" + state.open().repo().fullName() + "/security";
         return switch (kind) {
             case DEPENDABOT -> base + "/dependabot";
+            case CODE_SCANNING -> base + "/code-scanning";
         };
     }
 
-    /** Enter on an alert: read in full from the list, and for a Dependabot alert, the pull request that fixes it. */
+    /**
+     * Enter on an alert: read in full from the list; for a Dependabot alert, the pull request that fixes it is looked
+     * for, and a code scanning alert is read alone, since the list leaves out its rule's help.
+     */
     private Effect openAlert(SecurityAlert alert) {
         RepoPopup.Security security =
                 (RepoPopup.Security) state.open().work().popup().orElseThrow();
-        if (alert instanceof DependabotAlert dependabot) {
-            long id = nextId();
-            setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, id)))));
-            return new Effect.LoadFixingPull(id, state.open().repo(), dependabot);
-        }
-        setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, 0)))));
-        return Effect.NONE;
+        long id = nextId();
+        return switch (alert) {
+            case DependabotAlert dependabot -> {
+                setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, id)))));
+                yield new Effect.LoadFixingPull(id, state.open().repo(), dependabot);
+            }
+            case CodeScanningAlert scanning -> {
+                setRepoPopup(
+                        Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id)))));
+                yield new Effect.LoadSecurityAlert(id, state.open().repo(), scanning.kind(), scanning.number());
+            }
+        };
     }
 
     /**
      * One alert read in full: the arrows scroll its description, Enter opens the pull request that fixes it here, as
-     * Enter on a pull request of the list does, o opens the alert on GitHub, and Esc goes back to the alerts.
+     * Enter on a pull request of the list does, or the file a code scanning alert points at, o opens the alert on
+     * GitHub, and Esc goes back to the alerts.
      */
     private Effect alertCommand(RepoPopup.Security security, RepoPopup.Security.AlertPage page, Command command) {
         int visible = AppView.alertTextRows(height);
@@ -10170,7 +10205,11 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case OPEN -> openFix(security, page);
+            case OPEN ->
+                switch (page.alert()) {
+                    case DependabotAlert ignored -> openFix(security, page);
+                    case CodeScanningAlert scanning -> openAlertFile(security, page, scanning);
+                };
             case OPEN_BROWSER -> browse(page.alert().url());
             case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withPage(Optional.empty())));
             default -> Effect.NONE;
@@ -10181,7 +10220,40 @@ public final class AppModel {
     static String alertDescription(SecurityAlert alert) {
         return switch (alert) {
             case DependabotAlert dependabot -> dependabot.description();
+            case CodeScanningAlert scanning -> scanning.description();
         };
+    }
+
+    /**
+     * Opens the file a code scanning alert points at in the file viewer, at the alert's commit on GitHub and on its
+     * first line: Esc there comes back to the alert. Without a commit, the file opens on GitHub at the alert's branch
+     * and lines; without a file, a note says so.
+     */
+    private Effect openAlertFile(
+            RepoPopup.Security security, RepoPopup.Security.AlertPage page, CodeScanningAlert alert) {
+        Optional<CodeScanningAlert.Instance> location = alert.location();
+        if (location.isEmpty()) {
+            return setRepoPopup(Optional.of(security.withPage(
+                    Optional.of(page.withNote(Optional.of(new Note(false, "This alert points at no file")))))));
+        }
+        CodeScanningAlert.Instance at = location.get();
+        if (at.commitSha().isBlank()) {
+            return browse(at.ref().isBlank() ? alert.url() : blobUrl(at.shortRef(), at));
+        }
+        long id = nextId();
+        RepoPopup.File file = RepoPopup.File.onGitHub(id, at.path(), at.commitSha(), false)
+                .at(Math.max(0, at.startLine() - 1), AppView.readerRows(height))
+                .withBack(Optional.of(security));
+        setRepoPopup(Optional.of(file));
+        return new Effect.ReadRemoteFile(id, state.open().repo(), at.path(), at.commitSha());
+    }
+
+    /** The file of an alert on GitHub at {@code ref}, its lines marked: {@code #L12-L14}. */
+    private String blobUrl(String ref, CodeScanningAlert.Instance at) {
+        String lines = at.startLine() <= 0
+                ? ""
+                : "#L" + at.startLine() + (at.endLine() > at.startLine() ? "-L" + at.endLine() : "");
+        return "https://github.com/" + state.open().repo().fullName() + "/blob/" + ref + "/" + at.path() + lines;
     }
 
     /**
@@ -10229,6 +10301,24 @@ public final class AppModel {
                 requestId,
                 RepoPopup.Security.class,
                 popup -> popup.requestId() == requestId ? popup.withFailure(message) : popup);
+    }
+
+    /** The alert on the page read alone, for the read that asked for it. */
+    public void onSecurityAlert(long requestId, SecurityAlert alert) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Security.class,
+                popup -> popup.withPage(
+                        popup.page().map(page -> page.readRequestId() == requestId ? page.withAlert(alert) : page)));
+    }
+
+    /** The alert could not be read alone: the page keeps what the list said, and its note says why. */
+    public void onSecurityAlertFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Security.class,
+                popup -> popup.withPage(popup.page()
+                        .map(page -> page.readRequestId() == requestId ? page.withReadFailure(message) : page)));
     }
 
     /** The pull request that fixes the alert on the page, for the search that asked for it. */
@@ -11741,7 +11831,8 @@ public final class AppModel {
             case OPEN_BROWSER ->
                 file.commit()
                         .map(commit -> browse("https://github.com/"
-                                + state.open().repo().fullName() + "/blob/" + commit + "/" + file.path()))
+                                + state.open().repo().fullName() + "/blob/" + commit + "/" + file.path()
+                                + (file.line().isPresent() ? "#L" + (file.line().getAsInt() + 1) : "")))
                         .orElse(Effect.NONE);
             case BRANCHES -> openBlame(file);
             default -> Effect.NONE;

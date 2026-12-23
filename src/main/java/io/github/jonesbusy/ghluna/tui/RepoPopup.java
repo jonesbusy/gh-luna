@@ -2497,6 +2497,15 @@ public sealed interface RepoPopup {
             return new Security(kind, requestId, Optional.empty(), false, Optional.empty(), 0, Optional.empty());
         }
 
+        /**
+         * The kind {@code step} tabs away, Tab moving right and Shift+Tab left, round from the last to the first: its
+         * alerts are asked for afresh under {@code id}.
+         */
+        Security switched(int step, long id) {
+            SecurityKind[] kinds = SecurityKind.values();
+            return loading(kinds[Math.floorMod(kind.ordinal() + step, kinds.length)], id);
+        }
+
         /** A new read of the alerts: the ones read stay on screen until it answers. */
         Security rereading(long id) {
             return new Security(kind, id, alerts, more, Optional.empty(), cursor, page);
@@ -2532,17 +2541,23 @@ public sealed interface RepoPopup {
             return all.isEmpty() ? Optional.empty() : Optional.of(all.get(Math.min(cursor, all.size() - 1)));
         }
 
-        /** Whether an answer with {@code id} is for this popup: the list's read, or the page's search of its fix. */
+        /**
+         * Whether an answer with {@code id} is for this popup: the list's read, or the page's read of its alert or
+         * search of its fix.
+         */
         boolean waitsFor(long id) {
             return id == requestId
-                    || page.filter(open -> open.fixRequestId() == id).isPresent();
+                    || page.filter(open -> open.fixRequestId() == id || open.readRequestId() == id)
+                            .isPresent();
         }
 
         /**
-         * One alert read in full. A Dependabot alert also looks for the pull request that fixes it.
+         * One alert read in full. A Dependabot alert also looks for the pull request that fixes it; a code scanning
+         * alert is read alone again, since the list leaves out its rule's help.
          *
          * @param scroll the first row of the description shown
          * @param fixRequestId id of the search of the fixing pull request, 0 for an alert that has none to look for
+         * @param readRequestId id of the read of the alert alone, 0 once it answered or when there is none
          * @param fix the fixing pull request, or why there is none, once GitHub answered
          * @param fixFailure why the fixing pull request could not be looked for
          * @param note what Enter last said, such as that there is no pull request to open
@@ -2551,12 +2566,45 @@ public sealed interface RepoPopup {
                 SecurityAlert alert,
                 int scroll,
                 long fixRequestId,
+                long readRequestId,
                 Optional<FixingPull> fix,
                 Optional<String> fixFailure,
                 Optional<AppState.OpenRepo.Note> note) {
 
             static AlertPage of(SecurityAlert alert, long fixRequestId) {
-                return new AlertPage(alert, 0, fixRequestId, Optional.empty(), Optional.empty(), Optional.empty());
+                return new AlertPage(alert, 0, fixRequestId, 0, Optional.empty(), Optional.empty(), Optional.empty());
+            }
+
+            /** An alert shown from the list while GitHub is asked for all of it under {@code readRequestId}. */
+            static AlertPage reading(SecurityAlert alert, long readRequestId) {
+                return new AlertPage(alert, 0, 0, readRequestId, Optional.empty(), Optional.empty(), Optional.empty());
+            }
+
+            /** The same read asked again under {@code id}: its answer came while the page was hidden, and was dropped. */
+            AlertPage rereading(long id) {
+                return new AlertPage(alert, scroll, fixRequestId, id, fix, fixFailure, note);
+            }
+
+            /** Whether the read of the alert alone has not answered yet. */
+            boolean reading() {
+                return readRequestId != 0;
+            }
+
+            /** The alert read alone, in place of the one from the list. */
+            AlertPage withAlert(SecurityAlert value) {
+                return new AlertPage(value, scroll, fixRequestId, 0, fix, fixFailure, note);
+            }
+
+            /** The alert could not be read alone: the one from the list stays, and the note says why. */
+            AlertPage withReadFailure(String message) {
+                return new AlertPage(
+                        alert,
+                        scroll,
+                        fixRequestId,
+                        0,
+                        fix,
+                        fixFailure,
+                        Optional.of(new AppState.OpenRepo.Note(false, "Cannot read the whole alert: " + message)));
             }
 
             /** Whether a fixing pull request is looked for: only Dependabot opens one. */
@@ -2571,19 +2619,26 @@ public sealed interface RepoPopup {
 
             AlertPage scrolledTo(int row, int last) {
                 return new AlertPage(
-                        alert, Math.min(Math.max(row, 0), Math.max(0, last)), fixRequestId, fix, fixFailure, note);
+                        alert,
+                        Math.min(Math.max(row, 0), Math.max(0, last)),
+                        fixRequestId,
+                        readRequestId,
+                        fix,
+                        fixFailure,
+                        note);
             }
 
             AlertPage withFix(FixingPull value) {
-                return new AlertPage(alert, scroll, fixRequestId, Optional.of(value), Optional.empty(), note);
+                return new AlertPage(
+                        alert, scroll, fixRequestId, readRequestId, Optional.of(value), Optional.empty(), note);
             }
 
             AlertPage withFixFailure(String message) {
-                return new AlertPage(alert, scroll, fixRequestId, fix, Optional.of(message), note);
+                return new AlertPage(alert, scroll, fixRequestId, readRequestId, fix, Optional.of(message), note);
             }
 
             AlertPage withNote(Optional<AppState.OpenRepo.Note> value) {
-                return new AlertPage(alert, scroll, fixRequestId, fix, fixFailure, value);
+                return new AlertPage(alert, scroll, fixRequestId, readRequestId, fix, fixFailure, value);
             }
         }
     }

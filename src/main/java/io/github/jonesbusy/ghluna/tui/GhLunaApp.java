@@ -73,6 +73,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SearchLimited;
+import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.Subscription;
@@ -740,6 +741,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-workflows").start(() -> loadWorkflows(load));
             case AppModel.Effect.LoadSecurityAlerts load ->
                 Thread.ofVirtual().name("gh-luna-security").start(() -> loadSecurityAlerts(load));
+            case AppModel.Effect.LoadSecurityAlert load ->
+                Thread.ofVirtual().name("gh-luna-security-alert").start(() -> loadSecurityAlert(load));
             case AppModel.Effect.LoadFixingPull load ->
                 Thread.ofVirtual().name("gh-luna-fixing-pull").start(() -> loadFixingPull(load));
             case AppModel.Effect.LoadJobs load ->
@@ -2514,6 +2517,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onSecurityAlertsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadSecurityAlert(AppModel.Effect.LoadSecurityAlert load) {
+        try {
+            SecurityAlert alert = security.alert(load.repo(), load.kind(), load.number());
+            post(() -> model.onSecurityAlert(load.requestId(), alert));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onSecurityAlertFailure(load.requestId(), message));
         }
     }
 

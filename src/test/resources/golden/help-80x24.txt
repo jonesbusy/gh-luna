@@ -13,7 +13,7 @@
 │   ● #9  │enter       Open, read, toggle a folder, or confirm       │      1d │
 │   … 1 mo│o O l T V   GitHub, copy its link, history, tags, select  │         │
 ╰─────────│L           Overview: the repository's topics             │─────────╯
-╭ Reviewed│$           Repository: its security alerts (Dependabot)  │─────────╮
+╭ Reviewed│$           Repository: security alerts (Tab: kind)       │─────────╮
 │   ● #100│y           Copy the full hash of a commit                │s     3h │
 ╰─────────│i           Overview: git details; assign yourself        │─────────╯
 ╭ Selected│u U b w P   Pull; default branch; branch, reset, push     │─────────╮

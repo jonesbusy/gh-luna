@@ -21,6 +21,24 @@ public enum AlertSeverity {
         };
     }
 
+    /**
+     * A code scanning alert's severity: its rule's security severity ({@code critical} to {@code low}) when it has
+     * one, otherwise the rule's own severity, an {@code error} as high, a {@code warning} as medium and a {@code note}
+     * as low.
+     */
+    public static AlertSeverity ofCodeScanning(String securitySeverity, String ruleSeverity) {
+        AlertSeverity security = of(securitySeverity);
+        if (security != UNKNOWN) {
+            return security;
+        }
+        return switch (ruleSeverity == null ? "" : ruleSeverity.toLowerCase(Locale.ROOT)) {
+            case "error" -> HIGH;
+            case "warning" -> MEDIUM;
+            case "note" -> LOW;
+            default -> UNKNOWN;
+        };
+    }
+
     /** The word the screens show: critical, high, medium, low, or unknown. */
     public String label() {
         return name().toLowerCase(Locale.ROOT);

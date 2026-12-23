@@ -5,7 +5,7 @@
 │ Changes                                                  ││ Topics                                                   │
 ╰──────────────────────────────────────────────────────────╯│                                                          │
 ╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
-│ asking G│ Dependabot  4 open                                                                               │         │
+│ asking G│ Dependabot  Code scanning  4 open                                                                │         │
 │         │                                                                                                  │         │
 ╰─────────│› ✗ critical lodash             npm      web/package-lock.json     Prototype pollution ...  1mo   │─────────╯
 ╭ Files ──│  ✗ high     requests           pip      requirements.txt          Prototype pollution ...   1y   │─────────╮
@@ -13,7 +13,7 @@
 │         │  · low      jackson-databind   maven    pom.xml                   Prototype pollution ...   1d   │         │
 │         │                                                                                                  │         │
 │         │ #5 · web/package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203                       │         │
-│         │ enter read · r refresh · o browser · esc close                                                   │         │
+│         │ enter read · tab kind · r refresh · o browser · esc close                                        │         │
 │         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
 │                                              ││                                                                      │
 │                                              ││                                                                      │
@@ -21,4 +21,4 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-  enter  read  ↑↓  choose  r  refresh  o  browser  O  copy  esc  close  q  quit                               ⋯ loading
+  enter  read  ↑↓  choose  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit                    ⋯ loading

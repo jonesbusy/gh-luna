@@ -118,7 +118,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `w` | Overview of a clone: reset the branch to its upstream, naming what it drops |
 | `*` | Overview: star the repository on GitHub, or unstar it when you starred it. `Enter` confirms. Offered once GitHub said whether you starred it. Repository list: unstar the marked repositories (or the one under the cursor) in the `starred` scope, star them in any other, up to 20 at once. `Enter` confirms |
 | `W` | Any repository tab: choose how you watch the repository, as GitHub's watch menu does: participating and @mentions, all activity, or ignore. `Enter` proposes the state under the cursor, `o` opens GitHub for a custom watch (releases only, say), which its API cannot set |
-| `$` | Any repository tab: the security alerts of the repository, its open Dependabot alerts worst first. `Enter` reads the one under the cursor in full, `r` reads them again, `o` opens it on GitHub, `Esc` closes. In an alert, `↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll its description, `Enter` opens the pull request that fixes it (`Esc` there comes back to the alert), `o` opens it on GitHub, `Esc` goes back to the list |
+| `$` | Any repository tab: the security alerts of the repository, its open Dependabot alerts worst first. `Tab` and `Shift+Tab` move between the kinds of alert (Dependabot, code scanning), `Enter` reads the one under the cursor in full, `r` reads them again, `o` opens it on GitHub, `Esc` closes. In an alert, `↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll its description, `Enter` opens the pull request that fixes a Dependabot alert, or the file of a code scanning alert at its lines (`Esc` there comes back to the alert), `o` opens it on GitHub, `Esc` goes back to the list |
 | `R` | Overview, cloned or not, from 100 columns: move the keys from the files to the README tile. `↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it, `Enter` reads it whole in the file viewer, `Esc` or `R` gives the keys back to the files. Below 100 columns: read the whole README in the file viewer (`e` edits it in a clone, `b` blames it, `o` opens it on GitHub without a clone) |
 | `A` | Overview, cloned or not: the repository's activity on the [feed](features.md#feed). `Esc` comes back to the overview. On a pull request, withdraw your review |
 | `i` | Overview, cloned or not: show the git details, the number of commits, contributors, branches and tags, the first and the latest commit, the hash algorithm, and the size of a clone. In a clone, `Tab` lists the git config that applies: `/` filters it, `y` copies the setting under the cursor (secrets stay masked). `Esc` closes |
@@ -170,8 +170,9 @@ browser either: `o` does.
 - **Tags (`T`):** on a typed name no tag has, open the new tag form, in a clone or on GitHub. In a clone, on a tag the
   remote lacks, propose its push; among the ways to delete tags (`Delete`), propose the one under the cursor. Each waits for `Enter` in the
   confirmation (`Esc` clears the filter, then goes back).
-- **Security alerts (`$`):** read the alert under the cursor in full; in an alert, open the pull request that fixes
-  it on the pull request screen (`Esc` comes back to the alert).
+- **Security alerts (`$`):** read the alert under the cursor in full; in a Dependabot alert, open the pull request
+  that fixes it on the pull request screen, and in a code scanning alert, its file at its first line in the file viewer
+  (`Esc` comes back to the alert).
 - **Topics (`L` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change
   waits for `Enter` in the confirmation (`Esc` clears the filter, then closes).
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`

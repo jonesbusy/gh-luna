@@ -276,4 +276,161 @@ class SecurityClientTest {
         assertEquals(AlertSeverity.CRITICAL, AlertSeverity.of("CRITICAL"));
         assertEquals(AlertSeverity.UNKNOWN, AlertSeverity.of(null));
     }
+
+    private static final String CODE_SCANNING =
+            "GET /repos/octocat/gh-luna/code-scanning/alerts?state=open&per_page=100";
+
+    /** A code scanning alert as the list gives it: its rule without the help. */
+    private static String scanning(int number, String securitySeverity, String ruleSeverity) {
+        return """
+                {"number": %d, "state": "open", "created_at": "2026-11-20T08:00:00Z",
+                 "html_url": "https://github.com/octocat/gh-luna/security/code-scanning/%d",
+                 "rule": {"id": "js/zipslip", "name": "js/zipslip", "severity": "%s",
+                          "security_severity_level": %s,
+                          "description": "Arbitrary file access during archive extraction",
+                          "tags": ["security", "external/cwe/cwe-022"]},
+                 "tool": {"name": "CodeQL", "guid": null, "version": "2.19.0"},
+                 "most_recent_instance": {"ref": "refs/heads/main", "state": "open",
+                   "commit_sha": "39406e42cb832f683daa691dd652a8dc36ee8930",
+                   "message": {"text": "Unsanitized archive entry flows to a file system call."},
+                   "location": {"path": "src/unzip.js", "start_line": 12, "end_line": 14,
+                                "start_column": 7, "end_column": 18}}}
+                """.formatted(
+                number, number, ruleSeverity, securitySeverity == null ? "null" : "\"" + securitySeverity + "\"");
+    }
+
+    @Test
+    void readsACodeScanningAlertWithItsRuleToolAndPlace() throws IOException {
+        reply(CODE_SCANNING, 200, "[" + scanning(7, "high", "error") + "]");
+        SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.CODE_SCANNING);
+        CodeScanningAlert alert =
+                assertInstanceOf(CodeScanningAlert.class, listed.alerts().getFirst());
+        assertEquals(7, alert.number());
+        assertEquals(SecurityKind.CODE_SCANNING, alert.kind());
+        assertEquals(AlertSeverity.HIGH, alert.severity());
+        assertEquals("high", alert.severityLabel());
+        assertEquals("js/zipslip", alert.ruleId());
+        assertEquals("Arbitrary file access during archive extraction", alert.summary());
+        assertEquals("CodeQL 2.19.0", alert.tool());
+        assertEquals(List.of("CWE-022"), alert.cwes());
+        assertEquals(List.of("security"), alert.otherTags());
+        assertEquals("src/unzip.js:12-14", alert.instance().place());
+        assertEquals("main", alert.instance().shortRef());
+        assertEquals(
+                "39406e42cb832f683daa691dd652a8dc36ee8930", alert.instance().commitSha());
+        assertEquals(
+                "Unsanitized archive entry flows to a file system call.",
+                alert.instance().message());
+        assertEquals("", alert.description());
+        assertEquals(Instant.parse("2026-11-20T08:00:00Z"), alert.createdAt());
+        assertEquals("https://github.com/octocat/gh-luna/security/code-scanning/7", alert.url());
+    }
+
+    @Test
+    void aRuleWithoutSecuritySeverityKeepsItsOwnWord() throws IOException {
+        reply(CODE_SCANNING, 200, "[" + scanning(1, null, "warning") + "," + scanning(2, null, "note") + "]");
+        List<SecurityAlert> alerts = client().codeScanningAlerts(REPO).alerts();
+        assertEquals(AlertSeverity.MEDIUM, alerts.get(0).severity());
+        assertEquals("warning", alerts.get(0).severityLabel());
+        assertEquals(AlertSeverity.LOW, alerts.get(1).severity());
+        assertEquals("note", alerts.get(1).severityLabel());
+    }
+
+    @Test
+    void codeScanningSeverityPrefersTheSecurityOne() {
+        assertEquals(AlertSeverity.CRITICAL, AlertSeverity.ofCodeScanning("critical", "warning"));
+        assertEquals(AlertSeverity.HIGH, AlertSeverity.ofCodeScanning(null, "error"));
+        assertEquals(AlertSeverity.MEDIUM, AlertSeverity.ofCodeScanning("", "Warning"));
+        assertEquals(AlertSeverity.LOW, AlertSeverity.ofCodeScanning(null, "note"));
+        assertEquals(AlertSeverity.UNKNOWN, AlertSeverity.ofCodeScanning(null, "none"));
+    }
+
+    @Test
+    void anAlertReadAloneHasItsRulesHelp() throws IOException {
+        String help = scanning(7, "high", "error")
+                .replace(
+                        "\"tags\":",
+                        "\"full_description\": \"Extracting files from a malicious archive.\","
+                                + " \"help\": \"# Arbitrary file access\\n\\nCheck the path.\", \"tags\":");
+        reply("GET /repos/octocat/gh-luna/code-scanning/alerts/7", 200, help);
+        CodeScanningAlert alert =
+                assertInstanceOf(CodeScanningAlert.class, client().alert(REPO, SecurityKind.CODE_SCANNING, 7));
+        assertEquals("# Arbitrary file access\n\nCheck the path.", alert.description());
+    }
+
+    @Test
+    void withoutHelpTheFullDescriptionIsShown() {
+        CodeScanningAlert alert = SecurityClient.codeScanningAlert(GitHubHttp.JSON
+                .createObjectNode()
+                .set("rule", GitHubHttp.JSON.createObjectNode().put("full_description", "Long words.")));
+        assertEquals("Long words.", alert.description());
+        assertEquals(AlertSeverity.UNKNOWN, alert.severity());
+        assertTrue(alert.location().isEmpty());
+        assertEquals(Instant.EPOCH, alert.createdAt());
+    }
+
+    @Test
+    void codeScanningFollowsTheNextPage() throws IOException {
+        String next = "/repositories/1/code-scanning/alerts?state=open&per_page=100&page=2";
+        replies.put(
+                CODE_SCANNING,
+                new Reply(
+                        200,
+                        "[" + scanning(5, "high", "error") + "]",
+                        Map.of("Link", "<" + endpoint() + next + ">; rel=\"next\"")));
+        reply("GET " + next, 200, "[" + scanning(4, "low", "note") + "]");
+        assertEquals(
+                List.of(5, 4),
+                client().codeScanningAlerts(REPO).alerts().stream()
+                        .map(SecurityAlert::number)
+                        .toList());
+    }
+
+    @Test
+    void noAnalysisSaysToSetUpCodeScanning() {
+        reply(CODE_SCANNING, 404, "{\"message\":\"no analysis found\"}");
+        IOException refused = assertThrows(IOException.class, () -> client().codeScanningAlerts(REPO));
+        assertEquals(
+                "no analysis found: no tool has analysed the repository yet. Set up code scanning (CodeQL's default"
+                        + " setup, say) in its security settings on GitHub.",
+                refused.getMessage());
+    }
+
+    @Test
+    void advancedSecurityTurnedOffSaysToTurnItOn() {
+        reply(
+                CODE_SCANNING,
+                403,
+                "{\"message\":\"Advanced Security must be enabled for this repository to use code scanning.\"}");
+        IOException refused = assertThrows(IOException.class, () -> client().codeScanningAlerts(REPO));
+        assertTrue(refused.getMessage().startsWith("Advanced Security must be enabled"));
+        assertTrue(refused.getMessage().contains("Turn on GitHub Code Security"));
+    }
+
+    @Test
+    void codeScanningRefusedNamesItsPermission() {
+        replies.put(
+                CODE_SCANNING,
+                new Reply(
+                        403,
+                        "{\"message\":\"Resource not accessible by personal access token\"}",
+                        Map.of("X-OAuth-Scopes", "read:org")));
+        IOException classic = assertThrows(IOException.class, () -> client().codeScanningAlerts(REPO));
+        assertEquals(
+                "The token cannot read code scanning alerts: it needs the security_events scope (with gh: gh auth"
+                        + " refresh -s security_events)",
+                classic.getMessage());
+        assertFalse(classic.getMessage().contains(TOKEN.value()));
+        reply(CODE_SCANNING, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
+        IOException fineGrained = assertThrows(IOException.class, () -> client().codeScanningAlerts(REPO));
+        assertTrue(fineGrained.getMessage().contains("\"Code scanning alerts\" read permission"));
+        assertFalse(fineGrained.getMessage().contains(TOKEN.value()));
+    }
+
+    @Test
+    void anAlertReadAloneThatIsRefusedSaysWhy() {
+        IOException refused =
+                assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.CODE_SCANNING, 9));
+        assertTrue(refused.getMessage().startsWith("GitHub shows no code scanning alerts here (HTTP 404)"));
+    }
 }

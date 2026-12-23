@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0   Actions   Releases                       v1.2.3
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
+│ Path      not cloned yet                                 ││ Fork      asking GitHub                                  │
+│ Branch    no clone                                       ││ Default                                                  │
+│ Changes                                                  ││ Topics                                                   │
+╰──────────────────────────────────────────────────────────╯│                                                          │
+╭ Commits ─────────────────────────────────────────────────╮│                                                          │
+│ asking G╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
+│         │ Dependabot  Code scanning  3 open                                                                │         │
+╰─────────│                                                                                                  │─────────╯
+╭ Files ──│› ✗ critical js/zipslip         CodeQL   src/unzip.js:12-14        Unsafe use of js/zip...  20d   │─────────╮
+│ ⋯ Readin│  ! medium   js/regex/missin... CodeQL   src/routes/index.js:4-6   Unsafe use of js/reg...   1d   │         │
+│         │  ! warning  js/unused-local... CodeQL   src/app.js:30-32          Unsafe use of js/unu...   3d   │         │
+│         │                                                                                                  │         │
+│         │ #9 · src/unzip.js:12-14 · main · CodeQL 2.19.0                                                   │         │
+│         │ enter read · tab kind · r refresh · o browser · esc close                                        │         │
+│         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit                    ⋯ loading
