@@ -21,6 +21,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,6 +40,12 @@ public class Git {
 
     /** A clone, a fetch or a pull reads the network, and a large repository takes a while. */
     static final Duration NETWORK_TIMEOUT = Duration.ofMinutes(15);
+
+    /** Remote branches a bulk deletion pushes away at once at most. */
+    static final int PARALLEL_PUSHES = 8;
+
+    /** How long a push waits for the packed refs lock another push holds. */
+    private static final Duration PACKED_REFS_TIMEOUT = Duration.ofSeconds(30);
 
     private final String executable;
 
@@ -818,25 +829,37 @@ public class Git {
     }
 
     /**
-     * Deletes each branch in turn, as {@link #deleteBranch} does: a branch that fails does not stop the others. Fails
-     * with what was deleted and why the first failure happened when any branch is left.
+     * Deletes the branches as {@link #deleteBranch} does, the remote ones side by side: each push waits on the network,
+     * so a long list would otherwise take as many round trips as it has branches. The local branches go one after
+     * another once their push is done, as two git processes deleting refs at once would meet on the packed refs lock. A
+     * branch that fails does not stop the others. Fails with what was deleted and why the first failure happened when
+     * any branch is left.
      */
     public String deleteBranches(Path repository, List<BranchDeletion> deletions) throws IOException {
         if (deletions.size() == 1) {
             return deleteBranch(repository, deletions.getFirst());
         }
+        List<Optional<IOException>> pushed = deleteRemotes(repository, deletions);
         int deleted = 0;
         List<String> failed = new ArrayList<>();
         String reason = "";
-        for (BranchDeletion deletion : deletions) {
-            try {
-                deleteBranch(repository, deletion);
-                deleted++;
-            } catch (IOException failure) {
+        for (int index = 0; index < deletions.size(); index++) {
+            BranchDeletion deletion = deletions.get(index);
+            Optional<IOException> failure = pushed.get(index);
+            if (failure.isEmpty()) {
+                try {
+                    deleteLocal(repository, deletion);
+                } catch (IOException local) {
+                    failure = Optional.of(local);
+                }
+            }
+            if (failure.isPresent()) {
                 failed.add(deletion.branch());
                 if (reason.isEmpty()) {
-                    reason = deletion.branch() + ": " + failure.getMessage();
+                    reason = deletion.branch() + ": " + failure.get().getMessage();
                 }
+            } else {
+                deleted++;
             }
         }
         if (!failed.isEmpty()) {
@@ -847,14 +870,61 @@ public class Git {
     }
 
     /**
+     * Pushes the deletions that have a remote, at most {@link #PARALLEL_PUSHES} at once: how each one ended, in the
+     * order of {@code deletions}.
+     */
+    private List<Optional<IOException>> deleteRemotes(Path repository, List<BranchDeletion> deletions)
+            throws IOException {
+        Semaphore slots = new Semaphore(PARALLEL_PUSHES);
+        List<Optional<IOException>> outcomes = new ArrayList<>(deletions.size());
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Optional<IOException>>> pushes = new ArrayList<>(deletions.size());
+            for (BranchDeletion deletion : deletions) {
+                pushes.add(pool.submit(() -> {
+                    slots.acquire();
+                    try {
+                        deleteRemote(repository, deletion);
+                        return Optional.<IOException>empty();
+                    } catch (IOException failure) {
+                        return Optional.of(failure);
+                    } finally {
+                        slots.release();
+                    }
+                }));
+            }
+            for (Future<Optional<IOException>> push : pushes) {
+                outcomes.add(push.get());
+            }
+        } catch (ExecutionException failure) {
+            throw new IOException(failure.getCause().getMessage(), failure.getCause());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while deleting the branches", interrupted);
+        }
+        return outcomes;
+    }
+
+    /**
      * Deletes the branch on its remote first, then here: when the remote refuses, nothing is deleted. The local branch
      * goes even when no other branch has its commits; {@link #lostCommits} tells how many that loses.
      */
     public String deleteBranch(Path repository, BranchDeletion deletion) throws IOException {
+        deleteRemote(repository, deletion);
+        deleteLocal(repository, deletion);
+        return "Deleted " + deletion.branch() + " " + deletion.where() + ".";
+    }
+
+    /**
+     * Pushes the deletion of the branch to its remote, if it has one. The push also drops the remote branch's ref
+     * here: pushes run side by side wait longer than git's default second for the packed refs lock.
+     */
+    private void deleteRemote(Path repository, BranchDeletion deletion) throws IOException {
         if (deletion.remote().isPresent()) {
             run(
                     repository,
                     List.of(
+                            "-c",
+                            "core.packedRefsTimeout=" + PACKED_REFS_TIMEOUT.toMillis(),
                             "push",
                             "--quiet",
                             "--no-recurse-submodules",
@@ -863,6 +933,10 @@ public class Git {
                             "refs/heads/" + deletion.branch()),
                     NETWORK_TIMEOUT);
         }
+    }
+
+    /** Deletes the local branch, if asked, and the ref of its pull request. */
+    private void deleteLocal(Path repository, BranchDeletion deletion) throws IOException {
         if (deletion.local()) {
             run(repository, List.of("branch", "--quiet", "-D", "--", deletion.branch()));
             Optional<Integer> pull = pullOf(repository, deletion.branch());
@@ -870,7 +944,6 @@ public class Git {
                 run(repository, List.of("update-ref", "-d", pullRef(pull.get())));
             }
         }
-        return "Deleted " + deletion.branch() + " " + deletion.where() + ".";
     }
 
     /**

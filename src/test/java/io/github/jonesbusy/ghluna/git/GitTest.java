@@ -597,6 +597,33 @@ class GitTest {
     }
 
     @Test
+    void moreRemoteBranchesThanPushesAtOnceAreAllDeletedHereAndThere() throws Exception {
+        Path source = source();
+        int count = Git.PARALLEL_PUSHES * 2 + 3;
+        List<BranchDeletion> deletions = new java.util.ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            run(source, "branch", "topic-" + index);
+            deletions.add(new BranchDeletion("topic-" + index, true, Optional.of("origin")));
+        }
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        for (int index = 0; index < count; index++) {
+            run(clone, "branch", "--quiet", "--track", "topic-" + index, "origin/topic-" + index);
+        }
+        deletions.add(new BranchDeletion("missing", true, Optional.of("origin")));
+
+        IOException partly = assertThrows(IOException.class, () -> git.deleteBranches(clone, List.copyOf(deletions)));
+
+        assertTrue(
+                partly.getMessage().startsWith("deleted " + count + " of " + (count + 1) + " branches, missing left"),
+                partly.getMessage());
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+        assertEquals(
+                List.of("main"),
+                git.branches(source).stream().map(GitBranch::name).toList());
+    }
+
+    @Test
     void theDefaultBranchIsUpdatedWithoutLeavingTheCurrentOne() throws Exception {
         Path source = source();
         Path clone = dir.resolve("clone");
