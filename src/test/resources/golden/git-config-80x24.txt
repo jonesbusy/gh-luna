@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ ╭ Git details ─────────────────────────────────────────────────────────────╮─╮
+│ │ Statistics  Config                                                       │ │
+│ │ 5 settings git applies in this clone · ✗ overridden                      │ │
+│ │    user.email        me@work.example                          local      │ │
+╰─│› ✗ user.email        me@home.example                          global     │─╯
+╭ │    core.bare         true                                     local      │─╮
+│ │    credential.helper ***                                      system     │ │
+│ │    remote.origin.url https://***@github.com/octocat/gh-lun... local      │ │
+│ │ global · /home/me/.gitconfig · overridden by a later value               │ │
+│ │ / filter · y copy · tab statistics · esc close                           │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  move  /  filter  y  copy  tab  statistics  esc  close  q  quit    ✓ 13:00

@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
+import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
@@ -1023,23 +1024,105 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * What git knows of the repository: its figures, from the clone or from GitHub.
+     * What git knows of the repository: its figures, from the clone or from GitHub, and on a second tab the
+     * configuration of a clone.
      *
      * @param done whether every figure that can be read was: until then a missing one is still coming
+     * @param cloned whether there is a clone, whose configuration can be listed
+     * @param config the configuration, once its tab was opened
+     * @param onConfig whether its tab is on view
      */
-    record GitDetails(long requestId, Optional<RepoStats> stats, boolean done, Optional<String> failure)
+    record GitDetails(
+            long requestId,
+            Optional<RepoStats> stats,
+            boolean done,
+            Optional<String> failure,
+            boolean cloned,
+            Optional<Config> config,
+            boolean onConfig)
             implements RepoPopup {
 
-        static GitDetails loading(long requestId) {
-            return new GitDetails(requestId, Optional.empty(), false, Optional.empty());
+        static GitDetails loading(long requestId, boolean cloned) {
+            return new GitDetails(
+                    requestId, Optional.empty(), false, Optional.empty(), cloned, Optional.empty(), false);
         }
 
         GitDetails withStats(RepoStats value, boolean last) {
-            return new GitDetails(requestId, Optional.of(value), last, Optional.empty());
+            return new GitDetails(requestId, Optional.of(value), last, Optional.empty(), cloned, config, onConfig);
         }
 
         GitDetails withFailure(String message) {
-            return new GitDetails(requestId, stats, true, Optional.of(message));
+            return new GitDetails(requestId, stats, true, Optional.of(message), cloned, config, onConfig);
+        }
+
+        GitDetails with(Config value) {
+            return new GitDetails(requestId, stats, done, failure, cloned, Optional.of(value), onConfig);
+        }
+
+        GitDetails showing(boolean configTab) {
+            return new GitDetails(requestId, stats, done, failure, cloned, config, configTab);
+        }
+
+        /** The configuration, while its tab is on view. */
+        Optional<Config> shownConfig() {
+            return config.filter(ignored -> onConfig);
+        }
+
+        boolean typing() {
+            return shownConfig().filter(Config::typing).isPresent();
+        }
+    }
+
+    /** The settings of a clone, narrowed by the words of {@code filter} in a name, a value or a scope. */
+    record Config(
+            long requestId,
+            Optional<List<GitSetting>> settings,
+            Optional<String> failure,
+            String filter,
+            boolean typing,
+            int cursor) {
+
+        static Config loading(long requestId) {
+            return new Config(requestId, Optional.empty(), Optional.empty(), "", false, 0);
+        }
+
+        Config withSettings(List<GitSetting> value) {
+            return new Config(requestId, Optional.of(List.copyOf(value)), Optional.empty(), filter, typing, cursor);
+        }
+
+        Config withFailure(String message) {
+            return new Config(requestId, settings, Optional.of(message), filter, typing, cursor);
+        }
+
+        Config withFilter(String value) {
+            return new Config(requestId, settings, failure, value, typing, 0);
+        }
+
+        Config typing(boolean value) {
+            return new Config(requestId, settings, failure, filter, value, cursor);
+        }
+
+        List<GitSetting> shown() {
+            List<String> words = Stream.of(filter.toLowerCase(Locale.ROOT).split("\\s+"))
+                    .filter(word -> !word.isEmpty())
+                    .toList();
+            return settings.orElse(List.of()).stream()
+                    .filter(setting -> {
+                        String text = (setting.line() + " " + setting.scope()).toLowerCase(Locale.ROOT);
+                        return words.stream().allMatch(text::contains);
+                    })
+                    .toList();
+        }
+
+        Config moved(int delta) {
+            int last = Math.max(0, shown().size() - 1);
+            return new Config(
+                    requestId, settings, failure, filter, typing, Math.min(Math.max(cursor + delta, 0), last));
+        }
+
+        Optional<GitSetting> selected() {
+            List<GitSetting> shown = shown();
+            return shown.isEmpty() ? Optional.empty() : Optional.of(shown.get(Math.min(cursor, shown.size() - 1)));
         }
     }
 

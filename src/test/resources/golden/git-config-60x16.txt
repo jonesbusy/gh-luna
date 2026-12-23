@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ ╭ Git details ─────────────────────────────────────────╮ │
+│ │ Statistics  Config                                   │ │
+│ │ 5 settings git applies in this clone · ✗ overridden  │ │
+╰─│    user.email        me@work.example      local      │─╯
+╭ │› ✗ user.email        me@home.example      global     │─╮
+│ │    core.bare         true                 local      │ │
+│ │    credential.helper ***                  system     │ │
+│ │    remote.origin.url https://***@githu... local      │ │
+╰─│ global · /home/me/.gitconfig · overridden by a l...  │─╯
+╭ │ / filter · y copy · tab statistics · esc close       │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  move  /  filter  y  copy  esc  close  q  quit        ✓

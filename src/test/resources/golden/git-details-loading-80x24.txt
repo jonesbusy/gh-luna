@@ -3,8 +3,8 @@
 │ Path      /work/gh-luna                                                      │
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitH╭ Git details ─────────────────────────────────────────────────────╮Hub ─╮
+╰─────╭ Git details ─────────────────────────────────────────────────────╮─────╯
+╭ GitH│ Statistics  Config                                               │Hub ─╮
 │ Fork│ From this clone, on main                                         │     │
 │ Defa│ Commits        ⋯                                                 │     │
 │ Topi│ First commit   ⋯                                                 │     │
@@ -14,11 +14,11 @@
 │ READ│ Tags           8                                                 │     │
 │     │ Size on disk   12.3 MiB                                          │     │
 │     │ Hash           SHA-1 · refs stored as files                      │     │
-│     │ esc close                                                        │     │
+│     │ tab config · esc close                                           │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  esc  close  q  quit                                                   ✓ 13:00
+  tab  config  esc  close  q  quit                                      ✓ 13:00

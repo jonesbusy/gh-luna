@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
+import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
@@ -678,6 +679,9 @@ public final class AppModel {
          */
         record LoadStats(long requestId, RepoRef repo, Optional<Path> checkout, Optional<String> branch)
                 implements Effect {}
+
+        /** The configuration git applies in the clone, reported through {@link #onGitSettings}. Read-only. */
+        record LoadGitSettings(long requestId, Path checkout) implements Effect {}
 
         /** The diff of a stash, reported through {@link #onStashDiff}. Read-only. */
         record LoadStashDiff(long requestId, Path checkout, GitStash stash) implements Effect {}
@@ -5059,6 +5063,10 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
             return setRepoPopup(Optional.of(topics.withFilter(topics.filter() + text)));
         }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.GitDetails details && details.typing()) {
+            RepoPopup.Config config = details.config().orElseThrow();
+            return setRepoPopup(Optional.of(details.with(config.withFilter(config.filter() + text))));
+        }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.CloneGraph clone
                 && clone.picking().isPresent()) {
             return setRepoPopup(
@@ -8772,17 +8780,81 @@ public final class AppModel {
     private Effect openGitDetails() {
         OpenRepo open = state.open();
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.GitDetails.loading(id)));
+        setRepoPopup(Optional.of(RepoPopup.GitDetails.loading(id, open.path().isPresent())));
         return new Effect.LoadStats(
                 id, open.repo(), open.path(), open.path().isPresent() ? RepoPlan.defaultBranch(open) : shownBranch());
     }
 
+    /** Tab shows the clone's configuration, read the first time: / filters it, y copies the setting. */
     private Effect gitDetailsCommand(RepoPopup.GitDetails details, Command command) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (command == Command.NEXT_TAB || command == Command.PREVIOUS_TAB) {
+            return switchDetails(details);
+        }
+        if (details.shownConfig().isEmpty()) {
+            return command == Command.CLOSE_OVERLAY || command == Command.ASSIGN
+                    ? setRepoPopup(Optional.empty())
+                    : Effect.NONE;
+        }
+        RepoPopup.Config config = details.shownConfig().get();
+        int page = Math.max(1, AppView.readerRows(height) - 5);
         return switch (command) {
-            case QUIT -> Effect.QUIT;
-            case CLOSE_OVERLAY, ASSIGN -> setRepoPopup(Optional.empty());
+            case MOVE_UP -> setRepoPopup(Optional.of(details.with(config.moved(-1))));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(details.with(config.moved(1))));
+            case PAGE_UP -> setRepoPopup(Optional.of(details.with(config.moved(-page))));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(details.with(config.moved(page))));
+            case HOME -> setRepoPopup(Optional.of(details.with(config.moved(-FAR))));
+            case END -> setRepoPopup(Optional.of(details.with(config.moved(FAR))));
+            case START_FILTER -> setRepoPopup(Optional.of(details.with(config.typing(true))));
+            case OPEN -> setRepoPopup(Optional.of(details.with(config.typing(false))));
+            case BACKSPACE ->
+                config.typing()
+                        ? setRepoPopup(Optional.of(details.with(config.withFilter(withoutLast(config.filter())))))
+                        : Effect.NONE;
+            case COPY_SHA ->
+                config.selected()
+                        .<Effect>map(setting -> new Effect.Copy(setting.line(), setting.name()))
+                        .orElse(Effect.NONE);
+            case CLOSE_OVERLAY ->
+                config.typing() || !config.filter().isEmpty()
+                        ? setRepoPopup(
+                                Optional.of(details.with(config.withFilter("").typing(false))))
+                        : setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    private Effect switchDetails(RepoPopup.GitDetails details) {
+        if (!details.cloned()) {
+            return Effect.NONE;
+        }
+        if (details.config().isPresent()) {
+            return setRepoPopup(Optional.of(
+                    details.with(details.config().get().typing(false)).showing(!details.onConfig())));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(details.with(RepoPopup.Config.loading(id)).showing(true)));
+        return new Effect.LoadGitSettings(id, state.open().path().orElseThrow());
+    }
+
+    public void onGitSettings(long requestId, List<GitSetting> settings) {
+        updateConfig(requestId, config -> config.withSettings(settings));
+    }
+
+    public void onGitSettingsFailure(long requestId, String message) {
+        updateConfig(requestId, config -> config.withFailure(message));
+    }
+
+    private void updateConfig(long requestId, UnaryOperator<RepoPopup.Config> change) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.GitDetails details
+                && details.config()
+                        .filter(config -> config.requestId() == requestId)
+                        .isPresent()) {
+            setRepoPopup(Optional.of(details.with(change.apply(details.config().get()))));
+        }
     }
 
     /** The figures read so far; {@code last} when no more will come. */

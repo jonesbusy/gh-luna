@@ -1501,12 +1501,6 @@ public class Git {
      */
     public RepoStats stats(Path repository, Consumer<RepoStats> partial) throws IOException {
         Optional<String> head = commit(repository, "HEAD");
-        String branch = "";
-        try {
-            branch = lastLine(run(repository, List.of("symbolic-ref", "--short", "--quiet", "HEAD")), "");
-        } catch (IOException detached) {
-            // Git fails when HEAD is a commit rather than a branch
-        }
         int[] refs = new int[3];
         for (GitLog.Ref ref : logRefs(repository)) {
             switch (ref.kind()) {
@@ -1519,7 +1513,7 @@ public class Git {
                 .equals("true");
         RepoStats stats = new RepoStats(
                 true,
-                Optional.of(branch).filter(name -> !name.isEmpty()),
+                checkedOut(repository),
                 head.isEmpty()
                         ? Optional.empty()
                         : seconds(run(repository, List.of("log", "-1", "--no-show-signature", "--format=%at"))),
@@ -1556,6 +1550,23 @@ public class Git {
                 .count()));
         counted.put(repository, new Counted(sha, history));
         return stats.withHistory(history);
+    }
+
+    private Optional<String> checkedOut(Path repository) {
+        try {
+            return Optional.of(lastLine(run(repository, List.of("symbolic-ref", "--short", "--quiet", "HEAD")), ""))
+                    .filter(name -> !name.isEmpty());
+        } catch (IOException detached) {
+            // Git fails when HEAD is a commit rather than a branch
+            return Optional.empty();
+        }
+    }
+
+    /** The settings git applies in the clone, from every file it reads, their secrets masked. Read-only. */
+    public List<GitSetting> settings(Path repository) throws IOException {
+        return GitSetting.parse(
+                records(repository, List.of("config", "--list", "--show-scope", "--show-origin", "-z")),
+                checkedOut(repository).orElse(""));
     }
 
     private Optional<RepoStats.HashAlgorithm> hashAlgorithm(Path repository) throws IOException {

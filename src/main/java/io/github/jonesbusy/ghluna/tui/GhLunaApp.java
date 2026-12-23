@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
+import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
@@ -685,6 +686,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
             case AppModel.Effect.LoadStats load ->
                 Thread.ofVirtual().name("gh-luna-stats").start(() -> loadStats(load));
+            case AppModel.Effect.LoadGitSettings load ->
+                Thread.ofVirtual().name("gh-luna-git-settings").start(() -> loadGitSettings(load));
             case AppModel.Effect.LoadCloneGraph load ->
                 Thread.ofVirtual().name("gh-luna-clone-graph").start(() -> loadCloneGraph(load));
             case AppModel.Effect.LoadGitHubBranches load ->
@@ -2061,6 +2064,16 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void showStats(AppModel.Effect.LoadStats load, RepoStats stats, boolean last) {
         post(() -> model.onStats(load.requestId(), stats, last));
+    }
+
+    private void loadGitSettings(AppModel.Effect.LoadGitSettings load) {
+        try {
+            List<GitSetting> settings = git.settings(load.checkout());
+            post(() -> model.onGitSettings(load.requestId(), settings));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onGitSettingsFailure(load.requestId(), message));
+        }
     }
 
     private void loadCloneGraph(AppModel.Effect.LoadCloneGraph load) {

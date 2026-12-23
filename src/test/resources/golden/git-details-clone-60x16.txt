@@ -1,6 +1,6 @@
  ◆ oc...    Overview   Pulls   Issues   Actions   Releases
-╭ Local clone ─────────────────────────────────────────────╮
-│ ╭ Git details ─────────────────────────────────────────╮ │
+╭ ╭ Git details ─────────────────────────────────────────╮─╮
+│ │ Statistics  Config                                   │ │
 │ │ From this clone, on main                             │ │
 │ │ Commits        12,345                                │ │
 ╰─│ First commit   2024-06-25 · 2y ago                   │─╯
@@ -10,7 +10,7 @@
 │ │ Tags           8                                     │ │
 ╰─│ Size on disk   12.3 MiB                              │─╯
 ╭ │ Hash           SHA-1 · refs stored as files          │─╮
-│ │ esc close                                            │ │
+│ │ tab config · esc close                               │ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
  main is up to date with origin/main
-  esc  close  q  quit                                      ✓
+  tab  config  esc  close  q  quit                         ✓

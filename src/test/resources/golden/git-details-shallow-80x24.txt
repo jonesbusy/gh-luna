@@ -4,21 +4,21 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰─────╭ Git details ─────────────────────────────────────────────────────╮─────╯
-╭ GitH│ From this clone, on main                                         │Hub ─╮
-│ Fork│ Commits        12,345                                            │     │
-│ Defa│ First commit   2024-06-25 · 2y ago                               │     │
-│ Topi│ Latest commit  2026-12-12 · 3h ago                               │     │
-╰─────│ Contributors   42                                                │─────╯
-╭ File│ Branches       3 local, 17 remote                                │─────╮
-│ ▶ sr│ Tags           8                                                 │     │
-│ READ│ Size on disk   12.3 MiB                                          │     │
+╭ GitH│ Statistics  Config                                               │Hub ─╮
+│ Fork│ From this clone, on main                                         │     │
+│ Defa│ Commits        12,345                                            │     │
+│ Topi│ First commit   2024-06-25 · 2y ago                               │     │
+╰─────│ Latest commit  2026-12-12 · 3h ago                               │─────╯
+╭ File│ Contributors   42                                                │─────╮
+│ ▶ sr│ Branches       3 local, 17 remote                                │     │
+│ READ│ Tags           8                                                 │     │
+│     │ Size on disk   12.3 MiB                                          │     │
 │     │ Hash           SHA-1 · refs stored as files                      │     │
 │     │ ! Shallow clone: GitHub counted its history, on main             │     │
-│     │ esc close                                                        │     │
+│     │ tab config · esc close                                           │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  esc  close  q  quit                                                   ✓ 13:00
+  tab  config  esc  close  q  quit                                      ✓ 13:00

@@ -282,6 +282,33 @@ class GitTest {
     }
 
     @Test
+    void settingsComeFromEveryFileWithTheirScope() throws Exception {
+        Path source = source();
+        run(source, "config", "user.name", "someone else");
+        run(source, "config", "http.https://github.com/.extraheader", "Authorization: Basic s3cret");
+
+        List<GitSetting> settings = git.settings(source);
+
+        assertEquals("local", settings.getFirst().scope());
+        assertEquals("user.name=someone else", settings.getFirst().line());
+        assertEquals(".git/config", settings.getFirst().origin().replace('\\', '/'));
+        assertEquals("global", settings.get(1).scope());
+        assertTrue(settings.get(1).overridden());
+        assertTrue(settings.stream().noneMatch(setting -> setting.name().equals("submodule.recurse")));
+        assertFalse(settings.toString().contains("s3cret"), "secrets are masked");
+    }
+
+    @Test
+    void settingsOfAnUntrustedFolderAreNotRead() throws Exception {
+        Path source = source();
+        run(source, "config", "core.fsmonitor", "touch pwned");
+
+        assertThrows(UntrustedFolderException.class, () -> git.settings(source));
+        assertThrows(UntrustedFolderException.class, () -> git.stats(source, ignored -> {}));
+        assertThrows(UntrustedFolderException.class, () -> git.log(source, Optional.empty(), 0));
+    }
+
+    @Test
     void statsTakeTheOldestOfSeveralRoots() throws Exception {
         Path source = source();
         run(source, "switch", "--quiet", "--orphan", "other");

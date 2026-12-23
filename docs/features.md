@@ -192,6 +192,13 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   history is counted once per head commit. The last line names the hash algorithm, SHA-1 or SHA-256, and in a clone how
   git stores its branches and tags (`files` or `reftable`); it is left out when GitHub does not say. GitHub does not count the contributors of a very large repository:
   `not available` then. A shallow clone lacks the history to count, so GitHub counts it and a line says so.
+- <a id="git-config"></a>**Git config of a clone:** `Tab` in the git details of a clone lists the settings git applies
+  there, from every file it reads: the name, the value and the scope (`system`, `global`, `local`, `worktree`), with the
+  file of the one under the cursor below the list. Your name and email, signing, `pull.rebase` and the upstream of the
+  current branch come first. `✗` marks a value a later file overrides. `/` filters on the name, the value or the scope,
+  and `y` copies the setting. gh-luna only shows them. Secrets are masked with `***`, on screen and in the copy: every
+  `credential.*` value, the HTTP extra headers, the user and password of a URL, tokens, and any key named after a
+  password, a token or a secret. In a [folder gh-luna does not trust](#local-clones), nothing is read.
 - **Commit view:** the diff of a commit read from GitHub (from a pull request's commits, the history, a comparison, or
   blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the
   committer when someone else committed it (GitHub's `web-flow` for a commit made on the web, say), the co-authors

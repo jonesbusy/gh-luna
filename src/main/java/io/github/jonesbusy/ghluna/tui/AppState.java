@@ -665,6 +665,7 @@ public record AppState(
                 || repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()
                 || repoPopup().orElse(null) instanceof RepoPopup.CloneGraph clone
                         && clone.picking().isPresent()
+                || repoPopup().orElse(null) instanceof RepoPopup.GitDetails details && details.typing()
                 || repoPopup().orElse(null) instanceof RepoPopup.FindFile
                 || repoPopup().orElse(null) instanceof RepoPopup.Search
                 || lineInput(repoPopup()).isPresent()

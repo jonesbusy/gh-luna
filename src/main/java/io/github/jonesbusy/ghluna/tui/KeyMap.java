@@ -579,6 +579,21 @@ public final class KeyMap {
 
     public static final List<Hint> GIT_DETAILS_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
 
+    /** The figures of a clone: Tab lists its git configuration. */
+    public static final List<Hint> CLONE_DETAILS_HINTS =
+            List.of(new Hint("tab", "config"), new Hint("esc", "close"), new Hint("q", "quit"));
+
+    public static final List<Hint> GIT_CONFIG_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("/", "filter"),
+            new Hint("y", "copy"),
+            new Hint("tab", "statistics"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    public static final List<Hint> GIT_CONFIG_TYPING_HINTS =
+            List.of(new Hint("enter", "keep filter"), new Hint("↑↓", "move"), new Hint("esc", "clear"));
+
     /** The branches and tags of a clone, over its commits. */
     public static final List<Hint> REF_PICK_HINTS =
             List.of(new Hint("enter", "list"), new Hint("↑↓", "choose"), new Hint("esc", "back"));

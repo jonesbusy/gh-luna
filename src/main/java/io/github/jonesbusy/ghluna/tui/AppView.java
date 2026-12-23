@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
+import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
@@ -5044,7 +5045,12 @@ public final class AppView {
                             : state.open().path().isPresent()
                                     ? KeyMap.withCloneTab(KeyMap.HISTORY_HINTS)
                                     : KeyMap.HISTORY_HINTS;
-                case RepoPopup.GitDetails ignored -> KeyMap.GIT_DETAILS_HINTS;
+                case RepoPopup.GitDetails details ->
+                    details.typing()
+                            ? KeyMap.GIT_CONFIG_TYPING_HINTS
+                            : details.onConfig()
+                                    ? KeyMap.GIT_CONFIG_HINTS
+                                    : details.cloned() ? KeyMap.CLONE_DETAILS_HINTS : KeyMap.GIT_DETAILS_HINTS;
                 case RepoPopup.CloneGraph clone ->
                     clone.commits().diff().isPresent()
                             ? diffHints(
@@ -9147,8 +9153,14 @@ public final class AppView {
 
     /** What git knows of the repository, under where the figures come from. */
     private Element gitDetailsDialog(RepoPopup.GitDetails details, int width, int height, Instant now) {
+        if (details.shownConfig().isPresent()) {
+            return configDialog(details.shownConfig().get(), width, height);
+        }
         int inner = Math.min(readerTextWidth(width), 64);
         List<Element> rows = new ArrayList<>();
+        if (details.cloned()) {
+            rows.add(lineElement(detailTabs(false)));
+        }
         details.stats()
                 .ifPresentOrElse(
                         stats -> statsRows(stats, details.done(), now).forEach(row -> rows.add(lineElement(row))),
@@ -9160,8 +9172,97 @@ public final class AppView {
         details.failure()
                 .ifPresent(message -> wrap(failure("Cannot read the statistics: " + message), inner - 1)
                         .forEach(row -> rows.add(lineElement(padded(row)))));
-        rows.add(lineElement(line(" esc close", theme.label())));
+        rows.add(lineElement(line((details.cloned() ? " tab config ·" : "") + " esc close", theme.label())));
         return listDialog(" Git details ", rows, inner, width, height);
+    }
+
+    private Line detailTabs(boolean config) {
+        Style shown = Style.EMPTY.fg(theme.accent()).bold().reversed();
+        return Line.from(
+                Span.styled(" Statistics ", config ? theme.label() : shown),
+                Span.styled(" Config ", config ? shown : theme.label()));
+    }
+
+    /** The configuration of a clone: the file of the setting under the cursor is named under the list. */
+    private Element configDialog(RepoPopup.Config config, int width, int height) {
+        int inner = readerTextWidth(width);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(detailTabs(true)));
+        config.failure()
+                .ifPresent(message -> wrap(failure("Cannot read the configuration: " + message), inner - 1)
+                        .forEach(row -> rows.add(lineElement(padded(row)))));
+        if (config.settings().isEmpty()) {
+            if (config.failure().isEmpty()) {
+                rows.add(lineElement(pending("Asking git for its configuration")));
+            }
+            rows.add(lineElement(line(" tab statistics · esc close", theme.label())));
+            return listDialog(" Git details ", rows, inner, width, height);
+        }
+        boolean filtered = config.typing() || !config.filter().isEmpty();
+        List<GitSetting> shown = config.shown();
+        rows.add(lineElement(
+                filtered
+                        ? Line.from(
+                                Span.styled(" filter  ", theme.label()),
+                                Span.styled(
+                                        config.filter() + (config.typing() ? "▏" : ""),
+                                        Style.EMPTY.fg(theme.accent()).bold()),
+                                Span.styled(
+                                        "  " + shown.size() + " of "
+                                                + config.settings().get().size(),
+                                        theme.label()))
+                        : line(
+                                " " + plural(String.valueOf(shown.size()), "setting")
+                                        + " git applies in this clone · ✗ overridden",
+                                theme.label())));
+        if (shown.isEmpty()) {
+            rows.add(lineElement(line(" No setting matches.", theme.label())));
+        }
+        int room = Math.max(1, readerRows(height) - 4);
+        int cursor = Math.min(config.cursor(), Math.max(0, shown.size() - 1));
+        int start = windowStart(shown.size(), cursor, room);
+        int longest = shown.stream()
+                .mapToInt(setting -> CharWidth.of(setting.name()))
+                .max()
+                .orElse(0);
+        int nameWidth = Math.min(longest + 1, Math.max(12, inner * 2 / 5));
+        int scopeWidth = 9;
+        for (int index = start; index < Math.min(shown.size(), start + room); index++) {
+            GitSetting setting = shown.get(index);
+            int valueWidth = Math.max(4, inner - 4 - nameWidth - scopeWidth);
+            Style value = setting.overridden() ? theme.label() : Style.EMPTY;
+            rows.add(lineElement(selectable(
+                    List.of(
+                            marker(index == cursor),
+                            Span.styled(setting.overridden() ? "✗ " : "  ", Style.EMPTY.fg(theme.warning())),
+                            Span.styled(
+                                    pad(fit(setting.name(), nameWidth - 1), nameWidth),
+                                    setting.overridden() ? theme.label() : referenceStyle()),
+                            Span.styled(
+                                    pad(fit(oneLine(setting.value().orElse("true")), valueWidth - 1), valueWidth),
+                                    value),
+                            Span.styled(pad(setting.scope(), scopeWidth), theme.label())),
+                    index == cursor,
+                    inner)));
+        }
+        config.selected()
+                .ifPresent(setting -> rows.add(lineElement(line(
+                        fit(
+                                " " + setting.scope() + " · " + oneLine(setting.origin())
+                                        + (setting.overridden() ? " · overridden by a later value" : ""),
+                                inner),
+                        theme.label()))));
+        rows.add(lineElement(line(
+                config.typing()
+                        ? " enter keep filter · esc clear"
+                        : " / filter · y copy · tab statistics · esc " + (filtered ? "clear" : "close"),
+                theme.label())));
+        return listDialog(" Git details ", rows, inner, width, height);
+    }
+
+    /** A value may hold line breaks and control characters, which would break the row. */
+    private static String oneLine(String text) {
+        return text.replaceAll("\\p{Cntrl}+", " ");
     }
 
     private List<Line> statsRows(RepoStats stats, boolean done, Instant now) {
