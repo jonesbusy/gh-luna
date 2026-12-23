@@ -7,6 +7,9 @@
   and keeps the exec terminal (`stty`). Do not remove those lines to "simplify" the config.
 - TamboUI reads key bindings and backends from resources. Any new resource or `META-INF/services` provider must be
   listed in `quarkus.native.resources.includes`. The app starts in the native image only with those entries.
+- Quarkus turns on `AOTSingleCallsiteInline`, which compiles a method called from one place into its caller. Every popup
+  of `AppView.screen` ended up in one method of over 1 MB, more than an arm64 branch can jump (`Immediate has to be
+  21bit signed number`), and only the macOS build failed. `application.properties` turns it off: keep it off.
 - On Windows, `native-image.cmd` passes arguments through a `cmd.exe` loop. Keep the `--exclude-config` regexes free of
   `|`, `()`, `*` and `?`, and use one `--exclude-config` per directory.
 - `quarkus.ssl.native=true` stays on: no extension asks for SSL support any more, and without it the executable
