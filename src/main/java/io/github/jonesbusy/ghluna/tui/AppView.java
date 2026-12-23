@@ -102,6 +102,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
@@ -2316,7 +2317,7 @@ public final class AppView {
                         "  " + (field.option() + 1) + " of " + field.options().size(), theme.label()));
     }
 
-    /** A run: its facts, then its jobs, the steps of the one under the cursor shown under it. */
+    /** A run: its facts, then its jobs, the steps of the unfolded ones under them. */
     private Element runDialog(RepoPopup.Run popup, int width, int height, Instant now) {
         WorkflowRun run = popup.run();
         int inner = readerWidth(width) - 4;
@@ -2331,7 +2332,8 @@ public final class AppView {
                         + run.took().map(took -> " · took " + took(took)).orElse(""),
                 theme.label())));
         List<Line> rows = new ArrayList<>();
-        int cursorLine = 0;
+        // The popup's border and margin, its title, facts and key lines
+        int room = Math.max(1, height - 7);
         if (popup.jobs().isEmpty()) {
             rows.add(popup.failure()
                     .map(message -> failure("Cannot read the jobs: " + message))
@@ -2341,49 +2343,54 @@ public final class AppView {
             if (jobs.isEmpty()) {
                 rows.add(line("This run has no jobs.", theme.label()));
             }
-            int cursor = Math.min(popup.cursor(), Math.max(0, jobs.size() - 1));
-            for (int index = 0; index < jobs.size(); index++) {
-                RunJob job = jobs.get(index);
-                boolean selected = index == cursor;
-                String length = job.took().map(AppView::took).orElse(job.state());
-                if (selected) {
-                    cursorLine = rows.size();
-                }
-                rows.add(selectable(
-                        List.of(
-                                marker(selected),
-                                Span.styled(checkSymbol(job.outcome()) + " ", checkStyle(job.outcome())),
-                                Span.raw(pad(fit(job.name(), Math.max(8, inner - 14)), Math.max(8, inner - 13))),
-                                Span.styled(padLeft(length, 9), theme.label())),
-                        selected,
-                        inner));
-                if (selected) {
-                    for (RunJob.Step step : job.steps()) {
-                        rows.add(Line.from(
-                                Span.raw("      "),
-                                Span.styled(checkSymbol(step.outcome()) + " ", checkStyle(step.outcome())),
-                                Span.styled(
-                                        pad(fit(step.name(), Math.max(8, inner - 18)), Math.max(8, inner - 17)),
-                                        step.outcome() == Check.Outcome.FAILING ? Style.EMPTY : theme.label()),
-                                Span.styled(
-                                        padLeft(step.took().map(AppView::took).orElse(step.state()), 9),
-                                        theme.label())));
-                    }
-                }
+            List<RepoPopup.Run.Row> all = popup.rows();
+            int cursor = all.indexOf(new RepoPopup.Run.Row(popup.cursor(), popup.step()));
+            int shown = Math.max(1, room - popup.failure().map(message -> 1).orElse(0));
+            int start = windowStart(all.size(), cursor, shown);
+            for (int index = start; index < Math.min(all.size(), start + shown); index++) {
+                rows.add(runRow(popup, all.get(index), index == cursor, inner));
             }
             popup.failure().ifPresent(message -> rows.add(failure(message)));
         }
-        // The popup's border and margin, its title, facts and key lines
-        int room = Math.max(1, height - 7);
-        // The steps under the cursor stay in view with their job
-        List<Line> shown = window(rows, cursorLine, room);
-        elements.add(lines(shown));
-        elements.add(lineElement(line(" enter log · R re-run · o browser · r refresh · esc close", theme.label())));
+        elements.add(lines(rows));
+        elements.add(lineElement(
+                line(" enter log · ←→ steps · R re-run · o browser · r refresh · esc close", theme.label())));
         return dialog(" " + run.workflow() + " #" + run.number() + " ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /** A job, marked when its steps show, or one of its steps, set in under it. */
+    private Line runRow(RepoPopup.Run popup, RepoPopup.Run.Row row, boolean selected, int inner) {
+        RunJob job = popup.jobs().orElseThrow().get(row.job());
+        if (row.step().isEmpty()) {
+            String fold = job.steps().isEmpty() ? "  " : popup.unfolded().contains(job.name()) ? "▾ " : "▸ ";
+            int name = Math.max(8, inner - 15);
+            return selectable(
+                    List.of(
+                            marker(selected),
+                            Span.styled(fold, theme.label()),
+                            Span.styled(checkSymbol(job.outcome()) + " ", checkStyle(job.outcome())),
+                            Span.raw(pad(fit(job.name(), name - 1), name)),
+                            Span.styled(padLeft(job.took().map(AppView::took).orElse(job.state()), 9), theme.label())),
+                    selected,
+                    inner);
+        }
+        RunJob.Step step = job.steps().get(row.step().getAsInt());
+        int name = Math.max(8, inner - 17);
+        return selectable(
+                List.of(
+                        marker(selected),
+                        Span.raw("    "),
+                        Span.styled(checkSymbol(step.outcome()) + " ", checkStyle(step.outcome())),
+                        Span.styled(
+                                pad(fit(step.name(), name - 1), name),
+                                step.outcome() == Check.Outcome.FAILING ? Style.EMPTY : theme.label()),
+                        Span.styled(padLeft(step.took().map(AppView::took).orElse(step.state()), 9), theme.label())),
+                selected,
+                inner);
     }
 
     /** Every check of the pull request's head commit, failing ones first. */
@@ -2451,7 +2458,7 @@ public final class AppView {
                 .length(height - 2);
     }
 
-    /** The log of a job, from its first error when it has one; ← and → jump between its groups. */
+    /** The log of a job, from its first error when it has one; ← and → jump between its steps. */
     private Element logDialog(LogView log, int width, int height) {
         List<Element> elements = new ArrayList<>();
         int visible = readerRows(height);
@@ -2463,9 +2470,16 @@ public final class AppView {
                     ? ""
                     : " · " + plural(String.valueOf(layout.errors().size()), "error");
             String dropped = log.dropped() > 0 ? " · the first " + log.dropped() + " lines left out" : "";
-            elements.add(lineElement(line(
-                    " " + plural(String.valueOf(log.lines().get().size()), "line") + errors + dropped, theme.label())));
             int start = Math.min(Math.max(0, log.scroll()), Math.max(0, rows.size() - visible));
+            OptionalInt at = layout.stepAt(start);
+            String step = at.isEmpty()
+                    ? ""
+                    : " · step " + (at.getAsInt() + 1) + " of " + log.steps().size() + ": "
+                            + log.steps().get(at.getAsInt());
+            int count = log.lines().get().size() - layout.stepStarts().size();
+            elements.add(lineElement(line(
+                    fit(" " + plural(String.valueOf(count), "line") + errors + dropped + step, readerTextWidth(width)),
+                    theme.label())));
             int end = Math.min(rows.size(), start + visible);
             List<Line> text = new ArrayList<>();
             for (LogText.Row row : rows.subList(start, end)) {
@@ -2489,6 +2503,8 @@ public final class AppView {
 
     private Style logStyle(LogText.Kind kind) {
         return switch (kind) {
+            case STEP -> Style.EMPTY.bold();
+            case FAILED_STEP -> Style.EMPTY.fg(theme.error()).bold();
             case GROUP -> Style.EMPTY.fg(theme.accent()).bold();
             case ERROR -> Style.EMPTY.fg(theme.error());
             case WARNING -> Style.EMPTY.fg(theme.warning());
@@ -3059,7 +3075,7 @@ public final class AppView {
         return spans;
     }
 
-    private String checkSymbol(Check.Outcome outcome) {
+    static String checkSymbol(Check.Outcome outcome) {
         return switch (outcome) {
             case FAILING -> "✗";
             case PENDING -> "⋯";
@@ -5185,7 +5201,7 @@ public final class AppView {
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
-                case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.JOB_HINTS;
+                case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.RUN_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
                 case RepoPopup.Watch watch -> {
                     if (watch.proposed()) {

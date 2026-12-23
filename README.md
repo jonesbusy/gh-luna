@@ -88,9 +88,9 @@ confirm it.
   are looked up on GitHub, so an old item is offered too.
 - **Paste:** `Ctrl+V` pastes the system's clipboard where you type, and the middle button the primary selection in an
   editor, besides the terminal's own paste.
-- **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
-  `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
-  warning.
+- **GitHub Actions:** browse runs by job and step, read job logs divided by step and opened at the first error, re-run
+  a job, start `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer,
+  after a warning.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 /** The actions tab, a run and its jobs, the log of a job, and every check of a pull request. */
@@ -65,7 +66,8 @@ class ActionsTest {
                         start,
                         start.plusSeconds(40),
                         "https://github.com/octocat/gh-luna/actions/runs/103/job/1",
-                        List.of(new RunJob.Step(1, "Set up job", Check.Outcome.PASSING, "success", Optional.empty()))),
+                        List.of(new RunJob.Step(
+                                1, "Set up job", Check.Outcome.PASSING, "success", start, start.plusSeconds(2)))),
                 new RunJob(
                         2,
                         "test",
@@ -80,15 +82,22 @@ class ActionsTest {
                                         "Set up job",
                                         Check.Outcome.PASSING,
                                         "success",
-                                        Optional.of(Duration.ofSeconds(2))),
+                                        start.minusSeconds(1),
+                                        start.plusSeconds(1)),
                                 new RunJob.Step(
                                         2,
                                         "Run ./mvnw verify",
                                         Check.Outcome.FAILING,
                                         "failure",
-                                        Optional.of(Duration.ofSeconds(140))),
+                                        start.plusSeconds(1),
+                                        start.plusSeconds(141)),
                                 new RunJob.Step(
-                                        3, "Upload reports", Check.Outcome.NEUTRAL, "skipped", Optional.empty()))));
+                                        3,
+                                        "Upload reports",
+                                        Check.Outcome.NEUTRAL,
+                                        "skipped",
+                                        start.plusSeconds(141),
+                                        start.plusSeconds(141)))));
     }
 
     static JobLog log() {
@@ -103,7 +112,7 @@ class ActionsTest {
         }
         lines.add("2026-12-12T12:57:00.0Z [ERROR] Tests run: 12, Failures: 1");
         lines.add("2026-12-12T12:57:00.1Z ##[error]Process completed with exit code 1.");
-        return new JobLog(lines, 0);
+        return new JobLog(lines, 0, jobs().get(1).steps());
     }
 
     /** A clone open on the actions tab, its runs read. */
@@ -221,7 +230,7 @@ class ActionsTest {
         model.update(Command.HOME, 10, 80, 24);
         model.update(Command.UNFOLD, 10, 80, 24);
         RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
-        assertEquals(2, run.log().orElseThrow().scroll(), "the second group starts on the third row");
+        assertEquals(3, run.log().orElseThrow().scroll(), "the heading of the second step");
 
         model.update(Command.CLOSE_OVERLAY);
         run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
@@ -230,6 +239,98 @@ class ActionsTest {
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(popup(model).isEmpty());
         assertEquals(Section.ACTIONS, model.state().open().work().section());
+    }
+
+    private static RepoPopup.Run runPopup(AppModel model) {
+        return assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+    }
+
+    @Test
+    void theArrowsShowAndHideTheStepsOfAJob() {
+        AppModel model = onRun();
+        assertEquals(java.util.Set.of("test"), runPopup(model).unfolded(), "the failed job shows its steps");
+
+        model.update(Command.MOVE_UP);
+        assertEquals("lint", runPopup(model).selected().orElseThrow().name());
+        model.update(Command.UNFOLD);
+        assertEquals(6, runPopup(model).rows().size(), "both jobs show their steps");
+        model.update(Command.MOVE_DOWN);
+        assertEquals(OptionalInt.of(0), runPopup(model).step());
+
+        model.update(Command.FOLD);
+        assertEquals(java.util.Set.of("test"), runPopup(model).unfolded());
+        assertEquals(OptionalInt.empty(), runPopup(model).step(), "the cursor goes back to the job");
+        assertEquals("lint", runPopup(model).selected().orElseThrow().name());
+    }
+
+    @Test
+    void enterOnAStepOpensTheLogAtThatStep() {
+        AppModel model = onRun();
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
+        assertEquals(2, load.jobId());
+        assertEquals(jobs().get(1).steps(), load.steps(), "the steps read with the job are not read again");
+        model.onJobLog(load.requestId(), log());
+        assertEquals(0, runPopup(model).log().orElseThrow().scroll(), "the first step, not the job's first error");
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(OptionalInt.of(0), runPopup(model).step(), "Esc goes back to the step");
+        model.update(Command.MOVE_DOWN);
+        load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
+        model.onJobLog(load.requestId(), log());
+        assertTrue(runPopup(model).log().orElseThrow().scroll() > 3, "a failed step opens near its error");
+    }
+
+    @Test
+    void oOnAStepOpensItOnGitHub() {
+        AppModel model = onRun();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+
+        Effect.OpenUrl open = assertInstanceOf(Effect.OpenUrl.class, model.update(Command.OPEN_BROWSER));
+
+        assertEquals("https://github.com/octocat/gh-luna/actions/runs/103/job/2#step:2:1", open.url());
+    }
+
+    @Test
+    void aRefreshKeepsTheCursorOnItsStepWhenTheJobsMove() {
+        AppModel model = onRun();
+        model.update(Command.MOVE_DOWN);
+        Effect.Batch refresh = assertInstanceOf(Effect.Batch.class, model.update(Command.REFRESH));
+        Effect.LoadJobs load =
+                assertInstanceOf(Effect.LoadJobs.class, refresh.effects().getFirst());
+
+        model.onJobs(load.requestId(), List.of(jobs().get(1), jobs().get(0)));
+
+        assertEquals("test", runPopup(model).selected().orElseThrow().name());
+        assertEquals(OptionalInt.of(0), runPopup(model).step());
+        assertEquals(java.util.Set.of("test"), runPopup(model).unfolded());
+    }
+
+    @Test
+    void theLogOfARunningJobReadsItsStepsAgain() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        RunJob done = jobs().get(1);
+        RunJob running = new RunJob(
+                done.id(),
+                done.name(),
+                Check.Outcome.PENDING,
+                "in progress",
+                done.startedAt(),
+                Instant.EPOCH,
+                done.url(),
+                done.steps());
+        model.onJobs(load.requestId(), List.of(running));
+
+        Effect.LoadJobLog log = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
+
+        assertEquals(List.of(), log.steps());
+    }
+
+    @Test
+    void aSkippedStepSaysSoRatherThanZeroSeconds() {
+        assertEquals(Optional.empty(), jobs().get(1).steps().get(2).took());
     }
 
     @Test
@@ -451,7 +552,7 @@ class ActionsTest {
 
     @Test
     void theLogLosesItsTimestampsColoursAndCommands() {
-        List<LogText.Line> lines = LogText.parse(log().lines());
+        List<LogText.Line> lines = LogText.parse(new JobLog(log().lines(), 0, List.of()));
 
         assertEquals(new LogText.Line("▸ Run actions/checkout@v4", LogText.Kind.GROUP), lines.getFirst());
         assertEquals(new LogText.Line("with:", LogText.Kind.TEXT), lines.get(1));
@@ -477,6 +578,13 @@ class ActionsTest {
     @Test
     void actionsLog80x24() throws IOException {
         ScreensGoldenTest.assertGolden("actions-log-80x24.txt", onLog(), 80, 24);
+    }
+
+    @Test
+    void actionsLogSteps80x24() throws IOException {
+        AppModel model = onLog();
+        model.update(Command.HOME, 10, 80, 24);
+        ScreensGoldenTest.assertGolden("actions-log-steps-80x24.txt", model, 80, 24);
     }
 
     @Test

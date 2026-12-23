@@ -1,7 +1,11 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.JobLog;
+import io.github.jonesbusy.ghluna.github.RunJob;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.regex.Pattern;
 
 /**
@@ -14,7 +18,10 @@ public final class LogText {
 
     /** How a line is shown: the view picks a style for each kind. */
     public enum Kind {
-        /** The start of a group: in a job log, usually a step. */
+        /** The heading of a step, above its lines. */
+        STEP,
+        FAILED_STEP,
+        /** The start of a group: a step usually has several. */
         GROUP,
         ERROR,
         WARNING,
@@ -28,26 +35,51 @@ public final class LogText {
 
     public record Row(String text, Kind kind) {}
 
-    /** The rows, the row each group starts at, and the row each error is on. */
-    public record Layout(List<Row> rows, List<Integer> groupStarts, List<Integer> errors) {
+    /** The rows, the row each step and each group starts at, and the row each error is on. */
+    public record Layout(List<Row> rows, List<Integer> stepStarts, List<Integer> groupStarts, List<Integer> errors) {
 
         public Layout {
             rows = List.copyOf(rows);
+            stepStarts = List.copyOf(stepStarts);
             groupStarts = List.copyOf(groupStarts);
             errors = List.copyOf(errors);
         }
 
-        /** The first group below {@code row}, or {@code row} when there is none. */
-        public int nextGroup(int row) {
-            return groupStarts.stream().filter(start -> start > row).findFirst().orElse(row);
+        /** The first step below {@code row}, or {@code row} when there is none. */
+        public int nextStep(int row) {
+            return jumps().stream().filter(start -> start > row).findFirst().orElse(row);
         }
 
-        /** The last group above {@code row}, or the top when there is none. */
-        public int previousGroup(int row) {
-            return groupStarts.stream()
+        /** The last step above {@code row}, or the top when there is none. */
+        public int previousStep(int row) {
+            return jumps().stream()
                     .filter(start -> start < row)
                     .reduce((first, second) -> second)
                     .orElse(0);
+        }
+
+        /** The groups stand in for the steps of a job GitHub gave none for. */
+        private List<Integer> jumps() {
+            return stepStarts.isEmpty() ? groupStarts : stepStarts;
+        }
+
+        /** The step {@code row} belongs to, by its place in the job. */
+        public OptionalInt stepAt(int row) {
+            int step = -1;
+            while (step + 1 < stepStarts.size() && stepStarts.get(step + 1) <= row) {
+                step++;
+            }
+            return step < 0 ? OptionalInt.empty() : OptionalInt.of(step);
+        }
+
+        /** The first error of step {@code index}, if it has one. */
+        OptionalInt errorIn(int index) {
+            int start = stepStarts.get(index);
+            int end = index + 1 < stepStarts.size() ? stepStarts.get(index + 1) : rows.size();
+            return errors.stream()
+                    .mapToInt(Integer::intValue)
+                    .filter(row -> row >= start && row < end)
+                    .findFirst();
         }
     }
 
@@ -55,10 +87,20 @@ public final class LogText {
 
     private LogText() {}
 
-    /** The lines of a raw log, cleaned once when it arrives; {@code ##[endgroup]} lines are dropped. */
-    public static List<Line> parse(List<String> raw) {
-        List<Line> lines = new ArrayList<>(raw.size());
-        for (String original : raw) {
+    /**
+     * The lines of a raw log, cleaned once when it arrives, each step of the job under a heading;
+     * {@code ##[endgroup]} lines are dropped.
+     */
+    public static List<Line> parse(JobLog log) {
+        List<String> raw = log.lines();
+        int[] starts = LogSteps.starts(raw, log.steps(), log.dropped() > 0);
+        List<Line> lines = new ArrayList<>(raw.size() + starts.length);
+        int step = 0;
+        for (int index = 0; index < raw.size(); index++) {
+            while (step < starts.length && starts[step] == index) {
+                lines.add(heading(log.steps().get(step++)));
+            }
+            String original = raw.get(index);
             String text = TerminalText.withoutEscapes(
                             TIMESTAMP.matcher(original.replace("﻿", "")).replaceFirst(""))
                     .replace("\t", "    ");
@@ -67,7 +109,17 @@ public final class LogText {
             }
             lines.add(line(text));
         }
+        while (step < starts.length) {
+            lines.add(heading(log.steps().get(step++)));
+        }
         return lines;
+    }
+
+    private static Line heading(RunJob.Step step) {
+        return new Line(
+                "━━ " + AppView.checkSymbol(step.outcome()) + " " + TerminalText.withoutEscapes(step.name()) + " · "
+                        + step.took().map(AppView::took).orElse(step.state()),
+                step.outcome() == Check.Outcome.FAILING ? Kind.FAILED_STEP : Kind.STEP);
     }
 
     private static Line line(String text) {
@@ -111,13 +163,17 @@ public final class LogText {
     private static Layout laidOut(List<Line> lines, int width) {
         int room = Math.max(8, width);
         List<Row> rows = new ArrayList<>();
+        List<Integer> steps = new ArrayList<>();
         List<Integer> groups = new ArrayList<>();
         List<Integer> errors = new ArrayList<>();
         if (lines.isEmpty()) {
             rows.add(new Row("The log is empty.", Kind.COMMAND));
-            return new Layout(rows, groups, errors);
+            return new Layout(rows, steps, groups, errors);
         }
         for (Line line : lines) {
+            if (line.kind() == Kind.STEP || line.kind() == Kind.FAILED_STEP) {
+                steps.add(rows.size());
+            }
             if (line.kind() == Kind.GROUP) {
                 groups.add(rows.size());
             }
@@ -128,6 +184,6 @@ public final class LogText {
                 rows.add(new Row(part, line.kind()));
             }
         }
-        return new Layout(rows, groups, errors);
+        return new Layout(rows, steps, groups, errors);
     }
 }

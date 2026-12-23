@@ -2427,11 +2427,13 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * One workflow run: its jobs, the steps of the job under the cursor, and over them the log of a job once Enter
-     * opened it.
+     * One workflow run: its jobs, the steps of the unfolded ones, and over them the log of a job once Enter opened it.
      *
      * @param requestId id of the read of the jobs: an answer with another id is dropped
      * @param jobs empty while GitHub is asked
+     * @param cursor the job under the cursor
+     * @param step the step of that job under the cursor, by its place in the job; empty on the job itself
+     * @param unfolded the names of the jobs whose steps show: a new attempt gives the jobs other ids
      * @param log the log of a job, over the run until Esc closes it
      */
     record Run(
@@ -2440,58 +2442,150 @@ public sealed interface RepoPopup {
             Optional<List<RunJob>> jobs,
             Optional<String> failure,
             int cursor,
+            OptionalInt step,
+            Set<String> unfolded,
             Optional<LogView> log)
             implements RepoPopup {
 
         public Run {
             jobs = jobs.map(List::copyOf);
+            unfolded = Set.copyOf(unfolded);
         }
+
+        /** A row of the run: a job, or one of its steps. */
+        record Row(int job, OptionalInt step) {}
 
         static Run loading(long requestId, WorkflowRun run) {
-            return new Run(requestId, run, Optional.empty(), Optional.empty(), 0, Optional.empty());
+            return new Run(
+                    requestId,
+                    run,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    OptionalInt.empty(),
+                    Set.of(),
+                    Optional.empty());
         }
 
-        /** The jobs, the cursor on the first one that failed: the one to read first. */
+        /**
+         * The jobs, the cursor on the first one that failed: the one to read first. The jobs that failed or still run
+         * show their steps, as does the one under the cursor.
+         */
         Run withJobs(List<RunJob> value) {
-            int failing = 0;
+            Set<String> open = new HashSet<>();
+            int failing = -1;
             for (int index = 0; index < value.size(); index++) {
-                if (value.get(index).outcome() == Check.Outcome.FAILING) {
+                RunJob job = value.get(index);
+                if (job.outcome() == Check.Outcome.FAILING && failing < 0) {
                     failing = index;
-                    break;
+                }
+                if (job.outcome() == Check.Outcome.FAILING || job.outcome() == Check.Outcome.PENDING) {
+                    open.add(job.name());
                 }
             }
-            return new Run(requestId, run, Optional.of(value), Optional.empty(), failing, log);
+            int first = Math.max(0, failing);
+            if (!value.isEmpty()) {
+                open.add(value.get(first).name());
+            }
+            return new Run(requestId, run, Optional.of(value), Optional.empty(), first, OptionalInt.empty(), open, log);
         }
 
-        /** Jobs read again keep the cursor where it was. */
+        /** Jobs read again keep the cursor on its job and its step, and the same jobs unfolded. */
         Run withJobsKept(List<RunJob> value) {
-            return new Run(requestId, run, Optional.of(value), Optional.empty(), cursor, log);
+            String name = selected().map(RunJob::name).orElse("");
+            int kept = Math.min(cursor, Math.max(0, value.size() - 1));
+            if (!value.isEmpty() && !value.get(kept).name().equals(name)) {
+                for (int index = 0; index < value.size(); index++) {
+                    if (value.get(index).name().equals(name)) {
+                        kept = index;
+                        break;
+                    }
+                }
+            }
+            int steps = value.isEmpty() ? 0 : value.get(kept).steps().size();
+            OptionalInt keptStep = step.isPresent() && step.getAsInt() < steps ? step : OptionalInt.empty();
+            return new Run(requestId, run, Optional.of(value), Optional.empty(), kept, keptStep, unfolded, log);
         }
 
         Run withFailure(String message) {
-            return new Run(requestId, run, jobs, Optional.of(message), cursor, log);
+            return new Run(requestId, run, jobs, Optional.of(message), cursor, step, unfolded, log);
         }
 
         Run requesting(long id) {
-            return new Run(id, run, jobs, Optional.empty(), cursor, log);
+            return new Run(id, run, jobs, Optional.empty(), cursor, step, unfolded, log);
         }
 
         Run withRun(WorkflowRun value) {
-            return new Run(requestId, value, jobs, failure, cursor, log);
+            return new Run(requestId, value, jobs, failure, cursor, step, unfolded, log);
+        }
+
+        /** The jobs in order, each followed by its steps when it is unfolded. */
+        List<Row> rows() {
+            List<Row> rows = new ArrayList<>();
+            List<RunJob> list = jobs.orElse(List.of());
+            for (int job = 0; job < list.size(); job++) {
+                rows.add(new Row(job, OptionalInt.empty()));
+                if (unfolded.contains(list.get(job).name())) {
+                    for (int index = 0; index < list.get(job).steps().size(); index++) {
+                        rows.add(new Row(job, OptionalInt.of(index)));
+                    }
+                }
+            }
+            return rows;
         }
 
         Run moved(int delta) {
-            int last = Math.max(0, jobs.map(List::size).orElse(0) - 1);
-            return new Run(requestId, run, jobs, failure, Math.min(Math.max(cursor + delta, 0), last), log);
+            List<Row> rows = rows();
+            if (rows.isEmpty()) {
+                return this;
+            }
+            int at = Math.max(0, rows.indexOf(new Row(cursor, step)));
+            Row next = rows.get(Math.clamp((long) at + delta, 0, rows.size() - 1));
+            return new Run(requestId, run, jobs, failure, next.job(), next.step(), unfolded, log);
+        }
+
+        /** Shows the steps of the job under the cursor. */
+        Run unfold() {
+            return selected()
+                    .map(job -> {
+                        Set<String> open = new HashSet<>(unfolded);
+                        open.add(job.name());
+                        return new Run(requestId, run, jobs, failure, cursor, step, open, log);
+                    })
+                    .orElse(this);
+        }
+
+        /** Hides the steps of the job under the cursor, which goes back to the job. */
+        Run fold() {
+            return selected()
+                    .map(job -> {
+                        Set<String> open = new HashSet<>(unfolded);
+                        open.remove(job.name());
+                        return new Run(requestId, run, jobs, failure, cursor, OptionalInt.empty(), open, log);
+                    })
+                    .orElse(this);
         }
 
         Run withLog(Optional<LogView> value) {
-            return new Run(requestId, run, jobs, failure, cursor, value);
+            return new Run(requestId, run, jobs, failure, cursor, step, unfolded, value);
         }
 
+        /** The job under the cursor, or the job of the step under it. */
         Optional<RunJob> selected() {
             List<RunJob> list = jobs.orElse(List.of());
             return list.isEmpty() ? Optional.empty() : Optional.of(list.get(Math.min(cursor, list.size() - 1)));
+        }
+
+        /** Where GitHub shows the job under the cursor, at the step under it, or the run without jobs. */
+        String url() {
+            Optional<RunJob> job = selected();
+            if (job.isEmpty()) {
+                return run.url();
+            }
+            String url = job.get().url();
+            return step.isEmpty() || url.isBlank()
+                    ? url
+                    : url + "#step:" + job.get().steps().get(step.getAsInt()).number() + ":1";
         }
     }
 

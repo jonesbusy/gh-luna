@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+╭ ╭ test ────────────────────────────────────────────────────────────────────╮─╮
+│ │ 36 lines · 1 error · step 1 of 3: Set up job                             │ │
+│ │ ━━ ✓ Set up job · 2s                                                     │ │
+│ │ ▸ Run actions/checkout@v4                                                │ │
+│ │ with:                                                                    │ │
+│ │ ━━ ✗ Run ./mvnw verify · 2m 20s                                          │ │
+│ │ ▸ Run ./mvnw verify                                                      │ │
+│ │ $ /usr/bin/bash -e script.sh                                             │ │
+│ │ [INFO] Building module 1                                                 │ │
+│ │ [INFO] Building module 2                                                 │ │
+│ │ [INFO] Building module 3                                                 │ │
+│ │ [INFO] Building module 4                                                 │ │
+│ │ [INFO] Building module 5                                                 │ │
+│ │ [INFO] Building module 6                                                 │ │
+│ │ [INFO] Building module 7                                                 │ │
+│ │ [INFO] Building module 8                                                 │ │
+╰─│ [INFO] Building module 9                                                 │─╯
+╭ │ [INFO] Building module 10                                                │─╮
+│ │ [INFO] Building module 11                                                │ │
+│ │ [INFO] Building module 12                                                │ │
+│ │ ↑↓ scroll · ←→ step · o browser · esc back  lines 1–18 of 39             │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  ←→  step  pgup/dn  page  o  browser  esc  back  q  quit   ✓ 13:00

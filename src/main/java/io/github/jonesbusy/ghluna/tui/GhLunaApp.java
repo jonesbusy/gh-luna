@@ -2592,7 +2592,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadJobLog(AppModel.Effect.LoadJobLog load) {
         try {
-            JobLog log = actions.log(load.repo(), load.jobId());
+            JobLog log = actions.log(load.repo(), load.jobId(), load.steps());
             post(() -> model.onJobLog(load.requestId(), log));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);

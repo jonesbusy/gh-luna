@@ -337,10 +337,23 @@ class ActionsClientTest {
                 new Reply(302, "", Optional.of(endpoint() + "/blob/log.txt?sig=secret")));
         reply("GET /blob/log.txt?sig=secret", 200, "line 1\nline 2\nline 3\n");
 
-        JobLog log = client().log(REPO, 99);
+        reply("GET /repos/octocat/gh-luna/actions/jobs/99", 200, """
+                {"id": 99, "name": "test", "status": "completed", "conclusion": "success", "steps": [
+                  {"number": 1, "name": "Set up job", "status": "completed", "conclusion": "success",
+                   "started_at": "2026-12-12T12:55:00Z", "completed_at": "2026-12-12T12:55:02Z"}]}""");
+
+        JobLog log = client().log(REPO, 99, List.of());
 
         assertEquals(List.of("line 1", "line 2", "line 3"), log.lines());
         assertEquals(0, log.dropped());
+        assertEquals(
+                List.of("Set up job"),
+                log.steps().stream().map(RunJob.Step::name).toList());
+        requests.clear();
+        assertEquals(log, client().log(REPO, 99, log.steps()));
+        assertFalse(
+                requests.stream().anyMatch(request -> request.endsWith("/jobs/99")),
+                "steps already known are not read again");
         assertEquals(
                 Optional.of("Bearer fake-test-token"),
                 authorizations.get("/repos/octocat/gh-luna/actions/jobs/99/logs"));
@@ -372,14 +385,14 @@ class ActionsClientTest {
                 "GET /repos/octocat/gh-luna/actions/jobs/99/logs",
                 new Reply(302, "", Optional.of("http://example.invalid/log.txt")));
 
-        IOException failure = assertThrows(IOException.class, () -> client().log(REPO, 99));
+        IOException failure = assertThrows(IOException.class, () -> client().log(REPO, 99, List.of()));
 
         assertTrue(failure.getMessage().contains("no secure link"), failure.getMessage());
     }
 
     @Test
     void aMissingLogSaysWhy() {
-        IOException failure = assertThrows(IOException.class, () -> client().log(REPO, 99));
+        IOException failure = assertThrows(IOException.class, () -> client().log(REPO, 99, List.of()));
 
         assertTrue(failure.getMessage().contains("no log for this job"), failure.getMessage());
     }

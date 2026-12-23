@@ -337,9 +337,8 @@ public class ActionsClient {
                     text(step, "name"),
                     Check.Outcome.of(stepStatus, stepConclusion),
                     Check.stateWord(stepStatus, stepConclusion),
-                    "completed".equals(stepStatus)
-                            ? Check.between(instant(step, "started_at"), instant(step, "completed_at"))
-                            : Optional.empty()));
+                    instant(step, "started_at"),
+                    instant(step, "completed_at")));
         });
         return new RunJob(
                 node.path("id").asLong(),
@@ -355,10 +354,33 @@ public class ActionsClient {
     /**
      * Blocking. The log of one job, its last {@link #LOG_LINES} lines. GitHub keeps logs for a limited time and serves
      * them once the job has finished.
+     *
+     * @param steps the steps of the finished job when they are known; when empty, they are read beside the log, which
+     *     shows without them if they cannot be
      */
-    public JobLog log(RepoRef repo, long jobId) throws IOException {
+    public JobLog log(RepoRef repo, long jobId, List<RunJob.Step> steps) throws IOException {
+        if (!steps.isEmpty()) {
+            return download(repo, jobId, steps);
+        }
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<List<RunJob.Step>> read = pool.submit(() -> steps(repo, jobId));
+            JobLog log = download(repo, jobId, List.of());
+            try {
+                return new JobLog(log.lines(), log.dropped(), GitHubHttp.join(read));
+            } catch (IOException | RuntimeException unreadable) {
+                return log;
+            }
+        }
+    }
+
+    private List<RunJob.Step> steps(RepoRef repo, long jobId) throws IOException {
+        return job(http.send("GET", "/repos/" + repo.fullName() + "/actions/jobs/" + jobId, Optional.empty()))
+                .steps();
+    }
+
+    private JobLog download(RepoRef repo, long jobId, List<RunJob.Step> steps) throws IOException {
         return http.download("/repos/" + repo.fullName() + "/actions/jobs/" + jobId + "/logs", LOG_LINES)
-                .map(tail -> new JobLog(tail.lines(), tail.dropped()))
+                .map(tail -> new JobLog(tail.lines(), tail.dropped(), steps))
                 .orElseThrow(() -> new IOException(
                         "GitHub has no log for this job: it may still be running, or its log has expired"));
     }

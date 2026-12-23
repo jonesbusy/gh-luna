@@ -54,7 +54,7 @@ class TerminalTextTest {
     @Test
     void logsCommentsFilesAndDiffsAreCleanedWhenTheyAreLaidOut() {
         List<String> texts = new java.util.ArrayList<>();
-        LogText.parse(HOSTILE).forEach(line -> texts.add(line.text()));
+        LogText.parse(new JobLog(HOSTILE, 0, List.of())).forEach(line -> texts.add(line.text()));
         CommentText.layout(TEXT, 80).forEach(row -> texts.add(row.text()));
         CodeView.lines(TEXT, Optional.empty(), Theme.MONO).forEach(line -> texts.add(CodeView.text(line)));
         String patch = "@@ -1,4 +1,4 @@\n"
@@ -81,7 +81,7 @@ class TerminalTextTest {
     void aJobLogSendsNoControlToTheTerminal() {
         AppModel model = ActionsTest.onRun();
         Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
-        model.onJobLog(load.requestId(), new JobLog(HOSTILE, 0));
+        model.onJobLog(load.requestId(), new JobLog(HOSTILE, 0, List.of()));
         assertSafeOnScreen(model);
     }
 

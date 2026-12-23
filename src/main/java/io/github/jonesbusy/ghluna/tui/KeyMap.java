@@ -248,6 +248,17 @@ public final class KeyMap {
     }
 
     /** The log of a job: ← and → jump between its steps. */
+    /** A run: the jobs' keys, and the arrows that show or hide the steps of one. */
+    public static final List<Hint> RUN_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("←→", "steps"),
+            new Hint("enter", "log"),
+            new Hint("R", "re-run"),
+            new Hint("o", "browser"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> LOG_HINTS = List.of(
             new Hint("↑↓", "scroll"),
             new Hint("←→", "step"),

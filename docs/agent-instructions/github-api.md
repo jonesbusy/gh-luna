@@ -141,7 +141,8 @@
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.
 - GitHub Actions is read only, in `ActionsClient`: the workflows (`GET /repos/{repo}/actions/workflows`), the latest
   runs (`.../actions/runs`, or `.../actions/workflows/{id}/runs` for one workflow), the jobs of a run with their steps
-  (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`). The workflows and
+  (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`), with
+  its steps (`.../actions/jobs/{id}`) when the run did not give them, as from the checks popup. The workflows and
   the jobs are read whole, the pages after the first side by side (`GitHubHttp.every` with the list's field). One write runs a
   workflow by hand (`POST .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch
   form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. The other
