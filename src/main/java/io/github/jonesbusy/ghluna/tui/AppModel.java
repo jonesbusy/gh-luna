@@ -783,9 +783,14 @@ public final class AppModel {
 
         /**
          * Reads the files of {@code branch} on GitHub, or of the default branch when empty, for a repository that is not
-         * cloned: the tree through {@link #onRemoteTree}, then the README through {@link #onReadme}. Read-only.
+         * cloned: the tree through {@link #onRemoteTree}, the README through {@link #onReadme}. Read-only.
+         *
+         * @param known the commit of the tree on screen: it is not read again while the branch is still there
+         * @param blank whether no file is on screen yet, so the first ones show before the rest is read
          */
-        record LoadRemoteFiles(long requestId, RepoRef repo, Optional<String> branch) implements Effect {}
+        record LoadRemoteFiles(
+                long requestId, RepoRef repo, Optional<String> branch, Optional<String> known, boolean blank)
+                implements Effect {}
 
         /**
          * Reads who last changed each line of {@code path}: with {@code commit} on GitHub at that commit, otherwise with
@@ -6898,7 +6903,12 @@ public final class AppModel {
                                 .withFiles(FileTree.EMPTY)
                                 .withReadme(ReadmeTile.UNREAD);
         setOpen(state.open().withWork(next));
-        return new Effect.LoadRemoteFiles(id, state.open().repo(), branch);
+        return new Effect.LoadRemoteFiles(
+                id,
+                state.open().repo(),
+                branch,
+                next.remote().known(),
+                next.files().isEmpty());
     }
 
     /** The branch whose files the overview of a repository that is not cloned shows, once GitHub named it. */
@@ -7922,6 +7932,12 @@ public final class AppModel {
 
     // File finder and text search
 
+    /** Whether the overview lists only a part of the branch on GitHub, the rest still being read. */
+    private boolean readingRemoteFiles() {
+        OpenRepo open = state.open();
+        return open.path().isEmpty() && open.work().remote().extent() == ContentClient.Extent.READING;
+    }
+
     /** / on the overview: the tree's files, found by a typed name. */
     private Effect openFinder() {
         List<String> paths = state.open().work().files().paths();
@@ -7929,7 +7945,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         setOpen(state.open().withNote(Optional.empty()));
-        return setRepoPopup(Optional.of(RepoPopup.FindFile.of(paths)));
+        return setRepoPopup(Optional.of(RepoPopup.FindFile.of(paths, readingRemoteFiles())));
     }
 
     /**
@@ -8608,12 +8624,16 @@ public final class AppModel {
                 picker -> picker.withFailure("Cannot list the branches: " + message));
     }
 
-    /** The tree of the branch on GitHub, for a repository that is still not cloned. */
+    /** The tree of the branch on GitHub, or the part of it read so far, for a repository that is still not cloned. */
     public void onRemoteTree(long requestId, ContentClient.Tree tree) {
-        updateRemote(
-                requestId,
-                (work, remote) -> work.withRemote(remote.withTree(tree))
-                        .withFiles(work.files().withPaths(tree.paths())));
+        updateRemote(requestId, (work, remote) -> {
+            RepoWork next = work.withRemote(remote.withTree(tree))
+                    .withFiles(work.files().withPaths(tree.paths(), tree.folders()));
+            return work.popup().orElse(null) instanceof RepoPopup.FindFile find
+                    ? next.withPopup(Optional.of(
+                            find.withPaths(next.files().paths(), tree.extent() == ContentClient.Extent.READING)))
+                    : next;
+        });
     }
 
     public void onRemoteTreeFailure(long requestId, String message) {
@@ -11778,7 +11798,9 @@ public final class AppModel {
             List<String> all = new ArrayList<>(paths);
             state.open().git().ifPresent(git -> all.addAll(git.deleted()));
             RepoWork work = state.open().work();
-            setOpen(state.open().withWork(work.withFiles(work.files().withPaths(all))));
+            setOpen(state.open()
+                    .withWork(work.withFiles(work.files().withPaths(all))
+                            .withRemote(work.remote().replaced())));
         }
     }
 

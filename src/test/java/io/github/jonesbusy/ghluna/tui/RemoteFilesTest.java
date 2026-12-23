@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
@@ -208,6 +209,101 @@ class RemoteFilesTest {
                         .files()
                         .selected()
                         .map(row -> row.node().path()));
+    }
+
+    private static final ContentClient.Tree ROOT = new ContentClient.Tree(
+            COMMIT, List.of("README.md", "pom.xml"), List.of(".github", "src"), ContentClient.Extent.READING);
+
+    private static Effect.LoadRemoteFiles reload(AppModel model) {
+        return flat(model.update(Command.REFRESH)).stream()
+                .filter(Effect.LoadRemoteFiles.class::isInstance)
+                .map(Effect.LoadRemoteFiles.class::cast)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void theRootShowsFirstAndAFolderOpenedMeanwhileFillsWhenTheRestComes() {
+        AppModel model = notCloned();
+        long id = remote(model).requestId();
+        model.onRemoteTree(id, ROOT);
+        moveTo(model, "src");
+        model.update(Command.OPEN);
+
+        model.onRemoteTree(id, TREE);
+
+        assertEquals(
+                List.of(".github", "src", "src/main", "src/test", "README.md", "pom.xml"),
+                model.state().open().work().files().rows().stream()
+                        .map(row -> row.node().path())
+                        .toList());
+        assertEquals(
+                Optional.of("src"),
+                model.state()
+                        .open()
+                        .work()
+                        .files()
+                        .selected()
+                        .map(row -> row.node().path()));
+    }
+
+    @Test
+    void theFinderOpenWhileTheFilesAreReadFindsTheOnesThatCome() {
+        AppModel model = notCloned();
+        long id = remote(model).requestId();
+        model.onRemoteTree(id, ROOT);
+        model.update(Command.START_FILTER);
+        "App".codePoints().forEach(letter -> model.update(new Action.Type(letter)));
+        RepoPopup.FindFile find = (RepoPopup.FindFile) model.state().repoPopup().orElseThrow();
+        assertTrue(find.reading());
+        assertTrue(find.selected().isEmpty());
+
+        model.onRemoteTree(id, TREE);
+
+        find = (RepoPopup.FindFile) model.state().repoPopup().orElseThrow();
+        assertFalse(find.reading());
+        assertEquals("App", find.filter());
+        assertEquals("src/main/java/App.java", find.selected().orElseThrow().path());
+    }
+
+    @Test
+    void aReloadNamesTheCommitOnScreenOnceItsTreeIsWhole() {
+        AppModel model = notCloned();
+        model.onRemoteTree(remote(model).requestId(), ROOT);
+        Effect.LoadRemoteFiles early = reload(model);
+        assertEquals(Optional.empty(), early.known());
+        assertFalse(early.blank());
+
+        model.onRemoteTree(early.requestId(), TREE);
+
+        // The first reload is still reading the lists
+        model.onRepoDone(model.state().open().requestId());
+        model.onWorkDone(model.state().open().requestId());
+        assertEquals(Optional.of(COMMIT), reload(model).known());
+    }
+
+    @Test
+    void filesReplacedByAClonesAreReadAgain() {
+        AppModel model = withFiles();
+
+        assertEquals(Optional.of(COMMIT), remote(model).known());
+        model.onOperationDone(new OperationResult(
+                model.state().open().actionId(),
+                RepoOperation.CLONE,
+                true,
+                "Cloned",
+                Optional.of(CloneFixtures.ROOT.resolve("gh-luna"))));
+        model.onFiles(model.state().open().requestId(), List.of("local.txt"));
+        assertEquals(Optional.empty(), remote(model).known(), "the tree on screen is the clone's");
+    }
+
+    @Test
+    void overviewReadingMore120x24() throws IOException {
+        AppModel model = notCloned();
+        long id = remote(model).requestId();
+        model.onRemoteTree(id, ROOT);
+        model.onReadme(id, Optional.of(README));
+        ScreensGoldenTest.assertGolden("overview-github-files-reading-120x24.txt", model, 120, 24);
     }
 
     @Test

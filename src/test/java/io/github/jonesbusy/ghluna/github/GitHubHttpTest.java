@@ -1,11 +1,13 @@
 package io.github.jonesbusy.ghluna.github;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -16,6 +18,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,6 +88,75 @@ class GitHubHttpTest {
 
     private List<Integer> newest(int maxPages) throws IOException {
         return numbers(http().newest("/list", 2, maxPages));
+    }
+
+    /** Answers every request with {@code body}, packed with gzip when {@code encoding} says so. */
+    private AtomicReference<String> answering(int status, String encoding, String body) {
+        AtomicReference<String> asked = new AtomicReference<>();
+        server.createContext("/one", exchange -> {
+            asked.set(exchange.getRequestHeaders().getFirst("Accept-Encoding"));
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            if (!encoding.isEmpty()) {
+                exchange.getResponseHeaders().add("Content-Encoding", encoding);
+                if (bytes.length > 0) {
+                    ByteArrayOutputStream packed = new ByteArrayOutputStream();
+                    try (OutputStream gzip = new GZIPOutputStream(packed)) {
+                        gzip.write(bytes);
+                    }
+                    bytes = packed.toByteArray();
+                }
+            }
+            exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        return asked;
+    }
+
+    @Test
+    void aCompressedAnswerIsAskedAndUnpacked() throws IOException {
+        AtomicReference<String> asked = answering(200, "gzip", "{\"name\":\"é\"}");
+
+        assertEquals(
+                "é", http().send("GET", "/one", Optional.empty()).path("name").asText());
+        assertEquals("gzip", asked.get());
+    }
+
+    @Test
+    void anAnswerThatIsNotCompressedIsReadAsItIs() throws IOException {
+        answering(200, "", "{\"name\":\"é\"}");
+
+        assertEquals(
+                "é", http().send("GET", "/one", Optional.empty()).path("name").asText());
+    }
+
+    @Test
+    void theReasonOfACompressedErrorIsKept() {
+        answering(403, "gzip", "{\"message\":\"API rate limit exceeded\"}");
+
+        IOException refused = assertThrows(IOException.class, () -> http().send("GET", "/one", Optional.empty()));
+        assertEquals("API rate limit exceeded", refused.getMessage());
+    }
+
+    @Test
+    void anAnswerWithoutABodyMayStillNameACompression() throws IOException {
+        answering(304, "gzip", "");
+
+        assertEquals("", http().get("/one").body());
+    }
+
+    @Test
+    void aBrokenCompressedAnswerIsAnError() {
+        server.createContext("/broken", exchange -> {
+            exchange.getResponseHeaders().add("Content-Encoding", "gzip");
+            exchange.sendResponseHeaders(200, 3);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(new byte[] {1, 2, 3});
+            }
+        });
+
+        assertThrows(IOException.class, () -> http().get("/broken"));
     }
 
     @Test

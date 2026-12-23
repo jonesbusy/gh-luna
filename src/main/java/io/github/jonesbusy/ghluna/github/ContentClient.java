@@ -15,8 +15,14 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 
 /**
@@ -38,27 +44,161 @@ public class ContentClient {
     }
 
     /**
+     * Folders read one by one at most, to complete a tree GitHub cut short: a repository may hold thousands, and
+     * GitHub allows 5,000 requests an hour.
+     */
+    static final int FOLDER_CALLS = 100;
+
+    /** How much of the branch a {@link Tree} holds. */
+    public enum Extent {
+        /** The rest is being read: another tree follows. */
+        READING,
+        WHOLE,
+        /** GitHub cut the tree short, and it takes more than {@link #FOLDER_CALLS} calls to complete it. */
+        CUT,
+        /** A call failed on the way: another read may give the rest. */
+        UNFINISHED;
+
+        /** Whether reading the same commit again would give nothing more. */
+        public boolean settled() {
+            return this == WHOLE || this == CUT;
+        }
+    }
+
+    /**
      * The files of a branch at one commit.
      *
      * @param commit the sha the files were read at, so that a file opened later is the one listed
      * @param paths the path of each file, folders between names with {@code /}
-     * @param truncated whether GitHub left files out: it stops past 100,000 entries or 7 MB
+     * @param folders folders to show although their files may not be known yet
      */
-    public record Tree(String commit, List<String> paths, boolean truncated) {
+    public record Tree(String commit, List<String> paths, List<String> folders, Extent extent) {
 
         public Tree {
             paths = List.copyOf(paths);
+            folders = List.copyOf(folders);
+        }
+
+        public Tree(String commit, List<String> paths, boolean truncated) {
+            this(commit, paths, List.of(), truncated ? Extent.CUT : Extent.WHOLE);
+        }
+
+        private Tree unfinished() {
+            return new Tree(commit, paths, folders, Extent.UNFINISHED);
         }
     }
+
+    /** What {@link #read} finds, as it comes, from several threads. */
+    public interface Answers {
+
+        /** The tree so far. One whose extent is {@link Extent#READING} is followed by a fuller one. */
+        void tree(Tree tree);
+
+        void treeFailure(Exception failure);
+
+        /** The README of the commit of the last tree given, or empty when there is none. */
+        void readme(Optional<Readme> readme);
+
+        void readmeFailure(Exception failure);
+    }
+
+    private record Head(String commit, String tree) {}
+
+    private record Folder(String path, String sha) {}
+
+    /** The files and folders of one tree answer, their paths from the root of the repository. */
+    private record Listing(List<String> files, List<Folder> folders, boolean truncated) {}
 
     /** The README GitHub shows on the repository's page: its path and its Markdown. */
     public record Readme(String path, String text) {}
 
     /**
-     * Blocking. The files of {@code ref}, a branch or a tag, or of the default branch when empty. The ref is first read
-     * as a commit, since GitHub's tree call takes a sha, and a name with a {@code /} in it is safest as a query.
+     * Blocking. The files of {@code ref}, a branch or a tag, or of the default branch when empty, and the README beside
+     * them.
+     *
+     * @param known the commit of the tree already on screen: when it is still the last one, only the README is read
+     * @param blank whether no file is on screen yet: the root then comes first, and a tree cut short before it is
+     *     completed. Otherwise only the last tree is given, so that the one on screen never shrinks
      */
-    public Tree tree(RepoRef repo, Optional<String> ref) throws IOException {
+    public void read(RepoRef repo, Optional<String> ref, Optional<String> known, boolean blank, Answers answers) {
+        Head head;
+        try {
+            head = head(repo, ref);
+        } catch (IOException | RuntimeException failure) {
+            answers.treeFailure(failure);
+            return;
+        }
+        try (ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Optional<Readme>> readme = calls.submit(() -> readme(repo, head.commit()));
+            if (known.filter(head.commit()::equals).isPresent()) {
+                giveReadme(readme, answers);
+                return;
+            }
+            Future<Listing> all = calls.submit(() -> listing(repo, new Folder("", head.tree()), true));
+            Optional<Tree> root = blank ? root(repo, head) : Optional.empty();
+            root.ifPresent(tree -> {
+                answers.tree(tree);
+                // After the root, which names the commit the README opens at
+                calls.submit(() -> giveReadme(readme, answers));
+            });
+            giveTree(repo, head, all, root, blank, answers);
+            if (root.isEmpty()) {
+                giveReadme(readme, answers);
+            }
+        }
+    }
+
+    /** The files and folders at the root, or empty when they could not be read: the whole tree says why. */
+    private Optional<Tree> root(RepoRef repo, Head head) {
+        try {
+            Listing listing = listing(repo, new Folder("", head.tree()), false);
+            List<String> folders = listing.folders().stream().map(Folder::path).toList();
+            return Optional.of(new Tree(head.commit(), listing.files(), folders, Extent.READING));
+        } catch (IOException | RuntimeException failure) {
+            return Optional.empty();
+        }
+    }
+
+    private void giveTree(
+            RepoRef repo, Head head, Future<Listing> all, Optional<Tree> root, boolean blank, Answers answers) {
+        Listing listing;
+        try {
+            listing = GitHubHttp.join(all);
+        } catch (IOException | RuntimeException failure) {
+            root.ifPresentOrElse(tree -> answers.tree(tree.unfinished()), () -> answers.treeFailure(failure));
+            return;
+        }
+        if (!listing.truncated()) {
+            answers.tree(new Tree(head.commit(), listing.files(), false));
+            return;
+        }
+        List<String> folders = root.map(Tree::folders).orElse(List.of());
+        Tree cut = new Tree(head.commit(), listing.files(), folders, Extent.READING);
+        if (blank) {
+            answers.tree(cut);
+        }
+        Tree last;
+        try {
+            last = completed(repo, head, listing.files());
+        } catch (IOException | RuntimeException failure) {
+            last = cut.unfinished();
+        }
+        answers.tree(last);
+    }
+
+    private static void giveReadme(Future<Optional<Readme>> readme, Answers answers) {
+        Optional<Readme> found;
+        try {
+            found = GitHubHttp.join(readme);
+        } catch (IOException | RuntimeException failure) {
+            answers.readmeFailure(failure);
+            return;
+        }
+        answers.readme(found);
+    }
+
+    /** The ref is read as a commit: GitHub's tree call takes a sha, and a name with a {@code /} is safest as a query. */
+    private Head head(RepoRef repo, Optional<String> ref) throws IOException {
         String path = "/repos/" + repo.fullName() + "/commits?per_page=1"
                 + ref.map(name -> "&sha=" + URLEncoder.encode(name, StandardCharsets.UTF_8))
                         .orElse("");
@@ -72,21 +212,96 @@ public class ContentClient {
         if (!response.ok()) {
             throw GitHubHttp.failure(response, path);
         }
-        JsonNode head = response.json().path(0);
-        String commit = text(head, "sha");
-        String tree = text(head.path("commit").path("tree"), "sha");
+        JsonNode last = response.json().path(0);
+        String commit = text(last, "sha");
+        String tree = text(last.path("commit").path("tree"), "sha");
         if (commit.isEmpty() || tree.isEmpty()) {
             throw new IOException("GitHub gave no commit for " + ref.orElse("the default branch"));
         }
-        JsonNode answer =
-                http.send("GET", "/repos/" + repo.fullName() + "/git/trees/" + tree + "?recursive=1", Optional.empty());
-        List<String> paths = new ArrayList<>();
+        return new Head(commit, tree);
+    }
+
+    /** One tree call: what {@code folder} holds itself, or with everything under it when {@code recursive}. */
+    private Listing listing(RepoRef repo, Folder folder, boolean recursive) throws IOException {
+        JsonNode answer = http.send(
+                "GET",
+                "/repos/" + repo.fullName() + "/git/trees/" + folder.sha() + (recursive ? "?recursive=1" : ""),
+                Optional.empty());
+        String prefix = folder.path().isEmpty() ? "" : folder.path() + "/";
+        List<String> files = new ArrayList<>();
+        List<Folder> folders = new ArrayList<>();
         answer.path("tree").forEach(entry -> {
-            if ("blob".equals(text(entry, "type")) && !text(entry, "path").isEmpty()) {
-                paths.add(text(entry, "path"));
+            String path = text(entry, "path");
+            if (path.isEmpty()) {
+                return;
+            }
+            switch (text(entry, "type")) {
+                case "blob" -> files.add(prefix + path);
+                case "tree" -> folders.add(new Folder(prefix + path, text(entry, "sha")));
+                default -> {
+                    // A submodule: nothing to show
+                }
             }
         });
-        return new Tree(commit, paths, answer.path("truncated").asBoolean(false));
+        return new Listing(files, folders, answer.path("truncated").asBoolean(false));
+    }
+
+    /**
+     * The tree GitHub cut short to {@code known}, completed folder by folder: the top-level ones side by side, then
+     * those under a folder that is cut short in turn, as long as {@link #FOLDER_CALLS} allows a whole level. GitHub does
+     * not document which entries it leaves out, so no folder is taken as complete.
+     */
+    private Tree completed(RepoRef repo, Head head, List<String> known) throws IOException {
+        Set<String> files = new LinkedHashSet<>(known);
+        List<Folder> cut = List.of(new Folder("", head.tree()));
+        int calls = FOLDER_CALLS;
+        while (!cut.isEmpty()) {
+            if (cut.size() > calls) {
+                return new Tree(head.commit(), List.copyOf(files), true);
+            }
+            calls -= cut.size();
+            List<Folder> level = new ArrayList<>();
+            boolean missing = false;
+            for (Listing listing : listings(repo, cut, false)) {
+                files.addAll(listing.files());
+                level.addAll(listing.folders());
+                missing |= listing.truncated();
+            }
+            if (missing || level.size() > calls) {
+                return new Tree(head.commit(), List.copyOf(files), true);
+            }
+            calls -= level.size();
+            List<Listing> read = listings(repo, level, true);
+            cut = new ArrayList<>();
+            for (int index = 0; index < read.size(); index++) {
+                files.addAll(read.get(index).files());
+                if (read.get(index).truncated()) {
+                    cut.add(level.get(index));
+                }
+            }
+        }
+        return new Tree(head.commit(), List.copyOf(files), false);
+    }
+
+    /** The listing of each folder, in order, read side by side. */
+    private List<Listing> listings(RepoRef repo, List<Folder> folders, boolean recursive) throws IOException {
+        Semaphore slots = new Semaphore(GitHubHttp.MAX_CONCURRENT);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Listing>> asked = folders.stream()
+                    .map(folder -> pool.submit(() -> GitHubHttp.limited(slots, () -> listing(repo, folder, recursive))))
+                    .toList();
+            List<Listing> read = new ArrayList<>();
+            try {
+                for (Future<Listing> one : asked) {
+                    read.add(GitHubHttp.join(one));
+                }
+            } catch (IOException | RuntimeException failure) {
+                // A refusal, such as a rate limit, would only be repeated by the calls still waiting
+                pool.shutdownNow();
+                throw failure;
+            }
+            return read;
+        }
     }
 
     /**
@@ -115,7 +330,7 @@ public class ContentClient {
     }
 
     /** Blocking. The README of the repository at {@code commit}, or empty when it has none. */
-    public Optional<Readme> readme(RepoRef repo, String commit) throws IOException {
+    private Optional<Readme> readme(RepoRef repo, String commit) throws IOException {
         String url = "/repos/" + repo.fullName() + "/readme?ref=" + commit;
         GitHubHttp.Response response = get(url);
         if (response.status() == 404) {

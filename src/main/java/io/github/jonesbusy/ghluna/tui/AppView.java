@@ -42,6 +42,7 @@ import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
+import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FeedSource;
@@ -1207,7 +1208,7 @@ public final class AppView {
             tree = tile(
                     "Files", "0 · " + branch, false, lines(List.of(line("No files on this branch.", theme.label()))));
         } else {
-            String note = files.rows().size() + " · " + branch + (remote.truncated() ? " · cut short by GitHub" : "");
+            String note = files.rows().size() + " · " + branch + extentNote(remote.extent());
             tree = fileTile(files, Optional.empty(), columns - TILE_COLUMNS, room, note, !readmeFocused(open, width));
         }
         if (!wide) {
@@ -1228,6 +1229,15 @@ public final class AppView {
                                         readmeFocused(open, width))
                                 .fill())
                 .fill();
+    }
+
+    private static String extentNote(ContentClient.Extent extent) {
+        return switch (extent) {
+            case READING -> " · reading more";
+            case WHOLE -> "";
+            case CUT -> " · cut short by GitHub";
+            case UNFINISHED -> " · incomplete, r retries";
+        };
     }
 
     /**
@@ -8184,7 +8194,7 @@ public final class AppView {
         rows.add(lineElement(Line.from(
                 Span.styled(" file  ", theme.label()),
                 Span.styled(find.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()),
-                Span.styled("  " + count, theme.label()))));
+                Span.styled("  " + count + (find.reading() ? " · reading more" : ""), theme.label()))));
         int visible = Math.max(1, readerRows(height) - 2);
         if (found.matches().isEmpty()) {
             rows.add(lineElement(line(" No file matches.", theme.label())));

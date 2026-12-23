@@ -1647,25 +1647,32 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** The tree first, so the files show at once, then the README of the same commit. */
     private void loadRemoteFiles(AppModel.Effect.LoadRemoteFiles load) {
-        ContentClient.Tree tree;
-        try {
-            tree = contents.tree(load.repo(), load.branch());
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onRemoteTreeFailure(load.requestId(), message));
-            return;
-        }
-        post(() -> model.onRemoteTree(load.requestId(), tree));
-        try {
-            Optional<ContentClient.Readme> readme = contents.readme(load.repo(), tree.commit());
-            post(() -> model.onReadme(load.requestId(), readme));
-            readme.ifPresent(found -> readBadges(load.requestId(), found));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReadmeFailure(load.requestId(), message));
-        }
+        long id = load.requestId();
+        contents.read(load.repo(), load.branch(), load.known(), load.blank(), new ContentClient.Answers() {
+            @Override
+            public void tree(ContentClient.Tree tree) {
+                post(() -> model.onRemoteTree(id, tree));
+            }
+
+            @Override
+            public void treeFailure(Exception failure) {
+                String message = messageOf(failure);
+                post(() -> model.onRemoteTreeFailure(id, message));
+            }
+
+            @Override
+            public void readme(Optional<ContentClient.Readme> readme) {
+                post(() -> model.onReadme(id, readme));
+                readme.ifPresent(found -> readBadges(id, found));
+            }
+
+            @Override
+            public void readmeFailure(Exception failure) {
+                String message = messageOf(failure);
+                post(() -> model.onReadmeFailure(id, message));
+            }
+        });
     }
 
     /** From GitHub for a file read there, from git for a clone's file. */
