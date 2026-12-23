@@ -45,6 +45,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.Reviewers;
@@ -81,6 +82,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -2942,10 +2944,13 @@ public final class AppModel {
                         .orElseThrow()
                         .withResolution(Optional.empty())
                         .rereading(id)));
-        return new Effect.LoadReviewThreads(
-                id,
-                state.open().repo(),
-                state.open().work().pull().orElseThrow().number());
+        // An unresolved thread can block the merge: the head says whether one still does
+        return new Effect.Batch(List.of(
+                loadPull(EnumSet.of(PullScreen.Part.HEAD)),
+                new Effect.LoadReviewThreads(
+                        id,
+                        state.open().repo(),
+                        state.open().work().pull().orElseThrow().number())));
     }
 
     /** GitHub refused: the confirmation says why, until Esc. */
@@ -3181,6 +3186,8 @@ public final class AppModel {
                     diff -> diff.withThreads(diff.threads().orElseThrow().rereading(id)));
             effects.add(new Effect.LoadReviewThreads(id, repo, pull.number()));
         }
+        // The lists show the review decision
+        effects.add(loadWork());
         return new Effect.Batch(effects);
     }
 
@@ -3524,10 +3531,10 @@ public final class AppModel {
 
     /**
      * The conversation behind the diff after a review comment changed: GitHub lists the comment there, under a review
-     * of its own.
+     * of its own. A new thread can block the merge, which the head says.
      */
     private Effect reviewChanged() {
-        return loadPull(EnumSet.of(PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS));
+        return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS));
     }
 
     /** GitHub refused the review comment: the composer stays, with the reason, so nothing typed is lost. */
@@ -5007,7 +5014,24 @@ public final class AppModel {
     public void onPulls(long requestId, Items items) {
         if (isCurrentLists(requestId)) {
             setOpen(state.open().withWork(state.open().work().withPulls(items, now())));
+            showDecisions(items);
         }
+    }
+
+    /** The dashboard rows take the review decisions a fresh list has: an approval here changes them there. */
+    private void showDecisions(Items items) {
+        if (!(items instanceof Items.Ready ready)) {
+            return;
+        }
+        Map<Integer, WorkItem> decided = new HashMap<>();
+        ready.items().stream()
+                .filter(item -> item.review() != ReviewDecision.UNKNOWN)
+                .forEach(item -> decided.put(item.number(), item));
+        RepoRef repo = state.open().repo();
+        setDashboard(state.dashboard().withRelabelled(item -> {
+            WorkItem read = item.repo().equals(repo) ? decided.get(item.number()) : null;
+            return read == null || read.review() == item.review() ? item : item.withReview(read.review());
+        }));
     }
 
     public void onIssues(long requestId, Items items) {
@@ -6185,12 +6209,28 @@ public final class AppModel {
     public Effect onBulkDone(BulkResult result, List<String> labels) {
         // Matched by id, not by the screen: the user may have left the screen the change was started from
         if (runs(state.dashboard().bulk(), result)) {
-            return onDashboardBulkDone(result, labels);
+            return withOpenItem(onDashboardBulkDone(result, labels), result);
         }
         if (state.open() != null && runs(state.open().work().bulk(), result)) {
-            return onRepoBulkDone(result, labels);
+            return withOpenItem(onRepoBulkDone(result, labels), result);
         }
         return Effect.NONE;
+    }
+
+    /** An item opened while the change ran on it was maybe read before its turn came: it is read again. */
+    private Effect withOpenItem(Effect effect, BulkResult result) {
+        if (state.open() == null) {
+            return effect;
+        }
+        RepoRef repo = state.open().repo();
+        Optional<Integer> number = state.open().work().detail().map(DetailScreen::number);
+        if (number.filter(open -> result.succeeded(repo, open)).isEmpty()) {
+            return effect;
+        }
+        Effect read = state.open().work().pull().isPresent()
+                ? loadPull(PullScreen.Part.all())
+                : loadIssue(IssueScreen.Part.all());
+        return effect.equals(Effect.NONE) ? read : new Effect.Batch(List.of(effect, read));
     }
 
     /** Gives each item the label change succeeded on the labels it now has on GitHub. */
@@ -6311,27 +6351,42 @@ public final class AppModel {
                 && result.operation() != PullOperation.WITHDRAW_REVIEW
                 && result.operation() != PullOperation.REOPEN
                 && !result.operation().pins()) {
-            // A closed or merged item leaves the open lists now; a list that shows closed items keeps it in its
-            // place with its new state, rather than dropping it until the reload brings it back
             Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
             WorkItem.State closed =
                     result.operation() == PullOperation.MERGE || result.operation() == PullOperation.ADMIN_MERGE
                             ? WorkItem.State.MERGED
                             : WorkItem.State.CLOSED;
-            UnaryOperator<WorkItem> shut = item -> kept.test(item) ? item : item.withState(closed);
             Dashboard.Bulk retainedBulk = bulk.retaining(kept);
-            setOpen(open.withWork(work.withPanes(
-                            work.closedPulls()
-                                    ? work.pulls().mapped(shut, now())
-                                    : work.pulls().filtered(kept, now()),
-                            work.closedIssues()
-                                    ? work.issues().mapped(shut, now())
-                                    : work.issues().filtered(kept, now()))
-                    .withBulk(retainedBulk.finished(note))));
+            setOpen(open.withWork(shutIn(work, kept, closed).withBulk(retainedBulk.finished(note))));
         } else {
             setOpen(open.withWork(work.withBulk(bulk.finished(note))));
         }
         return loadWork();
+    }
+
+    /**
+     * A closed or merged item leaves the open lists, and what GitHub's search found, now; a list that shows closed items
+     * keeps it in its place with its new state, rather than dropping it until the reload brings it back.
+     */
+    private RepoWork shutIn(RepoWork work, Predicate<WorkItem> kept, WorkItem.State closed) {
+        UnaryOperator<WorkItem> shut = item -> kept.test(item) ? item : item.withState(closed);
+        return work.withPanes(
+                work.closedPulls()
+                        ? work.pulls().mapped(shut, now())
+                        : work.pulls().filtered(kept, now()),
+                work.closedIssues()
+                        ? work.issues().mapped(shut, now())
+                        : work.issues().filtered(kept, now()));
+    }
+
+    /** The lists after the item on screen was closed or merged from it. */
+    private void shutInLists(int number, PullOperation operation) {
+        WorkItem.State closed = operation == PullOperation.MERGE || operation == PullOperation.ADMIN_MERGE
+                ? WorkItem.State.MERGED
+                : WorkItem.State.CLOSED;
+        OpenRepo open = state.open();
+        setOpen(open.withWork(shutIn(
+                open.work(), item -> item.number() != number || !item.repo().equals(open.repo()), closed)));
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
@@ -6347,7 +6402,7 @@ public final class AppModel {
      * The dashboard once a change succeeded on some of its items. GitHub's search takes a while to see a change, and a
      * search read now would bring the old rows back, so the tiles change here instead.
      */
-    private static Dashboard changedOnDashboard(
+    private Dashboard changedOnDashboard(
             Dashboard dashboard, BulkResult result, List<String> labels, Optional<String> login) {
         if (result.operation() == PullOperation.RELABEL) {
             return dashboard.withRelabelled(relabelled(result, labels));
@@ -6389,15 +6444,16 @@ public final class AppModel {
      * tile and back on a withdrawn approval, and a merged or closed one leaves the dashboard. A withdrawn change request
      * asks for no review and moves nothing: callers leave it out.
      */
-    private static Dashboard changedOnDashboard(
-            Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
+    private Dashboard changedOnDashboard(Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
         Predicate<WorkItem> same =
                 item -> item.number() == number && item.repo().equals(repo);
         if (leavesTheLists(operation)) {
             return dashboard.withoutItems(same);
         }
-        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
-                .flatMap(group -> dashboard.allRows(group).stream())
+        // An item no tile shows yet joins with its row of the repository's lists
+        Optional<WorkItem> item = Stream.concat(
+                        Arrays.stream(Dashboard.Group.values()).flatMap(group -> dashboard.allRows(group).stream()),
+                        listedRows().filter(row -> row.state() == WorkItem.State.OPEN))
                 .filter(same)
                 .findFirst();
         if (item.isEmpty()) {
@@ -6408,6 +6464,15 @@ public final class AppModel {
             case APPROVE, WITHDRAW_REVIEW -> dashboard.withReviewed(item.get(), operation == PullOperation.APPROVE);
             default -> dashboard;
         };
+    }
+
+    /** The pull requests and issues the open repository lists. */
+    private Stream<WorkItem> listedRows() {
+        return state.open() == null
+                ? Stream.empty()
+                : Stream.concat(
+                        state.open().work().pulls().allRows().stream(),
+                        state.open().work().issues().allRows().stream());
     }
 
     private static boolean isAssignment(PullOperation operation) {
@@ -11172,16 +11237,89 @@ public final class AppModel {
                 .flatMap(PullScreen::head)
                 .filter(shown -> shown == head)
                 .isPresent()) {
+            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
+                if (old.state() == WorkItem.State.CLOSED && head.state() == WorkItem.State.OPEN) {
+                    reopenedOnDashboard(shownItem(head), head.reviewRequests());
+                }
+                movedOnDashboard(head.number(), old.assignees(), head.assignees());
+                askedOnDashboard(head.number(), old.reviewRequests(), head.reviewRequests());
+            });
             showOnDashboard(
                     head.number(),
                     item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors())
                             .withAssignees(head.assignees()));
-            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
-                movedOnDashboard(head.number(), old.assignees(), head.assignees());
-                askedOnDashboard(head.number(), old.reviewRequests(), head.reviewRequests());
-            });
         }
         return askMentions();
+    }
+
+    /**
+     * A reopened item goes back to the tiles its close took it off, as GitHub's search will list it: the user's own pull
+     * requests, those assigned to the user, and those waiting for the user's review.
+     */
+    private void reopenedOnDashboard(WorkItem item, List<String> reviewRequests) {
+        state.picker().login().ifPresent(login -> {
+            Dashboard dashboard = state.dashboard();
+            if (item.kind() == WorkItem.Kind.PULL_REQUEST && login.equalsIgnoreCase(item.author())) {
+                dashboard = dashboard.withOpened(item);
+            }
+            if (item.assigned(login)) {
+                dashboard = dashboard.withAssigned(item, true);
+            }
+            if (reviewRequests.stream().anyMatch(login::equalsIgnoreCase)) {
+                dashboard = dashboard.withRequested(item, true);
+            }
+            setDashboard(dashboard);
+        });
+    }
+
+    /** The open pull request as a row: the one the list holds, for the times it knows, or one made from its head. */
+    private WorkItem shownItem(PullRequest head) {
+        return listedRow(head.number(), head.assignees())
+                .orElseGet(() -> new WorkItem(
+                        WorkItem.Kind.PULL_REQUEST,
+                        state.open().repo(),
+                        head.number(),
+                        head.title(),
+                        head.author(),
+                        WorkItem.State.OPEN,
+                        head.draft(),
+                        Optional.of(head.head()),
+                        head.labels(),
+                        now(),
+                        head.url(),
+                        head.labelColors(),
+                        false,
+                        Family.NONE,
+                        head.assignees()));
+    }
+
+    private WorkItem shownItem(Issue head) {
+        return listedRow(head.number(), head.assignees())
+                .orElseGet(() -> new WorkItem(
+                        WorkItem.Kind.ISSUE,
+                        state.open().repo(),
+                        head.number(),
+                        head.title(),
+                        head.author(),
+                        WorkItem.State.OPEN,
+                        false,
+                        Optional.empty(),
+                        head.labels(),
+                        now(),
+                        head.url(),
+                        head.labelColors(),
+                        false,
+                        Family.NONE,
+                        head.assignees(),
+                        head.createdAt()));
+    }
+
+    private Optional<WorkItem> listedRow(int number, List<String> assignees) {
+        RepoRef repo = state.open().repo();
+        return listedRows()
+                .filter(item -> item.number() == number && item.repo().equals(repo))
+                .findFirst()
+                .map(item -> item.withState(WorkItem.State.OPEN).withAssignees(assignees));
     }
 
     /**
@@ -11310,6 +11448,9 @@ public final class AppModel {
             RepoRef repo = state.open().repo();
             showAssignment(
                     item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
+            if (leavesTheLists(result.operation())) {
+                shutInLists(result.number(), result.operation());
+            }
             if (result.operation() != PullOperation.WITHDRAW_REVIEW || approvalWithdrawn(result.number())) {
                 setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
             }
@@ -11340,7 +11481,10 @@ public final class AppModel {
             case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
             case EDIT_COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
                 loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
-            case APPROVE, WITHDRAW_REVIEW -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
+            // The lists show the review decision
+            case APPROVE, WITHDRAW_REVIEW ->
+                new Effect.Batch(
+                        List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS)), loadWork()));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists mark a draft with its own symbol
@@ -11592,12 +11736,16 @@ public final class AppModel {
                 .flatMap(IssueScreen::head)
                 .filter(shown -> shown == head)
                 .isPresent()) {
+            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
+                if (old.state() == WorkItem.State.CLOSED && head.state() == WorkItem.State.OPEN) {
+                    reopenedOnDashboard(shownItem(head), List.of());
+                }
+                movedOnDashboard(head.number(), old.assignees(), head.assignees());
+            });
             showOnDashboard(
                     head.number(),
                     item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors())
                             .withAssignees(head.assignees()));
-            before.filter(old -> old.number() == head.number())
-                    .ifPresent(old -> movedOnDashboard(head.number(), old.assignees(), head.assignees()));
         }
         return askMentions();
     }
@@ -11645,6 +11793,7 @@ public final class AppModel {
                                 .flatMap(IssueScreen::change)
                                 .orElse(null)
                         instanceof PullChange.Relate relate
+                && relate.add()
                 && relate.other().relation() == Linked.Relation.DUPLICATE_OF;
         updateIssueNumbered(result.number(), issue -> (IssueScreen) commented(
                 issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
@@ -11653,7 +11802,12 @@ public final class AppModel {
             RepoRef repo = state.open().repo();
             showAssignment(
                     item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
-            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
+            // A duplicate is closed as one
+            PullOperation done = duplicated ? PullOperation.CLOSE : result.operation();
+            if (leavesTheLists(done)) {
+                shutInLists(result.number(), done);
+            }
+            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), done));
         }
         if (result.ok() && result.operation() == PullOperation.COMMENT) {
             return postedCommentRead(loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS)));
