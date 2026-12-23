@@ -236,8 +236,19 @@ public final class CommentText {
             Pattern.compile("\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_ALT =
             Pattern.compile("\\salt\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
-    private static final Pattern ISSUE_PAGE =
-            Pattern.compile("https://github\\.com/([A-Za-z0-9-]+/[\\w.-]+)/(?:issues|pull)/([1-9][0-9]{0,8})/?");
+    /** An issue or a pull request page, an anchor or a query after it: a comment of its conversation still names it. */
+    private static final Pattern ISSUE_PAGE = Pattern.compile(
+            "https://github\\.com/([A-Za-z0-9-]+/[\\w.-]+)/(?:issues|pull)/([1-9][0-9]{0,8})/?(?:[?#]\\S*)?");
+
+    /**
+     * A GitHub address GitHub shows as a short reference: an issue or a pull request, a comment of its conversation,
+     * the files or a commit of a pull request, or a commit.
+     */
+    private static final Pattern SHORT_PAGE = Pattern.compile("https://github\\.com/(?<repo>[A-Za-z0-9-]+/[\\w.-]+)/(?:"
+            + "(?:issues|pull)/(?<number>[1-9][0-9]{0,8})(?:/(?<files>files)|/commits/(?<pullSha>[0-9a-f]{7,40}))?"
+            + "|commit/(?<sha>[0-9a-f]{7,40})"
+            + ")/?(?:\\?[^#]*)?(?:#(?<anchor>[\\w-]*))?");
+
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
     private static final Pattern WORD = Pattern.compile("\\S+");
     /** Keeps the words of a badge together when its line wraps. */
@@ -994,7 +1005,11 @@ public final class CommentText {
                 link(out, marks, matcher.group("text"), links.resolve(matcher.group("target")));
             } else {
                 String address = matcher.group("auto") != null ? matcher.group("auto") : matcher.group("bare");
-                link(out, marks, address, address);
+                // An address in code reads as typed; elsewhere one GitHub shortens reads as GitHub shows it
+                String shown = code.get(matcher.start(), matcher.end()).isEmpty()
+                        ? shortened(address, links).orElse(address)
+                        : address;
+                link(out, marks, shown, address);
             }
         }
         references(out, marks, text, from, text.length(), code, links);
@@ -1089,6 +1104,38 @@ public final class CommentText {
                 ? Optional.of(matcher.group("owner") + "/" + matcher.group("name"))
                 : links.repo();
         return repo.map(name -> Browser.GITHUB + name + "/issues/" + number).orElse("");
+    }
+
+    /**
+     * A GitHub address as GitHub shows it in a comment: {@code #12} for an issue or a pull request of the text's own
+     * repository and {@code owner/name#12} for another's, with {@code (comment)} for a comment of its conversation,
+     * {@code (review)} for a review and {@code (files)} for a pull request's files; {@code abc1234} for a commit of the
+     * repository and {@code owner/name@abc1234} for another's. Empty for any other address, which reads in full.
+     */
+    static Optional<String> shortened(String address, Links links) {
+        Matcher matcher = SHORT_PAGE.matcher(address);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        String repo = matcher.group("repo");
+        boolean own = links.repo().filter(repo::equalsIgnoreCase).isPresent();
+        String sha = matcher.group("sha") != null ? matcher.group("sha") : matcher.group("pullSha");
+        if (sha != null) {
+            String commit = sha.substring(0, 7);
+            return Optional.of(own ? commit : repo + "@" + commit);
+        }
+        String reference = (own ? "" : repo) + "#" + matcher.group("number");
+        String anchor = matcher.group("anchor") == null ? "" : matcher.group("anchor");
+        if (anchor.startsWith("issuecomment-") || anchor.startsWith("discussion_r")) {
+            return Optional.of(reference + " (comment)");
+        }
+        if (anchor.startsWith("pullrequestreview-")) {
+            return Optional.of(reference + " (review)");
+        }
+        if (matcher.group("files") != null) {
+            return Optional.of(reference + " (files)");
+        }
+        return Optional.of(reference);
     }
 
     /**

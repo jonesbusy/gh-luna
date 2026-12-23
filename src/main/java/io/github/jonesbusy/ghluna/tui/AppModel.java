@@ -289,6 +289,13 @@ public final class AppModel {
         record LoadReferences(long requestId, RepoRef repo) implements Effect {}
 
         /**
+         * Looks up what follows {@code #} past the first read, after {@code delay}: the item numbered {@code query}, or
+         * those whose title holds its words. Sent only if {@link #startReferenceSearch} still wants it once the pause
+         * ends, and reported through {@link #onReferenceSearch}. Read-only.
+         */
+        record SearchReferences(long requestId, RepoRef repo, String query, Duration delay) implements Effect {}
+
+        /**
          * The reactions on the description of #{@code number}, or on the comment {@code commentNodeId}, reported
          * through {@link #onReactions}. Read-only.
          */
@@ -578,6 +585,12 @@ public final class AppModel {
          * "the link of v1.2.0".
          */
         record Copy(String text, String what) implements Effect {}
+
+        /**
+         * Reads the system's clipboard, or its primary selection, and pastes the text as an {@link Action.Paste}; a
+         * clipboard that cannot be read is reported through {@link #onClipboardUnread}. Nothing leaves the machine.
+         */
+        record ReadClipboard(boolean selection) implements Effect {}
 
         /** Reads the account, the token's scopes, the rate limits and the tools for the doctor popup. */
         record Diagnose(long requestId) implements Effect {}
@@ -1003,6 +1016,9 @@ public final class AppModel {
             return Effect.NONE;
         }
         return switch (action) {
+            case Command command
+            when command == Command.PASTE || command == Command.PASTE_SELECTION ->
+                pasteClipboard(command == Command.PASTE_SELECTION);
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
             case Action.Pick pick -> pick(pick);
@@ -1583,7 +1599,7 @@ public final class AppModel {
             case SORT -> sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE, PREVIEW, MARK_ALL -> Effect.NONE;
+            case DELETE, SAVE, PREVIEW, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -2112,6 +2128,28 @@ public final class AppModel {
     }
 
     /**
+     * Ctrl+V, or the middle button: the clipboard, or the primary selection, is read, then pasted where the keys type.
+     * The middle button pastes in an editor only, and a name typed to confirm a deletion takes no paste.
+     */
+    private Effect pasteClipboard(boolean selection) {
+        if (state.typingRepoName() || state.quitAsked() || state.doctor().isPresent()) {
+            return Effect.NONE;
+        }
+        boolean typing = state.editingText() || !selection && (state.filtering() || typingScope());
+        return typing ? new Effect.ReadClipboard(selection) : Effect.NONE;
+    }
+
+    /** The clipboard could not be read: the terminal's own paste key still works. */
+    public void onClipboardUnread(boolean selection) {
+        showNote(
+                new Note(
+                        false,
+                        selection
+                                ? "Cannot read the primary selection here: paste with the terminal's key"
+                                : "Cannot read the clipboard here: paste with the terminal's key, ctrl+shift+v on most terminals"));
+    }
+
+    /**
      * Pasted text goes into the open editor, a title staying on one line, or into the filter or the scope typed, on one
      * line. The name typed to confirm a deletion must be typed: a paste there is ignored, as it is everywhere else.
      */
@@ -2161,10 +2199,9 @@ public final class AppModel {
             case PullPopup.Compose compose -> typing(compose.with(compose.edit().typed(text)));
             case PullPopup.ReviewCompose compose
             when compose.writing() ->
-                setPopup(Optional.of(compose.with(compose.edit().typed(text))));
+                completingEdited(compose.with(compose.edit().typed(text)));
             case PullPopup.Review review
-            when review.writing() ->
-                setPopup(Optional.of(review.with(review.edit().typed(text))));
+            when review.writing() -> completingEdited(review.with(review.edit().typed(text)));
             case PullPopup.Relations relations
             when relations.add().isPresent() -> {
                 PullPopup.Relations.Add add = relations.add().get();
@@ -2226,13 +2263,7 @@ public final class AppModel {
     private Effect bodyCommand(PullPopup.Body body, Command command) {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
-        TextEdit edit = body.edit();
-        Optional<Effect> picked = completionKey(
-                edit,
-                body.completion(),
-                command,
-                (text, completion) -> body.with(text).withCompletion(completion),
-                this::bodyEdited);
+        Optional<Effect> picked = completionKey(body, command, popup -> bodyEdited((PullPopup) popup));
         if (picked.isPresent()) {
             return picked.get();
         }
@@ -2283,12 +2314,7 @@ public final class AppModel {
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
-        Optional<Effect> picked = completionKey(
-                edit,
-                compose.completion(),
-                command,
-                (text, completion) -> compose.with(text).withCompletion(completion),
-                popup -> typing((PullPopup.Compose) popup));
+        Optional<Effect> picked = completionKey(compose, command, popup -> typing((PullPopup.Compose) popup));
         if (picked.isPresent()) {
             return picked.get();
         }
@@ -2363,24 +2389,24 @@ public final class AppModel {
     /**
      * The keys the offered mentions or references take while a word is typed: the arrows choose, Enter or Tab puts the
      * choice in place of the word, and Esc closes the choices, leaving the editor open. Empty for the editor's own keys.
+     *
+     * @param apply what the editor does after an edit, given the editor with the choice in place
      */
-    private Optional<Effect> completionKey(
-            TextEdit edit,
-            Completion completion,
-            Command command,
-            BiFunction<TextEdit, Completion, PullPopup> rebuild,
-            Function<PullPopup, Effect> apply) {
+    private Optional<Effect> completionKey(Completing editor, Command command, Function<Completing, Effect> apply) {
         Optional<Completion.Offer> shown = state.completionOffer();
-        if (shown.isEmpty()) {
+        Optional<TextEdit> text = editor.completing();
+        if (shown.isEmpty() || text.isEmpty()) {
             return Optional.empty();
         }
+        TextEdit edit = text.get();
+        Completion completion = editor.completion();
         Completion.Offer offer = shown.get();
         int size = offer.choices().size();
         return switch (command) {
             case MOVE_UP, MOVE_DOWN ->
                 offer.picking()
-                        ? Optional.of(setPopup(Optional.of(
-                                rebuild.apply(edit, completion.moved(command == Command.MOVE_UP ? -1 : 1, size)))))
+                        ? Optional.of(setEditor(
+                                editor.withCompletion(completion.moved(command == Command.MOVE_UP ? -1 : 1, size))))
                         : Optional.empty();
             case OPEN, NEXT_TAB -> {
                 if (!offer.picking()) {
@@ -2388,12 +2414,26 @@ public final class AppModel {
                 }
                 Completion.Choice choice = offer.choices().get(Math.min(completion.cursor(), size - 1));
                 yield Optional.of(apply.apply(
-                        rebuild.apply(Completion.accepted(edit, offer.word(), choice), completion.edited())));
+                        editor.completed(Completion.accepted(edit, offer.word(), choice), completion.edited())));
             }
-            case CLOSE_OVERLAY ->
-                Optional.of(setPopup(Optional.of(rebuild.apply(edit, completion.dismissing(offer.word())))));
+            case CLOSE_OVERLAY -> Optional.of(setEditor(editor.withCompletion(completion.dismissing(offer.word()))));
             default -> Optional.empty();
         };
+    }
+
+    /** Puts the editor back where it is shown: over the open pull request or issue, or over the repository. */
+    private Effect setEditor(Completing editor) {
+        return switch (editor) {
+            case PullPopup popup -> setPopup(Optional.of(popup));
+            case RepoPopup popup -> setRepoPopup(Optional.of(popup));
+            default -> throw new IllegalStateException("An editor is a popup: " + editor);
+        };
+    }
+
+    /** An edit in an editor that completes: it is shown, then what the word typed needs is asked for. */
+    private Effect completingEdited(Completing editor) {
+        setEditor(editor);
+        return readCompletion();
     }
 
     /**
@@ -2404,29 +2444,34 @@ public final class AppModel {
         if (state.open() == null) {
             return Effect.NONE;
         }
-        PullPopup popup = state.detailPopup().orElse(null);
-        TextEdit edit;
-        Completion completion;
-        if (popup instanceof PullPopup.Compose compose) {
-            edit = compose.edit();
-            completion = compose.completion();
-        } else if (popup instanceof PullPopup.Body body) {
-            edit = body.edit();
-            completion = body.completion();
-        } else {
+        Optional<Completing> editor = state.completingEditor();
+        if (editor.isEmpty()) {
             return Effect.NONE;
         }
-        Optional<Completion.Word> word = completion.active(edit).filter(completion::unread);
+        Completion completion = editor.get().completion();
+        Optional<Completion.Word> typed =
+                completion.active(editor.get().completing().orElseThrow());
+        Optional<String> lookup = typed.flatMap(word -> completion.lookup(word, state.heldItems()));
+        if (lookup.isPresent()) {
+            long id = nextId();
+            setEditor(editor.get()
+                    .withCompletion(completion.withSearch(completion.search().scheduled(id, lookup.get()))));
+            return new Effect.SearchReferences(id, state.open().repo(), lookup.get(), Completion.PAUSE);
+        }
+        if (completion.search().waiting() != 0
+                && typed.map(Completion::searchKey)
+                        .filter(completion.search().waitingFor()::equals)
+                        .isEmpty()) {
+            setEditor(editor.get()
+                    .withCompletion(completion.withSearch(completion.search().cancelled())));
+        }
+        Optional<Completion.Word> word = typed.filter(completion::unread);
         if (word.isEmpty()) {
             return Effect.NONE;
         }
         long id = nextId();
         boolean mention = word.get().sign() == '@';
-        Completion asking = mention ? completion.askingPeople(id) : completion.askingItems(id);
-        setPopup(Optional.of(
-                popup instanceof PullPopup.Compose compose
-                        ? compose.withCompletion(asking)
-                        : ((PullPopup.Body) popup).withCompletion(asking)));
+        setEditor(editor.get().withCompletion(mention ? completion.askingPeople(id) : completion.askingItems(id)));
         RepoRef repo = state.open().repo();
         return mention ? new Effect.LoadAssignees(id, repo) : new Effect.LoadReferences(id, repo);
     }
@@ -2436,18 +2481,69 @@ public final class AppModel {
         if (state.open() == null) {
             return;
         }
-        PullPopup popup =
-                state.open().work().detail().flatMap(DetailScreen::popup).orElse(null);
-        if (popup instanceof PullPopup.Compose compose && asked.test(compose.completion())) {
-            setPopup(Optional.of(compose.withCompletion(change.apply(compose.completion()))));
-        } else if (popup instanceof PullPopup.Body body && asked.test(body.completion())) {
-            setPopup(Optional.of(body.withCompletion(change.apply(body.completion()))));
-        }
+        RepoWork work = state.open().work();
+        Stream.of(work.detail().flatMap(DetailScreen::popup), work.popup())
+                .flatMap(Optional::stream)
+                .filter(Completing.class::isInstance)
+                .map(Completing.class::cast)
+                .filter(editor -> asked.test(editor.completion()))
+                .findFirst()
+                .ifPresent(editor -> setEditor(editor.withCompletion(change.apply(editor.completion()))));
     }
 
-    /** The issues and pull requests offered after {@code #}, for the editor that asked for them. */
-    public void onReferences(long requestId, List<WorkItem> items) {
+    /**
+     * The issues and pull requests offered after {@code #}, for the editor that asked for them. The word typed since may
+     * need more: it is looked up then.
+     */
+    public Effect onReferences(long requestId, List<WorkItem> items) {
+        if (!completionAsked(completion -> completion.itemsId() == requestId)) {
+            return Effect.NONE;
+        }
         updateCompletion(completion -> completion.itemsId() == requestId, c -> c.withItems(items));
+        return readCompletion();
+    }
+
+    /**
+     * The pause after a reference was typed has ended: whether its lookup still goes to GitHub. A later word replaced
+     * it, or the editor closed, and nothing is sent.
+     */
+    public boolean startReferenceSearch(long requestId) {
+        if (!completionAsked(completion -> completion.search().waiting() == requestId)) {
+            return false;
+        }
+        updateCompletion(
+                completion -> completion.search().waiting() == requestId,
+                c -> c.withSearch(c.search().sent(requestId)));
+        return true;
+    }
+
+    /** What a lookup of a reference found, kept for its query while the editor is open. */
+    public void onReferenceSearch(long requestId, List<WorkItem> items) {
+        updateCompletion(
+                completion -> completion.search().queryOf(requestId).isPresent(),
+                c -> c.withSearch(
+                        c.search().answered(c.search().queryOf(requestId).orElseThrow(), items)));
+    }
+
+    /** A lookup failed: the list read first stays, with the reason under it. */
+    public void onReferenceSearchFailure(long requestId, String message) {
+        updateCompletion(
+                completion -> completion.search().queryOf(requestId).isPresent(),
+                c -> c.withSearch(
+                        c.search().failed(c.search().queryOf(requestId).orElseThrow(), message)));
+    }
+
+    /** Whether an editor still open asked for the answer. */
+    private boolean completionAsked(Predicate<Completion> asked) {
+        if (state.open() == null) {
+            return false;
+        }
+        RepoWork work = state.open().work();
+        return Stream.of(work.detail().flatMap(DetailScreen::popup), work.popup())
+                .flatMap(Optional::stream)
+                .filter(Completing.class::isInstance)
+                .map(Completing.class::cast)
+                .anyMatch(editor -> asked.test(editor.completion()));
     }
 
     public void onReferencesFailure(long requestId, String message) {
@@ -3074,12 +3170,16 @@ public final class AppModel {
                 default -> Effect.NONE;
             };
         }
+        Optional<Effect> picked = completionKey(review, command, this::completingEdited);
+        if (picked.isPresent()) {
+            return picked.get();
+        }
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = review.edit();
         TextEdit next = edited(edit, command, width, page);
         if (next != null) {
-            return setPopup(Optional.of(review.with(next)));
+            return completingEdited(review.with(next));
         }
         List<PendingComment> pending = state.open().work().pull().orElseThrow().pending();
         return switch (command) {
@@ -3413,12 +3513,16 @@ public final class AppModel {
                 default -> Effect.NONE;
             };
         }
+        Optional<Effect> picked = completionKey(compose, command, this::completingEdited);
+        if (picked.isPresent()) {
+            return picked.get();
+        }
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         TextEdit edit = compose.edit();
         TextEdit next = edited(edit, command, width, page);
         if (next != null) {
-            return setPopup(Optional.of(compose.with(next)));
+            return completingEdited(compose.with(next));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -7914,6 +8018,10 @@ public final class AppModel {
                 default -> Effect.NONE;
             };
         }
+        Optional<Effect> picked = completionKey(pull, command, this::completingEdited);
+        if (picked.isPresent()) {
+            return picked.get();
+        }
         RepoPopup.Message message = pull.message();
         List<RepoPopup.Field> order =
                 List.of(RepoPopup.Field.TITLE, RepoPopup.Field.BODY, RepoPopup.Field.TARGET, RepoPopup.Field.BASE);
@@ -7961,7 +8069,7 @@ public final class AppModel {
                     yield setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.TITLE)));
                 }
                 yield editMessage(message, pull.focus(), command)
-                        .map(edited -> setRepoPopup(Optional.of(pull.withMessage(edited))))
+                        .map(edited -> completingEdited(pull.withMessage(edited)))
                         .orElse(Effect.NONE);
             }
         };
@@ -7972,7 +8080,7 @@ public final class AppModel {
             case TARGET -> Effect.NONE;
             // A branch name has no spaces
             case BASE -> setRepoPopup(Optional.of(pull.withBase(pull.base().typed(text.replaceAll("\\s+", "")))));
-            default -> setRepoPopup(Optional.of(pull.withMessage(typed(pull.message(), pull.focus(), text))));
+            default -> completingEdited(pull.withMessage(typed(pull.message(), pull.focus(), text)));
         };
     }
 
@@ -10326,6 +10434,10 @@ public final class AppModel {
         if (command == Command.QUIT) {
             return Effect.QUIT;
         }
+        Optional<Effect> picked = completionKey(issue, command, this::completingEdited);
+        if (picked.isPresent()) {
+            return picked.get();
+        }
         if (command == Command.SAVE) {
             if (draft.issue().isEmpty()) {
                 return setRepoPopup(Optional.of(issue.withDraft(Optional.of(draft.onTitle(true)))
@@ -10380,7 +10492,7 @@ public final class AppModel {
 
     /** An edit of the draft: the reason an earlier Ctrl+S or GitHub gave goes, since the text changed. */
     private Effect editDraft(RepoPopup.NewIssue issue, RepoPopup.NewIssue.Draft draft) {
-        return setRepoPopup(Optional.of(issue.withDraft(Optional.of(draft))));
+        return completingEdited(issue.withDraft(Optional.of(draft)));
     }
 
     /** Text typed or pasted into the new issue editor: the title stays on one line. */

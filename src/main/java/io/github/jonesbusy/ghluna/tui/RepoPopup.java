@@ -2699,8 +2699,15 @@ public sealed interface RepoPopup {
      * A title on one line and a text under it, with what they started from, so Esc asks before it drops an edit.
      *
      * @param discarding whether Esc was pressed once with edits: a second Esc drops them
+     * @param completion the mentions and references offered in the text, for a new pull request's description
      */
-    record Message(PullPopup.Title title, TextEdit body, String startTitle, String startBody, boolean discarding) {
+    record Message(
+            PullPopup.Title title,
+            TextEdit body,
+            String startTitle,
+            String startBody,
+            boolean discarding,
+            Completion completion) {
 
         static Message of(String title, String body) {
             return new Message(
@@ -2708,7 +2715,8 @@ public sealed interface RepoPopup {
                     TextEdit.of(body),
                     title,
                     TextEdit.of(body).text(),
-                    false);
+                    false,
+                    Completion.NONE);
         }
 
         public boolean changed() {
@@ -2716,15 +2724,23 @@ public sealed interface RepoPopup {
         }
 
         Message withTitle(PullPopup.Title value) {
-            return new Message(value, body, startTitle, startBody, false);
+            return new Message(value, body, startTitle, startBody, false, completion);
         }
 
         Message withBody(TextEdit value) {
-            return new Message(title, value, startTitle, startBody, false);
+            return new Message(title, value, startTitle, startBody, false, completion.edited());
         }
 
         Message askingToDiscard() {
-            return new Message(title, body, startTitle, startBody, true);
+            return new Message(title, body, startTitle, startBody, true, completion);
+        }
+
+        Message withCompletion(Completion value) {
+            return new Message(title, body, startTitle, startBody, discarding, value);
+        }
+
+        Message completed(TextEdit text, Completion value) {
+            return new Message(title, text, startTitle, startBody, false, value);
         }
 
         /** The title then, after a blank line, the text when there is one: as git and GitHub keep a message. */
@@ -2820,7 +2836,7 @@ public sealed interface RepoPopup {
             boolean proposed,
             Optional<Long> running,
             Optional<String> note)
-            implements RepoPopup {
+            implements RepoPopup, Completing {
 
         /** A repository the pull request may go to, and the branch it merges into there unless the user types another. */
         public record Target(RepoRef repo, String defaultBranch) {}
@@ -2895,6 +2911,39 @@ public sealed interface RepoPopup {
                     false,
                     Optional.empty(),
                     Optional.empty());
+        }
+
+        /** The description, while it takes the keys. */
+        @Override
+        public Optional<TextEdit> completing() {
+            return writing() && focus == Field.BODY ? Optional.of(message.body()) : Optional.empty();
+        }
+
+        @Override
+        public Completion completion() {
+            return message.completion();
+        }
+
+        @Override
+        public NewPull withCompletion(Completion value) {
+            return new NewPull(
+                    requestId,
+                    repo,
+                    branch,
+                    targets,
+                    failure,
+                    target,
+                    message.withCompletion(value),
+                    base,
+                    focus,
+                    proposed,
+                    running,
+                    note);
+        }
+
+        @Override
+        public NewPull completed(TextEdit text, Completion value) {
+            return withMessage(message.completed(text, value));
         }
 
         NewPull withFailure(String value) {
@@ -3405,7 +3454,7 @@ public sealed interface RepoPopup {
             Optional<Long> running,
             Optional<String> note,
             Optional<Integer> parent)
-            implements RepoPopup {
+            implements RepoPopup, Completing {
 
         static NewIssue loading(long requestId) {
             return loading(requestId, Optional.empty());
@@ -3459,6 +3508,36 @@ public sealed interface RepoPopup {
             return draft.isPresent() && !proposed && running.isEmpty();
         }
 
+        /** The description, while it takes the keys. */
+        @Override
+        public Optional<TextEdit> completing() {
+            return draft.filter(written -> writing() && !written.onTitle()).map(Draft::body);
+        }
+
+        @Override
+        public Completion completion() {
+            return draft.map(Draft::completion).orElse(Completion.NONE);
+        }
+
+        @Override
+        public NewIssue withCompletion(Completion value) {
+            return new NewIssue(
+                    requestId,
+                    templates,
+                    failure,
+                    cursor,
+                    draft.map(written -> written.withCompletion(value)),
+                    proposed,
+                    running,
+                    note,
+                    parent);
+        }
+
+        @Override
+        public NewIssue completed(TextEdit text, Completion value) {
+            return withDraft(draft.map(written -> written.completed(text, value)));
+        }
+
         NewIssue withTemplates(IssueTemplates value) {
             return new NewIssue(
                     requestId, Optional.of(value), Optional.empty(), 0, draft, proposed, running, note, parent);
@@ -3507,9 +3586,19 @@ public sealed interface RepoPopup {
          * @param body the description, edited as the comment composer edits a comment
          * @param onTitle whether the keys go to the title rather than the description
          * @param discarding whether Esc was pressed once with edits: a second Esc drops them
+         * @param completion the mentions and references offered in the description
          */
         record Draft(
-                IssueTemplate template, PullPopup.Title title, TextEdit body, boolean onTitle, boolean discarding) {
+                IssueTemplate template,
+                PullPopup.Title title,
+                TextEdit body,
+                boolean onTitle,
+                boolean discarding,
+                Completion completion) {
+
+            Draft(IssueTemplate template, PullPopup.Title title, TextEdit body, boolean onTitle, boolean discarding) {
+                this(template, title, body, onTitle, discarding, Completion.NONE);
+            }
 
             /**
              * The template's text, the keys on the title while it is to write, else on the description. The description's
@@ -3564,23 +3653,31 @@ public sealed interface RepoPopup {
             }
 
             Draft withTitle(PullPopup.Title value) {
-                return new Draft(template, value, body, onTitle, false);
+                return new Draft(template, value, body, onTitle, false, completion);
             }
 
             Draft withBody(TextEdit value) {
-                return new Draft(template, title, value, onTitle, false);
+                return new Draft(template, title, value, onTitle, false, completion.edited());
             }
 
             Draft switched() {
-                return new Draft(template, title, body, !onTitle, false);
+                return new Draft(template, title, body, !onTitle, false, completion);
             }
 
             Draft onTitle(boolean value) {
-                return new Draft(template, title, body, value, false);
+                return new Draft(template, title, body, value, false, completion);
             }
 
             Draft askingToDiscard() {
-                return new Draft(template, title, body, onTitle, true);
+                return new Draft(template, title, body, onTitle, true, completion);
+            }
+
+            Draft withCompletion(Completion value) {
+                return new Draft(template, title, body, onTitle, discarding, value);
+            }
+
+            Draft completed(TextEdit text, Completion value) {
+                return new Draft(template, title, text, onTitle, false, value);
             }
 
             /** The issue to create, or empty while the title is blank. */

@@ -71,7 +71,7 @@ on the marked items, or the one under the cursor.
 | `Q` | Pull request: choose who is asked to review it among the users the repository lets be assigned and its teams: `↑` `↓` choose, `space` ticks (a request is made) or unticks (the request is withdrawn), `/` filters or types a login or `org/team` the list lacks, `Enter` proposes the change. Open pull requests only. Anywhere else, `Q` quits as `q` does |
 | `l` | Edit labels: `↑` `↓` choose, `space` ticks. On a pull request or an issue, `/` types a name to find a label, or to create it in the repository when no label has it, and `Delete` deletes the label under the cursor from the repository, each after a confirmation. In a list, each marked item ends with exactly the ticked labels. On the overview, the repository's topics instead: type a name to add it, `Delete` removes the topic under the cursor, each after a confirmation |
 | `e` | Edit the title. In the description popup: edit the description (`Enter` breaks the line, `Ctrl+S` proposes it). In the popup of one of your own comments, in the conversation or on the diff: edit it the same way. Overview of a clone, or the file viewer: open the file in your editor (see [Editor](configuration.md#editor)) |
-| `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+P` switches between the source and the comment laid out as the conversation shows it, `Ctrl+S` proposes it, `Esc` asks once before dropping your text). There, in the replies of `R` and in the description and comment editors of `e`, `@` lists people to mention and `#` issues and pull requests to reference, filtered as you type: `↑` `↓` choose, `Enter` or `Tab` puts the choice in, `Esc` closes the list |
+| `c` | Write a new comment (Markdown; `Enter` breaks the line, `Ctrl+P` switches between the source and the comment laid out as the conversation shows it, `Ctrl+S` proposes it, `Esc` asks once before dropping your text). There, in the replies of `R`, in the description and comment editors of `e`, in a review (`w`) and its line comments, and in the description of a new issue or pull request, `@` lists people to mention and `#` issues and pull requests to reference, filtered as you type, an older one looked up on GitHub once you pause: `↑` `↓` choose, `Enter` or `Tab` puts the choice in, `Esc` closes the list |
 | `R` | Reply to the description or the comment under the cursor, quoting it and mentioning its author (`Ctrl+P` previews it, as for `c`). In the checks popup or a run: re-run the check or the job under the cursor. On the overview, cloned or not: move the keys to the README tile and back (see below). Elsewhere, `R` refreshes as `r` does |
 | `H` | Hide, unhide or delete the comment under the cursor, as far as GitHub lets you. Elsewhere, `H` does what `h` does |
 | `z` | Lock the conversation: choose no reason or one of GitHub's (off-topic, too heated, resolved, spam), `Enter` proposes it. On a locked conversation, propose unlocking it |
@@ -189,6 +189,7 @@ browser either: `o` does.
 | Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal |
 | Click a link | Open it in your browser, as `o` would. On a pull request or an issue, a reference to an issue or a pull request (`#12`, `GH-12`, `owner/name#12`, or a link to it) opens it in gh-luna instead, as `J` does, with its repository when it is in another one; `Esc` comes back |
 | Wheel | Move the selection, as `↑` `↓` would. Over the README tile of the overview, scroll the README |
+| Middle click | In an editor, paste the primary selection (X11 and Wayland), as a middle click does elsewhere |
 
 Clicks do nothing while the help or a dialog is open. Terminals without mouse reporting send no mouse events, and the
 keys keep working.
@@ -203,6 +204,16 @@ screen, such as a title, a link, a branch or a log line:
 | `V` | Release the mouse: drag to select and copy as the terminal always does. `Esc` gives the mouse back to gh-luna for clicks and the wheel, and does nothing else. Any other key gives it back too, and still does its usual job. Works on any screen and over any popup; the status bar starts with `esc end text selection` meanwhile |
 | `Shift` + drag | Select without releasing the mouse, in most terminals (`Option` on macOS Terminal and iTerm2) |
 
+| Key | Paste |
+| --- | --- |
+| The terminal's paste key | `Ctrl+Shift+V` on most Linux terminals, `Cmd+V` on macOS, `Ctrl+V` or a right click in Windows Terminal |
+| `Ctrl+V` | Reads the system's clipboard and pastes it, where the terminal does not paste with that key itself. Over SSH there is no clipboard to read: the status line says to use the terminal's key |
+| Middle click | In an editor, the primary selection of X11 or Wayland: the text last selected |
+
 A paste goes into the editors and forms (a title, a description, a comment, a commit message), the filter and the
 scope dialog. A one-line field, such as a title or the filter, turns its line breaks into spaces. Anywhere else gh-luna
 ignores it: pasted text never runs as keys. A name you type to confirm a deletion must be typed, not pasted.
+
+A terminal or a multiplexer without bracketed paste sends pasted text as keys. In an editor that still types it, but
+anywhere else each letter runs as a command. Turn bracketed paste on (tmux passes it through with `paste-buffer -p`,
+and most terminals have it on), or paste only into an editor.

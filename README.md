@@ -67,11 +67,17 @@ confirm it.
 - **Timeline:** between the comments, the conversation shows what happened to a pull request or an issue, as GitHub
   does: labels added or removed, assignees, references from commits and other issues, closes and reopens, renames,
   review requests and approvals, pushed and force-pushed commits, merges.
-- **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links.
-  A click on one opens it in gh-luna, in this repository or another (`Esc` comes back), a commit opens in the browser;
-  in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in the browser.
-- **Mentions and references while writing:** in a comment or a description, `@` lists the conversation's participants
-  and the users who can be assigned, and `#` the repository's issues and pull requests, filtered as you type.
+- **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links,
+  and a pasted address of an issue, a pull request or a commit reads as GitHub shows it (`owner/name#12`, `#12
+  (comment)`, `owner/name@abc1234`). A click on one opens it in gh-luna, in this repository or another (`Esc` comes
+  back), a commit opens in the browser; in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in
+  the browser.
+- **Mentions and references while writing:** in every Markdown editor (a comment, a description, a review and its line
+  comments, a new issue or pull request), `@` lists the conversation's participants and the users who can be assigned,
+  and `#` the repository's issues and pull requests, filtered as you type. A number or words that match none of them
+  are looked up on GitHub, so an old item is offered too.
+- **Paste:** `Ctrl+V` pastes the system's clipboard where you type, and the middle button the primary selection in an
+  editor, besides the terminal's own paste.
 - **GitHub Actions:** browse runs and jobs, read job logs opened at the first error, re-run a job, start
   `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer, after a
   warning.

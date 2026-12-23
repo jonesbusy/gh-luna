@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.Reaction;
@@ -304,6 +305,72 @@ class ScreensGoldenTest {
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);
         assertGolden("pull-comment-references-80x24.txt", model, 80, 24);
+    }
+
+    /**
+     * A comment with GitHub addresses: each reads as the short reference GitHub shows, of this repository or another,
+     * and still opens its address. The one in code stays as written.
+     */
+    @Test
+    void commentWithLinks80x24() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.withComments(
+                PullFixtures.clean(), List.of(PullFixtures.comment("dave", """
+                        Same crash as https://github.com/octocat/gh-luna/issues/7, reported upstream in \
+                        https://github.com/tamboui/tamboui/issues/659#issuecomment-123 and fixed by \
+                        https://github.com/tamboui/tamboui/commit/a1b2c3d4e5f6.
+
+                        The log says `https://github.com/octocat/gh-luna/issues/8`.
+                        """, "2026-12-12T09:00:00Z")), List.of()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_TAB);
+        assertGolden("pull-comment-links-80x24.txt", model, 80, 24);
+    }
+
+    /** The new issue editor offers the issues and pull requests after {@code #}, as the comment composer does. */
+    @Test
+    void newIssueReferenceChoices80x24() throws IOException {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
+        model.start();
+        long lists = model.state().open().requestId();
+        model.onPulls(lists, new Items.Ready(List.of()));
+        model.onIssues(lists, new Items.Ready(List.of()));
+        model.update(Command.TAB_ISSUES);
+        Effect.LoadIssueTemplates templates = (Effect.LoadIssueTemplates) model.update(Command.FORK);
+        model.onIssueTemplates(
+                templates.requestId(), new IssueTemplates(List.of(), true, List.of(), PullFixtures.GH_LUNA.fullName()));
+        "Crash on an empty list".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        model.update(Command.NEXT_TAB);
+        long id = 0;
+        for (int codePoint : "Follows #".codePoints().toArray()) {
+            if (model.update(new Action.Type(codePoint)) instanceof Effect.LoadReferences load) {
+                id = load.requestId();
+            }
+        }
+        model.onReferences(
+                id,
+                List.of(
+                        openIssue(7, "Crash on start"),
+                        openIssue(12, "Empty list shows no hint"),
+                        openIssue(31, "Slow list on large repositories")));
+        assertGolden("new-issue-reference-choices-80x24.txt", model, 80, 24);
+    }
+
+    private static WorkItem openIssue(int number, String title) {
+        return new WorkItem(
+                WorkItem.Kind.ISSUE,
+                PullFixtures.GH_LUNA,
+                number,
+                title,
+                "erin",
+                WorkItem.State.OPEN,
+                false,
+                Optional.empty(),
+                List.of(),
+                Instant.parse("2026-12-01T10:00:00Z"),
+                "https://github.com/octocat/gh-luna/issues/" + number);
     }
 
     @Test

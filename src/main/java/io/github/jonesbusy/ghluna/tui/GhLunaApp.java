@@ -289,12 +289,7 @@ public final class GhLunaApp extends ToolkitApp {
             }
         }
         if (event instanceof PasteEvent paste) {
-            // Outside an editor, a filter or the scope, the text has nowhere to go: it is dropped
-            if (modeOf(model.state()) != KeyMap.Mode.BROWSE) {
-                Size size = runner().tuiRunner().terminal().size();
-                run(model.update(
-                        new Action.Paste(paste.text()), AppView.pageRows(size.height()), size.width(), size.height()));
-            }
+            paste(paste.text());
             return EventResult.HANDLED;
         }
         if (event instanceof MouseEvent mouse) {
@@ -307,6 +302,38 @@ public final class GhLunaApp extends ToolkitApp {
             }
         }
         return EventResult.UNHANDLED;
+    }
+
+    /** Pasted text, from the terminal or the clipboard. Outside an editor, a filter or the scope it is dropped. */
+    private void paste(String text) {
+        if (modeOf(model.state()) != KeyMap.Mode.BROWSE) {
+            Size size = runner().tuiRunner().terminal().size();
+            run(model.update(new Action.Paste(text), AppView.pageRows(size.height()), size.width(), size.height()));
+        }
+    }
+
+    /**
+     * Ctrl+V or the middle button: the first clipboard command that answers gives the text, pasted on the screen's
+     * thread. Each runs without a shell, and none sends anything anywhere.
+     */
+    private void readClipboard(AppModel.Effect.ReadClipboard read) {
+        for (List<String> command :
+                Clipboard.readCommands(System.getProperty("os.name", ""), System.getenv(), read.selection())) {
+            try {
+                Processes.Result result = Processes.run(command, Optional.empty(), Map.of(), false, CLIPBOARD_TIMEOUT);
+                if (result.ok()) {
+                    boolean powershell = command.getFirst()
+                            .toLowerCase(java.util.Locale.ROOT)
+                            .contains("powershell");
+                    String text = Clipboard.pasted(result.output(), powershell);
+                    post(() -> paste(text));
+                    return;
+                }
+            } catch (IOException unavailable) {
+                // Not installed, or no display to reach: the next command may still read it
+            }
+        }
+        post(() -> model.onClipboardUnread(read.selection()));
     }
 
     /** The frame on screen, drawn again off the terminal so a click can read what lies under it. */
@@ -599,6 +626,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-reviewers").start(() -> loadReviewers(load));
             case AppModel.Effect.LoadReferences load ->
                 Thread.ofVirtual().name("gh-luna-references").start(() -> loadReferences(load));
+            case AppModel.Effect.ReadClipboard read ->
+                Thread.ofVirtual().name("gh-luna-clipboard").start(() -> readClipboard(read));
+            case AppModel.Effect.SearchReferences search ->
+                Thread.ofVirtual().name("gh-luna-reference-pause").start(() -> pauseReferenceSearch(search));
             case AppModel.Effect.LoadReactions load ->
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.ResolveReference resolve ->
@@ -1669,10 +1700,41 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadReferences(AppModel.Effect.LoadReferences load) {
         try {
             List<WorkItem> items = work.references(load.repo());
-            post(() -> model.onReferences(load.requestId(), items));
+            post(() -> run(model.onReferences(load.requestId(), items)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReferencesFailure(load.requestId(), message));
+        }
+    }
+
+    /**
+     * Waits for the pause in the typing, then asks the model, on its thread, whether the lookup still goes: only the
+     * last word typed is sent to GitHub.
+     */
+    private void pauseReferenceSearch(AppModel.Effect.SearchReferences search) {
+        try {
+            Thread.sleep(search.delay());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        post(() -> {
+            if (model.startReferenceSearch(search.requestId())) {
+                Thread.ofVirtual().name("gh-luna-reference-search").start(() -> searchReferences(search));
+            }
+        });
+    }
+
+    private void searchReferences(AppModel.Effect.SearchReferences search) {
+        try {
+            List<WorkItem> items = work.references(search.repo(), search.query());
+            post(() -> model.onReferenceSearch(search.requestId(), items));
+        } catch (SearchLimited limited) {
+            String message = "GitHub's search limit is spent until " + LIMIT_RESET.format(limited.resetAt());
+            post(() -> model.onReferenceSearchFailure(search.requestId(), message));
+        } catch (IOException | RuntimeException failure) {
+            String message = "Cannot search the issues and pull requests: " + messageOf(failure);
+            post(() -> model.onReferenceSearchFailure(search.requestId(), message));
         }
     }
 

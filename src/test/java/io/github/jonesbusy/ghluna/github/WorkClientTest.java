@@ -1056,6 +1056,46 @@ class WorkClientTest {
     }
 
     @Test
+    void aNumberTypedAfterAHashIsReadByItsNumberAndAMissingOneIsNoFailure() throws IOException {
+        bodies.put("/repos/octocat/gh-luna/issues/12", issueJson(12, "An old pull request", true));
+        WorkClient client = client(Optional.of(TOKEN));
+
+        List<WorkItem> found = client.references(GH_LUNA, "12");
+        assertEquals(1, found.size());
+        assertEquals(WorkItem.Kind.PULL_REQUEST, found.getFirst().kind());
+        assertEquals("An old pull request", found.getFirst().title());
+        assertTrue(queries.isEmpty(), "a number costs no search");
+
+        assertEquals(List.of(), client.references(GH_LUNA, "13"), "GitHub has no #13");
+    }
+
+    @Test
+    void wordsTypedAfterAHashSearchTheTitlesOfTheRepository() throws IOException {
+        bodies.put(
+                "/search/issues",
+                "{\"total_count\":1,\"incomplete_results\":false,\"items\":[" + issueJson(3, "Slow list", false)
+                        + "]}");
+
+        List<WorkItem> found = client(Optional.of(TOKEN)).references(GH_LUNA, "slow_list");
+
+        assertEquals(List.of(3), found.stream().map(WorkItem::number).toList());
+        String query = java.net.URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
+        assertEquals(
+                "q=repo:octocat/gh-luna slow list in:title&sort=updated&order=desc&per_page=" + WorkClient.REFERENCES,
+                query);
+    }
+
+    @Test
+    void aSpentSearchLimitStopsTheWordsOfAReference() {
+        searchSpent = true;
+
+        SearchLimited limited = assertThrows(
+                SearchLimited.class, () -> client(Optional.of(TOKEN)).references(GH_LUNA, "crash"));
+
+        assertEquals(SEARCH_RESET, limited.resetAt());
+    }
+
+    @Test
     void aSpentSearchLimitSaysWhenGitHubSearchesAgain() {
         searchSpent = true;
 

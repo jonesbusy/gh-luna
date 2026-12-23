@@ -361,6 +361,52 @@ class CommentTextTest {
                 targets("See tamboui/tamboui@a1b2c3d and jonesbusy@0123456789abcdef.", HERE));
     }
 
+    /** The line as it reads, laid out in the comments of octocat/hello. */
+    private static String shown(String text) {
+        return CommentText.layout(text, 200, HERE).getFirst().text();
+    }
+
+    @Test
+    void aGitHubAddressReadsAsTheShortReferenceGitHubShows() {
+        assertEquals(
+                "See #12 and #13",
+                shown("See https://github.com/octocat/hello/issues/12 and <https://github.com/octocat/hello/pull/13>"));
+        assertEquals("quarkusio/quarkus#123", shown("https://github.com/quarkusio/quarkus/pull/123"));
+        assertEquals("#4 (comment)", shown("https://github.com/octocat/hello/pull/4#issuecomment-5"));
+        assertEquals("o/r#4 (comment)", shown("https://github.com/o/r/pull/4#discussion_r99"));
+        assertEquals("o/r#4 (review)", shown("https://github.com/o/r/pull/4#pullrequestreview-7"));
+        assertEquals("#4 (files)", shown("https://github.com/octocat/hello/pull/4/files"));
+        assertEquals("o/r@abc1234", shown("https://github.com/o/r/pull/4/commits/abc1234def5678"));
+        assertEquals("abc1234", shown("https://github.com/octocat/hello/commit/abc1234def5678"));
+        assertEquals("o/r@abc1234.", shown("https://github.com/o/r/commit/abc1234def5678."));
+        // Same repository, whatever the case of its name
+        assertEquals("#2", shown("https://github.com/Octocat/Hello/issues/2"));
+    }
+
+    @Test
+    void aShortenedAddressStillOpensTheAddress() {
+        Row row = CommentText.layout("Moved to https://github.com/o/r/issues/12#issuecomment-1", 200, HERE)
+                .getFirst();
+        assertEquals("Moved to o/r#12 (comment)", row.text());
+        assertEquals(List.of(new Run(16, Tone.LINK, "https://github.com/o/r/issues/12#issuecomment-1")), marks(row));
+        // A comment of a conversation still names its item
+        assertEquals(
+                Optional.of(new CommentText.Numbered("o/r", 12)),
+                CommentText.numbered("https://github.com/o/r/issues/12#issuecomment-1"));
+        assertEquals(
+                Optional.of(new CommentText.Numbered("o/r", 12)),
+                CommentText.numbered("https://github.com/o/r/pull/12?w=1"));
+    }
+
+    @Test
+    void anyOtherAddressALinkWithTextAndAnAddressInCodeReadAsWritten() {
+        assertEquals("https://github.com/o/r/blob/main/README.md", shown("https://github.com/o/r/blob/main/README.md"));
+        assertEquals("https://github.com/o/r/issues", shown("https://github.com/o/r/issues"));
+        assertEquals("https://example.org/o/r/issues/1", shown("https://example.org/o/r/issues/1"));
+        assertEquals("the fix", shown("[the fix](https://github.com/o/r/pull/1)"));
+        assertEquals("https://github.com/o/r/pull/1", shown("`https://github.com/o/r/pull/1`"));
+    }
+
     @Test
     void aReferenceToItsOwnRepositoryLinksOnlyWhenTheRepositoryIsKnown() {
         assertEquals(
