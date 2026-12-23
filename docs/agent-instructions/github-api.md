@@ -266,7 +266,10 @@
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `PagedList`
   reports the saved copy first, then GitHub's answer. Repository, pull request, issue and release lists send
   `If-None-Match`, because a 304 reuses the body. Search has no ETag: a search read within `WorkClient.SEARCH_WINDOW` is reused, and `r` always
-  asks. The account folder is a hash of the token: never write the token, or a URL with a token in it, to the cache.
+  asks. `WorkClient.dashboard` runs the four searches, reports their rows, then asks the review decisions of all of
+  them in one read, reused searches included. The decisions are saved per list, and once for the dashboard
+  (`WorkClient.saveReviews`). The account folder is a hash of the token: never write the token, or a URL with a token
+  in it, to the cache.
 
 ## Tests
 

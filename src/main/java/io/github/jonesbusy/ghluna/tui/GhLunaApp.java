@@ -561,12 +561,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-more-work").start(() -> loadMoreWork(load));
             case AppModel.Effect.SearchWork search ->
                 Thread.ofVirtual().name("gh-luna-search").start(() -> searchWork(search));
-            case AppModel.Effect.LoadDashboard load -> {
-                // The searches are independent: side by side, the slowest one sets the wait, not their sum
-                for (WorkClient.Query query : WorkClient.Query.values()) {
-                    Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load, query));
-                }
-            }
+            case AppModel.Effect.LoadDashboard load ->
+                Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load));
             case AppModel.Effect.LoadPull load -> loadPull(load);
             case AppModel.Effect.RunPull run ->
                 Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
@@ -922,21 +918,43 @@ public final class GhLunaApp extends ToolkitApp {
         post(() -> model.onSearchWork(search.requestId(), search.pullRequests(), search.from(), answer));
     }
 
-    private void loadDashboard(AppModel.Effect.LoadDashboard load, WorkClient.Query query) {
-        Dashboard.Group group = switch (query) {
+    private void loadDashboard(AppModel.Effect.LoadDashboard load) {
+        try {
+            work.dashboard(load.refresh(), new WorkClient.DashboardReporter() {
+                @Override
+                public void listed(WorkClient.Query query, WorkClient.Listed listed) {
+                    show(query, shown(listed));
+                }
+
+                @Override
+                public void failed(WorkClient.Query query, Exception failure) {
+                    show(query, unread(failure));
+                }
+
+                @Override
+                public void decided(List<WorkItem> pulls) {
+                    post(() -> model.onDashboardDecisions(load.requestId(), pulls));
+                }
+
+                private void show(WorkClient.Query query, Items items) {
+                    post(() -> model.onDashboard(load.requestId(), groupOf(query), items));
+                }
+            });
+        } finally {
+            // After the last answer, the review decisions: the status bar stops saying it is refreshing
+            for (Dashboard.Group group : Dashboard.Group.values()) {
+                post(() -> model.onDashboardDone(load.requestId(), group));
+            }
+        }
+    }
+
+    private static Dashboard.Group groupOf(WorkClient.Query query) {
+        return switch (query) {
             case MINE -> Dashboard.Group.MINE;
             case REVIEW -> Dashboard.Group.REVIEW;
             case ASSIGNED -> Dashboard.Group.ASSIGNED;
             case REVIEWED -> Dashboard.Group.REVIEWED;
         };
-        try {
-            showing(
-                    report -> work.search(query, load.refresh(), report),
-                    items -> post(() -> model.onDashboard(load.requestId(), group, items)));
-        } finally {
-            // After the last answer, a saved copy or GitHub's: the status bar stops saying it is refreshing
-            post(() -> model.onDashboardDone(load.requestId(), group));
-        }
     }
 
     /**
@@ -946,11 +964,14 @@ public final class GhLunaApp extends ToolkitApp {
     private static void showing(Lister lister, Consumer<Items> show) {
         try {
             lister.list(listed -> show.accept(shown(listed)));
-        } catch (SignInRequired needed) {
-            show.accept(new Items.NeedsSignIn());
         } catch (IOException | RuntimeException failure) {
-            show.accept(new Items.Failed(messageOf(failure)));
+            show.accept(unread(failure));
         }
+    }
+
+    /** What a list with nothing to show says: how to sign in, or why GitHub could not answer. */
+    private static Items unread(Exception failure) {
+        return failure instanceof SignInRequired ? new Items.NeedsSignIn() : new Items.Failed(messageOf(failure));
     }
 
     /**
