@@ -5,12 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -52,7 +56,7 @@ class CloneChangeTest {
     }
 
     private String run(Path where, String... arguments) throws Exception {
-        List<String> command = new java.util.ArrayList<>(List.of("git"));
+        List<String> command = new ArrayList<>(List.of("git"));
         command.addAll(List.of(arguments));
         ProcessBuilder builder =
                 new ProcessBuilder(command).directory(where.toFile()).redirectErrorStream(true);
@@ -97,7 +101,7 @@ class CloneChangeTest {
         assertEquals(Optional.of("main"), stashes.getFirst().branch());
         assertEquals("half done", stashes.getFirst().message());
         List<String> paths = git.stashDiff(clone, stashes.getFirst()).stream()
-                .map(io.github.jonesbusy.ghluna.github.FileDiff::path)
+                .map(FileDiff::path)
                 .sorted()
                 .toList();
         assertTrue(paths.contains("README.md"), paths.toString());
@@ -255,7 +259,7 @@ class CloneChangeTest {
     @Test
     void severalWorktreesGoAtOnceAndTheOneWithChangesOrALockIsLeft() throws Exception {
         Path clone = aClone();
-        List<Path> folders = new java.util.ArrayList<>();
+        List<Path> folders = new ArrayList<>();
         for (String name : List.of("a", "b", "c", "d", "locked")) {
             run(clone, "branch", name);
             Path folder = dir.resolve(name);
@@ -265,12 +269,12 @@ class CloneChangeTest {
         Files.writeString(folders.get(1).resolve("work.txt"), "unsaved\n");
         run(clone, "worktree", "lock", folders.get(4).toString());
         try (var files = Files.walk(folders.get(3))) {
-            files.sorted(java.util.Comparator.reverseOrder())
+            files.sorted(Comparator.reverseOrder())
                     .forEach(path -> path.toFile().delete());
         }
         List<GitWorktree> all = git.worktrees(clone);
         assertEquals(6, all.size());
-        List<Integer> ended = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Integer> ended = new CopyOnWriteArrayList<>();
 
         IOException partial = assertThrows(
                 IOException.class,
@@ -297,7 +301,7 @@ class CloneChangeTest {
         Path folder = dir.resolve("side");
         git.change(clone, new CloneChange.AddWorktree(folder, "side", false));
         try (var files = Files.walk(folder)) {
-            files.sorted(java.util.Comparator.reverseOrder())
+            files.sorted(Comparator.reverseOrder())
                     .forEach(path -> path.toFile().delete());
         }
         assertTrue(git.worktrees(clone).get(1).prunable().isPresent());

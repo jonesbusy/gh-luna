@@ -19,6 +19,7 @@ import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.RepoAction.Change;
 import io.github.jonesbusy.ghluna.tui.RepoAction.Target;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -96,12 +97,10 @@ class ListStarsTest {
         assertEquals(Change.UNSTAR, run.change());
         assertEquals(
                 List.of(Target.of(PICOCLI), Target.of(QUARKUS)).stream()
-                        .sorted(java.util.Comparator.comparing(
-                                target -> target.repo().fullName()))
+                        .sorted(Comparator.comparing(target -> target.repo().fullName()))
                         .toList(),
                 run.targets().stream()
-                        .sorted(java.util.Comparator.comparing(
-                                target -> target.repo().fullName()))
+                        .sorted(Comparator.comparing(target -> target.repo().fullName()))
                         .toList());
     }
 

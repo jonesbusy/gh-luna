@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.OpenPulls;
+import io.github.jonesbusy.ghluna.github.RepoInfo.Details;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -162,8 +163,7 @@ class RepoActionTest {
         model.update(Command.OPEN);
         model.onRepoInfo(
                 model.state().open().requestId(),
-                new io.github.jonesbusy.ghluna.github.RepoInfo.Details(
-                        repo, fork, fork ? Optional.of(UPSTREAM) : Optional.empty(), "main"));
+                new Details(repo, fork, fork ? Optional.of(UPSTREAM) : Optional.empty(), "main"));
         return model;
     }
 

@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.RepoListing.Owners;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.DiffText.Side;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -195,7 +197,7 @@ class ReviewThreadsTest {
         Effect refreshed = model.onReviewCommented(post.requestId());
         Effect.LoadReviewThreads reread = Effects.find(refreshed, Effect.LoadReviewThreads.class);
         assertEquals(
-                java.util.EnumSet.of(
+                EnumSet.of(
                         PullScreen.Part.HEAD,
                         PullScreen.Part.EVENTS,
                         PullScreen.Part.COMMENTS,
@@ -230,9 +232,7 @@ class ReviewThreadsTest {
     /** The diff with its threads, read while bob is signed in: the first comment of T1 is his own. */
     private static AppModel openDiffAsBob() {
         AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
-        model.onOwners(
-                model.state().picker().requestId(),
-                new io.github.jonesbusy.ghluna.github.RepoListing.Owners("bob", "GH_TOKEN", List.of()));
+        model.onOwners(model.state().picker().requestId(), new Owners("bob", "GH_TOKEN", List.of()));
         Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
         model.onDiff(load.requestId(), List.of(APP));
         model.onReviewThreads(load.threadsId(), THREADS);

@@ -16,12 +16,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.IntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -453,10 +457,10 @@ class ActionsClientTest {
         String base = "GET /repos/octocat/gh-luna/commits/abc123/check-runs?per_page=100&page=";
         for (int page = 1; page <= 3; page++) {
             int from = (page - 1) * 100;
-            String runs = java.util.stream.IntStream.range(from, page == 3 ? 250 : from + 100)
+            String runs = IntStream.range(from, page == 3 ? 250 : from + 100)
                     .mapToObj(index -> "{\"id\":" + index + ",\"name\":\"job " + index
                             + "\",\"status\":\"completed\",\"conclusion\":\"success\"}")
-                    .collect(java.util.stream.Collectors.joining(","));
+                    .collect(Collectors.joining(","));
             reply(base + page, 200, "{\"total_count\":250,\"check_runs\":[" + runs + "]}");
         }
         reply("GET /repos/octocat/gh-luna/commits/abc123/status?per_page=100&page=1", 200, "{\"statuses\":[]}");
@@ -464,9 +468,7 @@ class ActionsClientTest {
         PullDetail.Checks checks = new PullClient(() -> Optional.of(TOKEN), endpoint()).checks(REPO, "abc123");
 
         assertEquals(
-                java.util.stream.IntStream.range(0, 250)
-                        .mapToObj(index -> "job " + index)
-                        .toList(),
+                IntStream.range(0, 250).mapToObj(index -> "job " + index).toList(),
                 checks.items().stream().map(Check::name).toList(),
                 "in GitHub's order, whichever page answers first");
     }
@@ -597,7 +599,7 @@ class ActionsClientTest {
         reply("GET /repos/octocat/gh-luna/actions/workflows/7", 200, """
                 {"id":7,"name":"Release","path":".github/workflows/release.yml","state":"active"}""");
         String yaml = "on:\n  workflow_dispatch:\n    inputs:\n      version:\n        required: true\n";
-        String content = java.util.Base64.getMimeEncoder().encodeToString(yaml.getBytes(StandardCharsets.UTF_8));
+        String content = Base64.getMimeEncoder().encodeToString(yaml.getBytes(StandardCharsets.UTF_8));
         reply(
                 "GET /repos/octocat/gh-luna/contents/.github/workflows/release.yml",
                 200,
@@ -612,7 +614,7 @@ class ActionsClientTest {
     @Test
     void aDispatchSendsTheBranchAndTheInputs() throws IOException {
         reply("POST /repos/octocat/gh-luna/actions/workflows/7/dispatches", 204, "");
-        Map<String, String> inputs = new java.util.LinkedHashMap<>();
+        Map<String, String> inputs = new LinkedHashMap<>();
         inputs.put("version", "1.2.3");
         inputs.put("dry-run", "false");
 

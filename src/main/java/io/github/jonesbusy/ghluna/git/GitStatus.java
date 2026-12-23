@@ -1,10 +1,12 @@
 package io.github.jonesbusy.ghluna.git;
 
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The state of a local clone, read from {@code git status --porcelain=v2 --branch}.
@@ -32,7 +34,7 @@ public record GitStatus(
         Map<String, String> origins,
         Optional<Integer> pull,
         List<Remote> remotes,
-        java.util.Set<String> blocked) {
+        Set<String> blocked) {
 
     /** Branch name git prints for a detached HEAD. */
     public static final String DETACHED = "(detached)";
@@ -43,7 +45,7 @@ public record GitStatus(
         origins = origins == null ? Map.of() : Map.copyOf(origins);
         pull = pull == null ? Optional.empty() : pull;
         remotes = remotes == null ? List.of() : List.copyOf(remotes);
-        blocked = blocked == null ? java.util.Set.of() : java.util.Set.copyOf(blocked);
+        blocked = blocked == null ? Set.of() : Set.copyOf(blocked);
     }
 
     public GitStatus(
@@ -57,7 +59,7 @@ public record GitStatus(
             Map<String, String> origins,
             Optional<Integer> pull,
             List<Remote> remotes) {
-        this(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, java.util.Set.of());
+        this(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, Set.of());
     }
 
     public GitStatus(
@@ -96,7 +98,7 @@ public record GitStatus(
         return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, value, blocked);
     }
 
-    public GitStatus withBlocked(java.util.Set<String> value) {
+    public GitStatus withBlocked(Set<String> value) {
         return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, value);
     }
 
@@ -105,7 +107,7 @@ public record GitStatus(
         return upstream.flatMap(name -> remotes.stream()
                 .map(Remote::name)
                 .filter(remote -> name.startsWith(remote + "/"))
-                .max(java.util.Comparator.comparingInt(String::length)));
+                .max(Comparator.comparingInt(String::length)));
     }
 
     public Optional<FileChange> change(String path) {

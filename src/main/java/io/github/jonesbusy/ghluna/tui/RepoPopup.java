@@ -1,9 +1,13 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
+import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
+import io.github.jonesbusy.ghluna.git.GitRemote;
 import io.github.jonesbusy.ghluna.git.GitSetting;
+import io.github.jonesbusy.ghluna.git.GitStash;
+import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
@@ -26,8 +30,12 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
+import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoStats;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -397,7 +405,7 @@ public sealed interface RepoPopup {
      * @param note why the remote under the cursor was refused
      */
     record PushTarget(
-            List<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> remotes,
+            List<Remote> remotes,
             Set<String> blocked,
             int cursor,
             Optional<Tag> tag,
@@ -414,12 +422,8 @@ public sealed interface RepoPopup {
 
         /** The remotes with {@code first} on top, where the cursor starts. */
         static PushTarget of(
-                List<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> remotes,
-                Set<String> blocked,
-                String first,
-                Optional<Tag> tag,
-                Optional<Tags> back) {
-            List<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> ordered = new ArrayList<>();
+                List<Remote> remotes, Set<String> blocked, String first, Optional<Tag> tag, Optional<Tags> back) {
+            List<Remote> ordered = new ArrayList<>();
             remotes.stream().filter(remote -> remote.name().equals(first)).forEach(ordered::add);
             remotes.stream().filter(remote -> !remote.name().equals(first)).forEach(ordered::add);
             return new PushTarget(ordered, blocked, 0, tag, back, Optional.empty(), Optional.empty());
@@ -437,7 +441,7 @@ public sealed interface RepoPopup {
             return new PushTarget(remotes, blocked, cursor, tag, back, Optional.empty(), Optional.of(value));
         }
 
-        public Optional<io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote> selected() {
+        public Optional<Remote> selected() {
             return remotes.isEmpty() ? Optional.empty() : Optional.of(remotes.get(cursor));
         }
     }
@@ -461,7 +465,7 @@ public sealed interface RepoPopup {
             Optional<String> failure,
             Optional<AppState.OpenRepo.Note> note,
             Optional<LineInput> input,
-            Optional<io.github.jonesbusy.ghluna.git.CloneChange> proposed,
+            Optional<CloneChange> proposed,
             Optional<Long> running) {
 
         public ListState {
@@ -520,7 +524,7 @@ public sealed interface RepoPopup {
             return new ListState<>(requestId, items, cursor, failure, Optional.empty(), value, proposed, running);
         }
 
-        ListState<T> proposing(Optional<io.github.jonesbusy.ghluna.git.CloneChange> value) {
+        ListState<T> proposing(Optional<CloneChange> value) {
             return new ListState<>(requestId, items, cursor, failure, Optional.empty(), input, value, running);
         }
 
@@ -558,18 +562,14 @@ public sealed interface RepoPopup {
      * @param changes the files the clone changes, which the first row stashes
      * @param untracked whether a new stash takes the untracked files too
      */
-    record Stashes(
-            ListState<io.github.jonesbusy.ghluna.git.GitStash> list,
-            int changes,
-            boolean untracked,
-            Optional<PullPopup.Diff> diff)
+    record Stashes(ListState<GitStash> list, int changes, boolean untracked, Optional<PullPopup.Diff> diff)
             implements RepoPopup {
 
         static Stashes loading(long requestId, int changes) {
             return new Stashes(ListState.loading(requestId), changes, true, Optional.empty());
         }
 
-        Stashes with(ListState<io.github.jonesbusy.ghluna.git.GitStash> value) {
+        Stashes with(ListState<GitStash> value) {
             return new Stashes(value, changes, untracked, diff);
         }
 
@@ -607,7 +607,7 @@ public sealed interface RepoPopup {
             return offersStash() && cursor() == 0;
         }
 
-        public Optional<io.github.jonesbusy.ghluna.git.GitStash> selected() {
+        public Optional<GitStash> selected() {
             int index = cursor() - (offersStash() ? 1 : 0);
             return index < 0 || index >= list.list().size()
                     ? Optional.empty()
@@ -628,10 +628,7 @@ public sealed interface RepoPopup {
      *
      * @param named the remote that names the repository, which is never removed
      */
-    record Remotes(
-            ListState<io.github.jonesbusy.ghluna.git.GitRemote> list,
-            List<RemoteSuggestion> suggestions,
-            Optional<String> named)
+    record Remotes(ListState<GitRemote> list, List<RemoteSuggestion> suggestions, Optional<String> named)
             implements RepoPopup {
 
         public Remotes {
@@ -642,7 +639,7 @@ public sealed interface RepoPopup {
             return new Remotes(ListState.loading(requestId), suggestions, named);
         }
 
-        Remotes with(ListState<io.github.jonesbusy.ghluna.git.GitRemote> value) {
+        Remotes with(ListState<GitRemote> value) {
             return new Remotes(value, suggestions, named);
         }
 
@@ -656,8 +653,8 @@ public sealed interface RepoPopup {
         }
 
         private static boolean sameRepo(String one, String other) {
-            Optional<RepoRef> repo = io.github.jonesbusy.ghluna.repo.GitHubRemotes.fromUrl(one);
-            return repo.isPresent() && repo.equals(io.github.jonesbusy.ghluna.repo.GitHubRemotes.fromUrl(other));
+            Optional<RepoRef> repo = GitHubRemotes.fromUrl(one);
+            return repo.isPresent() && repo.equals(GitHubRemotes.fromUrl(other));
         }
 
         public int rows() {
@@ -668,7 +665,7 @@ public sealed interface RepoPopup {
             return Math.min(Math.max(list.cursor(), 0), Math.max(0, rows() - 1));
         }
 
-        public Optional<io.github.jonesbusy.ghluna.git.GitRemote> selected() {
+        public Optional<GitRemote> selected() {
             return cursor() < list.list().size() ? Optional.of(list.list().get(cursor())) : Optional.empty();
         }
 
@@ -690,12 +687,12 @@ public sealed interface RepoPopup {
      * @param progress how many of a removal are done, once git has started it
      */
     record Worktrees(
-            ListState<io.github.jonesbusy.ghluna.git.GitWorktree> list,
+            ListState<GitWorktree> list,
             List<String> branches,
-            java.nio.file.Path here,
-            java.nio.file.Path hereReal,
-            Map<java.nio.file.Path, java.nio.file.Path> real,
-            List<java.nio.file.Path> marked,
+            Path here,
+            Path hereReal,
+            Map<Path, Path> real,
+            List<Path> marked,
             Optional<Progress> progress)
             implements RepoPopup {
 
@@ -708,7 +705,7 @@ public sealed interface RepoPopup {
         /** Of a removal: {@code done} of {@code total} worktrees have ended. */
         public record Progress(int done, int total) {}
 
-        static Worktrees loading(long requestId, java.nio.file.Path here) {
+        static Worktrees loading(long requestId, Path here) {
             return new Worktrees(
                     ListState.loading(requestId),
                     List.of(),
@@ -719,7 +716,7 @@ public sealed interface RepoPopup {
                     Optional.empty());
         }
 
-        Worktrees with(ListState<io.github.jonesbusy.ghluna.git.GitWorktree> value) {
+        Worktrees with(ListState<GitWorktree> value) {
             return new Worktrees(value, branches, here, hereReal, real, marked, progress);
         }
 
@@ -727,7 +724,7 @@ public sealed interface RepoPopup {
             return new Worktrees(list, value, here, hereReal, real, marked, progress);
         }
 
-        Worktrees withMarked(List<java.nio.file.Path> value) {
+        Worktrees withMarked(List<Path> value) {
             return new Worktrees(list, branches, here, hereReal, real, value, progress);
         }
 
@@ -738,13 +735,12 @@ public sealed interface RepoPopup {
         /**
          * The list git just gave: every folder is resolved here, once, and a mark stays only on a folder still listed.
          */
-        Worktrees arrived(List<io.github.jonesbusy.ghluna.git.GitWorktree> items, List<String> names) {
-            Map<java.nio.file.Path, java.nio.file.Path> resolved = new HashMap<>();
-            for (io.github.jonesbusy.ghluna.git.GitWorktree worktree : items) {
+        Worktrees arrived(List<GitWorktree> items, List<String> names) {
+            Map<Path, Path> resolved = new HashMap<>();
+            for (GitWorktree worktree : items) {
                 resolved.put(worktree.path(), realOf(worktree.path()));
             }
-            List<java.nio.file.Path> kept =
-                    marked.stream().filter(resolved::containsKey).toList();
+            List<Path> kept = marked.stream().filter(resolved::containsKey).toList();
             return new Worktrees(list.withItems(items), names, here, realOf(here), resolved, kept, progress);
         }
 
@@ -752,40 +748,38 @@ public sealed interface RepoPopup {
             return Math.min(Math.max(list.cursor(), 0), Math.max(0, list.list().size() - 1));
         }
 
-        public Optional<io.github.jonesbusy.ghluna.git.GitWorktree> selected() {
+        public Optional<GitWorktree> selected() {
             return list.list().isEmpty()
                     ? Optional.empty()
                     : Optional.of(list.list().get(cursor()));
         }
 
         /** Whether {@code worktree} is the folder on screen. */
-        public boolean isHere(io.github.jonesbusy.ghluna.git.GitWorktree worktree) {
+        public boolean isHere(GitWorktree worktree) {
             return hereReal.equals(real.getOrDefault(
                     worktree.path(), worktree.path().toAbsolutePath().normalize()));
         }
 
         /** Whether space marked {@code worktree}. */
-        public boolean isMarked(io.github.jonesbusy.ghluna.git.GitWorktree worktree) {
+        public boolean isMarked(GitWorktree worktree) {
             return marked.contains(worktree.path());
         }
 
         /** The worktrees space marked, in the list's order. */
-        public List<io.github.jonesbusy.ghluna.git.GitWorktree> markedWorktrees() {
+        public List<GitWorktree> markedWorktrees() {
             return list.list().stream().filter(this::isMarked).toList();
         }
 
         /** What Delete removes: the marked worktrees, or the one under the cursor when none is marked. */
-        public List<io.github.jonesbusy.ghluna.git.GitWorktree> targets() {
-            List<io.github.jonesbusy.ghluna.git.GitWorktree> marking = markedWorktrees();
+        public List<GitWorktree> targets() {
+            List<GitWorktree> marking = markedWorktrees();
             return marking.isEmpty() ? selected().map(List::of).orElse(List.of()) : marking;
         }
 
         /** The marks with {@code worktrees} marked, or unmarked when {@code mark} is false. */
-        Worktrees withMarks(List<io.github.jonesbusy.ghluna.git.GitWorktree> worktrees, boolean mark) {
-            List<java.nio.file.Path> next = new ArrayList<>(marked);
-            List<java.nio.file.Path> paths = worktrees.stream()
-                    .map(io.github.jonesbusy.ghluna.git.GitWorktree::path)
-                    .toList();
+        Worktrees withMarks(List<GitWorktree> worktrees, boolean mark) {
+            List<Path> next = new ArrayList<>(marked);
+            List<Path> paths = worktrees.stream().map(GitWorktree::path).toList();
             next.removeAll(paths);
             if (mark) {
                 next.addAll(paths);
@@ -794,26 +788,23 @@ public sealed interface RepoPopup {
         }
 
         /** The real folder of {@code path}, or its normalised form when git's folder is gone. */
-        static java.nio.file.Path realOf(java.nio.file.Path path) {
+        static Path realOf(Path path) {
             try {
                 return path.toRealPath();
-            } catch (java.io.IOException | RuntimeException unreadable) {
+            } catch (IOException | RuntimeException unreadable) {
                 return path.toAbsolutePath().normalize();
             }
         }
 
         /** Where a new worktree for {@code branch} goes: beside the main worktree, in its own folder. */
-        public Optional<java.nio.file.Path> folderFor(String branch) {
-            return list.list().stream()
-                    .filter(io.github.jonesbusy.ghluna.git.GitWorktree::main)
-                    .findFirst()
-                    .map(main -> {
-                        java.nio.file.Path folder = main.path().normalize();
-                        String name = folder.getFileName() == null
-                                ? "clone"
-                                : folder.getFileName().toString();
-                        return folder.resolveSibling(name + ".worktrees").resolve(branch.replace('/', '-'));
-                    });
+        public Optional<Path> folderFor(String branch) {
+            return list.list().stream().filter(GitWorktree::main).findFirst().map(main -> {
+                Path folder = main.path().normalize();
+                String name = folder.getFileName() == null
+                        ? "clone"
+                        : folder.getFileName().toString();
+                return folder.resolveSibling(name + ".worktrees").resolve(branch.replace('/', '-'));
+            });
         }
 
         /** The first branch whose name starts with what was typed, for Tab. */

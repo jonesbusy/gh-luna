@@ -59,14 +59,6 @@
 
   <dependencies>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-arc</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-picocli</artifactId>
-    </dependency>
-    <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
     </dependency>
@@ -81,6 +73,14 @@
     <dependency>
       <groupId>dev.tamboui</groupId>
       <artifactId>tamboui-widgets</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-arc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-picocli</artifactId>
     </dependency>
     <dependency>
       <groupId>dev.tamboui</groupId>
@@ -149,13 +149,20 @@
         <version>${spotless.version}</version>
         <configuration>
           <java>
+            <toggleOffOn/>
+            <endWithNewline/>
+            <shortenFullyQualifiedTypes/>
+            <importOrder/>
             <palantirJavaFormat/>
             <removeUnusedImports/>
+            <trimTrailingWhitespace/>
           </java>
           <pom>
             <sortPom>
               <expandEmptyElements>false</expandEmptyElements>
               <nrOfIndentSpace>2</nrOfIndentSpace>
+              <sortDependencies>scope,groupId,artifactId</sortDependencies>
+              <sortDependencyExclusions>groupId,artifactId</sortDependencyExclusions>
             </sortPom>
           </pom>
         </configuration>

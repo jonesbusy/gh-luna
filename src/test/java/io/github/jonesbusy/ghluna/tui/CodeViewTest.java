@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.tamboui.style.Modifier;
+import dev.tamboui.style.Style;
 import dev.tamboui.text.Line;
 import dev.tamboui.text.Span;
 import java.util.List;
@@ -26,7 +28,7 @@ class CodeViewTest {
         assertEquals(3, lines.size());
         Span keyword = lines.getFirst().spans().getFirst();
         assertEquals("class", keyword.content());
-        assertNotEquals(dev.tamboui.style.Style.EMPTY, keyword.style());
+        assertNotEquals(Style.EMPTY, keyword.style());
     }
 
     @Test
@@ -39,10 +41,10 @@ class CodeViewTest {
 
     @Test
     void aSliceKeepsTheColumnsInViewAndTheirColours() {
-        Line line = Line.from(Span.raw("abc"), Span.styled("defgh", dev.tamboui.style.Style.EMPTY.bold()));
+        Line line = Line.from(Span.raw("abc"), Span.styled("defgh", Style.EMPTY.bold()));
         Line slice = CodeView.slice(line, 2, 4);
         assertEquals("cdef", CodeView.text(slice));
-        assertTrue(slice.spans().get(1).style().addModifiers().contains(dev.tamboui.style.Modifier.BOLD));
+        assertTrue(slice.spans().get(1).style().addModifiers().contains(Modifier.BOLD));
         assertEquals("", CodeView.text(CodeView.slice(line, 20, 4)));
     }
 }

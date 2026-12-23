@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitRemote;
+import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
+import io.github.jonesbusy.ghluna.git.MergeConflicts.Report;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -17,6 +21,7 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.PullClient.LabelUses;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.ReactionTally;
@@ -43,11 +48,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -510,7 +518,7 @@ class ScreensGoldenTest {
         AppModel.Effect.LoadLabels load = (AppModel.Effect.LoadLabels) model.update(Command.EDIT_LABELS);
         model.onLabels(load.requestId(), List.of("bug", "docs"));
         AppModel.Effect.CountLabelUses count = (AppModel.Effect.CountLabelUses) model.update(Command.DELETE);
-        model.onLabelUses(count.requestId(), new io.github.jonesbusy.ghluna.github.PullClient.LabelUses(4, 8));
+        model.onLabelUses(count.requestId(), new LabelUses(4, 8));
         assertGolden("pull-labels-delete-80x24.txt", model, 80, 24);
     }
 
@@ -556,10 +564,7 @@ class ScreensGoldenTest {
                         1,
                         1,
                         Optional.of("@@ -1,3 +1,3 @@\n class App {\n-    old();\n+    mine();\n }"))));
-        model.onConflicts(
-                load.requestId(),
-                new io.github.jonesbusy.ghluna.git.MergeConflicts.Report(List.of(DiffConflictsTest.APP), 0),
-                true);
+        model.onConflicts(load.requestId(), new Report(List.of(DiffConflictsTest.APP), 0), true);
         assertGolden("pull-diff-conflicts-80x24.txt", model, 80, 24);
     }
 
@@ -619,9 +624,7 @@ class ScreensGoldenTest {
         AppModel.Effect.LoadLabels labels = (AppModel.Effect.LoadLabels) model.update(Command.EDIT_LABELS);
         model.onLabels(
                 labels.requestId(),
-                java.util.stream.IntStream.rangeClosed(1, 30)
-                        .mapToObj(index -> "label-" + index)
-                        .toList());
+                IntStream.rangeClosed(1, 30).mapToObj(index -> "label-" + index).toList());
         model.update(Command.END, 10, 60, 16);
         frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 60, 16), 60, 16));
         assertTrue(frame.contains("label-9"), frame);
@@ -1191,12 +1194,12 @@ class ScreensGoldenTest {
         model.onStashes(
                 read.requestId(),
                 List.of(
-                        new io.github.jonesbusy.ghluna.git.GitStash(
+                        new GitStash(
                                 "stash@{0}",
                                 Optional.of("main"),
                                 "half done",
                                 Optional.of(TestClock.FIXED.instant().minusSeconds(7200))),
-                        new io.github.jonesbusy.ghluna.git.GitStash(
+                        new GitStash(
                                 "stash@{1}",
                                 Optional.of("feat/y"),
                                 "Try another layout",
@@ -1209,29 +1212,23 @@ class ScreensGoldenTest {
 
     @Test
     void remotes80x24() throws IOException {
-        GitStatus status = CloneFixtures.clean()
-                .withRemotes(List.of(new io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote(
-                        "origin", "git@github.com:octocat/gh-luna.git")));
+        GitStatus status =
+                CloneFixtures.clean().withRemotes(List.of(new Remote("origin", "git@github.com:octocat/gh-luna.git")));
         AppModel model = CloneFixtures.insideAClone(
                 status,
                 new RepoInfo.Details(
-                        PullFixtures.GH_LUNA,
-                        true,
-                        Optional.of(new io.github.jonesbusy.ghluna.repo.RepoRef("jenkins-infra", "gh-luna")),
-                        "main"));
+                        PullFixtures.GH_LUNA, true, Optional.of(new RepoRef("jenkins-infra", "gh-luna")), "main"));
         AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.REMOTES);
         model.onRemotes(
                 read.requestId(),
                 List.of(
-                        new io.github.jonesbusy.ghluna.git.GitRemote(
-                                "origin", "git@github.com:octocat/gh-luna.git", Optional.empty(), false),
-                        new io.github.jonesbusy.ghluna.git.GitRemote(
+                        new GitRemote("origin", "git@github.com:octocat/gh-luna.git", Optional.empty(), false),
+                        new GitRemote(
                                 "work",
                                 "https://github.com/work/gh-luna.git",
                                 Optional.of("git@github.com:work/gh-luna.git"),
                                 false),
-                        new io.github.jonesbusy.ghluna.git.GitRemote(
-                                "release", "git@github.com:release/gh-luna.git", Optional.empty(), true)));
+                        new GitRemote("release", "git@github.com:release/gh-luna.git", Optional.empty(), true)));
         assertGolden("remotes-80x24.txt", model, 80, 24);
         assertSmall(model);
     }
@@ -1243,22 +1240,22 @@ class ScreensGoldenTest {
         model.onWorktrees(
                 read.requestId(),
                 List.of(
-                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                        new GitWorktree(
                                 CloneFixtures.CLONE,
                                 Optional.of("main"),
                                 "a".repeat(40),
                                 true,
                                 Optional.empty(),
                                 Optional.empty()),
-                        new io.github.jonesbusy.ghluna.git.GitWorktree(
-                                java.nio.file.Path.of("/work/gh-luna.worktrees/feat-x"),
+                        new GitWorktree(
+                                Path.of("/work/gh-luna.worktrees/feat-x"),
                                 Optional.of("feat/x"),
                                 "b".repeat(40),
                                 false,
                                 Optional.of(""),
                                 Optional.empty()),
-                        new io.github.jonesbusy.ghluna.git.GitWorktree(
-                                java.nio.file.Path.of("/tmp/old"),
+                        new GitWorktree(
+                                Path.of("/tmp/old"),
                                 Optional.empty(),
                                 "c".repeat(40),
                                 false,
@@ -1279,29 +1276,29 @@ class ScreensGoldenTest {
         model.onWorktrees(
                 read.requestId(),
                 List.of(
-                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                        new GitWorktree(
                                 CloneFixtures.CLONE,
                                 Optional.of("main"),
                                 "a".repeat(40),
                                 true,
                                 Optional.empty(),
                                 Optional.empty()),
-                        new io.github.jonesbusy.ghluna.git.GitWorktree(
-                                java.nio.file.Path.of("/work/gh-luna.worktrees/feat-x"),
+                        new GitWorktree(
+                                Path.of("/work/gh-luna.worktrees/feat-x"),
                                 Optional.of("feat/x"),
                                 "b".repeat(40),
                                 false,
                                 Optional.empty(),
                                 Optional.empty()),
-                        new io.github.jonesbusy.ghluna.git.GitWorktree(
-                                java.nio.file.Path.of("/work/gh-luna.worktrees/feat-y"),
+                        new GitWorktree(
+                                Path.of("/work/gh-luna.worktrees/feat-y"),
                                 Optional.of("feat/y"),
                                 "d".repeat(40),
                                 false,
                                 Optional.empty(),
                                 Optional.empty()),
-                        new io.github.jonesbusy.ghluna.git.GitWorktree(
-                                java.nio.file.Path.of("/tmp/old"),
+                        new GitWorktree(
+                                Path.of("/tmp/old"),
                                 Optional.empty(),
                                 "c".repeat(40),
                                 false,
@@ -1326,11 +1323,9 @@ class ScreensGoldenTest {
     void pushTarget80x24() throws IOException {
         GitStatus status = new GitStatus("feat/x", Optional.of("origin/feat/x"), 2, 0, 0, 0)
                 .withRemotes(List.of(
-                        new io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote(
-                                "origin", "git@github.com:octocat/gh-luna.git"),
-                        new io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote(
-                                "upstream", "git@github.com:jenkins-infra/gh-luna.git")))
-                .withBlocked(java.util.Set.of("upstream"));
+                        new Remote("origin", "git@github.com:octocat/gh-luna.git"),
+                        new Remote("upstream", "git@github.com:jenkins-infra/gh-luna.git")))
+                .withBlocked(Set.of("upstream"));
         AppModel model = CloneFixtures.insideAClone(status);
         model.update(Command.PUSH);
         model.update(Command.MOVE_DOWN);
@@ -1502,7 +1497,7 @@ class ScreensGoldenTest {
     void aLargeIssueListReadingOlderIssues80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_ISSUES);
-        List<WorkItem> issues = new java.util.ArrayList<>();
+        List<WorkItem> issues = new ArrayList<>();
         for (int number = 120; number > 100; number--) {
             issues.add(new WorkItem(
                     WorkItem.Kind.ISSUE,
@@ -1519,7 +1514,7 @@ class ScreensGoldenTest {
         }
         model.onIssues(
                 model.state().open().listsId(),
-                new Items.Ready(issues, Optional.empty(), true, 10, false, java.util.OptionalInt.of(3047)));
+                new Items.Ready(issues, Optional.empty(), true, 10, false, OptionalInt.of(3047)));
         // The end of the list asks for the older issues: the last row says they are on their way
         model.update(Command.END);
         assertGolden("issues-reading-older-80x24.txt", model, 80, 24);
@@ -1749,7 +1744,7 @@ class ScreensGoldenTest {
         long id = model.state().open().requestId();
         model.onGitStatus(
                 id,
-                io.github.jonesbusy.ghluna.git.GitStatus.parse(List.of(
+                GitStatus.parse(List.of(
                         "# branch.head main",
                         "# branch.upstream origin/main",
                         "# branch.ab +0 -0",
@@ -1780,10 +1775,8 @@ class ScreensGoldenTest {
         model.onLocalDiff(
                 load.requestId(),
                 List.of(
-                        new io.github.jonesbusy.ghluna.github.FileDiff(
-                                "README.md", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-# old\n+# gh-luna")),
-                        new io.github.jonesbusy.ghluna.github.FileDiff(
-                                "notes.txt", "", "added", 2, 0, Optional.of("@@ -0,0 +1,2 @@\n+one\n+two"))));
+                        new FileDiff("README.md", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-# old\n+# gh-luna")),
+                        new FileDiff("notes.txt", "", "added", 2, 0, Optional.of("@@ -0,0 +1,2 @@\n+one\n+two"))));
         assertGolden("local-diff-80x24.txt", model, 80, 24);
     }
 
@@ -1826,7 +1819,7 @@ class ScreensGoldenTest {
     @Test
     void theFileUnderTheCursorStaysOnScreen() {
         AppModel model = insideAClone();
-        List<String> paths = new java.util.ArrayList<>();
+        List<String> paths = new ArrayList<>();
         for (int index = 10; index < 60; index++) {
             paths.add("file" + index + ".txt");
         }
@@ -1904,7 +1897,7 @@ class ScreensGoldenTest {
                         "GH_TOKEN",
                         List.of(GH_LUNA, archivedFork),
                         Map.of(archivedFork, new RepoFlags(true, true))));
-        model.onGone(id, java.util.Set.of(deleted));
+        model.onGone(id, Set.of(deleted));
         assertGolden("picker-gone-80x24.txt", model, 80, 24);
     }
 
@@ -1914,10 +1907,10 @@ class ScreensGoldenTest {
         AppModel model =
                 new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         long id = ((Effect.Load) model.start()).requestId();
-        model.onGone(id - 1, java.util.Set.of(deleted));
+        model.onGone(id - 1, Set.of(deleted));
         assertTrue(model.state().picker().gone().isEmpty());
-        model.onGone(id, java.util.Set.of(deleted));
-        assertEquals(java.util.Set.of(deleted), model.state().picker().gone());
+        model.onGone(id, Set.of(deleted));
+        assertEquals(Set.of(deleted), model.state().picker().gone());
     }
 
     @Test
@@ -1959,7 +1952,7 @@ class ScreensGoldenTest {
         AppModel model = pickerWithFlags();
         model.update(Command.MOVE_DOWN);
         Effect.FindForks find = (Effect.FindForks) model.update(Command.FORKS);
-        List<RepoRef> forks = new java.util.ArrayList<>();
+        List<RepoRef> forks = new ArrayList<>();
         for (int index = 1; index <= 50; index++) {
             forks.add(new RepoRef("user" + index, "gh-luna"));
         }

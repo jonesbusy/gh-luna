@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class TerminalTextTest {
 
     @Test
     void logsCommentsFilesAndDiffsAreCleanedWhenTheyAreLaidOut() {
-        List<String> texts = new java.util.ArrayList<>();
+        List<String> texts = new ArrayList<>();
         LogText.parse(new JobLog(HOSTILE, 0, List.of())).forEach(line -> texts.add(line.text()));
         CommentText.layout(TEXT, 80).forEach(row -> texts.add(row.text()));
         CodeView.lines(TEXT, Optional.empty(), Theme.MONO).forEach(line -> texts.add(CodeView.text(line)));

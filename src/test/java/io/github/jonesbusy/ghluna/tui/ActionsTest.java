@@ -19,9 +19,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The actions tab, a run and its jobs, the log of a job, and every check of a pull request. */
@@ -49,7 +51,7 @@ class ActionsTest {
                 "https://github.com/octocat/gh-luna/actions/runs/" + id,
                 "octocat/gh-luna",
                 "abc1234def5678",
-                ".github/workflows/" + workflow.toLowerCase(java.util.Locale.ROOT) + ".yml");
+                ".github/workflows/" + workflow.toLowerCase(Locale.ROOT) + ".yml");
     }
 
     static List<WorkflowRun> runs() {
@@ -294,7 +296,7 @@ class ActionsTest {
 
         assertTrue(runPopup(model).stepsShown());
         assertEquals("lint", runPopup(model).selected().orElseThrow().name());
-        assertEquals(java.util.Set.of("lint", "test"), runPopup(model).unfolded());
+        assertEquals(Set.of("lint", "test"), runPopup(model).unfolded());
         assertTrue(AppView.hintsFor(model.state())
                 .containsAll(List.of(new KeyMap.Hint("enter", "log"), new KeyMap.Hint("esc", "back"))));
     }
@@ -442,7 +444,7 @@ class ActionsTest {
     @Test
     void theArrowsShowAndHideTheStepsOfAJob() {
         AppModel model = onRun();
-        assertEquals(java.util.Set.of("test"), runPopup(model).unfolded(), "the failed job shows its steps");
+        assertEquals(Set.of("test"), runPopup(model).unfolded(), "the failed job shows its steps");
 
         model.update(Command.MOVE_UP);
         assertEquals("lint", runPopup(model).selected().orElseThrow().name());
@@ -452,7 +454,7 @@ class ActionsTest {
         assertEquals(OptionalInt.of(0), runPopup(model).step());
 
         model.update(Command.FOLD);
-        assertEquals(java.util.Set.of("test"), runPopup(model).unfolded());
+        assertEquals(Set.of("test"), runPopup(model).unfolded());
         assertEquals(OptionalInt.empty(), runPopup(model).step(), "the cursor goes back to the job");
         assertEquals("lint", runPopup(model).selected().orElseThrow().name());
     }
@@ -498,7 +500,7 @@ class ActionsTest {
 
         assertEquals("test", runPopup(model).selected().orElseThrow().name());
         assertEquals(OptionalInt.of(0), runPopup(model).step());
-        assertEquals(java.util.Set.of("test"), runPopup(model).unfolded());
+        assertEquals(Set.of("test"), runPopup(model).unfolded());
     }
 
     /** The job as it runs: its first step is running, the others wait. */
@@ -721,7 +723,7 @@ class ActionsTest {
         Effect after = model.onPullActionDone(
                 new PullActionResult(run.requestId(), PullOperation.RERUN_CHECK, 42, true, "Asked GitHub"));
         Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
-        assertEquals(java.util.Set.of(PullScreen.Part.CHECKS), reload.parts());
+        assertEquals(Set.of(PullScreen.Part.CHECKS), reload.parts());
         assertEquals(Optional.of("main"), reload.base(), "the checks it requires are read without the head");
         assertEquals(AppModel.DISPATCH_DELAY, reload.delay(), "the check starts again a moment after GitHub answers");
     }

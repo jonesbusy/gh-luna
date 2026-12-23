@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -185,7 +186,7 @@ class CloneOperationsTest {
         Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
         String text = String.join(
                 "\n",
-                java.util.stream.IntStream.rangeClosed(1, 50)
+                IntStream.rangeClosed(1, 50)
                         .mapToObj(index -> "line " + index + " of a file with long enough lines to shift")
                         .toList());
         model.onFile(read.requestId(), text);

@@ -11,6 +11,8 @@ import io.github.jonesbusy.ghluna.tui.CommentText.Row;
 import io.github.jonesbusy.ghluna.tui.CommentText.Run;
 import io.github.jonesbusy.ghluna.tui.CommentText.Tone;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -226,7 +228,7 @@ class CommentTextTest {
     @Test
     void everyAlertIsKnownWhateverItsCase() {
         for (Alert alert : Alert.values()) {
-            String marker = "> [!" + alert.name().toLowerCase(java.util.Locale.ROOT) + "]\n> text";
+            String marker = "> [!" + alert.name().toLowerCase(Locale.ROOT) + "]\n> text";
             Row title = CommentText.layout(marker, 40).getFirst();
             assertEquals("┃ " + alert.label(), title.text());
             assertEquals(Optional.of(alert), title.alert());
@@ -482,7 +484,7 @@ class CommentTextTest {
     @Test
     void anActionsBadgeSaysWhatItsWorkflowDid() {
         String image = "https://github.com/o/r/actions/workflows/ci.yml/badge.svg";
-        Row row = CommentText.layout("![CI](" + image + ")", 40, LINKS.withBadges(java.util.Map.of(image, "failing")))
+        Row row = CommentText.layout("![CI](" + image + ")", 40, LINKS.withBadges(Map.of(image, "failing")))
                 .getFirst();
 
         assertEquals(" CI  ✗ failing ", row.text().replace('\u00A0', ' '));

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** The branch picker asks GitHub for the pull request of each branch, so a merged one can be told apart and deleted. */
@@ -144,7 +145,7 @@ class BranchPullsTest {
         Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
         model.onBranches(
                 load.requestId(),
-                java.util.stream.IntStream.range(100, 300)
+                IntStream.range(100, 300)
                         .mapToObj(index -> GitBranch.local("topic-" + index))
                         .toList());
         for (int row = 0; row < 150; row++) {

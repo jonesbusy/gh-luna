@@ -6,15 +6,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Blame;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -68,7 +74,7 @@ class GitTest {
     }
 
     private void run(Path where, String... arguments) throws Exception {
-        List<String> command = new java.util.ArrayList<>(List.of("git"));
+        List<String> command = new ArrayList<>(List.of("git"));
         command.addAll(List.of(arguments));
         ProcessBuilder builder =
                 new ProcessBuilder(command).directory(where.toFile()).redirectErrorStream(true);
@@ -146,9 +152,7 @@ class GitTest {
     }
 
     private static List<String> headlines(GitLog log) {
-        return log.commits().stream()
-                .map(io.github.jonesbusy.ghluna.github.Commit::headline)
-                .toList();
+        return log.commits().stream().map(Commit::headline).toList();
     }
 
     @Test
@@ -162,18 +166,18 @@ class GitTest {
         assertEquals("first", log.commits().getLast().headline());
         assertEquals(2, log.commits().getFirst().parents().size());
         assertEquals("test", log.commits().getFirst().author());
-        assertTrue(log.commits().getFirst().authoredAt().isAfter(java.time.Instant.EPOCH));
+        assertTrue(log.commits().getFirst().authoredAt().isAfter(Instant.EPOCH));
         List<GitLog.Ref> onHead = log.names().get(head(source));
         assertTrue(onHead.contains(new GitLog.Ref(GitLog.Kind.LOCAL, "main", true)), onHead.toString());
         assertTrue(onHead.contains(new GitLog.Ref(GitLog.Kind.TAG, "v1", false)), onHead.toString());
         assertEquals(
                 List.of("main", "feat/x", "origin/main", "v1"),
                 log.refs().stream()
-                        .sorted(java.util.Comparator.comparing(GitLog.Ref::kind).thenComparing(ref -> !ref.head()))
+                        .sorted(Comparator.comparing(GitLog.Ref::kind).thenComparing(ref -> !ref.head()))
                         .map(GitLog.Ref::name)
                         .toList());
         assertFalse(log.more());
-        assertEquals(java.util.Set.of(), log.cut());
+        assertEquals(Set.of(), log.cut());
     }
 
     @Test
@@ -220,13 +224,13 @@ class GitTest {
         GitLog log = git.log(clone, Optional.empty(), 0);
 
         assertEquals(List.of("merge x"), headlines(log));
-        assertEquals(java.util.Set.of(head(clone)), log.cut());
+        assertEquals(Set.of(head(clone)), log.cut());
     }
 
     @Test
     void statsCountTheHistoryTheRefsAndTheSizeStepByStep() throws Exception {
         Path source = merged();
-        List<RepoStats> parts = new java.util.ArrayList<>();
+        List<RepoStats> parts = new ArrayList<>();
 
         RepoStats stats = git.stats(source, parts::add);
 
@@ -317,7 +321,7 @@ class GitTest {
         run(source, "merge", "--quiet", "--allow-unrelated-histories", "-m", "join", "other");
 
         assertEquals(
-                Optional.of(java.time.Instant.parse("2001-02-03T04:05:06Z")),
+                Optional.of(Instant.parse("2001-02-03T04:05:06Z")),
                 git.stats(source, ignored -> {}).history().first());
     }
 
@@ -376,7 +380,7 @@ class GitTest {
         git.clone(source.toString(), clone);
         assertTrue(git.reachable(clone, "origin"));
         Files.walk(source)
-                .sorted(java.util.Comparator.reverseOrder())
+                .sorted(Comparator.reverseOrder())
                 .forEach(path -> path.toFile().delete());
         assertFalse(git.reachable(clone, "origin"));
         assertFalse(git.reachable(clone, "--upload-pack=evil"));
@@ -412,7 +416,7 @@ class GitTest {
 
         GitStatus status = git.status(clone);
         assertEquals(
-                java.util.Map.of(
+                Map.of(
                         "README.md", FileChange.MODIFIED,
                         "drop.txt", FileChange.DELETED,
                         "kept.txt", FileChange.RENAMED,
@@ -431,9 +435,9 @@ class GitTest {
         run(clone, "add", "staged.txt");
         Files.writeString(clone.resolve("notes.txt"), "a\nb\nc\n");
 
-        java.util.Map<String, io.github.jonesbusy.ghluna.github.FileDiff> byPath = new java.util.HashMap<>();
+        Map<String, FileDiff> byPath = new HashMap<>();
         git.diff(clone).forEach(file -> byPath.put(file.path(), file));
-        assertEquals(java.util.Set.of("README.md", "staged.txt", "notes.txt"), byPath.keySet());
+        assertEquals(Set.of("README.md", "staged.txt", "notes.txt"), byPath.keySet());
         assertEquals("modified", byPath.get("README.md").status());
         assertEquals(1, byPath.get("README.md").additions());
         assertEquals("added", byPath.get("staged.txt").status());
@@ -509,7 +513,7 @@ class GitTest {
         Files.writeString(clone.resolve("README.md"), "changed\n");
         Files.writeString(other.resolve("README.md"), "precious\n");
         // git sets GIT_DIR for an alias run in a worktree: it must not pick the repository gh-luna acts on
-        Map<String, String> inherited = new java.util.HashMap<>(environment);
+        Map<String, String> inherited = new HashMap<>(environment);
         inherited.put("GIT_DIR", other.resolve(".git").toString());
         inherited.put("GIT_WORK_TREE", other.toString());
 
@@ -859,7 +863,7 @@ class GitTest {
         Path source = source();
         run(source, "config", "receive.autogc", "false");
         int count = Git.PARALLEL_PUSHES * 2 + 3;
-        List<TagDeletion> deletions = new java.util.ArrayList<>();
+        List<TagDeletion> deletions = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             run(source, "tag", "v" + index);
             deletions.add(new TagDeletion("v" + index, true, Optional.of("origin")));
@@ -904,7 +908,7 @@ class GitTest {
         // deleting at that moment.
         run(source, "config", "receive.autogc", "false");
         int count = Git.PARALLEL_PUSHES * 2 + 3;
-        List<BranchDeletion> deletions = new java.util.ArrayList<>();
+        List<BranchDeletion> deletions = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             run(source, "branch", "topic-" + index);
             deletions.add(new BranchDeletion("topic-" + index, true, Optional.of("origin")));
@@ -1208,7 +1212,7 @@ class GitTest {
         assertEquals("Created feat/x and switched to it.", git.createBranch(clone, "feat/x"));
         GitStatus status = git.status(clone);
         assertEquals("feat/x", status.branch());
-        assertEquals(java.util.Optional.of(FileChange.MODIFIED), status.change("README.md"));
+        assertEquals(Optional.of(FileChange.MODIFIED), status.change("README.md"));
         assertThrows(IOException.class, () -> git.createBranch(clone, "bad name"));
         assertThrows(IOException.class, () -> git.createBranch(clone, "feat/x"));
         assertThrows(IOException.class, () -> git.createBranch(clone, "-x"));
@@ -1338,9 +1342,9 @@ class GitTest {
         String id = git.commit(clone, "Change the readme\n\nWith a reason", List.of("README.md", "new file.txt"));
         assertFalse(id.isBlank());
         GitStatus status = git.status(clone);
-        assertEquals(java.util.Map.of("other.txt", FileChange.ADDED), status.files(), "the staged file stays out");
+        assertEquals(Map.of("other.txt", FileChange.ADDED), status.files(), "the staged file stays out");
         assertEquals(1, status.ahead());
-        assertEquals(java.util.Optional.of("Change the readme\n\nWith a reason"), git.lastMessage(clone));
+        assertEquals(Optional.of("Change the readme\n\nWith a reason"), git.lastMessage(clone));
     }
 
     @Test
@@ -1351,12 +1355,11 @@ class GitTest {
         Files.writeString(clone.resolve("notes.txt"), "new\n");
         git.commit(clone, "Rename", List.of("READ.md"));
         assertEquals(
-                java.util.Map.of("notes.txt", FileChange.UNTRACKED),
-                git.status(clone).files());
+                Map.of("notes.txt", FileChange.UNTRACKED), git.status(clone).files());
 
         git.commit(clone, "#1 keeps its hash", List.of());
         assertTrue(git.status(clone).clean());
-        assertEquals(java.util.Optional.of("#1 keeps its hash"), git.lastMessage(clone));
+        assertEquals(Optional.of("#1 keeps its hash"), git.lastMessage(clone));
         assertThrows(IOException.class, () -> git.commit(clone, " ", List.of()));
     }
 
@@ -1369,7 +1372,7 @@ class GitTest {
         git.commit(clone, "Add a file", List.of());
         assertEquals("Pushed to origin, which the branch now tracks.", git.push(clone, "origin"));
         GitStatus status = git.status(clone);
-        assertEquals(java.util.Optional.of("origin/feat/push"), status.upstream());
+        assertEquals(Optional.of("origin/feat/push"), status.upstream());
         assertEquals(0, status.ahead());
 
         Files.writeString(clone.resolve("pushed.txt"), "y\n");
@@ -1383,7 +1386,7 @@ class GitTest {
         Path empty = dir.resolve("empty");
         Files.createDirectories(empty);
         run(empty, "init", "--quiet");
-        assertEquals(java.util.Optional.empty(), git.lastMessage(empty));
+        assertEquals(Optional.empty(), git.lastMessage(empty));
     }
 
     @Test
@@ -1404,7 +1407,7 @@ class GitTest {
                         new GrepMatch("tracked.txt", 2, "Hello there"),
                         new GrepMatch("untracked.txt", 1, "hello again")),
                 found.matches().stream()
-                        .sorted(java.util.Comparator.comparing(GrepMatch::path))
+                        .sorted(Comparator.comparing(GrepMatch::path))
                         .toList());
         assertFalse(found.cut());
         assertEquals(

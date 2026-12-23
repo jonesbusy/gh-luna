@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -108,7 +109,7 @@ class RunApprovalTest {
         Effect after = model.onPullActionDone(new PullActionResult(
                 run.requestId(), PullOperation.APPROVE_RUNS, 42, true, "Approved 2 workflow runs on #42"));
         Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
-        assertEquals(java.util.Set.of(PullScreen.Part.CHECKS), reload.parts());
+        assertEquals(Set.of(PullScreen.Part.CHECKS), reload.parts());
         assertEquals(AppModel.DISPATCH_DELAY, reload.delay(), "the runs start a moment after GitHub answers");
     }
 

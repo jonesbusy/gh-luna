@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -61,9 +63,9 @@ class RepoSearchTest {
                 List.of(),
                 updated,
                 "u",
-                java.util.Map.of(),
+                Map.of(),
                 pinned,
-                io.github.jonesbusy.ghluna.github.Family.NONE);
+                Family.NONE);
     }
 
     private static List<Integer> numbers(List<WorkItem> items) {

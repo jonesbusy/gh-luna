@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.jonesbusy.ghluna.github.FeedEvent.Kind;
 import java.io.IOException;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /** The kind of an event, which the feed's {@code type:} filter names. */
@@ -35,9 +36,6 @@ class FeedEventKindTest {
     void everyKindHasItsOwnWord() {
         assertEquals(
                 Kind.values().length,
-                java.util.Arrays.stream(Kind.values())
-                        .map(Kind::word)
-                        .distinct()
-                        .count());
+                Arrays.stream(Kind.values()).map(Kind::word).distinct().count());
     }
 }

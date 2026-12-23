@@ -2,6 +2,8 @@ package io.github.jonesbusy.ghluna.tui;
 
 import dev.tamboui.text.CharWidth;
 import dev.tamboui.widgets.syntax.TokenType;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
@@ -1252,7 +1254,7 @@ public final class CommentText {
                 .replace('_', ' ')
                 .replace('\u0001', '_');
         try {
-            words = java.net.URLDecoder.decode(words.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8);
+            words = URLDecoder.decode(words.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException malformed) {
             // Kept as written
         }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -17,9 +18,7 @@ class CommentReaderTest {
     private static AppModel withLongComment() {
         String body = String.join(
                 "\n",
-                java.util.stream.IntStream.rangeClosed(1, 60)
-                        .mapToObj(index -> "line " + index)
-                        .toList());
+                IntStream.rangeClosed(1, 60).mapToObj(index -> "line " + index).toList());
         return PullFixtures.openPull(PullFixtures.withComments(
                 PullFixtures.clean(),
                 List.of(

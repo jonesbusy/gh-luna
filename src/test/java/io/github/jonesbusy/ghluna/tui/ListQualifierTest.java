@@ -8,6 +8,7 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -125,7 +126,7 @@ class ListQualifierTest {
                 List.of(),
                 Instant.parse("2026-12-10T00:00:00Z"),
                 "u",
-                java.util.Map.of(),
+                Map.of(),
                 false,
                 family);
     }

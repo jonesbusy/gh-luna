@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -132,7 +133,7 @@ class TagsTest {
         assertEquals("", back.filter());
         assertTrue(back.note().orElseThrow().ok());
 
-        List<Tag> after = new java.util.ArrayList<>(List.of(tag("v2.0.0", SHA_1, 0, true, Tag.Remote.MISSING)));
+        List<Tag> after = new ArrayList<>(List.of(tag("v2.0.0", SHA_1, 0, true, Tag.Remote.MISSING)));
         after.addAll(LOCAL.tags());
         model.onLocalTags(reload.requestId(), new Tag.Local(after, "origin", Optional.empty()));
         assertEquals("v2.0.0", tags(model).selected().orElseThrow().name());

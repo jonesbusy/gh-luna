@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -50,8 +51,7 @@ class IssueScreenTest {
     @Test
     void enterOnTheIssuesTabOpensTheIssueAndAsksForItAndItsComments() {
         AppModel model = new AppModel(
-                new AppModel.Startup(
-                        java.nio.file.Path.of("/work"), Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
                 TestClock.FIXED);
         model.start();
         long id = model.state().open().requestId();

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.buffer.Buffer;
+import dev.tamboui.tui.event.MouseButton;
 import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ContentClient;
@@ -15,6 +16,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -313,8 +315,7 @@ class CloneReadmeTest {
         for (int y = 0; y < rows.size(); y++) {
             int x = rows.get(y).indexOf(text);
             if (x >= 0) {
-                return MouseMap.actionFor(
-                        MouseEvent.press(dev.tamboui.tui.event.MouseButton.LEFT, x, y), buffer, false);
+                return MouseMap.actionFor(MouseEvent.press(MouseButton.LEFT, x, y), buffer, false);
             }
         }
         throw new AssertionError("\"" + text + "\" is not on screen");
@@ -343,7 +344,7 @@ class CloneReadmeTest {
         AppModel model = withReadme(LINKED, 120, 24);
         assertFalse(Frames.toPlainText(screen(model, 120, 24)).contains("passing"));
 
-        model.onBadges(model.state().open().requestId(), java.util.Map.of(BADGE, "passing"));
+        model.onBadges(model.state().open().requestId(), Map.of(BADGE, "passing"));
 
         assertTrue(Frames.toPlainText(screen(model, 120, 24)).contains("CI  ✓ passing"));
         assertEquals(
@@ -353,12 +354,12 @@ class CloneReadmeTest {
     @Test
     void anOlderReadsBadgesAreDroppedAndARereadKeepsThemUntilNewOnesCome() {
         AppModel model = withReadme(LINKED, 120, 24);
-        model.onBadges(model.state().open().requestId() - 1, java.util.Map.of(BADGE, "failing"));
-        assertEquals(java.util.Map.of(), tile(model).links().badges());
+        model.onBadges(model.state().open().requestId() - 1, Map.of(BADGE, "failing"));
+        assertEquals(Map.of(), tile(model).links().badges());
 
-        model.onBadges(model.state().open().requestId(), java.util.Map.of(BADGE, "passing"));
+        model.onBadges(model.state().open().requestId(), Map.of(BADGE, "passing"));
         model.onLocalReadme(model.state().open().requestId(), Optional.of(LINKED));
 
-        assertEquals(java.util.Map.of(BADGE, "passing"), tile(model).links().badges());
+        assertEquals(Map.of(BADGE, "passing"), tile(model).links().badges());
     }
 }

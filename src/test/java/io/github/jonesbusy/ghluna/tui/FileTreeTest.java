@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class FileTreeTest {
@@ -89,7 +90,7 @@ class FileTreeTest {
 
     @Test
     void spaceMarksAChangedFileOrEveryChangedFileOfAFolder() {
-        java.util.Set<String> changed = java.util.Set.of("src/main/App.java", "src/test/AppTest.java", "README.md");
+        Set<String> changed = Set.of("src/main/App.java", "src/test/AppTest.java", "README.md");
         FileTree tree = FileTree.of(PATHS);
         // The cursor is on src: its two changed files are marked, then unmarked
         FileTree marked = tree.toggledMark(changed);
@@ -102,8 +103,8 @@ class FileTreeTest {
         FileTree pom = tree.moved(2);
         assertEquals(pom, pom.toggledMark(changed));
         // A file committed elsewhere drops out of the marks
-        assertEquals(List.of(), readme.markedAmong(java.util.Set.of("pom.xml")));
-        assertEquals(java.util.Set.of(), readme.withoutMarks().marked());
+        assertEquals(List.of(), readme.markedAmong(Set.of("pom.xml")));
+        assertEquals(Set.of(), readme.withoutMarks().marked());
     }
 
     @Test

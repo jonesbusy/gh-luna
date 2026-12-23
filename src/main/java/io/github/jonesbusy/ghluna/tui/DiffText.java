@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.CommitDetail;
@@ -327,7 +328,7 @@ public final class DiffText {
                 diff.comments(),
                 diff.threads(),
                 diff.viewed(),
-                diff.commit().map(io.github.jonesbusy.ghluna.github.Commit::sha),
+                diff.commit().map(Commit::sha),
                 width,
                 onGitHub);
     }
@@ -964,7 +965,7 @@ public final class DiffText {
     private static void noteRows(
             String head,
             String author,
-            java.time.Instant at,
+            Instant at,
             String tail,
             Optional<String> on,
             String text,

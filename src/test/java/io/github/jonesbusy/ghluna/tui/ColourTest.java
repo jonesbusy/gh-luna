@@ -13,11 +13,14 @@ import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.RepoListing.Listed;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -284,16 +287,15 @@ class ColourTest {
     @Test
     void theLastActivityIsGreenWithinAWeekYellowWithinAMonthRedAfter() {
         AppModel model = new AppModel(
-                new AppModel.Startup(java.nio.file.Path.of("/work"), Optional.empty(), Optional.empty(), false),
-                TestClock.FIXED);
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         long id = ((AppModel.Effect.LoadDashboard)
                         ((AppModel.Effect.Batch) model.start()).effects().get(1))
                 .requestId();
         WorkItem base = PullFixtures.item(1);
         List<WorkItem> items = List.of(
-                aged(base, 1, TestClock.NOW.minus(java.time.Duration.ofDays(2))),
-                aged(base, 2, TestClock.NOW.minus(java.time.Duration.ofDays(20))),
-                aged(base, 3, TestClock.NOW.minus(java.time.Duration.ofDays(90))));
+                aged(base, 1, TestClock.NOW.minus(Duration.ofDays(2))),
+                aged(base, 2, TestClock.NOW.minus(Duration.ofDays(20))),
+                aged(base, 3, TestClock.NOW.minus(Duration.ofDays(90))));
         model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(items));
         // Items idle for a month are hidden until h shows them
         model.update(Command.TOGGLE_STALE);
@@ -321,23 +323,18 @@ class ColourTest {
     @Test
     void aForkAndAnArchivedRepositoryEachHaveTheirColour() {
         AppModel model = new AppModel(
-                new AppModel.Startup(java.nio.file.Path.of("/work"), Optional.empty(), Optional.empty(), true),
-                TestClock.FIXED);
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         long id = ((AppModel.Effect.Load) model.start()).requestId();
         model.onLocals(id, List.of());
-        io.github.jonesbusy.ghluna.repo.RepoRef fork = new io.github.jonesbusy.ghluna.repo.RepoRef("octocat", "copy");
-        io.github.jonesbusy.ghluna.repo.RepoRef old = new io.github.jonesbusy.ghluna.repo.RepoRef("octocat", "old");
+        RepoRef fork = new RepoRef("octocat", "copy");
+        RepoRef old = new RepoRef("octocat", "old");
         model.onRemote(
                 id,
-                new io.github.jonesbusy.ghluna.github.RepoListing.Listed(
+                new Listed(
                         "octocat",
                         "GH_TOKEN",
                         List.of(fork, old),
-                        Map.of(
-                                fork,
-                                new io.github.jonesbusy.ghluna.repo.RepoFlags(true, false, true),
-                                old,
-                                new io.github.jonesbusy.ghluna.repo.RepoFlags(false, true))));
+                        Map.of(fork, new RepoFlags(true, false, true), old, new RepoFlags(false, true))));
         Buffer buffer = render(model);
         assertEquals(Optional.of(THEME.reference()), styleOf(buffer, "fork ").fg());
         assertEquals(Optional.of(THEME.warning()), styleOf(buffer, "archived").fg());
@@ -375,8 +372,7 @@ class ColourTest {
     @Test
     void aReadNotificationStepsBackAndAnUnreadOneStandsOut() {
         AppModel model = new AppModel(
-                new AppModel.Startup(java.nio.file.Path.of("/work"), Optional.empty(), Optional.empty(), true),
-                TestClock.FIXED);
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
         model.start();
         AppModel.Effect.LoadInbox load = (AppModel.Effect.LoadInbox) model.update(Command.SHOW_INBOX);
         model.onInbox(load.requestId(), List.of(InboxTest.REVIEW, InboxTest.MENTION, InboxTest.RELEASE));
