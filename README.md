@@ -44,7 +44,7 @@ confirm it.
   opens it, `o` the repository on GitHub), topics and stars on the overview, with how you watch it, add or remove a topic (`l`), and star or unstar the
   repository (`*`). List the repositories you starred with the `starred` scope (`c` in the list), and unstar up to
   20 of them at once (`space` marks, `*` unstars). Clean up branches, several at
-  once, here and on the remote, update the default branch without leaving yours, or pull your own. Stash and unstash
+  once, here and on the remote, filtered by remote or gone (`is:gone`, `-remote:upstream`) and marked all at once (`Ctrl+A`), update the default branch without leaving yours, or pull your own. Stash and unstash
   changes (`z`), list, add and remove remotes and block pushes to one (`E`), pick the remote a push goes to, and list,
   add, open and remove worktrees (`Y`). Pick any of a repository's forks in a popup (`F`, yours and your organisations' first). From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, change visibility, star or unstar, on one repository or up to 20 marked

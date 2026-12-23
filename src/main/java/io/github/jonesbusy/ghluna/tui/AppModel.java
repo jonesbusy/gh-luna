@@ -1550,7 +1550,7 @@ public final class AppModel {
             case SORT -> sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE, PREVIEW -> Effect.NONE;
+            case DELETE, SAVE, PREVIEW, MARK_ALL -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -4812,8 +4812,9 @@ public final class AppModel {
             if (branches.deletion().isPresent()) {
                 return Effect.NONE;
             }
-            // A branch name has no space: space marks the branch under the cursor for a deletion
-            return text.equals(" ")
+            // A branch name has no space: space marks the branch under the cursor for a deletion, except right after a
+            // qualifier, where it starts the next word of the filter
+            return text.equals(" ") && !branches.afterQualifier()
                     ? markBranch(branches)
                     : setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
         }
@@ -10293,6 +10294,13 @@ public final class AppModel {
                         : setRepoPopup(Optional.of(branches.withFilter("")));
             case OPEN -> chooseBranch(branches);
             case DELETE -> offerDeletion(branches);
+            case COMPLETE -> {
+                String completed = FilterQuery.complete(branches.filter(), branches.qualifiers());
+                yield completed.equals(branches.filter())
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(branches.withFilter(completed)));
+            }
+            case MARK_ALL -> markAllBranches(branches);
             default -> Effect.NONE;
         };
     }
@@ -10321,6 +10329,25 @@ public final class AppModel {
         Optional<String> refusal =
                 marking ? RepoPlan.deleteBranchRefusal(state.open(), selected.get()) : Optional.empty();
         return setRepoPopup(Optional.of(refusal.map(branches::withFailure).orElseGet(branches::toggledMark)));
+    }
+
+    /**
+     * Ctrl+A in the picker: marks every branch shown that space could mark, or unmarks them when all are marked. When
+     * none of them can be marked, says why for the first.
+     */
+    private Effect markAllBranches(RepoPopup.Branches branches) {
+        List<GitBranch> shown = branches.shown();
+        if (shown.isEmpty()) {
+            return Effect.NONE;
+        }
+        OpenRepo open = state.open();
+        RepoPopup.Branches marked = branches.markedAll(
+                branch -> RepoPlan.deleteBranchRefusal(open, branch).isEmpty());
+        if (marked == branches) {
+            return setRepoPopup(Optional.of(branches.withFailure(
+                    RepoPlan.deleteBranchRefusal(open, shown.getFirst()).orElseThrow())));
+        }
+        return setRepoPopup(Optional.of(marked));
     }
 
     /**

@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -2136,18 +2137,65 @@ public sealed interface RepoPopup {
                     Optional.empty());
         }
 
-        /** The branches whose name contains the filter, ignoring case. */
+        /**
+         * The branches the filter keeps. A plain word is looked for in the name, ignoring case; {@code remote:<r>} keeps
+         * the branches that remote has, {@code is:gone} those whose upstream the last fetch found deleted, {@code
+         * is:local} those the clone has here; a leading {@code -} excludes. {@code -remote:upstream} keeps the branches
+         * only here too: upstream does not have them.
+         */
         public List<GitBranch> shown() {
-            String needle = filter.toLowerCase(Locale.ROOT);
+            FilterQuery query = FilterQuery.parse(filter);
             return branches.orElse(List.of()).stream()
-                    .filter(branch -> branch.name().toLowerCase(Locale.ROOT).contains(needle))
+                    .filter(branch -> query.matches(branch, Branches::named, Branches::qualifies))
                     .toList();
         }
 
-        /** The typed name, once the branches are read, when no branch has it and it holds no space. */
+        private static boolean named(GitBranch branch, FilterQuery.Term term) {
+            return FilterQuery.contains(branch.name(), term.text());
+        }
+
+        private static Optional<Boolean> qualifies(GitBranch branch, FilterQuery.Term term) {
+            return switch (term.key().orElseThrow()) {
+                case "remote" -> Optional.of(branch.remotes().stream().anyMatch(term.value()::equalsIgnoreCase));
+                case "is" ->
+                    switch (term.value()) {
+                        case "gone" -> Optional.of(branch.gone());
+                        case "local" -> Optional.of(branch.local());
+                        default -> Optional.empty();
+                    };
+                default -> Optional.empty();
+            };
+        }
+
+        /** Whether the filter ends with a qualifier ({@code is:gone}, {@code -remote:origin}): space then starts a word. */
+        public boolean afterQualifier() {
+            String word = filter.substring(filter.lastIndexOf(' ') + 1);
+            int colon = word.indexOf(':');
+            return colon > 0 && colon < word.length() - 1;
+        }
+
+        /** The qualifiers the filter knows, for its suggestions and Tab: one {@code remote:} per remote the list names. */
+        public List<String> qualifiers() {
+            List<String> qualifiers = new ArrayList<>(List.of("is:gone", "is:local"));
+            branches.orElse(List.of()).stream()
+                    .flatMap(branch -> branch.remotes().stream())
+                    .distinct()
+                    .sorted()
+                    .forEach(remote -> qualifiers.add("remote:" + remote));
+            return List.copyOf(qualifiers);
+        }
+
+        /**
+         * The typed name, once the branches are read, when no branch has it and git could name a branch so: no space,
+         * no colon (a qualifier is no name) and no leading minus (an exclusion is no name either).
+         */
         public Optional<String> newName() {
             String name = filter.strip();
-            if (branches.isEmpty() || name.isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
+            if (branches.isEmpty()
+                    || name.isEmpty()
+                    || name.startsWith("-")
+                    || name.contains(":")
+                    || name.chars().anyMatch(Character::isWhitespace)) {
                 return Optional.empty();
             }
             return branches.get().stream().anyMatch(branch -> branch.name().equals(name))
@@ -2243,6 +2291,25 @@ public sealed interface RepoPopup {
             }
             return with(branches, filter, cursor, Optional.empty(), chosen, create, next, deletion)
                     .moved(1);
+        }
+
+        /**
+         * Marks every branch shown that {@code markable} allows, or unmarks them when they are all marked already. The
+         * marks made under another filter stay.
+         */
+        Branches markedAll(Predicate<GitBranch> markable) {
+            List<String> names =
+                    shown().stream().filter(markable).map(GitBranch::name).toList();
+            if (names.isEmpty()) {
+                return this;
+            }
+            List<String> next = new ArrayList<>(marked);
+            if (marked.containsAll(names)) {
+                next.removeAll(names);
+            } else {
+                names.stream().filter(name -> !next.contains(name)).forEach(next::add);
+            }
+            return with(branches, filter, cursor, Optional.empty(), chosen, create, next, deletion);
         }
 
         Branches withChosen(Optional<String> value) {

@@ -401,6 +401,10 @@ class KeyMapTest {
         assertEquals(Command.OPEN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ENTER), KeyMap.Mode.FILTER));
         assertEquals(Command.CLOSE_OVERLAY, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.ESCAPE), KeyMap.Mode.FILTER));
         assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.FILTER));
+        // The branch picker marks every branch shown with Ctrl+A: a while typing is still a letter
+        assertEquals(Command.MARK_ALL, KeyMap.actionFor(KeyEvent.ofChar('a', KeyModifiers.CTRL), KeyMap.Mode.FILTER));
+        assertEquals(new Action.Type('a'), KeyMap.actionFor(KeyEvent.ofChar('a'), KeyMap.Mode.FILTER));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('a', KeyModifiers.CTRL), KeyMap.Mode.CONTEXT));
     }
 
     @Test

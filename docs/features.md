@@ -357,7 +357,13 @@ the background.
   pull request` on a pushed branch with no open pull request, and `space mark` while there is something to commit.
 - **Branch cleanup:** the branch picker (`b`) says where each branch lives: `local`, `current` for the one checked
   out, or `worktree` for one another worktree has checked out, then each remote that has it, and `! gone` when its remote branch was deleted (every fetch prunes the remote
-  branches deleted since the last one). `space` marks branches, even across filters, and `Delete` lists the ways to
+  branches deleted since the last one). The filter takes qualifiers as the lists do: `remote:<r>` keeps the branches
+  that remote has, `is:gone` those whose remote branch was deleted, `is:local` those the clone has here, and a leading
+  `-` excludes (`Tab` completes them, `remote:` with each remote the branches name). Plain words still match the name,
+  so `is:gone fix` gives the gone branches with `fix` in their name. In a fork, `-remote:upstream` lists every branch
+  the upstream repository does not have, the ones only here included (`-remote:upstream is:local` gives those alone).
+  `space` marks branches, even across filters, `Ctrl+A` marks every branch the filter shows (or unmarks them when all
+  are marked), and `Delete` lists the ways to
   delete the marked ones, or the one under the cursor: the local branches, their copies on one remote, or both. A
   branch takes part only where it lives. Next to each way, git tells whether the work is `merged`: every commit is
   still on another branch, remote branch or tag; or `unmerged`, and the deletion loses some work (branches deleted

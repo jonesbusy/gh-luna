@@ -3,7 +3,7 @@
 │ Path      /work/gh-luna                                  │
 │ Branch    main, up to date with origin/main              │
 │ ╭ Switch, create or delete a branch ───────────────────╮ │
-╰─│ branch  ▏                                            │─╯
+╰─│ branch  ▏  is: remote:                               │─╯
 ╭ │› feature/login   local · origin ! gone               │─╮
 │ │  local-only      local                               │ │
 │ │  main            current · origin · upstream         │ │
@@ -13,4 +13,4 @@
 │ ▶ src/                                                   │
 ╰──────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  enter  switch  space  mark  ↑↓  choose  esc  close       ✓
+  enter  switch  space  mark  del  delete  esc  close      ✓

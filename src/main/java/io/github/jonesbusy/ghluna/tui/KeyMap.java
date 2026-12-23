@@ -259,8 +259,10 @@ public final class KeyMap {
     public static final List<Hint> BRANCH_HINTS = List.of(
             new Hint("enter", "switch"),
             new Hint("space", "mark"),
-            new Hint("del", "delete"),
+            new Hint("ctrl+a", "mark all"),
+            // A narrow bar drops the hint before the last two first: the arrows go before Delete does
             new Hint("↑↓", "choose"),
+            new Hint("del", "delete"),
             new Hint("esc", "close"));
 
     public static final List<Hint> BRANCH_DELETE_HINTS =
@@ -2016,6 +2018,10 @@ public final class KeyMap {
         }
         if (!dialog && event.isKey(KeyCode.END)) {
             return Command.END;
+        }
+        // Letters are the keyword: the branch picker marks every branch shown with Ctrl+A
+        if (!dialog && event.hasCtrl() && event.isCharIgnoreCase('a')) {
+            return Command.MARK_ALL;
         }
         if (event.hasCtrl() || event.hasAlt()) {
             return Command.NONE;

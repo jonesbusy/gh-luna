@@ -980,6 +980,27 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void branchPickerFilteredByQualifierWithEveryBranchShownMarked80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(
+                load.requestId(),
+                List.of(
+                        new GitBranch("feature/login", true, List.of("origin"), true),
+                        new GitBranch("fix/typo", true, List.of(), true),
+                        GitBranch.local("local-only"),
+                        new GitBranch("main", true, List.of("origin", "upstream"), false),
+                        new GitBranch("renovate/maven", false, List.of("upstream"), false),
+                        new GitBranch("spike", true, List.of("origin"), false)));
+        "-remote:upstream".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        model.update(Command.MARK_ALL);
+        assertGolden("overview-branches-qualified-marked-80x24.txt", model, 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        "is:".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertGolden("overview-branches-qualifier-suggestions-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void featureBranchBehindOffersAPull80x24() throws IOException {
         AppModel model =
                 CloneFixtures.insideAClone(new GitStatus("feature", Optional.of("origin/feature"), 0, 1, 0, 0));

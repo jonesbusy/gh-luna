@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork  ╭ Switch, create or delete a branch ───────────────────────────╮       │
+│ Defaul│ branch  is:▏  is:gone is:local                               │       │
+│ Topics│› ● feature/login   local · origin ! gone                     │       │
+╰───────│  ● fix/typo        local ! gone                              │───────╯
+╭ Files │  ● local-only      local                                     │───────╮
+│ ▶ src/│    main            current · origin · upstream               │       │
+│ README│    renovate/maven  upstream                                  │       │
+│       │  ● spike           local · origin                            │       │
+│       │ space mark · del delete 4 marked · esc close                 │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  switch  space  mark  ctrl+a  mark all  del  delete  esc  close ✓ 13:00

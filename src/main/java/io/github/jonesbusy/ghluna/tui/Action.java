@@ -46,6 +46,8 @@ public sealed interface Action {
         TOGGLE_STALE,
         SORT,
         COMPLETE,
+        /** Ctrl+A: in the branch picker, marks every branch shown, or unmarks them when all are marked. */
+        MARK_ALL,
         BACKSPACE,
         DELETE,
         SAVE,
