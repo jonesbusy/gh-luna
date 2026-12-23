@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.FileDiff;
@@ -16,7 +17,9 @@ import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -101,7 +104,13 @@ class CompareRefsTest {
     private static AppModel compared(int read, int total) {
         AppModel model = pickingBase();
         Effect.LoadCompare load = assertInstanceOf(Effect.LoadCompare.class, model.update(Command.OPEN));
-        model.onComparison(load.requestId(), comparison(commits(0, read), total));
+        // The checks of the commits answer too, so the comparison is whole
+        if (model.onComparison(load.requestId(), comparison(commits(0, read), total))
+                instanceof Effect.LoadCheckRollups rollups) {
+            model.onCheckRollups(
+                    rollups.requestId(),
+                    rollups.shas().stream().collect(Collectors.toMap(sha -> sha, sha -> CheckRollup.NONE)));
+        }
         return model;
     }
 
@@ -354,7 +363,11 @@ class CompareRefsTest {
 
     @Test
     void compare80x24() throws IOException {
-        ScreensGoldenTest.assertGolden("compare-80x24.txt", compared(3, 263), 80, 24);
+        AppModel model = compared(3, 263);
+        model.onCheckRollups(
+                ((RepoPopup.Compare) popup(model)).commits().rollups().requestId(),
+                Map.of(commit(0).sha(), new CheckRollup(CheckRollup.State.SUCCESS, 3, 3)));
+        ScreensGoldenTest.assertGolden("compare-80x24.txt", model, 80, 24);
     }
 
     @Test

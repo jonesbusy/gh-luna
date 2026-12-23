@@ -11,6 +11,6 @@
 ╰─│ Author     Alice · 2026-12-12 07:00 UTC              │─╯
 ╭ │ Committer  GitHub (web-flow) · 2026-12-12 08:00 UTC  │─╮
 │ │ Co-author  Bob <bob@example.com>                     │ │
-╰─│ ↑↓ line · space range · esc back  lines 1–10 of 26   │─╯
+╰─│ ↑↓ line · space range · esc back  lines 1–10 of 27   │─╯
  m╰──────────────────────────────────────────────────────╯
   ↑↓  line  space  range  c  comment  esc  back  q  quit   ✓

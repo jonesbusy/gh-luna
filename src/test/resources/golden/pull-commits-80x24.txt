@@ -1,8 +1,8 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
 ╭ ╭ Commits ─────────────────────────────────────────────────────────────────╮─╮
 │ │ #42 · 2 commits                                                          │ │
-│ │  0123456 ✓ Add the thing                           alice            2d   │ │
-│ │› fedcba9 ! Fix the review comments on the thing... bob              3h   │ │
+│ │  0123456  ✓ 4/4  ✓ Add the thing                   alice            2d   │ │
+│ │› fedcba9  ✗ 3/4  ! Fix the review comments on t... bob              3h   │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 ╰─│                                                                          │─╯

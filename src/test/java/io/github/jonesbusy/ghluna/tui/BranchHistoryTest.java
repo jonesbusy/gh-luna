@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -15,6 +16,7 @@ import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -188,12 +190,24 @@ class BranchHistoryTest {
     @Test
     void history80x24() throws IOException {
         AppModel model = withHistory(commits(0, 3), true);
+        model.onCheckRollups(
+                history(model).commits().rollups().requestId(),
+                Map.of(
+                        commit(0).sha(),
+                        new CheckRollup(CheckRollup.State.PENDING, 2, 4),
+                        commit(1).sha(),
+                        new CheckRollup(CheckRollup.State.FAILURE, 3, 4),
+                        commit(2).sha(),
+                        CheckRollup.NONE));
         ScreensGoldenTest.assertGolden("history-80x24.txt", model, 80, 24);
     }
 
     @Test
     void history60x16() throws IOException {
         AppModel model = withHistory(commits(0, 20), true);
+        model.onCheckRollups(
+                history(model).commits().rollups().requestId(),
+                Map.of(commit(19).sha(), new CheckRollup(CheckRollup.State.SUCCESS, 12, 12)));
         model.update(Command.PAGE_DOWN);
         ScreensGoldenTest.assertGolden("history-60x16.txt", model, 60, 16);
     }

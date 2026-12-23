@@ -780,8 +780,8 @@ public sealed interface RepoPopup {
     record History(String branch, PullPopup.Commits commits, int pages, boolean more, Optional<Long> reading)
             implements RepoPopup {
 
-        static History loading(long requestId, String branch) {
-            return new History(branch, PullPopup.Commits.loading(requestId), 0, false, Optional.empty());
+        static History loading(long requestId, long rollupsId, String branch) {
+            return new History(branch, PullPopup.Commits.loading(requestId, rollupsId), 0, false, Optional.empty());
         }
 
         /** The commits of the next page after the ones read, the cursor where it was. */
@@ -834,9 +834,14 @@ public sealed interface RepoPopup {
             History back)
             implements RepoPopup {
 
-        static Compare loading(long requestId, String base, String head, History back) {
+        static Compare loading(long requestId, long rollupsId, String base, String head, History back) {
             return new Compare(
-                    base, head, PullPopup.Commits.loading(requestId), Optional.empty(), Optional.empty(), back);
+                    base,
+                    head,
+                    PullPopup.Commits.loading(requestId, rollupsId),
+                    Optional.empty(),
+                    Optional.empty(),
+                    back);
         }
 
         long requestId() {

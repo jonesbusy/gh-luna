@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Family;
@@ -552,7 +553,7 @@ class ScreensGoldenTest {
         model.update(Command.VIEW_DIFF);
         AppModel.Effect.LoadCommits load =
                 Effects.find(model.update(Command.NEXT_TAB), AppModel.Effect.LoadCommits.class);
-        model.onCommits(
+        AppModel.Effect checks = model.onCommits(
                 load.requestId(),
                 List.of(
                         new Commit(
@@ -567,6 +568,13 @@ class ScreensGoldenTest {
                                 "bob",
                                 NOW.minus(Duration.ofHours(3)),
                                 Optional.of(Signature.unverified("unknown_key")))));
+        model.onCheckRollups(
+                ((AppModel.Effect.LoadCheckRollups) checks).requestId(),
+                Map.of(
+                        "0123456789abcdef",
+                        new CheckRollup(CheckRollup.State.SUCCESS, 4, 4),
+                        "fedcba9876543210",
+                        new CheckRollup(CheckRollup.State.FAILURE, 3, 4)));
         model.update(Command.MOVE_DOWN);
         assertGolden("pull-commits-80x24.txt", model, 80, 24);
 

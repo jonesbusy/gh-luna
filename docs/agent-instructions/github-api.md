@@ -218,6 +218,14 @@
   `Comparison.FILE_LIMIT` files. Older commits are pages of 100 of `{base sha}...{newest sha}`
   (`PullClient.compareCommits`), which GitHub numbers from the oldest commit: `Compare.olderPage` picks the page that
   holds the newest unread one, and `Compare.withOlder` keeps only those older than the ones read.
+- The checks of each commit in a commit list (a pull request's commits, the history, a comparison) are one aliased
+  GraphQL query per `PullClient.ROLLUP_CHUNK` commits (`PullClient.checkRollups`: `c0: object(oid: $c0) { ... on
+  Commit { statusCheckRollup { state contexts { totalCount checkRunCountsByState statusContextCountsByState } } } }`),
+  never two REST calls per commit. Each page's answer (`onHistory`, `onComparison`, `onCompareCommits`, `onCommits`)
+  returns `Effect.LoadCheckRollups` for its own commits, under the list's `PullPopup.Commits.Rollups` id, so the list
+  shows first; `onCheckRollups` merges the answer by hash, and a failed read is not reported. The mark is GitHub's
+  `state`; `n/m` counts as passed what `Check.Outcome.passed` does (success, neutral, skipped, stale), and the
+  commit view counts its checks with the same rule (`CheckRollup.of`).
 - The files of a repository that is not cloned are in `ContentClient`, read-only: the branch's last commit (`GET
   .../commits?per_page=1&sha={branch}`, a query because a branch name may hold a `/`), its tree (`GET
   .../git/trees/{tree sha}?recursive=1`, blobs only, `truncated` past GitHub's limit), then the README (`GET

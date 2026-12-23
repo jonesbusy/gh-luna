@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -1584,6 +1585,7 @@ public sealed interface PullPopup {
      * @param requestId id of the read: an answer with another id is dropped
      * @param commits empty while GitHub is asked
      * @param diff the files of the commit under the cursor, until Esc closes them
+     * @param rollups where each commit's checks stand, read after each page of commits
      */
     record Commits(
             long requestId,
@@ -1591,7 +1593,8 @@ public sealed interface PullPopup {
             Optional<String> failure,
             int cursor,
             Optional<Diff> diff,
-            Optional<ReviewThreads> threads)
+            Optional<ReviewThreads> threads,
+            Rollups rollups)
             implements PullPopup {
 
         public Commits {
@@ -1600,25 +1603,74 @@ public sealed interface PullPopup {
                     Math.max(cursor, 0), Math.max(0, commits.map(List::size).orElse(0) - 1));
         }
 
-        static Commits loading(long requestId) {
-            return new Commits(requestId, Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty());
+        /**
+         * The checks of the commits, by hash, as each page's read answers: a commit not in {@code read} was not
+         * answered yet, or its read failed, and shows nothing.
+         *
+         * @param requestId id of every page's read of the checks: an answer with another id is dropped
+         */
+        record Rollups(long requestId, Map<String, CheckRollup> read) {
+
+            public Rollups {
+                read = Map.copyOf(read);
+            }
+
+            Rollups with(Map<String, CheckRollup> answer) {
+                Map<String, CheckRollup> all = new HashMap<>(read);
+                all.putAll(answer);
+                return new Rollups(requestId, all);
+            }
+
+            /** Whether some commit has checks: only then do the lists show the column. */
+            boolean any() {
+                return read.values().stream().anyMatch(CheckRollup::any);
+            }
+        }
+
+        static Commits loading(long requestId, long rollupsId) {
+            return new Commits(
+                    requestId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    Optional.empty(),
+                    Optional.empty(),
+                    new Rollups(rollupsId, Map.of()));
         }
 
         Commits withCommits(List<Commit> value) {
             return new Commits(
-                    requestId, Optional.of(recounted(value, threads)), Optional.empty(), cursor, diff, threads);
+                    requestId,
+                    Optional.of(recounted(value, threads)),
+                    Optional.empty(),
+                    cursor,
+                    diff,
+                    threads,
+                    rollups);
         }
 
         Commits withFailure(String message) {
-            return new Commits(requestId, commits, Optional.of(message), cursor, diff, threads);
+            return new Commits(requestId, commits, Optional.of(message), cursor, diff, threads, rollups);
         }
 
         Commits moved(int delta) {
-            return new Commits(requestId, commits, failure, cursor + delta, diff, threads);
+            return new Commits(requestId, commits, failure, cursor + delta, diff, threads, rollups);
         }
 
         Commits withDiff(Optional<Diff> value) {
-            return new Commits(requestId, commits, failure, cursor, value, threads);
+            return new Commits(requestId, commits, failure, cursor, value, threads, rollups);
+        }
+
+        Commits withRollups(Map<String, CheckRollup> answer) {
+            return new Commits(requestId, commits, failure, cursor, diff, threads, rollups.with(answer));
+        }
+
+        /** The commits read whose checks have not answered: the ones to ask again when the list shows once more. */
+        List<String> unrolled() {
+            return commits.orElse(List.of()).stream()
+                    .map(Commit::sha)
+                    .filter(sha -> !rollups.read().containsKey(sha))
+                    .toList();
         }
 
         /**
@@ -1627,7 +1679,8 @@ public sealed interface PullPopup {
          */
         Commits withThreads(ReviewThreads value) {
             Optional<ReviewThreads> read = Optional.of(value);
-            return new Commits(requestId, commits.map(list -> recounted(list, read)), failure, cursor, diff, read);
+            return new Commits(
+                    requestId, commits.map(list -> recounted(list, read)), failure, cursor, diff, read, rollups);
         }
 
         private static List<Commit> recounted(List<Commit> list, Optional<ReviewThreads> threads) {
@@ -1653,7 +1706,8 @@ public sealed interface PullPopup {
                     failure,
                     cursor,
                     diff.map(shown -> shown.withCommit(shown.commit().map(recount))),
-                    threads);
+                    threads,
+                    rollups);
         }
 
         /** The commit under the cursor, once the list arrived and is not empty. */

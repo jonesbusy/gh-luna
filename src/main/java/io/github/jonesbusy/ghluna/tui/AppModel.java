@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -423,6 +424,17 @@ public final class AppModel {
          */
         record LoadCompareCommits(long requestId, RepoRef repo, String baseSha, String headSha, int page)
                 implements Effect {}
+
+        /**
+         * Where the checks of each commit in {@code shas} stand, for a list of commits just read, reported through
+         * {@link #onCheckRollups}; a failed read is not reported. Read-only.
+         */
+        record LoadCheckRollups(long requestId, RepoRef repo, List<String> shas) implements Effect {
+
+            public LoadCheckRollups {
+                shas = List.copyOf(shas);
+            }
+        }
 
         /**
          * The tags of the repository: the clone's, with whether its remote has each, when {@code checkout} is given,
@@ -4349,7 +4361,7 @@ public final class AppModel {
         long id = nextId();
         long threads = nextId();
         PullScreen pull = state.open().work().pull().orElseThrow();
-        updatePull(current -> current.withPopup(Optional.of(PullPopup.Commits.loading(id)
+        updatePull(current -> current.withPopup(Optional.of(PullPopup.Commits.loading(id, nextId())
                 .withThreads(
                         PullPopup.ReviewThreads.reading(threads, state.picker().login())))));
         RepoRef repo = state.open().repo();
@@ -4533,26 +4545,76 @@ public final class AppModel {
     }
 
     /** The commits of the pull request, for the popup that asked for them. */
-    public void onCommits(long requestId, List<Commit> commits) {
-        updateCommits(requestId, popup -> popup.withCommits(commits));
+    public Effect onCommits(long requestId, List<Commit> commits) {
+        return updateCommits(requestId, popup -> popup.withCommits(commits))
+                .map(popup -> checkRollups(popup, commits))
+                .orElse(Effect.NONE);
     }
 
     public void onCommitsFailure(long requestId, String message) {
         updateCommits(requestId, popup -> popup.withFailure(message));
     }
 
-    private void updateCommits(long requestId, UnaryOperator<PullPopup.Commits> change) {
+    /** The commits popup of the pull request on screen, changed when it is the one that read {@code requestId}. */
+    private Optional<PullPopup.Commits> updateCommits(long requestId, UnaryOperator<PullPopup.Commits> change) {
+        return pullCommits().filter(popup -> popup.requestId() == requestId).map(popup -> {
+            PullPopup.Commits changed = change.apply(popup);
+            updatePull(pull -> pull.withPopup(Optional.of(changed)));
+            return changed;
+        });
+    }
+
+    private Optional<PullPopup.Commits> pullCommits() {
         if (state.open() == null) {
-            return;
+            return Optional.empty();
         }
-        state.open()
+        return state.open()
                 .work()
                 .pull()
                 .flatMap(PullScreen::popup)
                 .filter(PullPopup.Commits.class::isInstance)
-                .map(PullPopup.Commits.class::cast)
-                .filter(popup -> popup.requestId() == requestId)
-                .ifPresent(popup -> updatePull(pull -> pull.withPopup(Optional.of(change.apply(popup)))));
+                .map(PullPopup.Commits.class::cast);
+    }
+
+    /**
+     * The read of the checks of {@code page}, just shown in {@code list}, under the list's own id: the commits show at
+     * once, and their checks fill in when GitHub answers. Only the commits of the page the list still lacks checks for.
+     */
+    private Effect checkRollups(PullPopup.Commits list, List<Commit> page) {
+        Set<String> unrolled = new HashSet<>(list.unrolled());
+        List<String> shas = page.stream()
+                .map(Commit::sha)
+                .filter(unrolled::contains)
+                .distinct()
+                .toList();
+        if (shas.isEmpty() || state.open() == null) {
+            return Effect.NONE;
+        }
+        return new Effect.LoadCheckRollups(
+                list.rollups().requestId(), state.open().repo(), shas);
+    }
+
+    /**
+     * Where the checks of some commits stand, for the commit list that asked: a pull request's commits, the history or a
+     * comparison. An answer for a list no longer on screen is dropped.
+     */
+    public void onCheckRollups(long requestId, Map<String, CheckRollup> rollups) {
+        Predicate<PullPopup.Commits> asked = list -> list.rollups().requestId() == requestId;
+        pullCommits()
+                .filter(asked)
+                .ifPresent(popup -> updatePull(pull -> pull.withPopup(Optional.of(popup.withRollups(rollups)))));
+        if (state.open() == null) {
+            return;
+        }
+        switch (state.open().work().popup().orElse(null)) {
+            case RepoPopup.History history
+            when asked.test(history.commits()) ->
+                setRepoPopup(Optional.of(history.with(history.commits().withRollups(rollups))));
+            case RepoPopup.Compare compare
+            when asked.test(compare.commits()) ->
+                setRepoPopup(Optional.of(compare.with(compare.commits().withRollups(rollups))));
+            case null, default -> {}
+        }
     }
 
     private Effect setPopup(Optional<? extends PullPopup> popup) {
@@ -8524,6 +8586,18 @@ public final class AppModel {
             when compare.reading().isPresent() -> {
                 return readOlder(compare);
             }
+            // The checks that answered while the list was hidden were dropped
+            case RepoPopup.History history
+            when !history.commits().unrolled().isEmpty() -> {
+                setRepoPopup(popup);
+                return checkRollups(
+                        history.commits(), history.commits().commits().orElse(List.of()));
+            }
+            case RepoPopup.Compare compare
+            when !compare.commits().unrolled().isEmpty() -> {
+                setRepoPopup(popup);
+                return checkRollups(compare.commits(), compare.read());
+            }
             case RepoPopup.Changes changes
             when changes.diff().requestId() == OUTDATED -> {
                 setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
@@ -8543,7 +8617,7 @@ public final class AppModel {
 
     private Effect openHistory(String branch) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.History.loading(id, branch)));
+        setRepoPopup(Optional.of(RepoPopup.History.loading(id, nextId(), branch)));
         return new Effect.LoadHistory(id, state.open().repo(), branch, 1);
     }
 
@@ -8720,7 +8794,7 @@ public final class AppModel {
     /** Compares {@code base...head} on GitHub; Esc goes back to {@code history}. */
     private Effect openCompare(String base, String head, RepoPopup.History history) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Compare.loading(id, base, head, history)));
+        setRepoPopup(Optional.of(RepoPopup.Compare.loading(id, nextId(), base, head, history)));
         return new Effect.LoadCompare(id, state.open().repo(), base, head);
     }
 
@@ -8809,8 +8883,18 @@ public final class AppModel {
     }
 
     /** GitHub's comparison, for the popup that asked for it. */
-    public void onComparison(long requestId, Comparison comparison) {
+    public Effect onComparison(long requestId, Comparison comparison) {
         updateRepoPopup(requestId, RepoPopup.Compare.class, compare -> compare.withComparison(comparison));
+        return shownCompare()
+                .filter(compare -> compare.requestId() == requestId)
+                .map(compare -> checkRollups(compare.commits(), comparison.commits()))
+                .orElse(Effect.NONE);
+    }
+
+    private Optional<RepoPopup.Compare> shownCompare() {
+        return state.open() != null && state.open().work().popup().orElse(null) instanceof RepoPopup.Compare compare
+                ? Optional.of(compare)
+                : Optional.empty();
     }
 
     public void onComparisonFailure(long requestId, String message) {
@@ -8818,20 +8902,25 @@ public final class AppModel {
     }
 
     /** Older commits of the comparison, oldest first, for the read the cursor asked. */
-    public void onCompareCommits(long requestId, List<Commit> page) {
-        updateCompareRead(requestId, compare -> compare.withOlder(page));
+    public Effect onCompareCommits(long requestId, List<Commit> page) {
+        return updateCompareRead(requestId, compare -> compare.withOlder(page))
+                .map(compare -> checkRollups(compare.commits(), page))
+                .orElse(Effect.NONE);
     }
 
     public void onCompareCommitsFailure(long requestId, String message) {
         updateCompareRead(requestId, compare -> compare.withFailure(message));
     }
 
-    private void updateCompareRead(long requestId, UnaryOperator<RepoPopup.Compare> change) {
+    private Optional<RepoPopup.Compare> updateCompareRead(long requestId, UnaryOperator<RepoPopup.Compare> change) {
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.Compare compare
                 && compare.reading().equals(Optional.of(requestId))) {
-            setRepoPopup(Optional.of(change.apply(compare)));
+            RepoPopup.Compare changed = change.apply(compare);
+            setRepoPopup(Optional.of(changed));
+            return Optional.of(changed);
         }
+        return Optional.empty();
     }
 
     // Tags
@@ -9307,21 +9396,26 @@ public final class AppModel {
     }
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */
-    public void onHistory(long requestId, PullClient.CommitPage page) {
-        updateHistory(requestId, history -> history.withPage(page));
+    public Effect onHistory(long requestId, PullClient.CommitPage page) {
+        return updateHistory(requestId, history -> history.withPage(page))
+                .map(history -> checkRollups(history.commits(), page.commits()))
+                .orElse(Effect.NONE);
     }
 
     public void onHistoryFailure(long requestId, String message) {
         updateHistory(requestId, history -> history.withFailure(message));
     }
 
-    private void updateHistory(long requestId, UnaryOperator<RepoPopup.History> change) {
+    private Optional<RepoPopup.History> updateHistory(long requestId, UnaryOperator<RepoPopup.History> change) {
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.History history
                 && (history.reading().equals(Optional.of(requestId))
                         || (history.pages() == 0 && history.commits().requestId() == requestId))) {
-            setRepoPopup(Optional.of(change.apply(history)));
+            RepoPopup.History changed = change.apply(history);
+            setRepoPopup(Optional.of(changed));
+            return Optional.of(changed);
         }
+        return Optional.empty();
     }
 
     // Actions and checks

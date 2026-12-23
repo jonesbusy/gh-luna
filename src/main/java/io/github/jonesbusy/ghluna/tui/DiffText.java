@@ -4,6 +4,7 @@ import dev.tamboui.text.CharWidth;
 import io.github.jonesbusy.ghluna.git.Conflict;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.CommitDetail;
@@ -702,7 +703,19 @@ public final class DiffText {
                     room,
                     rows);
         } else {
-            String name = "Checks";
+            // The count of the commit lists, by the same rule: the list and the commit view never disagree
+            CheckRollup rollup = CheckRollup.of(items);
+            fact(
+                    "Checks",
+                    AppView.rollupSymbol(rollup.state()) + " " + rollup.count() + " passed",
+                    switch (rollup.state()) {
+                        case SUCCESS -> Kind.PASSED;
+                        case FAILURE -> Kind.FAILED;
+                        case PENDING -> Kind.PENDING;
+                    },
+                    room,
+                    rows);
+            String name = "";
             for (Check check : items) {
                 String state = check.state().isBlank() ? "" : " · " + check.state();
                 fact(

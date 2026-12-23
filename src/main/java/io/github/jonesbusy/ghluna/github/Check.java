@@ -56,6 +56,14 @@ public record Check(
         NEUTRAL;
 
         /**
+         * Whether the check counts as passed in {@code n/m}: it finished without failing. A neutral, skipped or stale
+         * check is no failure, so GitHub's mark stays a tick with it, and the count says the same.
+         */
+        public boolean passed() {
+            return this == PASSING || this == NEUTRAL;
+        }
+
+        /**
          * The outcome of a check run, a workflow run, a job or a step: pending until it completes, then what its
          * conclusion says.
          */
