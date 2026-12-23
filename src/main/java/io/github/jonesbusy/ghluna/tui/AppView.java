@@ -7091,10 +7091,18 @@ public final class AppView {
         }
         int inner = Math.min(readerTextWidth(width), 60);
         List<Element> rows = new ArrayList<>();
-        rows.add(lineElement(Line.from(
+        List<Span> filter = new ArrayList<>(List.of(
                 Span.styled(" branch  ", theme.label()),
                 Span.styled(
-                        branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+                        branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold())));
+        // The qualifiers follow the filter, as a list's do, once the branches name their remotes
+        if (branches.branches().isPresent()) {
+            List<String> suggestions = FilterQuery.suggestions(branches.filter(), branches.qualifiers());
+            if (!suggestions.isEmpty()) {
+                filter.add(Span.styled("  " + String.join(" ", suggestions), theme.label()));
+            }
+        }
+        rows.add(lineElement(Line.from(filter)));
         int visible = Math.max(1, readerRows(height) - 1);
         branches.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
         if (branches.branches().isEmpty()) {

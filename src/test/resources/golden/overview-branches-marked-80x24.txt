@@ -7,7 +7,7 @@
 ╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ Defaul╭ Switch, create or delete a branch ───────────────────────────╮       │
-│ Topics│ branch  ▏                                                    │       │
+│ Topics│ branch  ▏  is: remote:origin                                 │       │
 ╰───────│  ● feature/login   local · origin ! gone                     │───────╯
 ╭ Files │  ● local-only      local                                     │───────╮
 │ ▶ src/│    main            current · origin                          │       │
@@ -21,4 +21,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  enter  switch  space  mark  del  delete  ↑↓  choose  esc  close       ✓ 13:00
+  enter  switch  space  mark  ctrl+a  mark all  del  delete  esc  close ✓ 13:00

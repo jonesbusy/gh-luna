@@ -287,4 +287,90 @@ class BranchCleanupTest {
                 "side is checked out in another worktree: run git worktree remove /work/side first",
                 branches(model).failure().orElseThrow());
     }
+
+    private static void type(AppModel model, String text) {
+        text.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+    }
+
+    @Test
+    void goneBranchesAreMarkedAllAtOnceThenDeletedTogether() {
+        AppModel model = picker(
+                new GitBranch("fix/a", true, List.of(), true),
+                new GitBranch("fix/b", true, List.of("origin"), true),
+                new GitBranch("fresh", true, List.of("origin"), false),
+                MAIN);
+        type(model, "is:gone");
+
+        model.update(Command.MARK_ALL);
+        assertEquals(List.of("fix/a", "fix/b"), branches(model).marked());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("", branches(model).filter());
+        assertEquals(List.of("fix/a", "fix/b"), branches(model).marked(), "the marks outlive the filter");
+
+        Effect.CountLostCommits count = assertInstanceOf(Effect.CountLostCommits.class, model.update(Command.DELETE));
+        assertEquals(
+                List.of(
+                        List.of(
+                                new BranchDeletion("fix/a", true, Optional.empty()),
+                                new BranchDeletion("fix/b", true, Optional.empty())),
+                        List.of(new BranchDeletion("fix/b", false, Optional.of("origin"))),
+                        List.of(
+                                new BranchDeletion("fix/a", true, Optional.empty()),
+                                new BranchDeletion("fix/b", true, Optional.of("origin")))),
+                count.choices());
+    }
+
+    @Test
+    void markAllSkipsTheDefaultBranchAndUnmarksWhenEverythingShownIsMarked() {
+        AppModel model = picker(FEATURE, MAIN, GitBranch.local("solo"));
+
+        model.update(Command.MARK_ALL);
+        assertEquals(List.of("feature", "solo"), branches(model).marked());
+
+        model.update(Command.MARK_ALL);
+        assertEquals(List.of(), branches(model).marked());
+    }
+
+    @Test
+    void markAllSaysWhyWhenNothingShownCanBeMarked() {
+        AppModel model = picker(FEATURE, MAIN);
+        type(model, "remote:origin -is:gone");
+
+        model.update(Command.MARK_ALL);
+
+        assertEquals(List.of(), branches(model).marked());
+        assertEquals(
+                "main is the default branch: gh-luna does not delete it",
+                branches(model).failure().orElseThrow());
+    }
+
+    @Test
+    void spaceAfterAQualifierStartsTheNextWordAndMarksOtherwise() {
+        AppModel model = picker(
+                new GitBranch("fix/a", true, List.of(), true), new GitBranch("other", true, List.of(), true), MAIN);
+        type(model, "is:gone fix");
+        assertEquals("is:gone fix", branches(model).filter());
+        assertEquals(List.of(), branches(model).marked());
+
+        type(model, " ");
+        assertEquals("is:gone fix", branches(model).filter());
+        assertEquals(List.of("fix/a"), branches(model).marked());
+    }
+
+    @Test
+    void tabCompletesARemoteTheBranchesName() {
+        AppModel model = picker(FEATURE, new GitBranch("main", true, List.of("origin", "upstream"), false));
+        type(model, "-rem");
+
+        model.update(Command.COMPLETE);
+        assertEquals("-remote:", branches(model).filter());
+
+        type(model, "u");
+        model.update(Command.COMPLETE);
+        assertEquals("-remote:upstream ", branches(model).filter());
+        assertEquals(
+                List.of("feature"),
+                branches(model).shown().stream().map(GitBranch::name).toList());
+    }
 }
