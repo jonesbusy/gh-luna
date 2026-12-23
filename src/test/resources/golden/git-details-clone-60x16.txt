@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ Git details ─────────────────────────────────────────╮─╮
+│ │ Statistics  Config                                   │ │
+│ │ From this clone, on main                             │ │
+│ │ Commits        12,345                                │ │
+╰─│ First commit   2024-06-25 · 2y ago                   │─╯
+╭ │ Latest commit  2026-12-12 · 3h ago                   │─╮
+│ │ Contributors   42                                    │ │
+│ │ Branches       3 local, 17 remote                    │ │
+│ │ Tags           8                                     │ │
+╰─│ Size on disk   12.3 MiB                              │─╯
+╭ │ Hash           SHA-1 · refs stored as files          │─╮
+│ │ tab config · esc close                               │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+ main is up to date with origin/main
+  tab  config  esc  close  q  quit                         ✓

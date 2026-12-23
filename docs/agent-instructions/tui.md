@@ -88,7 +88,12 @@
   files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull
   requests tab). `L` (`Command.HISTORY`, which is `EDIT_LABELS` off the overview) opens `RepoPopup.History` on any
   overview, cloned or not: the default branch's commits in a `PullPopup.Commits`, newest first; a move onto the last
-  commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. `b`
+  commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. `CommitGraph`
+  works out the lanes, a pure fold over the commits: a new page extends it and never changes a row drawn. `g`
+  (`Command.COPILOT`) shows or hides it. In a clone, Tab switches to `RepoPopup.CloneGraph`, which reads `Git.log` (every
+  branch and tag, or the one `b` picks) and keeps the history in `back`. `i` (`Command.ASSIGN`) opens
+  `RepoPopup.GitDetails`: the figures (`Effect.LoadStats`, answered in steps through `onStats`) and, on Tab in a clone,
+  `Git.settings`, masked by `GitSetting` before they reach the state. `b`
   there opens `RepoPopup.GitHubBranches` (also `b` on an overview that is not cloned): GitHub's branches with
   `Branch.Gap`, read-only, filtered as typed (`AppState.filtering`); it keeps the history in `back` for Esc, and Enter
   opens a new `History` of the branch chosen, or of the full name typed when no branch read has it. `c` there opens

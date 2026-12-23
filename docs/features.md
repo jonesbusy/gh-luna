@@ -170,6 +170,35 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   shown only when some commit has any), author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
   `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
+- <a id="commit-graph"></a>**Commit graph:** the commit history draws how its commits relate before their hashes, as
+  `git log --graph` does: `●` for a commit, `○` for a merge, and a lane per line of development, each in its own
+  colour and readable without any. The lanes come from the parents GitHub sends with each commit, so they cost no
+  request, and the rows already read keep theirs when the next 100 commits arrive: a parent not read yet leaves its
+  lane open. The graph takes at most a fifth of the width: a row with more lanes ends with `…`, and the line above
+  the list says how many show (`graph cut to 7 of 12 lanes`). `g` hides the graph, or shows it again.
+- <a id="clone-graph"></a>**Commits of a clone:** in a clone, `Tab` in the commit history shows the other side: the
+  commits git has here, of every local and remote branch and every tag together, pushed or not, as
+  `git log --graph --all` does. Each commit names the branches and tags on it (`HEAD→main`, `origin/main`,
+  `tag:v1.0.0`; `+2` counts the ones that do not fit). `b` lists one branch or tag only (type to filter), `Enter`
+  shows the commit's diff read with git (a merge against its first parent), `y` copies its hash, `o` opens it on
+  GitHub and `Tab` goes back to GitHub's history. It is read 200 commits at a time, without the network: `L` opens
+  it directly when GitHub cannot be reached. Stashes and git's internal refs are left out. A shallow clone marks the
+  commits where its history stops with `! cut`.
+- <a id="git-details"></a>**Git details:** `i` on the overview, cloned or not, shows the figures of the repository: how
+  many commits its branch has, when the first and the latest were authored, its contributors, branches and tags. In a
+  clone git counts them on the checked-out branch, without the network, adds the size its objects take on disk, and
+  counts contributors by author name; without a clone GitHub counts them, on the branch the overview shows. The first
+  line says which. They are read when the popup opens, the quick ones first (`⋯` marks one still counted), and the
+  history is counted once per head commit. The last line names the hash algorithm, SHA-1 or SHA-256, and in a clone how
+  git stores its branches and tags (`files` or `reftable`); it is left out when GitHub does not say. GitHub does not count the contributors of a very large repository:
+  `not available` then. A shallow clone lacks the history to count, so GitHub counts it and a line says so.
+- <a id="git-config"></a>**Git config of a clone:** `Tab` in the git details of a clone lists the settings git applies
+  there, from every file it reads: the name, the value and the scope (`system`, `global`, `local`, `worktree`), with the
+  file of the one under the cursor below the list. Your name and email, signing, `pull.rebase` and the upstream of the
+  current branch come first. `✗` marks a value a later file overrides. `/` filters on the name, the value or the scope,
+  and `y` copies the setting. gh-luna only shows them. Secrets are masked with `***`, on screen and in the copy: every
+  `credential.*` value, the HTTP extra headers, the user and password of a URL, tokens, and any key named after a
+  password, a token or a secret. In a [folder gh-luna does not trust](#local-clones), nothing is read.
 - **Commit view:** the diff of a commit read from GitHub (from a pull request's commits, the history, a comparison, or
   blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the
   committer when someone else committed it (GitHub's `web-flow` for a commit made on the web, say), the co-authors

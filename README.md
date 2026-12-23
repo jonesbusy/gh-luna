@@ -31,7 +31,8 @@ confirm it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`L`, then `b` to pick the branch, with how far each is ahead of and
-  behind the default branch), cloned or not, and compare two branches or tags there (`c`): the commits one has that the
+  behind the default branch), cloned or not, with a graph of its branches and merges (`g` hides it) or, in a
+  clone, of every branch and tag git has (`Tab`, offline too), and compare two branches or tags there (`c`): the commits one has that the
   other lacks, and the diff of the whole range. Every list of commits read from GitHub shows each commit's checks as
   GitHub does (`✓ 4/4`, `✗ 3/4`, `⋯` while they run). The history counts each commit's comments; its diff shows them, each
   under its line, `c` comments on the commit or on the line under the cursor, and `e` and `Delete` edit or delete your
@@ -42,6 +43,8 @@ confirm it.
   `diff` blocks in colour, its badges as chips (a GitHub Actions one with its status) and its links a click away. Blame any file (`b` in
   the file viewer) and jump from a line to its commit. Find a file by name (`/`), cloned or not, search the text of a
   clone's files (`g`) and open the file at a match, or at a line of the local diff (Enter).
+  See how many commits, contributors, branches and tags a repository has, and since when (`i`), cloned or not, and the
+  git config that applies in a clone, its secrets masked (`Tab`).
   Create a branch, commit the files you mark, push, and open a pull request from it. List the tags (`T`), create one
   on any commit and push it, or straight on GitHub without a clone, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website (a click
   opens it, `o` the repository on GitHub), topics and stars on the overview, with how you watch it, add or remove a topic (`l`), and star or unstar the

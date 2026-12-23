@@ -226,7 +226,7 @@ public final class CommentText {
     private static final Pattern REFERENCE = Pattern.compile("(?<![\\w/@#&.-])(?:"
             + "(?:(?<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?<name>[\\w.-]+))?#(?<number>[0-9]{1,9})"
             + "|GH-(?<gh>[0-9]{1,9})"
-            + "|(?<commitOwner>[A-Za-z0-9][A-Za-z0-9-]*)(?:/(?<commitName>[\\w.-]+))?@(?<sha>[0-9a-f]{7,40})"
+            + "|(?<commitOwner>[A-Za-z0-9][A-Za-z0-9-]*)(?:/(?<commitName>[\\w.-]+))?@(?<sha>[0-9a-f]{7,64})"
             + ")(?![\\w-]|\\.\\w)");
 
     private static final Pattern HTML_LINKED_IMAGE = Pattern.compile(
@@ -245,8 +245,8 @@ public final class CommentText {
      * the files or a commit of a pull request, or a commit.
      */
     private static final Pattern SHORT_PAGE = Pattern.compile("https://github\\.com/(?<repo>[A-Za-z0-9-]+/[\\w.-]+)/(?:"
-            + "(?:issues|pull)/(?<number>[1-9][0-9]{0,8})(?:/(?<files>files)|/commits/(?<pullSha>[0-9a-f]{7,40}))?"
-            + "|commit/(?<sha>[0-9a-f]{7,40})"
+            + "(?:issues|pull)/(?<number>[1-9][0-9]{0,8})(?:/(?<files>files)|/commits/(?<pullSha>[0-9a-f]{7,64}))?"
+            + "|commit/(?<sha>[0-9a-f]{7,64})"
             + ")/?(?:\\?[^#]*)?(?:#(?<anchor>[\\w-]*))?");
 
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");

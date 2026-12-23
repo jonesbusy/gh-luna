@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.github;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -11,12 +12,23 @@ import java.util.Optional;
  * @param authoredAt when the commit was written, the epoch when GitHub does not say
  * @param signature whether it is signed and verified, empty where it was not read
  * @param comments how many comments GitHub has on the commit, 0 where it was not read
+ * @param parents the full hashes of its parents, the first parent first; empty for a root, or where it was not read
  */
 public record Commit(
-        String sha, String headline, String author, Instant authoredAt, Optional<Signature> signature, int comments) {
+        String sha,
+        String headline,
+        String author,
+        Instant authoredAt,
+        Optional<Signature> signature,
+        int comments,
+        List<String> parents) {
+
+    public Commit {
+        parents = List.copyOf(parents);
+    }
 
     public Commit(String sha, String headline, String author, Instant authoredAt, Optional<Signature> signature) {
-        this(sha, headline, author, authoredAt, signature, 0);
+        this(sha, headline, author, authoredAt, signature, 0, List.of());
     }
 
     public Commit(String sha, String headline, String author, Instant authoredAt) {
@@ -25,7 +37,11 @@ public record Commit(
 
     /** The same commit with {@code count} comments, as read again after one was added or deleted. */
     public Commit withComments(int count) {
-        return new Commit(sha, headline, author, authoredAt, signature, count);
+        return new Commit(sha, headline, author, authoredAt, signature, count, parents);
+    }
+
+    public Commit withParents(List<String> hashes) {
+        return new Commit(sha, headline, author, authoredAt, signature, comments, hashes);
     }
 
     /** The first seven characters of the hash, as GitHub shows it. */

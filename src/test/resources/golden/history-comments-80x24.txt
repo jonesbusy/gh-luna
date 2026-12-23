@@ -1,9 +1,9 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
-╭ ╭ History ─────────────────────────────────────────────────────────────────╮─╮
+╭ ╭ History on GitHub ───────────────────────────────────────────────────────╮─╮
 │ │ main · 3 commits                                                         │ │
-│ │› 0123456 Add the thing                        ✎ 2  alice            2h   │ │
-│ │  fedcba9 Quiet change                              bob             now   │ │
-╰─│  1111111 Long talk                            ✎ 12 carol           now   │─╯
+│ │› ● 0123456 Add the thing                      ✎ 2  alice            2h   │ │
+│ │  ● fedcba9 Quiet change                            bob             now   │ │
+╰─│  ● 1111111 Long talk                          ✎ 12 carol           now   │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ enter diff · b branch · c compare · esc close                            │─╯
+╰─│ enter diff · tab clone · b branch · c compare · g graph · esc close      │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  diff  b  branch  c  compare  esc  close  q  quit     ✓ 13:00
+  ↑↓  move  enter  diff  tab  clone  b  branch  esc  close  q  quit     ✓ 13:00

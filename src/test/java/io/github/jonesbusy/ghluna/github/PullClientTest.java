@@ -1231,6 +1231,7 @@ class PullClientTest {
         String path = "/repos/octocat/gh-luna/commits";
         reply("GET", path, 200, """
                 [{"sha":"0123456789abcdef","author":{"login":"alice"},
+                  "parents":[{"sha":"aaa"},{"sha":"bbb"}],
                   "commit":{"message":"Newest\\n\\nbody","author":{"name":"Alice A","date":"2026-12-01T10:00:00Z"}}}]
                 """);
         links.put(
@@ -1242,7 +1243,8 @@ class PullClientTest {
         assertEquals("sha=feat%2Fa+b&per_page=100&page=2", lastQuery);
         assertEquals(
                 List.of(new Commit(
-                        "0123456789abcdef", "Newest", "alice", java.time.Instant.parse("2026-12-01T10:00:00Z"))),
+                                "0123456789abcdef", "Newest", "alice", java.time.Instant.parse("2026-12-01T10:00:00Z"))
+                        .withParents(List.of("aaa", "bbb"))),
                 page.commits());
         assertTrue(page.more());
     }

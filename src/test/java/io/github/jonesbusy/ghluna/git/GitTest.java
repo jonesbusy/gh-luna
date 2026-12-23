@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -123,6 +124,235 @@ class GitTest {
 
         assertEquals(List.of("README.md"), files.stream().map(FileDiff::path).toList());
         assertThrows(IOException.class, () -> git.show(source, "--output=/tmp/x"));
+    }
+
+    /** main and feat/x from one commit, merged on main, with a tag, a remote branch and a stash. */
+    private Path merged() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "-c", "feat/x");
+        Files.writeString(source.resolve("x.txt"), "x\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "on x");
+        run(source, "switch", "--quiet", "main");
+        Files.writeString(source.resolve("README.md"), "one\ntwo\n");
+        run(source, "commit", "--quiet", "-am", "on main");
+        run(source, "merge", "--quiet", "--no-ff", "-m", "merge x", "feat/x");
+        run(source, "tag", "v1");
+        run(source, "update-ref", "refs/remotes/origin/main", "HEAD~1");
+        run(source, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+        Files.writeString(source.resolve("README.md"), "stashed\n");
+        run(source, "stash", "--quiet");
+        return source;
+    }
+
+    private static List<String> headlines(GitLog log) {
+        return log.commits().stream()
+                .map(io.github.jonesbusy.ghluna.github.Commit::headline)
+                .toList();
+    }
+
+    @Test
+    void logListsEveryBranchAndTagWithTheirNamesAndLeavesTheStashOut() throws Exception {
+        Path source = merged();
+
+        GitLog log = git.log(source, Optional.empty(), 0);
+
+        assertEquals(4, log.commits().size());
+        assertEquals("merge x", log.commits().getFirst().headline());
+        assertEquals("first", log.commits().getLast().headline());
+        assertEquals(2, log.commits().getFirst().parents().size());
+        assertEquals("test", log.commits().getFirst().author());
+        assertTrue(log.commits().getFirst().authoredAt().isAfter(java.time.Instant.EPOCH));
+        List<GitLog.Ref> onHead = log.names().get(head(source));
+        assertTrue(onHead.contains(new GitLog.Ref(GitLog.Kind.LOCAL, "main", true)), onHead.toString());
+        assertTrue(onHead.contains(new GitLog.Ref(GitLog.Kind.TAG, "v1", false)), onHead.toString());
+        assertEquals(
+                List.of("main", "feat/x", "origin/main", "v1"),
+                log.refs().stream()
+                        .sorted(java.util.Comparator.comparing(GitLog.Ref::kind).thenComparing(ref -> !ref.head()))
+                        .map(GitLog.Ref::name)
+                        .toList());
+        assertFalse(log.more());
+        assertEquals(java.util.Set.of(), log.cut());
+    }
+
+    @Test
+    void logOfOneBranchLeavesTheOthersOutAndSkipsWhatWasRead() throws Exception {
+        Path source = merged();
+        GitLog.Ref branch = new GitLog.Ref(GitLog.Kind.LOCAL, "feat/x", false);
+
+        assertEquals(List.of("on x", "first"), headlines(git.log(source, Optional.of(branch), 0)));
+        assertEquals(List.of("first"), headlines(git.log(source, Optional.of(branch), 1)));
+    }
+
+    @Test
+    void logOfADetachedHeadNamesIt() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "--detach");
+        Files.writeString(source.resolve("README.md"), "two\n");
+        run(source, "commit", "--quiet", "-am", "on no branch");
+
+        GitLog log = git.log(source, Optional.empty(), 0);
+
+        assertEquals(List.of("on no branch", "first"), headlines(log));
+        assertEquals(
+                List.of(new GitLog.Ref(GitLog.Kind.HEAD, "HEAD", true)),
+                log.names().get(head(source)));
+    }
+
+    @Test
+    void logOfARepositoryWithoutACommitIsEmpty() throws Exception {
+        Path empty = Files.createDirectories(dir.resolve("empty"));
+        run(empty, "init", "--quiet");
+
+        GitLog log = git.log(empty, Optional.empty(), 0);
+
+        assertEquals(List.of(), log.commits());
+        assertEquals(List.of(), log.refs());
+    }
+
+    @Test
+    void logOfAShallowCloneSaysWhereItsHistoryIsCut() throws Exception {
+        Path source = merged();
+        Path clone = dir.resolve("shallow");
+        run(dir, "clone", "--quiet", "--depth", "1", source.toUri().toString(), clone.toString());
+
+        GitLog log = git.log(clone, Optional.empty(), 0);
+
+        assertEquals(List.of("merge x"), headlines(log));
+        assertEquals(java.util.Set.of(head(clone)), log.cut());
+    }
+
+    @Test
+    void statsCountTheHistoryTheRefsAndTheSizeStepByStep() throws Exception {
+        Path source = merged();
+        List<RepoStats> parts = new java.util.ArrayList<>();
+
+        RepoStats stats = git.stats(source, parts::add);
+
+        assertTrue(stats.fromClone());
+        assertEquals(Optional.of("main"), stats.branch());
+        assertEquals(Optional.of(4L), stats.history().commits());
+        assertTrue(stats.history().first().isPresent());
+        assertTrue(stats.latest().isPresent());
+        assertEquals(Optional.of(1), stats.history().contributors());
+        assertEquals(Optional.of(2), stats.branches());
+        assertEquals(Optional.of(1), stats.remoteBranches(), "a remote's HEAD is no branch");
+        assertEquals(Optional.of(1), stats.tags());
+        assertTrue(stats.size().orElseThrow() > 0);
+        assertEquals(Optional.of(RepoStats.HashAlgorithm.SHA1), stats.hash());
+        assertEquals(Optional.of("files"), stats.refStorage());
+        assertEquals(RepoStats.History.UNREAD, parts.getFirst().history(), "the quick figures come first");
+
+        parts.clear();
+        assertEquals(stats, git.stats(source, parts::add));
+        assertEquals(List.of(), parts, "the history of the same head is not walked again");
+    }
+
+    @Test
+    void aSha256RepositoryIsReadAsAnyOther() throws Exception {
+        Path source = Files.createDirectories(dir.resolve("sha256"));
+        run(source, "init", "--quiet", "--object-format=sha256");
+        Files.writeString(source.resolve("README.md"), "one\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "first");
+        Files.writeString(source.resolve("README.md"), "one\ntwo\n");
+        run(source, "commit", "--quiet", "-am", "second");
+        String head = head(source);
+        assertEquals(64, head.length());
+
+        assertEquals(
+                Optional.of(RepoStats.HashAlgorithm.SHA256),
+                git.stats(source, ignored -> {}).hash());
+        assertEquals(List.of("second", "first"), headlines(git.log(source, Optional.empty(), 0)));
+        assertEquals(1, git.show(source, head).size());
+        Blame blame = git.blame(source, "README.md");
+        assertEquals(head, blame.at(2).orElseThrow().commit().sha());
+        assertEquals("first", blame.at(1).orElseThrow().commit().headline());
+        git.createTag(source, "v1", Optional.of(head), Optional.empty());
+        assertEquals(List.of("v1"), tagNames(source));
+        assertEquals("main", git.status(source).branch());
+
+        Path clone = dir.resolve("sha256-clone");
+        run(dir, "clone", "--quiet", source.toUri().toString(), clone.toString());
+        Files.writeString(source.resolve("README.md"), "three\n");
+        run(source, "commit", "--quiet", "-am", "third");
+        git.pull(clone);
+        assertEquals(head(source), head(clone));
+    }
+
+    @Test
+    void settingsComeFromEveryFileWithTheirScope() throws Exception {
+        Path source = source();
+        run(source, "config", "user.name", "someone else");
+        run(source, "config", "http.https://github.com/.extraheader", "Authorization: Basic s3cret");
+
+        List<GitSetting> settings = git.settings(source);
+
+        assertEquals("local", settings.getFirst().scope());
+        assertEquals("user.name=someone else", settings.getFirst().line());
+        assertEquals(".git/config", settings.getFirst().origin().replace('\\', '/'));
+        assertEquals("global", settings.get(1).scope());
+        assertTrue(settings.get(1).overridden());
+        assertTrue(settings.stream().noneMatch(setting -> setting.name().equals("submodule.recurse")));
+        assertFalse(settings.toString().contains("s3cret"), "secrets are masked");
+    }
+
+    @Test
+    void settingsOfAnUntrustedFolderAreNotRead() throws Exception {
+        Path source = source();
+        run(source, "config", "core.fsmonitor", "touch pwned");
+
+        assertThrows(UntrustedFolderException.class, () -> git.settings(source));
+        assertThrows(UntrustedFolderException.class, () -> git.stats(source, ignored -> {}));
+        assertThrows(UntrustedFolderException.class, () -> git.log(source, Optional.empty(), 0));
+    }
+
+    @Test
+    void statsTakeTheOldestOfSeveralRoots() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "--orphan", "other");
+        run(source, "commit", "--quiet", "--allow-empty", "--date=2001-02-03T04:05:06Z", "-m", "imported");
+        run(source, "switch", "--quiet", "main");
+        run(source, "merge", "--quiet", "--allow-unrelated-histories", "-m", "join", "other");
+
+        assertEquals(
+                Optional.of(java.time.Instant.parse("2001-02-03T04:05:06Z")),
+                git.stats(source, ignored -> {}).history().first());
+    }
+
+    @Test
+    void statsOfAShallowCloneLeaveItsHistoryOut() throws Exception {
+        Path source = merged();
+        Path clone = dir.resolve("shallow");
+        run(dir, "clone", "--quiet", "--depth", "1", source.toUri().toString(), clone.toString());
+
+        RepoStats stats = git.stats(clone, ignored -> {});
+
+        assertTrue(stats.shallow());
+        assertEquals(RepoStats.History.UNREAD, stats.history());
+        assertTrue(stats.latest().isPresent());
+    }
+
+    @Test
+    void statsOfARepositoryWithoutACommitSaySo() throws Exception {
+        Path empty = Files.createDirectories(dir.resolve("empty"));
+        run(empty, "init", "--quiet");
+
+        RepoStats stats = git.stats(empty, ignored -> {});
+
+        assertTrue(stats.empty());
+        assertEquals(Optional.of("main"), stats.branch());
+        assertEquals(Optional.empty(), stats.latest());
+    }
+
+    @Test
+    void showOfAMergeGivesWhatItBroughtToItsFirstParent() throws Exception {
+        Path source = merged();
+
+        assertEquals(
+                List.of("x.txt"),
+                git.show(source, head(source)).stream().map(FileDiff::path).toList());
     }
 
     @Test

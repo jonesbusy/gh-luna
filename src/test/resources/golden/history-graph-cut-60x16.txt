@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ History on GitHub ───────────────────────────────────╮─╮
+│ │ main · 11 commits · graph cut to 5 of 9 lanes        │ │
+│ │› ○─┬─┬─┬─… m       Change m        alice       now   │ │
+│ │  ● │ │ │ … p0      Change p0       alice       now   │ │
+╰─│  │ ● │ │ … p1      Change p1       alice       now   │─╯
+╭ │  │ │ ● │ … p2      Change p2       alice       now   │─╮
+│ │  │ │ │ ● … p3      Change p3       alice       now   │ │
+│ │  │ │ │ │ … p4      Change p4       alice       now   │ │
+│ │  │ │ │ │ … p5      Change p5       alice       now   │ │
+╰─│  │ │ │ │ … p6      Change p6       alice       now   │─╯
+╭ │  │ │ │ │ … p7      Change p7       alice       now   │─╮
+│ │  │ │ │ │ … p8      Change p8       alice       now   │ │
+╰─│ enter diff · tab clone · b branch · esc close        │─╯
+ m╰──────────────────────────────────────────────────────╯
+  ↑↓  move  enter  diff  tab  clone  esc  close  q  quit   ✓

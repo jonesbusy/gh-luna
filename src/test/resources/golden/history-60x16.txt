@@ -1,16 +1,16 @@
  ◆ oc...    Overview   Pulls   Issues   Actions   Releases
-╭ ╭ History ─────────────────────────────────────────────╮─╮
+╭ ╭ History on GitHub ───────────────────────────────────╮─╮
 │ │ main · 20 commits so far                             │ │
-│ │  0000006           ✓ Change num... alice        6h   │ │
-│ │  0000007             Change num... bob          7h   │ │
-╰─│  0000008           ! Change num... alice        8h   │─╯
-╭ │  0000009           ✓ Change num... bob          9h   │─╮
-│ │› 0000010             Change num... alice       10h   │ │
-│ │  0000011           ! Change num... bob         11h   │ │
-│ │  0000012           ✓ Change num... alice       12h   │ │
-╰─│  0000013             Change num... bob         13h   │─╯
-╭ │  0000014           ! Change num... alice       14h   │─╮
+│ │  ● 0000006           ✓ Change n... alice        6h   │ │
+│ │  ● 0000007             Change n... bob          7h   │ │
+╰─│  ● 0000008           ! Change n... alice        8h   │─╯
+╭ │  ● 0000009           ✓ Change n... bob          9h   │─╮
+│ │› ● 0000010             Change n... alice       10h   │ │
+│ │  ● 0000011           ! Change n... bob         11h   │ │
+│ │  ● 0000012           ✓ Change n... alice       12h   │ │
+╰─│  ● 0000013             Change n... bob         13h   │─╯
+╭ │  ● 0000014           ! Change n... alice       14h   │─╮
 │ │   Not signed                                         │ │
-╰─│ enter diff · b branch · c compare · esc close        │─╯
+╰─│ enter diff · tab clone · b branch · esc close        │─╯
  m╰──────────────────────────────────────────────────────╯
-  ↑↓  move  enter  diff  b  branch  esc  close  q  quit    ✓
+  ↑↓  move  enter  diff  tab  clone  esc  close  q  quit   ✓

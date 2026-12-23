@@ -2,6 +2,8 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitLog;
+import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
@@ -24,8 +26,10 @@ import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -750,6 +754,8 @@ public sealed interface RepoPopup {
                 || this instanceof Search
                 || this instanceof Changes
                 || this instanceof History
+                || this instanceof CloneGraph
+                || this instanceof GitDetails
                 || this instanceof Compare
                 || this instanceof GitHubBranches
                 || this instanceof Workflows
@@ -776,12 +782,28 @@ public sealed interface RepoPopup {
      * @param pages the pages read so far
      * @param more whether GitHub has a page after them
      * @param reading the read of the next page, while it runs
+     * @param graph the lanes of the commits read
+     * @param graphShown whether the graph is drawn beside them
      */
-    record History(String branch, PullPopup.Commits commits, int pages, boolean more, Optional<Long> reading)
+    record History(
+            String branch,
+            PullPopup.Commits commits,
+            int pages,
+            boolean more,
+            Optional<Long> reading,
+            CommitGraph graph,
+            boolean graphShown)
             implements RepoPopup {
 
-        static History loading(long requestId, long rollupsId, String branch) {
-            return new History(branch, PullPopup.Commits.loading(requestId, rollupsId), 0, false, Optional.empty());
+        static History loading(long requestId, long rollupsId, String branch, boolean graphShown) {
+            return new History(
+                    branch,
+                    PullPopup.Commits.loading(requestId, rollupsId),
+                    0,
+                    false,
+                    Optional.empty(),
+                    CommitGraph.EMPTY,
+                    graphShown);
         }
 
         /** The commits of the next page after the ones read, the cursor where it was. */
@@ -789,19 +811,34 @@ public sealed interface RepoPopup {
             List<io.github.jonesbusy.ghluna.github.Commit> all =
                     new ArrayList<>(commits.commits().orElse(List.of()));
             all.addAll(page.commits());
-            return new History(branch, commits.withCommits(all), pages + 1, page.more(), Optional.empty());
+            return new History(
+                    branch,
+                    commits.withCommits(all),
+                    pages + 1,
+                    page.more(),
+                    Optional.empty(),
+                    graph.with(page.commits()),
+                    graphShown);
         }
 
         History withFailure(String message) {
-            return new History(branch, commits.withFailure(message), pages, more, Optional.empty());
+            return new History(branch, commits.withFailure(message), pages, more, Optional.empty(), graph, graphShown);
         }
 
         History reading(long requestId) {
-            return new History(branch, commits, pages, more, Optional.of(requestId));
+            return new History(branch, commits, pages, more, Optional.of(requestId), graph, graphShown);
         }
 
         History with(PullPopup.Commits value) {
-            return new History(branch, value, pages, more, reading);
+            return new History(branch, value, pages, more, reading, graph, graphShown);
+        }
+
+        boolean waitsFor(long requestId) {
+            return reading.equals(Optional.of(requestId)) || (pages == 0 && commits.requestId() == requestId);
+        }
+
+        History withGraphShown(boolean value) {
+            return new History(branch, commits, pages, more, reading, graph, value);
         }
 
         boolean waitsForFirstPage() {
@@ -814,6 +851,283 @@ public sealed interface RepoPopup {
             return more && reading.isEmpty() && read > 0 && commits.cursor() == read - 1;
         }
     }
+
+    /**
+     * The commits of a clone as git has them, pushed or not: every branch and tag together, or {@code only} one. It is
+     * the other side of the {@link History}, which Tab shows, and it is read a page at a time as the history is.
+     *
+     * @param names the branches and tags on each commit, by its hash
+     * @param cut the commits after which a shallow clone has no history
+     * @param refs the branches and tags to choose from
+     * @param picking the choice of one, while it is open over the commits
+     * @param back the history Tab came from, to go back to as it was
+     */
+    record CloneGraph(
+            PullPopup.Commits commits,
+            Optional<GitLog.Ref> only,
+            int pages,
+            boolean more,
+            Optional<Long> reading,
+            CommitGraph graph,
+            boolean graphShown,
+            Map<String, List<GitLog.Ref>> names,
+            Set<String> cut,
+            List<GitLog.Ref> refs,
+            Optional<RefPicker> picking,
+            Optional<History> back)
+            implements RepoPopup {
+
+        static CloneGraph loading(
+                long requestId, Optional<GitLog.Ref> only, boolean graphShown, Optional<History> back) {
+            return new CloneGraph(
+                    // No checks are read for a commit GitHub may not have: no request has that id
+                    PullPopup.Commits.loading(requestId, 0),
+                    only,
+                    0,
+                    false,
+                    Optional.empty(),
+                    CommitGraph.EMPTY,
+                    graphShown,
+                    Map.of(),
+                    Set.of(),
+                    List.of(),
+                    Optional.empty(),
+                    back);
+        }
+
+        /** The next page after the ones read. A ref moved since shifts the pages: a commit is listed once. */
+        CloneGraph withPage(GitLog page) {
+            List<io.github.jonesbusy.ghluna.github.Commit> next = page.commits().stream()
+                    .filter(commit -> !graph.seen().contains(commit.sha()))
+                    .toList();
+            List<io.github.jonesbusy.ghluna.github.Commit> all =
+                    new ArrayList<>(commits.commits().orElse(List.of()));
+            all.addAll(next);
+            Map<String, List<GitLog.Ref>> named = new HashMap<>(names);
+            named.putAll(page.names());
+            return new CloneGraph(
+                    commits.withCommits(all),
+                    only,
+                    pages + 1,
+                    page.more(),
+                    Optional.empty(),
+                    graph.with(next),
+                    graphShown,
+                    Map.copyOf(named),
+                    page.cut(),
+                    page.refs(),
+                    picking,
+                    back);
+        }
+
+        CloneGraph withFailure(String message) {
+            return new CloneGraph(
+                    commits.withFailure(message),
+                    only,
+                    pages,
+                    more,
+                    Optional.empty(),
+                    graph,
+                    graphShown,
+                    names,
+                    cut,
+                    refs,
+                    picking,
+                    back);
+        }
+
+        CloneGraph reading(long requestId) {
+            return new CloneGraph(
+                    commits,
+                    only,
+                    pages,
+                    more,
+                    Optional.of(requestId),
+                    graph,
+                    graphShown,
+                    names,
+                    cut,
+                    refs,
+                    picking,
+                    back);
+        }
+
+        CloneGraph with(PullPopup.Commits value) {
+            return new CloneGraph(
+                    value, only, pages, more, reading, graph, graphShown, names, cut, refs, picking, back);
+        }
+
+        CloneGraph withGraphShown(boolean value) {
+            return new CloneGraph(commits, only, pages, more, reading, graph, value, names, cut, refs, picking, back);
+        }
+
+        CloneGraph withBack(History value) {
+            return new CloneGraph(
+                    commits,
+                    only,
+                    pages,
+                    more,
+                    reading,
+                    graph,
+                    graphShown,
+                    names,
+                    cut,
+                    refs,
+                    picking,
+                    Optional.of(value));
+        }
+
+        CloneGraph picking(Optional<RefPicker> value) {
+            return new CloneGraph(
+                    commits, only, pages, more, reading, graph, graphShown, names, cut, refs, value, back);
+        }
+
+        boolean waitsFor(long requestId) {
+            return reading.equals(Optional.of(requestId)) || (pages == 0 && commits.requestId() == requestId);
+        }
+
+        boolean wantsMore() {
+            int read = commits.commits().map(List::size).orElse(0);
+            return more && reading.isEmpty() && read > 0 && commits.cursor() == read - 1;
+        }
+
+        /** The rows of the picker: every branch and tag together, the checked-out branch, then the others. */
+        List<Optional<GitLog.Ref>> choices() {
+            String typed = picking.map(RefPicker::filter).orElse("").toLowerCase(Locale.ROOT);
+            List<Optional<GitLog.Ref>> choices = new ArrayList<>();
+            if (typed.isEmpty()) {
+                choices.add(Optional.empty());
+            }
+            refs.stream()
+                    .filter(ref -> ref.name().toLowerCase(Locale.ROOT).contains(typed))
+                    .sorted(Comparator.comparing(ref -> !ref.head()))
+                    .map(Optional::of)
+                    .forEach(choices::add);
+            return choices;
+        }
+
+        int pickerCursor() {
+            return Math.min(
+                    picking.map(RefPicker::cursor).orElse(0),
+                    Math.max(0, choices().size() - 1));
+        }
+
+        CloneGraph pickerMoved(int delta) {
+            int last = Math.max(0, choices().size() - 1);
+            return picking(picking.map(picker ->
+                    new RefPicker(picker.filter(), Math.min(Math.max(pickerCursor() + delta, 0), last))));
+        }
+
+        CloneGraph pickerFiltered(String filter) {
+            return picking(Optional.of(new RefPicker(filter, 0)));
+        }
+    }
+
+    /**
+     * What git knows of the repository: its figures, from the clone or from GitHub, and on a second tab the
+     * configuration of a clone.
+     *
+     * @param done whether every figure that can be read was: until then a missing one is still coming
+     * @param cloned whether there is a clone, whose configuration can be listed
+     * @param config the configuration, once its tab was opened
+     * @param onConfig whether its tab is on view
+     */
+    record GitDetails(
+            long requestId,
+            Optional<RepoStats> stats,
+            boolean done,
+            Optional<String> failure,
+            boolean cloned,
+            Optional<Config> config,
+            boolean onConfig)
+            implements RepoPopup {
+
+        static GitDetails loading(long requestId, boolean cloned) {
+            return new GitDetails(
+                    requestId, Optional.empty(), false, Optional.empty(), cloned, Optional.empty(), false);
+        }
+
+        GitDetails withStats(RepoStats value, boolean last) {
+            return new GitDetails(requestId, Optional.of(value), last, Optional.empty(), cloned, config, onConfig);
+        }
+
+        GitDetails withFailure(String message) {
+            return new GitDetails(requestId, stats, true, Optional.of(message), cloned, config, onConfig);
+        }
+
+        GitDetails with(Config value) {
+            return new GitDetails(requestId, stats, done, failure, cloned, Optional.of(value), onConfig);
+        }
+
+        GitDetails showing(boolean configTab) {
+            return new GitDetails(requestId, stats, done, failure, cloned, config, configTab);
+        }
+
+        /** The configuration, while its tab is on view. */
+        Optional<Config> shownConfig() {
+            return config.filter(ignored -> onConfig);
+        }
+
+        boolean typing() {
+            return shownConfig().filter(Config::typing).isPresent();
+        }
+    }
+
+    /** The settings of a clone, narrowed by the words of {@code filter} in a name, a value or a scope. */
+    record Config(
+            long requestId,
+            Optional<List<GitSetting>> settings,
+            Optional<String> failure,
+            String filter,
+            boolean typing,
+            int cursor) {
+
+        static Config loading(long requestId) {
+            return new Config(requestId, Optional.empty(), Optional.empty(), "", false, 0);
+        }
+
+        Config withSettings(List<GitSetting> value) {
+            return new Config(requestId, Optional.of(List.copyOf(value)), Optional.empty(), filter, typing, cursor);
+        }
+
+        Config withFailure(String message) {
+            return new Config(requestId, settings, Optional.of(message), filter, typing, cursor);
+        }
+
+        Config withFilter(String value) {
+            return new Config(requestId, settings, failure, value, typing, 0);
+        }
+
+        Config typing(boolean value) {
+            return new Config(requestId, settings, failure, filter, value, cursor);
+        }
+
+        List<GitSetting> shown() {
+            List<String> words = Stream.of(filter.toLowerCase(Locale.ROOT).split("\\s+"))
+                    .filter(word -> !word.isEmpty())
+                    .toList();
+            return settings.orElse(List.of()).stream()
+                    .filter(setting -> {
+                        String text = (setting.line() + " " + setting.scope()).toLowerCase(Locale.ROOT);
+                        return words.stream().allMatch(text::contains);
+                    })
+                    .toList();
+        }
+
+        Config moved(int delta) {
+            int last = Math.max(0, shown().size() - 1);
+            return new Config(
+                    requestId, settings, failure, filter, typing, Math.min(Math.max(cursor + delta, 0), last));
+        }
+
+        Optional<GitSetting> selected() {
+            List<GitSetting> shown = shown();
+            return shown.isEmpty() ? Optional.empty() : Optional.of(shown.get(Math.min(cursor, shown.size() - 1)));
+        }
+    }
+
+    /** The branch or tag being chosen for the clone's graph: typing filters. */
+    record RefPicker(String filter, int cursor) {}
 
     /**
      * Two refs compared on GitHub, {@code base...head}: the commits of the head that the base lacks, newest first, read

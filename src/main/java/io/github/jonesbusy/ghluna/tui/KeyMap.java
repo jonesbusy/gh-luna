@@ -541,17 +541,62 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The commits of a branch: Enter opens the diff of one, b chooses another branch. */
+    /** The commits of a branch: Enter opens the diff of one, b chooses another branch, g shows or hides the graph. */
     public static final List<Hint> HISTORY_HINTS = List.of(
             new Hint("↑↓", "move"),
             new Hint("enter", "diff"),
             new Hint("b", "branch"),
             new Hint("c", "compare"),
+            new Hint("g", "graph"),
             new Hint("T", "tags"),
             new Hint("o", "browser"),
             new Hint("y", "copy sha"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
+
+    /** The history of a clone: Tab shows the commits git has, of every branch. */
+    public static List<Hint> withCloneTab(List<Hint> hints) {
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(2, new Hint("tab", "clone"));
+        return List.copyOf(next);
+    }
+
+    /** The commits of a clone: Tab shows GitHub's history, where GitHub named the default branch. */
+    public static List<Hint> cloneGraphHints(boolean onGitHub) {
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("↑↓", "move"), new Hint("enter", "diff")));
+        if (onGitHub) {
+            hints.add(new Hint("tab", "GitHub"));
+        }
+        hints.addAll(List.of(
+                new Hint("b", "branch"),
+                new Hint("g", "graph"),
+                new Hint("y", "copy sha"),
+                new Hint("o", "browser"),
+                new Hint("esc", "close"),
+                new Hint("q", "quit")));
+        return List.copyOf(hints);
+    }
+
+    public static final List<Hint> GIT_DETAILS_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
+
+    /** The figures of a clone: Tab lists its git configuration. */
+    public static final List<Hint> CLONE_DETAILS_HINTS =
+            List.of(new Hint("tab", "config"), new Hint("esc", "close"), new Hint("q", "quit"));
+
+    public static final List<Hint> GIT_CONFIG_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("/", "filter"),
+            new Hint("y", "copy"),
+            new Hint("tab", "statistics"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    public static final List<Hint> GIT_CONFIG_TYPING_HINTS =
+            List.of(new Hint("enter", "keep filter"), new Hint("↑↓", "move"), new Hint("esc", "clear"));
+
+    /** The branches and tags of a clone, over its commits. */
+    public static final List<Hint> REF_PICK_HINTS =
+            List.of(new Hint("enter", "list"), new Hint("↑↓", "choose"), new Hint("esc", "back"));
 
     /** Two refs compared: Enter shows a commit's diff, v the whole diff, c and b pick the base and the head again. */
     public static final List<Hint> COMPARE_HINTS = List.of(
@@ -1159,6 +1204,7 @@ public final class KeyMap {
         }
         // After refresh, as on the lists: the star and the README, inserted before refresh, keep their room
         if (section == Section.OVERVIEW) {
+            hints.add(new Hint("i", "git details"));
             hints.add(new Hint("o", "browser"));
         }
         if (section == Section.OVERVIEW && files) {
@@ -1679,6 +1725,7 @@ public final class KeyMap {
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
                             new Hint("y", "Copy the full hash of a commit"),
+                            new Hint("i", "Overview: git details; assign yourself"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
                             new Hint("z E Y", "Stashes, remotes, worktrees of a clone"),
                             new Hint("c", "Comment; scope, clone, or show closed"),

@@ -378,6 +378,7 @@ class CommentTextTest {
         assertEquals("#4 (files)", shown("https://github.com/octocat/hello/pull/4/files"));
         assertEquals("o/r@abc1234", shown("https://github.com/o/r/pull/4/commits/abc1234def5678"));
         assertEquals("abc1234", shown("https://github.com/octocat/hello/commit/abc1234def5678"));
+        assertEquals("abc1234", shown("https://github.com/octocat/hello/commit/abc1234" + "0".repeat(57)), "SHA-256");
         assertEquals("o/r@abc1234.", shown("https://github.com/o/r/commit/abc1234def5678."));
         // Same repository, whatever the case of its name
         assertEquals("#2", shown("https://github.com/Octocat/Hello/issues/2"));
