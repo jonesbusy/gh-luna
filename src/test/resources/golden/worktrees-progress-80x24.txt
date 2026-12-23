@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ ╭ Worktrees ───────────────────────────────────────────────────────────────╮ │
+│ │  ● main                main /work/gh-luna                                │ │
+╰─│  ✓ feat/x              /work/gh-luna.worktrees/feat-x                    │─╯
+╭ │› ✓ feat/y              /work/gh-luna.worktrees/feat-y                    │─╮
+│ │    ccccccc (detached)  ✗ gone /tmp/old                                   │ │
+│ │⋯ 1 of 2 done                                                             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  q  quit                                                               ✓ 13:00

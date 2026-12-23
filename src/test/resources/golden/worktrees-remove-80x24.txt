@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub╭ Confirm ─────────────────────────────────────────────────────╮itHub ─╮
+│ Fork  │ ? Remove 2 worktrees?                                        │       │
+│ Defaul│ /work/gh-luna.worktrees/feat-x (feat/x)                      │       │
+│ Topics│ /work/gh-luna.worktrees/feat-y (feat/y)                      │       │
+╰───────│ Their folders are deleted with the ignored files in them     │───────╯
+╭ Files │ too (target/, a .env). The branches they had stay in the     │───────╮
+│ ▶ src/│ clone. A worktree with changes is skipped, and the others    │       │
+│ README│ still go.                                                    │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

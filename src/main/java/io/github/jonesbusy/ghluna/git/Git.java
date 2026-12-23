@@ -30,7 +30,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -49,6 +52,9 @@ public class Git {
 
     /** Remote branches a bulk deletion pushes away at once at most. */
     static final int PARALLEL_PUSHES = 8;
+
+    /** Worktrees a bulk removal checks and removes at once at most: the disk work of more than 4 was slower. */
+    static final int PARALLEL_REMOVALS = 4;
 
     /** How long a push waits for the packed refs lock another push holds. */
     private static final Duration PACKED_REFS_TIMEOUT = Duration.ofSeconds(30);
@@ -316,6 +322,15 @@ public class Git {
 
     /** Runs a change the user confirmed, and says what it did. */
     public String change(Path repository, CloneChange change) throws IOException {
+        return change(repository, change, (done, total) -> {});
+    }
+
+    /**
+     * Runs a change the user confirmed, and says what it did. {@code progress} hears how many of a bulk removal are done,
+     * from any thread.
+     */
+    public String change(Path repository, CloneChange change, BiConsumer<Integer, Integer> progress)
+            throws IOException {
         return switch (change) {
             case CloneChange.Stash stash -> stash(repository, stash);
             case CloneChange.ApplyStash apply -> applyStash(repository, apply);
@@ -334,7 +349,7 @@ public class Git {
             }
             case CloneChange.BlockRemote block -> blockRemote(repository, block);
             case CloneChange.AddWorktree add -> addWorktree(repository, add);
-            case CloneChange.RemoveWorktree remove -> removeWorktree(repository, remove.worktree());
+            case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove.worktrees(), progress);
             case CloneChange.PruneWorktrees ignored -> {
                 run(repository, List.of("worktree", "prune"));
                 yield "Pruned the worktrees whose folders are gone.";
@@ -453,16 +468,54 @@ public class Git {
         return "Added a worktree for " + add.branch() + " in " + folder + ".";
     }
 
+    /**
+     * Checks and removes the worktrees, {@link #PARALLEL_REMOVALS} at once. A worktree with changes, or that git refuses,
+     * is left and the others still go. Never forced: a worktree with changes is never removed, and git refuses a locked
+     * one. Fails with what was removed and why each one left when any is left.
+     */
+    private String removeWorktrees(Path repository, List<GitWorktree> worktrees, BiConsumer<Integer, Integer> progress)
+            throws IOException {
+        if (worktrees.isEmpty()) {
+            throw new IOException("No worktree to remove");
+        }
+        List<Optional<IOException>> outcomes = runAll(
+                worktrees,
+                PARALLEL_REMOVALS,
+                worktree -> removeWorktree(repository, worktree),
+                done -> progress.accept(done, worktrees.size()));
+        int removed = 0;
+        List<String> reasons = new ArrayList<>();
+        for (Optional<IOException> outcome : outcomes) {
+            if (outcome.isEmpty()) {
+                removed++;
+            } else {
+                reasons.add(outcome.get().getMessage());
+            }
+        }
+        if (reasons.isEmpty()) {
+            return removed == 1
+                    ? "Removed the worktree " + worktrees.getFirst().path() + "."
+                    : "Removed " + removed + " worktrees.";
+        }
+        if (worktrees.size() == 1) {
+            throw new IOException(reasons.getFirst());
+        }
+        throw new IOException(
+                "removed " + removed + " of " + worktrees.size() + " worktrees, left: " + String.join("; ", reasons));
+    }
+
     /** Never forced: git refuses a worktree with changes or a lock, and the message says so. */
-    private String removeWorktree(Path repository, GitWorktree worktree) throws IOException {
+    private void removeWorktree(Path repository, GitWorktree worktree) throws IOException {
         if (worktree.main()) {
             throw new IOException("The main worktree is the clone itself: gh-luna does not remove it");
+        }
+        if (worktree.locked().isPresent()) {
+            throw new IOException(worktree.path() + " is locked: unlock it with git worktree unlock first");
         }
         if (Files.isDirectory(worktree.path()) && worktreeChanges(worktree.path()) > 0) {
             throw new IOException(worktree.path() + " has changes: commit or stash them there first");
         }
         run(repository, List.of("worktree", "remove", "--", worktree.path().toString()));
-        return "Removed the worktree " + worktree.path() + ".";
     }
 
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */
@@ -931,32 +984,43 @@ public class Git {
         return "Deleted " + deleted + " branches.";
     }
 
-    /** A push of one deletion, which does nothing for one without a remote. */
+    /** One unit of a bulk operation: it fails with the reason it could not be done. */
     @FunctionalInterface
-    private interface Push<T> {
-        void run(T deletion) throws IOException;
+    private interface Job<T> {
+        void run(T item) throws IOException;
     }
 
     /** Runs the pushes, at most {@link #PARALLEL_PUSHES} at once: how each one ended, in the order of {@code deletions}. */
-    private static <T> List<Optional<IOException>> pushAll(List<T> deletions, Push<T> push) throws IOException {
-        Semaphore slots = new Semaphore(PARALLEL_PUSHES);
-        List<Optional<IOException>> outcomes = new ArrayList<>(deletions.size());
+    private static <T> List<Optional<IOException>> pushAll(List<T> deletions, Job<T> push) throws IOException {
+        return runAll(deletions, PARALLEL_PUSHES, push, done -> {});
+    }
+
+    /**
+     * Runs the jobs, at most {@code limit} at once: how each one ended, in the order of {@code items}. {@code finished}
+     * hears how many have ended, from the thread that ended one.
+     */
+    private static <T> List<Optional<IOException>> runAll(List<T> items, int limit, Job<T> job, IntConsumer finished)
+            throws IOException {
+        Semaphore slots = new Semaphore(limit);
+        AtomicInteger ended = new AtomicInteger();
+        List<Optional<IOException>> outcomes = new ArrayList<>(items.size());
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<Optional<IOException>>> pushes = new ArrayList<>(deletions.size());
-            for (T deletion : deletions) {
-                pushes.add(pool.submit(() -> {
+            List<Future<Optional<IOException>>> jobs = new ArrayList<>(items.size());
+            for (T item : items) {
+                jobs.add(pool.submit(() -> {
                     slots.acquire();
                     try {
-                        push.run(deletion);
+                        job.run(item);
                         return Optional.<IOException>empty();
                     } catch (IOException failure) {
                         return Optional.of(failure);
                     } finally {
                         slots.release();
+                        finished.accept(ended.incrementAndGet());
                     }
                 }));
             }
-            for (Future<Optional<IOException>> pushed : pushes) {
+            for (Future<Optional<IOException>> pushed : jobs) {
                 outcomes.add(pushed.get());
             }
         } catch (ExecutionException failure) {

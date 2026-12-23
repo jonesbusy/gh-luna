@@ -47,6 +47,16 @@ class ClonePopupsTest {
                 : List.of(effect);
     }
 
+    private static GitWorktree worktree(String name, Optional<String> locked) {
+        return new GitWorktree(
+                Path.of("/work/gh-luna.worktrees/" + name),
+                Optional.of(name),
+                "c".repeat(40),
+                false,
+                locked,
+                Optional.empty());
+    }
+
     private static void type(AppModel model, String text) {
         text.codePoints().forEach(point -> model.update(new Action.Type(point)));
     }
@@ -251,6 +261,113 @@ class ClonePopupsTest {
     }
 
     @Test
+    void severalWorktreesAreMarkedAndRemovedTogetherAndTheOneLeftStaysMarked() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));
+        GitWorktree main = new GitWorktree(
+                CloneFixtures.CLONE, Optional.of("main"), "a".repeat(40), true, Optional.empty(), Optional.empty());
+        GitWorktree one = worktree("one", Optional.empty());
+        GitWorktree locked = worktree("locked", Optional.of("in use"));
+        GitWorktree two = worktree("two", Optional.empty());
+        model.onWorktrees(read.requestId(), List.of(main, one, locked, two), List.of("main", "one", "locked", "two"));
+
+        // Space refuses the main worktree and a locked one, with the reason
+        model.update(Command.MARK);
+        assertTrue(popup(model, RepoPopup.Worktrees.class)
+                .list()
+                .note()
+                .orElseThrow()
+                .text()
+                .contains("main worktree"));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertTrue(popup(model, RepoPopup.Worktrees.class)
+                .list()
+                .note()
+                .orElseThrow()
+                .text()
+                .contains("is locked"));
+        assertTrue(popup(model, RepoPopup.Worktrees.class).markedWorktrees().isEmpty());
+
+        // Ctrl+A marks the two that can go, and unmarks them when they are all marked
+        model.update(Command.MARK_ALL);
+        assertEquals(List.of(one, two), popup(model, RepoPopup.Worktrees.class).markedWorktrees());
+        model.update(Command.MARK_ALL);
+        assertTrue(popup(model, RepoPopup.Worktrees.class).markedWorktrees().isEmpty());
+
+        // Delete proposes the marked ones, once, and Esc takes the proposal back without unmarking
+        model.update(Command.MOVE_UP);
+        model.update(Command.MARK);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        model.update(Command.DELETE);
+        assertEquals(
+                Optional.of(new CloneChange.RemoveWorktrees(List.of(one, two))),
+                popup(model, RepoPopup.Worktrees.class).list().proposed());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(List.of(one, two), popup(model, RepoPopup.Worktrees.class).markedWorktrees());
+
+        model.update(Command.DELETE);
+        Effect.ChangeClone change = assertInstanceOf(Effect.ChangeClone.class, model.update(Command.OPEN));
+        assertEquals(new CloneChange.RemoveWorktrees(List.of(one, two)), change.change());
+        assertEquals(
+                new RepoPopup.Worktrees.Progress(0, 2),
+                popup(model, RepoPopup.Worktrees.class).progress().orElseThrow());
+
+        // Progress answers only for the removal that is running
+        model.onCloneProgress(change.requestId(), 1, 2);
+        model.onCloneProgress(change.requestId() + 99, 2, 2);
+        assertEquals(
+                new RepoPopup.Worktrees.Progress(1, 2),
+                popup(model, RepoPopup.Worktrees.class).progress().orElseThrow());
+
+        // git removed one and left the other: the list is read again, the marks of the removed one go
+        Effect reread = model.onCloneChanged(change.requestId(), false, "removed 1 of 2 worktrees, left: two");
+        Effect.ReadClone list = flat(reread).stream()
+                .filter(Effect.ReadClone.class::isInstance)
+                .map(Effect.ReadClone.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(popup(model, RepoPopup.Worktrees.class).progress().isEmpty());
+        model.onWorktrees(list.requestId(), List.of(main, locked, two), List.of("main", "locked", "two"));
+        RepoPopup.Worktrees after = popup(model, RepoPopup.Worktrees.class);
+        assertEquals(List.of(two), after.markedWorktrees());
+        assertTrue(after.list().note().orElseThrow().text().contains("left: two"));
+    }
+
+    @Test
+    void aWorktreeIsTheOverviewWhateverTheSpellingOfItsFolder() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));
+        GitWorktree main = new GitWorktree(
+                CloneFixtures.CLONE, Optional.of("main"), "a".repeat(40), true, Optional.empty(), Optional.empty());
+        GitWorktree here = new GitWorktree(
+                CloneFixtures.CLONE.resolve("sub").resolve(".."),
+                Optional.of("here"),
+                "b".repeat(40),
+                false,
+                Optional.empty(),
+                Optional.empty());
+        GitWorktree other = worktree("other", Optional.empty());
+        model.onWorktrees(read.requestId(), List.of(main, here, other), List.of("main", "here", "other"));
+        RepoPopup.Worktrees popup = popup(model, RepoPopup.Worktrees.class);
+        assertTrue(popup.isHere(here));
+        assertFalse(popup.isHere(other));
+        assertEquals(
+                CloneFixtures.CLONE.toAbsolutePath().normalize(), popup.real().get(here.path()));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.DELETE);
+        assertTrue(popup(model, RepoPopup.Worktrees.class)
+                .list()
+                .note()
+                .orElseThrow()
+                .text()
+                .contains("open another"));
+    }
+
+    @Test
     void backspaceInAnEmptyLineOfAClonePopupErasesNothing() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));
@@ -330,7 +447,7 @@ class ClonePopupsTest {
         model.update(Command.MOVE_DOWN);
         model.update(Command.DELETE);
         assertEquals(
-                Optional.of(new CloneChange.RemoveWorktree(side)),
+                Optional.of(new CloneChange.RemoveWorktrees(List.of(side))),
                 popup(model, RepoPopup.Worktrees.class).list().proposed());
         model.update(Command.CLOSE_OVERLAY);
 
