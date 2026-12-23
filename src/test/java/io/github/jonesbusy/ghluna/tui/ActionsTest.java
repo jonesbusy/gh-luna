@@ -307,25 +307,112 @@ class ActionsTest {
         assertEquals(java.util.Set.of("test"), runPopup(model).unfolded());
     }
 
-    @Test
-    void theLogOfARunningJobReadsItsStepsAgain() {
-        AppModel model = onActions();
-        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
-        RunJob done = jobs().get(1);
-        RunJob running = new RunJob(
+    /** The job as it runs: its first step is running, the others wait. */
+    static RunJob runningJob(RunJob done) {
+        Instant start = done.startedAt();
+        return new RunJob(
                 done.id(),
                 done.name(),
                 Check.Outcome.PENDING,
                 "in progress",
-                done.startedAt(),
+                start,
                 Instant.EPOCH,
                 done.url(),
-                done.steps());
-        model.onJobs(load.requestId(), List.of(running));
+                List.of(
+                        new RunJob.Step(1, "Set up job", Check.Outcome.PASSING, "success", start, start.plusSeconds(2)),
+                        new RunJob.Step(
+                                2,
+                                "Run ./mvnw verify",
+                                Check.Outcome.PENDING,
+                                "in progress",
+                                start.plusSeconds(2),
+                                Instant.EPOCH),
+                        new RunJob.Step(
+                                3, "Upload reports", Check.Outcome.PENDING, "queued", Instant.EPOCH, Instant.EPOCH)));
+    }
 
-        Effect.LoadJobLog log = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
+    static AppModel onRunningLog() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        model.onJobs(load.requestId(), List.of(runningJob(jobs().get(1))));
+        return model;
+    }
 
-        assertEquals(List.of(), log.steps());
+    @Test
+    void theLogOfARunningJobFollowsItsStepsInsteadOfAskingForTheLog() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        model.onJobs(load.requestId(), List.of(runningJob(jobs().get(1))));
+
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN));
+
+        assertEquals(2, read.jobId());
+        assertTrue(runPopup(model).log().isPresent());
+    }
+
+    @Test
+    void aRunningJobIsReadAgainAfterTheIntervalWhileItsLogIsOpen() {
+        AppModel model = onRunningLog();
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN));
+
+        Effect.WaitJob wait =
+                assertInstanceOf(Effect.WaitJob.class, model.onJob(read.requestId(), runningJob(jobs().get(1))));
+        assertEquals(AppModel.FOLLOW_INTERVAL, wait.delay());
+
+        Effect.ReadJob again = assertInstanceOf(Effect.ReadJob.class, model.onJobDue(wait.requestId(), wait.jobId()));
+        assertEquals(read.requestId(), again.requestId());
+    }
+
+    @Test
+    void theLogOpensOnceTheFollowedJobHasFinished() {
+        AppModel model = onRunningLog();
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN));
+        Effect.WaitJob wait =
+                assertInstanceOf(Effect.WaitJob.class, model.onJob(read.requestId(), runningJob(jobs().get(1))));
+
+        Effect.LoadJobLog log = assertInstanceOf(Effect.LoadJobLog.class, model.onJob(wait.requestId(), jobs().get(1)));
+        model.onJobLog(log.requestId(), log());
+
+        LogView view = runPopup(model).log().orElseThrow();
+        assertTrue(view.live().isEmpty(), "the job is no longer followed");
+        assertTrue(view.lines().isPresent(), "its log is shown");
+    }
+
+    @Test
+    void aReadOfAClosedLogStopsFollowing() {
+        AppModel model = onRunningLog();
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN));
+        Effect.WaitJob wait =
+                assertInstanceOf(Effect.WaitJob.class, model.onJob(read.requestId(), runningJob(jobs().get(1))));
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(Effect.NONE, model.onJobDue(wait.requestId(), wait.jobId()));
+        assertEquals(Effect.NONE, model.onJob(read.requestId(), jobs().get(1)));
+        assertTrue(runPopup(model).log().isEmpty());
+    }
+
+    @Test
+    void aFailedReadStopsFollowingAndSaysWhy() {
+        AppModel model = onRunningLog();
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN));
+        model.onJobLogFailure(read.requestId(), "rate limit exceeded");
+
+        LogView view = runPopup(model).log().orElseThrow();
+        assertEquals(Optional.of("rate limit exceeded"), view.failure());
+    }
+
+    @Test
+    void scrollingStopsFollowingAndEndResumesIt() {
+        AppModel model = onRunningLog();
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN));
+        model.onJob(read.requestId(), runningJob(jobs().get(1)));
+        assertTrue(runPopup(model).log().orElseThrow().tracking());
+
+        model.update(Command.MOVE_UP, 10, 80, 24);
+        assertFalse(runPopup(model).log().orElseThrow().tracking(), "a scroll stops the following");
+
+        model.update(Command.END, 10, 80, 24);
+        assertTrue(runPopup(model).log().orElseThrow().tracking(), "End follows the step that runs again");
     }
 
     @Test
@@ -585,6 +672,14 @@ class ActionsTest {
         AppModel model = onLog();
         model.update(Command.HOME, 10, 80, 24);
         ScreensGoldenTest.assertGolden("actions-log-steps-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void actionsLogOfARunningJob80x24() throws IOException {
+        AppModel model = onRunningLog();
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN, 10, 80, 24));
+        model.onJob(read.requestId(), runningJob(jobs().get(1)));
+        ScreensGoldenTest.assertGolden("actions-log-running-80x24.txt", model, 80, 24);
     }
 
     @Test

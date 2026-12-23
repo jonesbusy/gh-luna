@@ -579,6 +579,15 @@ public final class AppModel {
         record LoadJobLog(long requestId, RepoRef repo, long jobId, List<RunJob.Step> steps) implements Effect {}
 
         /**
+         * One job read again while its log is followed, reported through {@link #onJob} or {@link #onJobLogFailure}.
+         * Read-only.
+         */
+        record ReadJob(long requestId, RepoRef repo, long jobId) implements Effect {}
+
+        /** Waits {@code delay} before the next read of a followed job, then reports through {@link #onJobDue}. */
+        record WaitJob(long requestId, long jobId, Duration delay) implements Effect {}
+
+        /**
          * The latest releases of a repository, reported through {@link #onReleases} as their pages arrive. {@code pages}
          * is how many pages to read: as many as the tab already holds, so a refresh does not drop the releases read by
          * scrolling. Read-only.
@@ -9967,10 +9976,13 @@ public final class AppModel {
                             long id = nextId();
                             setRepoPopup(Optional.of(
                                     run.withLog(Optional.of(LogView.loading(id, job.name(), job.url(), run.step())))));
-                            // The steps read while the job ran are older than its log
-                            List<RunJob.Step> steps = job.outcome() == Check.Outcome.PENDING ? List.of() : job.steps();
+                            // A job that runs has no log yet: its steps are followed until it finishes
+                            if (job.outcome() == Check.Outcome.PENDING) {
+                                return (Effect)
+                                        new Effect.ReadJob(id, state.open().repo(), job.id());
+                            }
                             return (Effect)
-                                    new Effect.LoadJobLog(id, state.open().repo(), job.id(), steps);
+                                    new Effect.LoadJobLog(id, state.open().repo(), job.id(), job.steps());
                         })
                         .orElse(Effect.NONE);
             case OPEN_BROWSER -> browse(run.url());
@@ -10318,6 +10330,12 @@ public final class AppModel {
     /** GitHub creates the run of a dispatch a moment after it answers. */
     static final Duration DISPATCH_DELAY = Duration.ofSeconds(4);
 
+    /**
+     * Between two reads of a job whose log is followed: a few reads an hour, well within GitHub's limit, and none once
+     * the job has finished or its view is closed.
+     */
+    static final Duration FOLLOW_INTERVAL = Duration.ofSeconds(10);
+
     /** GitHub refused the run: the form comes back as it was, with GitHub's reason. */
     public void onDispatchRefused(long requestId, String message) {
         runningDispatch(requestId)
@@ -10384,6 +10402,10 @@ public final class AppModel {
                             long id = nextId();
                             setPopup(Optional.of(checks.withLog(
                                     Optional.of(LogView.loading(id, check.name(), check.url(), OptionalInt.empty())))));
+                            if (check.outcome() == Check.Outcome.PENDING) {
+                                return (Effect) new Effect.ReadJob(
+                                        id, state.open().repo(), check.jobId().get());
+                            }
                             return (Effect) new Effect.LoadJobLog(
                                     id, state.open().repo(), check.jobId().get(), List.of());
                         })
@@ -10442,8 +10464,11 @@ public final class AppModel {
         if (command == Command.OPEN_BROWSER) {
             return browse(log.url());
         }
-        LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
         int visible = AppView.readerRows(height);
+        if (log.live().isPresent()) {
+            return followedCommand(log, command, visible, set);
+        }
+        LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
         int last = layout.rows().size() - visible;
         int scroll = log.scroll();
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
@@ -10455,6 +10480,19 @@ public final class AppModel {
             case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextStep(scroll), last)));
             default -> Effect.NONE;
         };
+    }
+
+    /** The steps of a job that runs: End follows the step that runs again, the other keys scroll them. */
+    private Effect followedCommand(LogView log, Command command, int visible, Function<Optional<LogView>, Effect> set) {
+        if (command == Command.END) {
+            return set.apply(Optional.of(log.resumed(visible)));
+        }
+        int last = Math.max(0, log.live().get().steps().size() - visible);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return set.apply(Optional.of(log.scrolledTo(log.scroll() + step.getAsInt(), last)));
+        }
+        return Effect.NONE;
     }
 
     private static Effect browse(String url) {
@@ -10572,6 +10610,49 @@ public final class AppModel {
 
     public void onJobLogFailure(long requestId, String message) {
         updateLog(requestId, view -> view.withFailure(message));
+    }
+
+    /**
+     * A job read while its log is followed. A job that still runs is read again later, while its log is open; one that
+     * has finished has its log asked, with the steps it just read.
+     */
+    public Effect onJob(long requestId, RunJob job) {
+        if (state.open() == null || openLog(requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        if (job.outcome() == Check.Outcome.PENDING) {
+            int visible = AppView.readerRows(height);
+            updateLog(requestId, view -> view.following(job, visible));
+            return new Effect.WaitJob(requestId, job.id(), FOLLOW_INTERVAL);
+        }
+        updateLog(requestId, LogView::asking);
+        return new Effect.LoadJobLog(requestId, state.open().repo(), job.id(), job.steps());
+    }
+
+    /** The wait before the next read of a followed job is over: the job is read again while its log is open. */
+    public Effect onJobDue(long requestId, long jobId) {
+        if (state.open() == null) {
+            return Effect.NONE;
+        }
+        return openLog(requestId)
+                .filter(view -> view.live().isPresent())
+                .map(view -> (Effect) new Effect.ReadJob(requestId, state.open().repo(), jobId))
+                .orElse(Effect.NONE);
+    }
+
+    /** The log open under {@code requestId}, on the run popup or the checks popup. */
+    private Optional<LogView> openLog(long requestId) {
+        RepoWork work = state.open().work();
+        if (work.popup().orElse(null) instanceof RepoPopup.Run run) {
+            Optional<LogView> log = run.log().filter(view -> view.requestId() == requestId);
+            if (log.isPresent()) {
+                return log;
+            }
+        }
+        if (work.pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.Checks checks) {
+            return checks.log().filter(view -> view.requestId() == requestId);
+        }
+        return Optional.empty();
     }
 
     private void updateLog(long requestId, UnaryOperator<LogView> change) {

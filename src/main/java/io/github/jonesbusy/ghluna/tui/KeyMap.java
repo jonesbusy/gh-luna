@@ -267,6 +267,14 @@ public final class KeyMap {
             new Hint("esc", "back"),
             new Hint("q", "quit"));
 
+    /** The steps of a job that still runs: End follows the step that runs again. */
+    public static final List<Hint> FOLLOW_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("end", "follow"),
+            new Hint("o", "browser"),
+            new Hint("esc", "back"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> BRANCH_HINTS = List.of(
             new Hint("enter", "switch"),
             new Hint("space", "mark"),

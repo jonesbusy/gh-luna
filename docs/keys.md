@@ -140,6 +140,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `t` | Actions tab or workflow popup: run a workflow by hand. A form asks for the branch and the inputs, `Ctrl+S` proposes the run |
 | `a` | Actions tab: approve the run under the cursor when GitHub holds it for a maintainer (`action required`). Its pull request is read first, for the warning |
 | `←` `→` | In a run: hide or show the steps of the job under the cursor. In a job log: jump between steps |
+| `End` | In the steps of a job that runs (see [features](features.md#github-actions)): follow the step that runs again, after scrolling away from it |
 
 ## Enter in detail
 
