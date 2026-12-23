@@ -690,6 +690,10 @@ public final class KeyMap {
     public static final List<Hint> SORT_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
 
+    /** The source popup of the feed, opened with c: Enter shows the source under the cursor. */
+    public static final List<Hint> SOURCE_HINTS =
+            List.of(new Hint("↑↓", "choose"), new Hint("enter", "show"), new Hint("esc", "close"));
+
     public static final List<Hint> DOCTOR_HINTS = List.of(
             new Hint("esc", "close"),
             new Hint("↑↓", "scroll"),
@@ -1783,7 +1787,7 @@ public final class KeyMap {
                     "Inbox and feed",
                     List.of(
                             new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
-                            new Hint("c A", "Feed: next source; overview: its activity"))));
+                            new Hint("c A", "Feed: choose a source; overview: its activity"))));
 
     /** The number of shortcuts in {@code sections}. */
     public static int hintCount(List<HelpSection> sections) {

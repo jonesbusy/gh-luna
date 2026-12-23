@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+╭ Feed 2 events ───────────────────────────────────────────────────────────────╮
+│ › hubot            merged        #42 Show the feed   octocat/gh-luna      5m │
+│   octocat          pushed        to main             octocat/gh-luna     30m │
+│   GitHub lists nothing older: 300 events at most, from the last 30 days      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                   ╭ Source ──────────────────────────────╮                   │
+│                   │› What you follow ✓                   │                   │
+│                   │  Your activity                       │                   │
+│                   │  octo-org                            │                   │
+│                   │  github                              │                   │
+│                   │enter show · esc close                │                   │
+│                   ╰──────────────────────────────────────╯                   │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42 Show the feed                                                            │
+│ hubot merged · octocat/gh-luna · 5m ago                                      │
+│ https://github.com/octocat/gh-luna/events/1                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  show  esc  close                                   ✓ 13:00

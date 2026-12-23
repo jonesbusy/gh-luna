@@ -261,6 +261,9 @@ public final class AppView {
         if (state.sortMenu().isPresent()) {
             return stack(screen, sortDialog(state.sortMenu().get(), height));
         }
+        if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
+            return stack(screen, sourceDialog(state.feed(), state.picker().organisations(), height));
+        }
         if (state.reader().isPresent()) {
             return stack(screen, readerDialog(state.reader().get(), state.open().textLinks(), width, height, now));
         }
@@ -5021,6 +5024,9 @@ public final class AppView {
         if (state.sortMenu().isPresent()) {
             return KeyMap.SORT_HINTS;
         }
+        if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
+            return KeyMap.SOURCE_HINTS;
+        }
         if (state.reader().isPresent()) {
             AppState.Reader reader = state.reader().get();
             if (!state.open().work().detailOpen()) {
@@ -5777,6 +5783,43 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(SORT_DIALOG_WIDTH)
                 .length(rows.size() + 2);
+    }
+
+    /**
+     * The sources {@code c} lists: the cursor is highlighted, the source shown ticked, and the list scrolls to keep the
+     * cursor in view.
+     */
+    private Element sourceDialog(Feed feed, List<String> organisations, int height) {
+        List<FeedSource> sources = Feed.choices(feed.source(), organisations);
+        int cursor = feed.choosing().orElse(0);
+        List<Element> rows = new ArrayList<>();
+        int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
+        int start = Math.max(0, Math.min(cursor - room / 2, sources.size() - room));
+        for (int index = start; index < Math.min(sources.size(), start + room); index++) {
+            boolean selected = index == cursor;
+            List<Span> spans = new ArrayList<>();
+            spans.add(marker(selected));
+            spans.add(Span.raw(sourceLabel(sources.get(index))));
+            if (sources.get(index).equals(feed.source())) {
+                spans.add(Span.styled(" ✓", Style.EMPTY.fg(theme.accent()).bold()));
+            }
+            rows.add(lineElement(selectable(spans, selected, SORT_DIALOG_WIDTH - 4)));
+        }
+        rows.add(lineElement(line("enter show · esc close", theme.label())));
+        return dialog(" Source ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(SORT_DIALOG_WIDTH)
+                .length(rows.size() + 2);
+    }
+
+    private static String sourceLabel(FeedSource source) {
+        return switch (source) {
+            case FeedSource.Received ignored -> "What you follow";
+            case FeedSource.Mine ignored -> "Your activity";
+            case FeedSource.Repository repository -> repository.repo().fullName();
+            case FeedSource.Organisation organisation -> organisation.login();
+        };
     }
 
     /** The fork or delete popup: what will change, the choice or the name to type, then what GitHub answered. */

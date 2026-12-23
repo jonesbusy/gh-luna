@@ -119,13 +119,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   events`). The filter is saved once you stop typing, applies to every source, and applies from the start of the next
   run (see [Feed filter](configuration.md#feed-filter)). GitHub's Events API takes no filter, so it only narrows the
   events already read: when it keeps fewer than 20, the end of the list says that GitHub lists none older.
-- **Sources:** `c` shows the next one, and the tile's title names the one shown: what you follow (*Feed*), your own
-  activity (*Your activity*, `GET /users/{username}/events`, your private events included), then each of your
+- **Sources:** `c` opens a popup listing them, in this order, with the one shown marked and the cursor on it: what you
+  follow (*What you follow*), your own activity (*Your activity*, `GET /users/{username}/events`, your private events included), then each of your
   organisations, as a member sees it with its private events (`GET /users/{username}/events/orgs/{org}`; when GitHub
-  refuses that view to the token, the organisation's public events, `GET /orgs/{org}/events`). `A` on a repository's
-  overview shows that repository's activity (`GET /repos/{owner}/{repo}/events`) over it: `Esc` comes back to the
-  overview, and `c` cycles through it too while it is shown. A source is read when it is shown, then at GitHub's poll
-  interval like the rest of the feed, and the feed keeps the last one shown.
+  refuses that view to the token, the organisation's public events, `GET /orgs/{org}/events`). `↑` `↓` choose, `Enter`
+  shows the source under the cursor and `Esc` closes the popup and keeps the feed as it was. Only the chosen source is
+  read: choosing the one already shown reads nothing. The list scrolls when there are more organisations than rows.
+  `A` on a repository's overview shows that repository's activity (`GET /repos/{owner}/{repo}/events`) over it: `Esc`
+  comes back to the overview, and the repository is listed in the popup while it is shown. A source is read when it is
+  shown, then at GitHub's poll interval like the rest of the feed, and the feed keeps the last one shown.
 - **Limits:** GitHub lists 300 events at most, from the last 30 days, and the end of the list says so. Each source has
   the same limits. It publishes events late, from 30 seconds to 6 hours after they happened, so the feed is never live:
   a new event shows on the first read after GitHub publishes it, and the status bar says when that read was (`✓ 13:04`).

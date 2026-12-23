@@ -28,7 +28,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `d` | Dashboard |
 | `N` | Inbox |
 | `F` | Dashboard and inbox: the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
-| `c` | Feed: show the next source, from what you follow to your own activity, then each of your organisations' |
+| `c` | Feed: a popup to choose the source, what you follow, your own activity, then each of your organisations' (`↑` `↓` choose, `Enter` shows it, `Esc` closes) |
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help (clearing its typed word first) or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |

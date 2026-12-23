@@ -151,7 +151,7 @@ Then:
 | --- | --- |
 | `↑` `↓` / `Enter` | Move and open |
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
-| `F` | On the dashboard or the inbox: the activity feed (`c` there: yours, or an organisation's) |
+| `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |

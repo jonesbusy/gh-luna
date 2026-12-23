@@ -1562,6 +1562,9 @@ public final class AppModel {
         if (state.screen() == Screen.INBOX) {
             return inboxCommand(command, pageRows);
         }
+        if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
+            return sourceChooserCommand(command, pageRows);
+        }
         if (state.screen() == Screen.FEED) {
             return feedCommand(command, pageRows);
         }
@@ -13039,7 +13042,7 @@ public final class AppModel {
             case START_FILTER -> startFilter();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case CHANGE_SCOPE -> showSource(nextSource());
+            case CHANGE_SCOPE -> openSources();
             case MOVE_UP -> move(-1);
             case MOVE_DOWN -> move(1);
             case PAGE_UP -> move(-pageRows);
@@ -13130,18 +13133,41 @@ public final class AppModel {
         return loadFeed();
     }
 
+    /** {@code c} on the feed: the popup lists the sources, its cursor and mark on the one shown. */
+    private Effect openSources() {
+        Feed feed = state.feed();
+        int shown = Feed.choices(feed.source(), state.picker().organisations()).indexOf(feed.source());
+        setFeed(feed.withChooser(Optional.of(Math.max(0, shown))));
+        return Effect.NONE;
+    }
+
     /**
-     * The source after the one shown, as {@code c} cycles them: what you follow, your own activity, the repository
-     * shown, then each of your organisations.
+     * The source popup takes the keys while it is open: it moves, shows the source under the cursor or closes, nothing
+     * else. Enter reads only that source, and reads nothing when it is the one shown.
      */
-    private FeedSource nextSource() {
-        FeedSource shown = state.feed().source();
-        List<FeedSource> sources = new ArrayList<>(List.of(FeedSource.RECEIVED, FeedSource.MINE));
-        if (shown instanceof FeedSource.Repository) {
-            sources.add(shown);
+    private Effect sourceChooserCommand(Command command, int pageRows) {
+        Feed feed = state.feed();
+        List<FeedSource> sources = Feed.choices(feed.source(), state.picker().organisations());
+        int cursor = feed.choosing().orElseThrow();
+        int last = sources.size() - 1;
+        switch (command) {
+            case QUIT -> {
+                return Effect.QUIT;
+            }
+            case MOVE_UP -> setFeed(feed.withChooser(Optional.of(Math.max(cursor - 1, 0))));
+            case MOVE_DOWN -> setFeed(feed.withChooser(Optional.of(Math.min(cursor + 1, last))));
+            case PAGE_UP -> setFeed(feed.withChooser(Optional.of(Math.max(cursor - pageRows, 0))));
+            case PAGE_DOWN -> setFeed(feed.withChooser(Optional.of(Math.min(cursor + pageRows, last))));
+            case HOME -> setFeed(feed.withChooser(Optional.of(0)));
+            case END -> setFeed(feed.withChooser(Optional.of(last)));
+            case CLOSE_OVERLAY -> setFeed(feed.withChooser(Optional.empty()));
+            case OPEN -> {
+                setFeed(feed.withChooser(Optional.empty()));
+                return showSource(sources.get(cursor));
+            }
+            default -> {}
         }
-        state.picker().organisations().forEach(org -> sources.add(new FeedSource.Organisation(org)));
-        return sources.get((sources.indexOf(shown) + 1) % sources.size());
+        return Effect.NONE;
     }
 
     /** Reads the feed. The events already on screen stay until GitHub's answer replaces them. */
