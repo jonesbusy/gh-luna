@@ -134,11 +134,16 @@ public final class TrustedFolders {
         }
     }
 
-    /**
-     * The file of the list: {@code $XDG_CONFIG_HOME/gh-luna} or {@code ~/.config/gh-luna} on Linux, {@code
-     * ~/Library/Application Support/gh-luna} on macOS, {@code %APPDATA%\gh-luna} on Windows.
-     */
+    /** The file of the list, {@code trusted-folders} in {@link #configFolder}. */
     static Path defaultFile(Function<String, String> environment, String osName, Path home) {
+        return configFolder(environment, osName, home).resolve("trusted-folders");
+    }
+
+    /**
+     * The user's configuration folder for gh-luna: {@code $XDG_CONFIG_HOME/gh-luna} or {@code ~/.config/gh-luna} on
+     * Linux, {@code ~/Library/Application Support/gh-luna} on macOS, {@code %APPDATA%\gh-luna} on Windows.
+     */
+    public static Path configFolder(Function<String, String> environment, String osName, Path home) {
         String os = osName.toLowerCase(Locale.ROOT);
         Path folder;
         if (os.contains("win")) {
@@ -153,7 +158,7 @@ public final class TrustedFolders {
             Path base = blank(xdg) || !Path.of(xdg).isAbsolute() ? home.resolve(".config") : Path.of(xdg);
             folder = base.resolve(APP);
         }
-        return folder.resolve("trusted-folders");
+        return folder;
     }
 
     private static boolean blank(String value) {

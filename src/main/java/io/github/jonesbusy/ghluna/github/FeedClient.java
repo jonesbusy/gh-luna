@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,7 +24,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 
-/** The activity of the people and repositories the signed-in user follows. Read-only. */
+/** The activity of the people and repositories the signed-in user follows, of the user, a repository or an organisation. Read-only. */
 @Singleton
 public class FeedClient {
 
@@ -35,6 +36,9 @@ public class FeedClient {
     /** Pull requests named by one GraphQL query. */
     static final int TITLE_CHUNK = 100;
 
+    /** How long to wait between two reads when GitHub names no {@code X-Poll-Interval}: what it asks today. */
+    static final Duration POLL_INTERVAL = Duration.ofSeconds(60);
+
     private static final String WEB = "https://github.com/";
     private static final String BRANCHES = "refs/heads/";
 
@@ -43,6 +47,25 @@ public class FeedClient {
     private record Signed(Token token, String login) {}
 
     private volatile Signed signed;
+
+    /** The last feed GitHub listed, with the {@code ETag} of its first page. */
+    private record Saved(String first, String etag, List<FeedEvent> events) {}
+
+    private volatile Saved saved;
+
+    /**
+     * What one read of the feed found.
+     *
+     * @param events the events, newest first
+     * @param changed false when GitHub answered that nothing changed since the last read: {@code events} are its own
+     * @param interval how long GitHub asks to wait before the next read
+     */
+    public record Polled(List<FeedEvent> events, boolean changed, Duration interval) {
+
+        public Polled {
+            events = List.copyOf(events);
+        }
+    }
 
     @Inject
     public FeedClient(TokenSource tokens) {
@@ -58,10 +81,76 @@ public class FeedClient {
      * event that arrives between two pages is listed on both.
      */
     public List<FeedEvent> received() throws IOException {
-        String path = "/users/" + GitHubHttp.segment(login()) + "/received_events";
+        return poll().events();
+    }
+
+    /**
+     * Blocking. The events of {@code source}, newest first, as {@link #received()} lists them. An organisation is read
+     * as its member sees it, private events included; when GitHub refuses that view, its public events are listed.
+     */
+    public List<FeedEvent> events(FeedSource source) throws IOException {
+        return poll(source).events();
+    }
+
+    /** Blocking. {@link #poll(FeedSource)} on the events the signed-in user receives. */
+    public Polled poll() throws IOException {
+        return poll(new FeedSource.Received());
+    }
+
+    /**
+     * Blocking. As {@link #events(FeedSource)}, sending the {@code ETag} of the last read of the same source with
+     * {@code If-None-Match}: GitHub answers 304 when no event arrived since, which costs no rate limit, and the events of
+     * the last read are kept. Only the first page is asked then, since a new event always lands on it.
+     */
+    public Polled poll(FeedSource source) throws IOException {
+        String first = GitHubHttp.firstPage(path(source), PER_PAGE);
+        Saved known = saved;
+        boolean conditional = known != null && known.first().equals(first);
+        GitHubHttp.Response answer = http.exchange(
+                http.token(),
+                "GET",
+                first,
+                Optional.empty(),
+                conditional ? Map.of("If-None-Match", known.etag()) : Map.of(),
+                GitHubHttp.TIMEOUT);
+        if (conditional && answer.status() == 304) {
+            return new Polled(known.events(), false, answer.pollInterval().orElse(POLL_INTERVAL));
+        }
+        if (source instanceof FeedSource.Organisation organisation
+                && (answer.status() == 403 || answer.status() == 404)) {
+            // GitHub refuses the member's view to this token: its public events instead
+            first = GitHubHttp.firstPage("/orgs/" + GitHubHttp.segment(organisation.login()) + "/events", PER_PAGE);
+            answer = http.get(first);
+        }
+        if (!answer.ok()) {
+            throw GitHubHttp.failure(answer, first);
+        }
+        Duration interval = answer.pollInterval().orElse(POLL_INTERVAL);
+        String read = first;
+        List<FeedEvent> sorted = newestFirst(http.every(read, answer, "", PAGES));
+        saved = answer.etag().map(etag -> new Saved(read, etag, sorted)).orElse(null);
+        return new Polled(sorted, true, interval);
+    }
+
+    /** The first page of the events of {@code source}, before the page parameters. A repository's needs no login. */
+    private String path(FeedSource source) throws IOException {
+        if (source instanceof FeedSource.Repository repository) {
+            return "/repos/" + GitHubHttp.segment(repository.repo().owner()) + "/"
+                    + GitHubHttp.segment(repository.repo().name()) + "/events";
+        }
+        String login = "/users/" + GitHubHttp.segment(login());
+        return switch (source) {
+            case FeedSource.Mine ignored -> login + "/events";
+            case FeedSource.Organisation organisation ->
+                login + "/events/orgs/" + GitHubHttp.segment(organisation.login());
+            default -> login + "/received_events";
+        };
+    }
+
+    /** One event per id, newest first: an event that arrives between two pages is listed on both. */
+    private static List<FeedEvent> newestFirst(JsonNode nodes) {
         Map<String, FeedEvent> events = new LinkedHashMap<>();
-        http.every(path, PER_PAGE, PAGES)
-                .forEach(node -> event(node).ifPresent(event -> events.putIfAbsent(event.id(), event)));
+        nodes.forEach(node -> event(node).ifPresent(event -> events.putIfAbsent(event.id(), event)));
         return events.values().stream()
                 .sorted(Comparator.comparing(FeedEvent::at).reversed())
                 .toList();
@@ -148,7 +237,8 @@ public class FeedClient {
         }
         RepoRef repo = named.get();
         JsonNode payload = node.path("payload");
-        What what = what(text(node, "type"), repo, payload);
+        String type = text(node, "type");
+        What what = what(type, repo, payload);
         return Optional.of(new FeedEvent(
                 id,
                 text(node.path("actor"), "login"),
@@ -157,7 +247,8 @@ public class FeedClient {
                 what.subject(),
                 what.title(),
                 instant(node, "created_at"),
-                what.url()));
+                what.url(),
+                FeedEvent.Kind.of(type)));
     }
 
     private record What(String verb, Subject subject, String title, String url) {}

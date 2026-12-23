@@ -152,6 +152,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final DoctorClient doctor;
     private final AppView view;
     private final Editor editor = Editor.system();
+    private final FeedFilterFile feedFilter = FeedFilterFile.user();
 
     private static final String JLINE_PROVIDER = "org.jline.terminal.provider";
 
@@ -780,6 +781,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-inbox").start(() -> loadInbox(load));
             case AppModel.Effect.LoadFeed load ->
                 Thread.ofVirtual().name("gh-luna-feed").start(() -> loadFeed(load));
+            case AppModel.Effect.WaitFeed wait ->
+                Thread.ofVirtual().name("gh-luna-feed-wait").start(() -> waitFeed(wait));
+            case AppModel.Effect.SaveFeedFilter save ->
+                Thread.ofVirtual().name("gh-luna-feed-filter").start(() -> saveFeedFilter(save));
             case AppModel.Effect.RunInbox triage ->
                 Thread.ofVirtual().name("gh-luna-inbox-change").start(() -> performInbox(triage));
             case AppModel.Effect.RunBulk bulk ->
@@ -2340,18 +2345,24 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadFeed(AppModel.Effect.LoadFeed load) {
-        List<FeedEvent> events;
+        FeedClient.Polled polled;
         try {
-            events = feed.received();
+            polled = feed.poll(load.source());
         } catch (SignInRequired needed) {
             post(() -> model.onFeedSignIn(load.requestId()));
             return;
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            post(() -> model.onFeedFailure(load.requestId(), message));
+            post(() -> run(model.onFeedFailure(load.requestId(), message)));
             return;
         }
-        post(() -> model.onFeed(load.requestId(), events));
+        if (!polled.changed()) {
+            // The titles read with these events are still on the rows
+            post(() -> run(model.onFeedUnchanged(load.requestId(), polled.events(), polled.interval())));
+            return;
+        }
+        List<FeedEvent> events = polled.events();
+        post(() -> run(model.onFeed(load.requestId(), events, polled.interval())));
         Map<String, String> titles;
         try {
             titles = feed.titles(events);
@@ -2361,6 +2372,26 @@ public final class GhLunaApp extends ToolkitApp {
         }
         Map<String, String> found = titles;
         post(() -> model.onFeedTitles(load.requestId(), found));
+    }
+
+    /** Waits before the next read of the feed: the model decides then whether it is still wanted. */
+    private void waitFeed(AppModel.Effect.WaitFeed wait) {
+        try {
+            Thread.sleep(wait.delay());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        post(() -> run(model.onFeedDue(wait.waitId())));
+    }
+
+    private void saveFeedFilter(AppModel.Effect.SaveFeedFilter save) {
+        try {
+            feedFilter.write(save.keyword());
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onFeedFilterUnsaved(message));
+        }
     }
 
     /**

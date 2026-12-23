@@ -763,7 +763,7 @@ class KeyMapTest {
     void aSectionWithNoMatchingShortcutDisappears() {
         List<String> titles =
                 KeyMap.matching("inbox").stream().map(KeyMap.HelpSection::title).toList();
-        assertEquals(List.of("Move around", "Inbox"), titles);
+        assertEquals(List.of("Move around", "Inbox and feed"), titles);
     }
 
     @Test

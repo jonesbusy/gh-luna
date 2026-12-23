@@ -94,12 +94,18 @@ the background.
 
 The activity of the people you follow and of the repositories you watch, newest first: the events GitHub sends you
 (`GET /users/{username}/received_events`). `F` opens it from the dashboard or the inbox, and so does `Tab`. It is read
-the first time you open it, and again with `r`; nothing is polled in the background. The feed only reads.
+the first time you open it, again with `r`, and again while it stays on screen, no more often than GitHub asks
+(`X-Poll-Interval`, 60 seconds today). A hidden feed is not read; it is read when it shows again, if that wait is over.
+Each read sends the `ETag` of the last one, so a feed with no new event costs nothing of the rate limit (GitHub answers
+`304`). The feed only reads.
 
 - **Rows:** who, what they did, to what (a pull request, an issue, a branch, a release), in which repository, and when.
   The *Selected* tile under the list shows the whole event and its link. GitHub sends pull request events without a
   title, so the titles follow the rows, with one GraphQL request for up to 100 pull requests. A pull request whose title
   cannot be read shows its branch instead.
+- **New events:** a read that finds events the rows did not hold marks their rows with `●`, and the tile counts them
+  (`Feed 312 events · 3 new`). The marks stay until you leave the feed for the dashboard, the inbox or the repository
+  list; opening an event and coming back with `Esc` keeps them.
 - **Grouping:** the same thing done again within an hour takes one row with a count (`pushed ×3`): one person's pushes
   to a branch, or their comments or reviews on one item. Stars and forks are grouped by repository, whoever made them
   (`octocat +2`). The row stands where its newest event does, and Enter and `o` open that one.
@@ -107,8 +113,22 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   [releases tab](#releases), the commits of a push or of a new branch over the repository's overview, and for a star or
   a fork the repository or the fork itself. `Esc` leads back to the feed. A deleted branch says there is nothing to open.
   A discussion or a wiki has no screen here: `o` opens it in your browser, as it does any event.
-- **Limits:** GitHub lists 300 events at most, from the last 30 days, and the end of the list says so. It publishes
-  events late, from 30 seconds to 6 hours after they happened.
+- **Filter:** `/` narrows the feed by event type, repository and actor: `-type:star -type:fork` hides stars and
+  forks, `repo:octocat/` keeps one owner's repositories, `-actor:bot` leaves out the bots. A group keeps the events the
+  filter keeps (`actor:monalisa` on a row of stars shows hers alone), and the tile title counts them (`42 of 300
+  events`). The filter is saved once you stop typing, applies to every source, and applies from the start of the next
+  run (see [Feed filter](configuration.md#feed-filter)). GitHub's Events API takes no filter, so it only narrows the
+  events already read: when it keeps fewer than 20, the end of the list says that GitHub lists none older.
+- **Sources:** `c` shows the next one, and the tile's title names the one shown: what you follow (*Feed*), your own
+  activity (*Your activity*, `GET /users/{username}/events`, your private events included), then each of your
+  organisations, as a member sees it with its private events (`GET /users/{username}/events/orgs/{org}`; when GitHub
+  refuses that view to the token, the organisation's public events, `GET /orgs/{org}/events`). `A` on a repository's
+  overview shows that repository's activity (`GET /repos/{owner}/{repo}/events`) over it: `Esc` comes back to the
+  overview, and `c` cycles through it too while it is shown. A source is read when it is shown, then at GitHub's poll
+  interval like the rest of the feed, and the feed keeps the last one shown.
+- **Limits:** GitHub lists 300 events at most, from the last 30 days, and the end of the list says so. Each source has
+  the same limits. It publishes events late, from 30 seconds to 6 hours after they happened, so the feed is never live:
+  a new event shows on the first read after GitHub publishes it, and the status bar says when that read was (`✓ 13:04`).
 
 ## Repositories
 
@@ -978,3 +998,6 @@ The full list of writes:
   change under `.github/`.
 
 It never edits another person's comment, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
+
+Its own files are written without a popup, since they change nothing in a repository or on GitHub: the
+[saved lists](configuration.md#saved-lists) and the [feed filter](configuration.md#feed-filter).

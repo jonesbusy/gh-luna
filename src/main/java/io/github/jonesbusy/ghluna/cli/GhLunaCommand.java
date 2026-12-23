@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.AppModel;
 import io.github.jonesbusy.ghluna.tui.AppView;
+import io.github.jonesbusy.ghluna.tui.FeedFilterFile;
 import io.github.jonesbusy.ghluna.tui.GhLunaApp;
 import io.github.jonesbusy.ghluna.tui.Theme;
 import io.quarkus.picocli.runtime.annotations.TopCommand;
@@ -123,6 +124,7 @@ public class GhLunaCommand implements Callable<Integer> {
         Path start = Path.of("").toAbsolutePath();
         Path scanRoot = root == null ? start : root.toAbsolutePath().normalize();
         AppModel model = new AppModel(new AppModel.Startup(scanRoot, finder.enclosing(start), requested, pick));
+        model.restoreFeedFilter(FeedFilterFile.user().read());
         new GhLunaApp(
                         model,
                         finder,

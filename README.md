@@ -25,7 +25,11 @@ confirm it.
   whether it is approved, has changes requested or still awaits approval, here and on a repository's pull requests tab.
 - **Inbox:** your GitHub notifications, the read ones dimmed. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Feed:** what the people and repositories you follow did (`F` on the dashboard), newest first, with repeated pushes, reviews
-  and stars on one row. Enter opens the pull request, issue, release, commits or repository an event is about.
+  and stars on one row. Enter opens the pull request, issue, release, commits or repository an event is about. It is read
+  again at GitHub's poll interval while it is on screen, and marks the events that are new since. `/` filters it by
+  event type, repository and actor (`-type:star -type:fork`), and the filter is kept for the next run. `c` switches to
+  your own activity or to one of your organisations' (private events included), and `A` on a repository's overview
+  shows its activity.
 - **Notifications:** `W` watches a repository as GitHub's watch menu does (participating and @mentions, all activity,
   or ignore), and subscribes to a pull request or an issue, or unsubscribes from it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
@@ -147,7 +151,8 @@ Then:
 | --- | --- |
 | `↑` `↓` / `Enter` | Move and open |
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
-| `F` | On the dashboard or the inbox: the activity feed |
+| `F` | On the dashboard or the inbox: the activity feed (`c` there: yours, or an organisation's) |
+| `A` | On a repository's overview: its activity |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |

@@ -794,16 +794,18 @@ public final class KeyMap {
      *
      * @param openable whether Enter has something to open for the event under the cursor
      * @param dismissable whether Esc has a note to clear
+     * @param filtered whether Esc has a filter to clear, once the note is gone
      */
-    public static List<Hint> feedHints(boolean openable, boolean dismissable) {
+    public static List<Hint> feedHints(boolean openable, boolean dismissable, boolean filtered) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("↑↓", "move"));
         if (openable) {
             hints.add(new Hint("enter", "open"));
         }
-        if (dismissable) {
-            hints.add(new Hint("esc", "dismiss"));
+        if (dismissable || filtered) {
+            hints.add(new Hint("esc", dismissable ? "dismiss" : "clear filter"));
         }
+        hints.add(new Hint("/", "filter"));
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("tab", "repos"));
@@ -916,6 +918,21 @@ public final class KeyMap {
             new Hint("o", "browser"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
+
+    /**
+     * The feed's hints with Esc's way back to the repository when the feed shows over one, and {@code c}, which shows
+     * another source, both before {@code o}: the bar is cut from its end.
+     */
+    public static List<Hint> withFeedSources(List<Hint> hints, boolean backToRepository) {
+        List<Hint> all = new ArrayList<>(hints);
+        int browser = all.indexOf(new Hint("o", "browser"));
+        int at = browser < 0 ? all.size() : browser;
+        all.add(at, new Hint("c", "source"));
+        if (backToRepository) {
+            all.add(at, new Hint("esc", "back to repo"));
+        }
+        return List.copyOf(all);
+    }
 
     /** A pull request or an issue opened from the inbox or the feed: Esc goes back there, and its hint says so. */
     public static List<Hint> backTo(String home, List<Hint> hints) {
@@ -1205,6 +1222,7 @@ public final class KeyMap {
         if (section == Section.OVERVIEW) {
             hints.add(new Hint("i", "git details"));
             hints.add(new Hint("o", "browser"));
+            hints.add(new Hint("A", "activity"));
         }
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
@@ -1750,7 +1768,11 @@ public final class KeyMap {
                             new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
                             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
                             new Hint("v e l g C b", "Diff, title, labels, Copilot, checks"))),
-            new HelpSection("Inbox", List.of(new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"))));
+            new HelpSection(
+                    "Inbox and feed",
+                    List.of(
+                            new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
+                            new Hint("c A", "Feed: next source; overview: its activity"))));
 
     /** The number of shortcuts in {@code sections}. */
     public static int hintCount(List<HelpSection> sections) {
@@ -1944,6 +1966,7 @@ public final class KeyMap {
         if (event.isChar('a')) {
             return Command.APPROVE;
         }
+        // A withdraws a review, and shows a repository's activity on its overview: the model tells them apart
         if (event.isChar('A')) {
             return Command.WITHDRAW_REVIEW;
         }

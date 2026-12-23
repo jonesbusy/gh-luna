@@ -72,6 +72,7 @@ final class GitHubHttp {
      *
      * @param limitResetAt when the rate limit the request counted against is spent, the time GitHub restores it
      * @param scopes the {@code X-OAuth-Scopes} header: what a classic or OAuth token may do, absent for any other
+     * @param pollInterval the {@code X-Poll-Interval} header: how long GitHub asks a poller to wait before it asks again
      */
     record Response(
             int status,
@@ -80,7 +81,8 @@ final class GitHubHttp {
             Optional<String> location,
             Optional<String> link,
             Optional<Instant> limitResetAt,
-            Optional<String> scopes) {
+            Optional<String> scopes,
+            Optional<Duration> pollInterval) {
 
         boolean ok() {
             return status >= 200 && status < 300;
@@ -179,7 +181,20 @@ final class GitHubHttp {
                 response.headers().firstValue("Location"),
                 response.headers().firstValue("Link"),
                 limitResetAt(response),
-                response.headers().firstValue("X-OAuth-Scopes"));
+                response.headers().firstValue("X-OAuth-Scopes"),
+                pollInterval(response));
+    }
+
+    /** The {@code X-Poll-Interval} of an answer, in seconds; empty when absent, broken or not positive. */
+    private static Optional<Duration> pollInterval(HttpResponse<String> response) {
+        try {
+            return response.headers()
+                    .firstValue("X-Poll-Interval")
+                    .map(seconds -> Duration.ofSeconds(Long.parseLong(seconds.trim())))
+                    .filter(interval -> interval.isPositive());
+        } catch (NumberFormatException broken) {
+            return Optional.empty();
+        }
     }
 
     /** The {@code X-RateLimit-Reset} of an answer that spent the last request of its rate limit. */

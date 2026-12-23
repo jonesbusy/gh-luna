@@ -28,6 +28,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `d` | Dashboard |
 | `N` | Inbox |
 | `F` | Dashboard and inbox: the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
+| `c` | Feed: show the next source, from what you follow to your own activity, then each of your organisations' |
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help (clearing its typed word first) or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
@@ -46,7 +47,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | Key | Action |
 | --- | --- |
 | `/` | Overview, cloned or not: find a file by name, filtered as you type (the letters in order, ignoring case). `Enter` shows it and leaves the tree on it, `Esc` clears, then closes. Elsewhere: filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing, except on a repository's pull requests or issues tab that holds only part of GitHub's list, where it ends typing and searches GitHub for the keyword (see [Searching GitHub](configuration.md#searching-github)), and on the repository list, where it ends typing and searches every repository on GitHub (see [Repositories of any owner](configuration.md#repositories-of-any-owner)); `Esc` clears |
-| `S` | Sort the list on screen |
+| `S` | Sort the list on screen (not the feed, always newest first) |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20. In a diff: start a range of lines at the cursor, or drop it |
 | `c` | Repository list: change scope (`local` shows clones only, without asking GitHub; `starred` the repositories you starred, of any owner). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list unread threads only, or the read ones too again |
@@ -118,6 +119,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `*` | Overview: star the repository on GitHub, or unstar it when you starred it. `Enter` confirms. Offered once GitHub said whether you starred it. Repository list: unstar the marked repositories (or the one under the cursor) in the `starred` scope, star them in any other, up to 20 at once. `Enter` confirms |
 | `W` | Any repository tab: choose how you watch the repository, as GitHub's watch menu does: participating and @mentions, all activity, or ignore. `Enter` proposes the state under the cursor, `o` opens GitHub for a custom watch (releases only, say), which its API cannot set |
 | `R` | Overview, cloned or not, from 100 columns: move the keys from the files to the README tile. `↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll it, `Enter` reads it whole in the file viewer, `Esc` or `R` gives the keys back to the files. Below 100 columns: read the whole README in the file viewer (`e` edits it in a clone, `b` blames it, `o` opens it on GitHub without a clone) |
+| `A` | Overview, cloned or not: the repository's activity on the [feed](features.md#feed). `Esc` comes back to the overview. On a pull request, withdraw your review |
 | `i` | Overview, cloned or not: show the git details, the number of commits, contributors, branches and tags, the first and the latest commit, the hash algorithm, and the size of a clone. In a clone, `Tab` lists the git config that applies: `/` filters it, `y` copies the setting under the cursor (secrets stay masked). `Esc` closes |
 | `L` | Overview: the repository's topics. Type a name to add it, `Delete` removes the topic under the cursor, each after a confirmation. Elsewhere, as `l` |
 | `c` | Commit history (`l`): compare its branch with a base, a branch or a tag picked from GitHub's (type to filter). In the comparison, `c` picks the base again, `b` the head, `s` swaps them, `v` shows the diff of the whole comparison, `Enter` the diff of one commit, `o` opens it on GitHub. In the diff of one commit (from the history, a comparison, or blame without a clone): comment on the line under the cursor, or on the whole commit when the cursor is on no line (Markdown; `Ctrl+S` proposes it, `Enter` posts it); on one of your own comments, `e` edits it and `Delete` proposes deleting it |
@@ -181,7 +183,8 @@ browser either: `o` does.
   releases tab (`Esc` shows the list of releases, `Esc` again comes back). Any other thread opens with `o` only. The
   thread stays unread.
 - **Feed:** open the pull request, issue or release of the event, the commits of a push or a new branch, or the
-  repository. `Esc` leads back to the feed. A deleted branch, a discussion and a wiki say why nothing opens.
+  repository. `Esc` leads back to the feed. A deleted branch, a discussion and a wiki say why nothing opens. While a
+  filter is typed (`/`), `Enter` ends typing, saves the filter and opens the event under the cursor.
 - **Releases tab:** show the release's notes and files (`Tab` moves between them, `O` copies the chosen file's link,
   `o` opens the release on GitHub).
 

@@ -137,7 +137,18 @@
   the model turns into the feed on the dashboard and the inbox. A row is a `FeedGroup`: the same verb, repository, actor
   and subject within `FeedGroup.TOGETHER`, or one repository's stars or forks. `openFromFeed` switches on
   `FeedEvent.Subject`; what it opens has `home` set to the feed. A push opens `RepoPopup.History` on the commit it ended
-  on, since its branch may be gone. `Effect.LoadFeed` answers twice: `onFeed`, then `onFeedTitles`.
+  on, since its branch may be gone. `Effect.LoadFeed` answers twice: `onFeed`, then `onFeedTitles`; or once with
+  `onFeedUnchanged` on a `304`, which keeps the rows and their titles (or fills them from the events of that source's
+  last read, after `Feed.from` cleared them). Each answer starts `Effect.WaitFeed` for GitHub's `X-Poll-Interval`
+  (`Feed.waitId`); `onFeedDue` reads again only while the feed is on screen, and `AppModel.withFeedShown` reads a feed
+  shown again once its wait is over. `Feed.fresh` holds the events a read found beyond the groups read (by id: GitHub
+  lists some late), marked `●` until the feed stops being home. `/` filters the events read (`Feed.filter`,
+  `Feed.QUALIFIERS`, by `FeedEvent.Kind`); `AppModel.withFeedFilterSaved` saves the keyword once typing ends
+  (`Effect.SaveFeedFilter`, `FeedFilterFile`), and `restoreFeedFilter` reads it back at start. `Feed.source`
+  (`FeedSource`) says whose activity it is: `c` (`Command.CHANGE_SCOPE`) cycles it (`AppModel.nextSource`), and `A`
+  (`Command.WITHDRAW_REVIEW`) on the overview shows the repository's with `screen` the feed and `home` unchanged, which
+  is how Esc knows to go back to the repository once the note and the filter are cleared. A new source clears the rows
+  and the new-event marks (`Feed.from`): they would be someone else's. The filter stays across sources.
 - The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`, and `RepoWork.onItemList()` is false on
   it: it has no marks. It keeps its own filter (`RepoWork.filter()` reaches it, with `ActionsTab.QUALIFIERS`) and its
   own order (`RunSort`). Its read-only popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a run),

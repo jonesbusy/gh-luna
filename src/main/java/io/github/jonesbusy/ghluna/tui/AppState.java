@@ -676,7 +676,7 @@ public record AppState(
             case PICKER -> picker.filtering();
             case DASHBOARD -> dashboard.typing();
             case INBOX -> inbox.typing();
-            case FEED -> false;
+            case FEED -> feed.typing();
             case REPOSITORY ->
                 open != null
                         && !open.work().detailOpen()

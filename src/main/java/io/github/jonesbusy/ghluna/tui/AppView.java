@@ -44,6 +44,7 @@ import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
+import io.github.jonesbusy.ghluna.github.FeedSource;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -2677,6 +2678,11 @@ public final class AppView {
         int room = Math.max(1, free - (showDetail ? DETAIL_ROWS : 0) - TILE_ROWS);
         List<FeedGroup> rows = feed.rows();
         List<Line> lines = new ArrayList<>();
+        ListFilter filter = feed.filter();
+        if (filter.active()) {
+            lines.add(filterLine(filter.keyword(), filter.typing(), Feed.QUALIFIERS));
+            room = Math.max(1, room - 1);
+        }
         if (rows.isEmpty()) {
             lines.add(feedEmpty(feed));
         } else {
@@ -2687,15 +2693,19 @@ public final class AppView {
             for (int index = start; index < Math.min(size, start + room); index++) {
                 lines.add(
                         index == rows.size()
-                                ? line("  " + FEED_END, theme.label())
+                                ? feedEnd(feed)
                                 : MouseMap.picking(
                                         feedRow(feed, rows.get(index), index == cursor, inner, now),
                                         Optional.empty(),
                                         index));
             }
         }
-        String events = feed.groups().isEmpty() ? "" : plural(String.valueOf(feed.events()), "event");
-        parts.add(tile("Feed", events + (feed.loading() ? " ⋯" : ""), true, lines(lines))
+        String events = feed.groups().isEmpty()
+                ? ""
+                : plural((feed.filtered() ? feed.kept() + " of " : "") + feed.events(), "event");
+        int freshKept = feed.freshKept();
+        String fresh = freshKept == 0 ? "" : " · " + freshKept + " new";
+        parts.add(tile(feed.source().label(), events + fresh + (feed.loading() ? " ⋯" : ""), true, lines(lines))
                 .fill());
         selected.ifPresent(group -> {
             if (showDetail) {
@@ -2706,6 +2716,18 @@ public final class AppView {
     }
 
     private static final String FEED_END = "GitHub lists nothing older: 300 events at most, from the last 30 days";
+
+    /**
+     * The line after the last event. The Events API takes no filter: a keyword that keeps few events says that it only
+     * looked at the ones GitHub listed.
+     */
+    private Line feedEnd(Feed feed) {
+        if (feed.few()) {
+            return warning("Only " + feed.kept() + " of the " + feed.events()
+                    + " events GitHub lists match: it lists none older");
+        }
+        return line("  " + FEED_END, theme.label());
+    }
 
     private Line feedStatus(Feed feed) {
         if (feed.note().isPresent()) {
@@ -2725,13 +2747,38 @@ public final class AppView {
     private Line feedEmpty(Feed feed) {
         if (feed.groups().isEmpty()) {
             return feed.loading() || !feed.asked()
-                    ? pending("Asking GitHub for the activity you follow")
+                    ? pending("Asking GitHub for " + feedWhose(feed.source()))
                     : line("Not read: r tries again", theme.label());
         }
-        return line("No activity in the last 30 days from the people and repositories you follow.", theme.label());
+        if (feed.filtered()) {
+            return warning("None of the " + feed.events() + " events GitHub lists match: it lists none older");
+        }
+        return line("No activity in the last 30 days " + feedFrom(feed.source()) + ".", theme.label());
     }
 
-    /** Who, what they did and how many times, to what, in which repository, and when. */
+    private static String feedWhose(FeedSource source) {
+        return switch (source) {
+            case FeedSource.Received ignored -> "the activity you follow";
+            case FeedSource.Mine ignored -> "your activity";
+            case FeedSource.Repository repository ->
+                "the activity of " + repository.repo().fullName();
+            case FeedSource.Organisation organisation -> "the activity of " + organisation.login();
+        };
+    }
+
+    private static String feedFrom(FeedSource source) {
+        return switch (source) {
+            case FeedSource.Received ignored -> "from the people and repositories you follow";
+            case FeedSource.Mine ignored -> "from you";
+            case FeedSource.Repository repository -> "in " + repository.repo().fullName();
+            case FeedSource.Organisation organisation -> "in " + organisation.login();
+        };
+    }
+
+    /**
+     * Who, what they did and how many times, to what, in which repository, and when. A dot before the actor marks a row
+     * with an event new since the user came to the feed.
+     */
     private Line feedRow(Feed feed, FeedGroup group, boolean selected, int inner, Instant now) {
         boolean narrow = inner < FEED_NARROW;
         int actorWidth = narrow ? 11 : inner >= WIDE ? 22 : 17;
@@ -2740,10 +2787,15 @@ public final class AppView {
         int aboutWidth = Math.max(1, inner - 2 - actorWidth - verbWidth - repoWidth - AGE_WIDTH);
         FeedEvent event = group.newest();
         int others = group.actors().size() - 1;
+        boolean isNew = feed.isNew(group);
         return selectable(
                 List.of(
                         marker(selected),
-                        Span.raw(counted(event.actor(), others == 0 ? "" : " +" + others, actorWidth)),
+                        Span.styled(
+                                isNew ? "● " : "",
+                                Style.EMPTY.fg(theme.accent()).bold()),
+                        Span.raw(
+                                counted(event.actor(), others == 0 ? "" : " +" + others, actorWidth - (isNew ? 2 : 0))),
                         Span.styled(
                                 counted(feedVerb(event), group.size() == 1 ? "" : " ×" + group.size(), verbWidth),
                                 theme.label()),
@@ -5290,13 +5342,24 @@ public final class AppView {
         }
         if (state.screen() == Screen.FEED) {
             Feed feed = state.feed();
-            return KeyMap.feedHints(
+            if (feed.typing()) {
+                return KeyMap.FILTER_HINTS;
+            }
+            List<KeyMap.Hint> hints = KeyMap.feedHints(
                     feed.selected()
                             .map(group -> group.newest().subject())
                             .filter(subject -> !(subject instanceof FeedEvent.Subject.Deleted
                                     || subject instanceof FeedEvent.Subject.Page))
                             .isPresent(),
-                    feed.note().isPresent());
+                    feed.note().isPresent(),
+                    feed.filter().active());
+            // A over a repository's overview: Esc goes back to it, once the note and the filter are cleared
+            return KeyMap.withFeedSources(
+                    hints,
+                    feed.note().isEmpty()
+                            && !feed.filter().active()
+                            && state.home() != Screen.FEED
+                            && state.open() != null);
         }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();

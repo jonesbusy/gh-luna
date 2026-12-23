@@ -169,10 +169,15 @@
   .../threads/{id}/subscription`). A thread id must be digits before it goes in a path. A 403 or 404 on the list is
   `InboxRefused`, which says that fine-grained tokens cannot read notifications. There is no "mark unread" and no undo
   of "done" in the API: do not fake one.
-- The feed is read only, in `FeedClient`: `GET /users/{login}/received_events`, 100 events a page, `FeedClient.PAGES`
+- The feed is read only, in `FeedClient`: `GET /users/{login}/received_events` (or, by `FeedSource`, the user's
+  `/events`, `/repos/{repo}/events`, and `/users/{login}/events/orgs/{org}` falling back to `/orgs/{org}/events` on a
+  403 or 404), 100 events a page, `FeedClient.PAGES`
   pages (GitHub answers 422 to a fourth), sorted again by `created_at` since GitHub's order is only roughly that. The
   payloads are trimmed: a pull request comes with its number and branch, no title. `FeedClient.titles` reads those with
   one aliased GraphQL query per `TITLE_CHUNK` pull requests, and keeps what GitHub answers beside its errors.
+  `FeedClient.poll` sends the first page's `ETag` with `If-None-Match`: a `304` costs no rate limit and keeps the last
+  events, with no title query. The next read waits `X-Poll-Interval` (`GitHubHttp.Response.pollInterval`, 60 s when
+  absent). Do not poll faster, and do not word the screen as live: GitHub publishes events 30 s to 6 h late.
 - Releases are read only, in `ReleasesClient`: pages of 100 (`GET /repos/{repo}/releases`, read as the issues are,
   below), and beside them one GraphQL query for `latestRelease { databaseId }`, the one GitHub marks as the latest
   (none: no release is marked), and `releases { totalCount }`. The source archive
