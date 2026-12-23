@@ -309,6 +309,7 @@ public class Git {
             case CloneChange.Stash stash -> stash(repository, stash);
             case CloneChange.ApplyStash apply -> applyStash(repository, apply);
             case CloneChange.DropStash drop -> {
+                requireListed(repository, drop.stash());
                 run(repository, List.of("stash", "drop", "--quiet", drop.stash().ref()));
                 yield "Dropped " + drop.stash().ref() + ".";
             }
@@ -343,8 +344,16 @@ public class Git {
         return stashes(repository).size() > before ? "Stashed the changes as stash@{0}." : "No local changes to stash.";
     }
 
+    /** A stash is named by its place, which another one takes when the stashes change: the one meant must still be there. */
+    private void requireListed(Path repository, GitStash stash) throws IOException {
+        if (!stashes(repository).contains(stash)) {
+            throw new IOException("The stashes changed since they were listed: " + stash.ref() + " was left alone");
+        }
+    }
+
     /** Git keeps a stash whose apply conflicts, even on a pop: the user then fixes the files and drops it. */
     private String applyStash(Path repository, CloneChange.ApplyStash apply) throws IOException {
+        requireListed(repository, apply.stash());
         String ref = apply.stash().ref();
         try {
             run(repository, List.of("stash", apply.pop() ? "pop" : "apply", "--quiet", ref));

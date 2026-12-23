@@ -112,6 +112,21 @@ class CloneChangeTest {
     }
 
     @Test
+    void aStashThatTookThePlaceOfTheOneMeantIsLeftAlone() throws Exception {
+        Path clone = aClone();
+        Files.writeString(clone.resolve("README.md"), "meant\n");
+        git.change(clone, new CloneChange.Stash("meant", false));
+        GitStash meant = git.stashes(clone).getFirst();
+        Files.writeString(clone.resolve("README.md"), "newer\n");
+        git.change(clone, new CloneChange.Stash("newer", false));
+
+        assertThrows(IOException.class, () -> git.change(clone, new CloneChange.DropStash(meant)));
+        assertThrows(IOException.class, () -> git.change(clone, new CloneChange.ApplyStash(meant, true)));
+
+        assertEquals(2, git.stashes(clone).size());
+    }
+
+    @Test
     void aPopThatConflictsKeepsTheStashAndSaysSo() throws Exception {
         Path clone = aClone();
         Files.writeString(clone.resolve("README.md"), "mine\n");
