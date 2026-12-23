@@ -95,7 +95,8 @@ In the default order, a repository's open pinned issues (GitHub allows three) co
 GitHub. Their status column reads `pinned`, so you can see why they break the order.
 
 Each order sorts on what every row already holds: GitHub's listings do not give a pull request's reviews, checks or
-conflicts, so those are not orders; filter with `is:draft` or open the pull request to see them. In a repository,
+conflicts, so those are not orders. The first two show in their own columns once read; filter with `is:draft`, or open
+the pull request to see its conflicts. In a repository,
 newest and oldest follow the numbers; on the dashboard they compare when each item was opened, across repositories.
 
 An order other than the default sorts the items read so far. On a repository with more pull requests or issues than
@@ -166,8 +167,8 @@ stale.
 ## Saved lists
 
 gh-luna keeps each list it reads (the repositories of a scope, the pull requests, issues and releases of a repository,
-and the dashboard searches) in one file per page, and the review decisions of its pull requests in another, in these
-folders:
+and the dashboard searches) in one file per page, and the review decisions and checks of its pull requests in another,
+in these folders:
 
 - Linux: `$XDG_CACHE_HOME/gh-luna`, or `~/.cache/gh-luna` when `XDG_CACHE_HOME` is not set
 - macOS: `~/Library/Caches/gh-luna`
@@ -181,7 +182,7 @@ When you open a list, the saved copy shows first and GitHub's answer replaces it
 what is on screen until GitHub answers, so a pull request you merged does not come back from the saved copy. The four
 dashboard searches run side by side. GitHub confirms an unchanged repository, pull request, issue or release list
 without counting it against your rate limit. Dashboard searches have no such confirmation, so gh-luna reuses a search for five minutes
-after reading it, and asks again when you start it or press `r`. The review decisions of a reused
+after reading it, and asks again when you start it or press `r`. The review decisions and checks of a reused
 search are still read again. The search limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
 screen with a notice that gives the time it was saved and the reason.
 

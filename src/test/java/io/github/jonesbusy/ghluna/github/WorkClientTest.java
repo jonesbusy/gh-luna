@@ -61,8 +61,11 @@ class WorkClientTest {
     /** Opens when the first query for review decisions arrives. */
     private final CountDownLatch reviewAsked = new CountDownLatch(1);
 
-    private void awaitGate() {
-        if (reviewGate != null) {
+    /** When set, only the query for review decisions that asks this pull request waits for the gate. */
+    private volatile String gated = "";
+
+    private void awaitGate(String request) {
+        if (reviewGate != null && request.contains(gated)) {
             try {
                 reviewGate.await(10, TimeUnit.SECONDS);
             } catch (InterruptedException interrupted) {
@@ -90,7 +93,7 @@ class WorkClientTest {
                 if (request.contains("reviewDecision")) {
                     reviewQueries.add(request);
                     reviewAsked.countDown();
-                    awaitGate();
+                    awaitGate(request);
                     if (reviewAnswer == null) {
                         respond(exchange, 502, "{\"message\":\"Server Error\"}");
                     } else {
@@ -433,6 +436,143 @@ class WorkClientTest {
         client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, listed -> {});
 
         assertTrue(reviewQueries.isEmpty());
+    }
+
+    private static final String CHECKED = """
+            {"data":{"r0":{
+              "p42":{"reviewDecision":"APPROVED","statusCheckRollup":{"state":"FAILURE","contexts":{"totalCount":4,
+                "checkRunCountsByState":[{"state":"SUCCESS","count":2},{"state":"FAILURE","count":1}],
+                "statusContextCountsByState":[{"state":"SUCCESS","count":1}]}}},
+              "p43":{"reviewDecision":null,"statusCheckRollup":null},"p44":null}}}""";
+
+    private static final CheckRollup FAILED = new CheckRollup(CheckRollup.State.FAILURE, 3, 4);
+
+    private static Optional<CheckRollup> checks(WorkClient.Listed listed, int number) {
+        return listed.items().stream()
+                .filter(item -> item.number() == number)
+                .findFirst()
+                .orElseThrow()
+                .checks();
+    }
+
+    @Test
+    void theChecksComeInTheQueryOfTheReviewDecisions() throws IOException {
+        bodies.put(
+                PULLS,
+                "[" + pullJson(42, "Add repository picker", false, null) + ","
+                        + pullJson(43, "Fix the header", false, null) + ","
+                        + pullJson(44, "Gone", false, null) + ","
+                        + pullJson(39, "Document prek hooks", false, "2026-12-10T09:00:00Z") + "]");
+        reviewAnswer = CHECKED;
+
+        WorkClient.Listed listed = last(pulls(client(Optional.of(TOKEN))));
+
+        assertEquals(1, reviewQueries.size(), "one query for the reviews and the checks of the page");
+        assertTrue(reviewQueries.getFirst().contains("statusCheckRollup"), reviewQueries.getFirst());
+        assertEquals(1, asked.stream().filter(path -> path.startsWith(PULLS)).count(), "no request per pull request");
+        assertEquals(Optional.of(FAILED), checks(listed, 42));
+        assertEquals(ReviewDecision.APPROVED, review(listed, 42));
+        assertEquals(Optional.of(CheckRollup.NONE), checks(listed, 43), "read, and it has none");
+        assertEquals(Optional.empty(), checks(listed, 44), "GitHub could not find it: nothing is known");
+        assertEquals(Optional.empty(), checks(listed, 39), "a merged pull request is not asked");
+    }
+
+    @Test
+    void theFirstRowsShowTheirChecksWhileThoseOfLaterPagesAreRead() throws Exception {
+        for (int page = 1; page <= 2; page++) {
+            List<String> rows = new ArrayList<>();
+            for (int number = 0; number < SMALL; number++) {
+                rows.add(pullJson(page == 1 ? 42 + number : 142 + number, "Change", false, null));
+            }
+            bodies.put(page == 1 ? PULLS : PULLS + "&page=2", "[" + String.join(",", rows) + "]");
+        }
+        reviewAnswer = CHECKED;
+        gated = "p142:";
+        reviewGate = new CountDownLatch(1);
+        CountDownLatch checked = new CountDownLatch(1);
+        WorkClient client = smallPages();
+
+        Thread load = Thread.ofVirtual().start(() -> {
+            try {
+                client.pullRequests(GH_LUNA, false, true, listed -> {
+                    if (checks(listed, 42).equals(Optional.of(FAILED))) {
+                        checked.countDown();
+                    }
+                });
+            } catch (IOException failure) {
+                throw new java.io.UncheckedIOException(failure);
+            }
+        });
+        try {
+            assertTrue(checked.await(5, TimeUnit.SECONDS), "the first page waits for no other");
+        } finally {
+            reviewGate.countDown();
+        }
+        load.join();
+    }
+
+    @Test
+    void aRefreshKeepsTheChecksUntilGitHubGivesNewOnes() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        reviewAnswer = CHECKED;
+        WorkClient client = client(Optional.of(TOKEN));
+        pulls(client);
+
+        reviewAnswer = null;
+        pulls(client).forEach(report -> assertEquals(Optional.of(FAILED), checks(report, 42)));
+
+        // A new commit without checks yet clears the mark of the one before it
+        reviewAnswer = REVIEWS;
+        assertEquals(Optional.of(CheckRollup.NONE), checks(last(pulls(client)), 42));
+    }
+
+    @Test
+    void theNextLaunchShowsTheSavedChecksWithTheSavedRows() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        reviewAnswer = CHECKED;
+        pulls(client(Optional.of(TOKEN)));
+        reviewAnswer = null;
+
+        WorkClient.Listed first = pulls(client(Optional.of(TOKEN))).getFirst();
+
+        assertTrue(first.savedAt().isPresent());
+        assertEquals(Optional.of(FAILED), checks(first, 42));
+        assertEquals(ReviewDecision.APPROVED, review(first, 42));
+    }
+
+    @Test
+    void theDecisionsAnEarlierVersionSavedAreReadWithoutChecks() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        client(Optional.of(TOKEN)).pullRequests(GH_LUNA, false, true, listed -> {});
+        String list = asked.stream()
+                .filter(path -> path.startsWith(PULLS))
+                .findFirst()
+                .orElseThrow();
+        cache.write(
+                TOKEN,
+                "/graphql#reviewDecisions" + list,
+                new ListCache.Entry(
+                        Optional.empty(),
+                        Instant.parse("2026-12-12T10:00:00Z"),
+                        GitHubHttp.JSON.readTree("{\"octocat/gh-luna\":{\"42\":\"APPROVED\"}}")));
+
+        WorkClient.Listed first = pulls(client(Optional.of(TOKEN))).getFirst();
+
+        assertEquals(ReviewDecision.APPROVED, review(first, 42));
+        assertEquals(Optional.empty(), checks(first, 42));
+    }
+
+    @Test
+    void theFirstDashboardAndMorePagesCarryTheChecks() throws IOException {
+        searchFinds(pullJson(42, "Add repository picker", false, null), issueJson(7, "A problem", false));
+        bodies.put(PULLS + "&page=2", "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        reviewAnswer = CHECKED;
+
+        DashboardReports reports = dashboard(client(Optional.of(TOKEN)), false);
+
+        assertEquals(1, reviewQueries.size(), "one query for the four searches");
+        assertEquals(Optional.of(FAILED), reports.decided.getFirst().getFirst().checks());
+        assertEquals(Optional.of(FAILED), checks(client(Optional.of(TOKEN)).morePages(GH_LUNA, true, false, 1), 42));
     }
 
     /** What the dashboard reported, in order: the rows of each search, then the decisions. */

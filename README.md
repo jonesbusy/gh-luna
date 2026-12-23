@@ -21,8 +21,8 @@ confirm it.
 ## Features
 
 - **Dashboard:** your pull requests, review requests, everything assigned to you, and the open pull requests you
-  already reviewed, in one screen. Each open pull request shows whether it is approved, has changes requested or still
-  awaits approval, here and on a repository's pull requests tab.
+  already reviewed, in one screen. Each open pull request shows its checks (`✓ 4/4`, `✗ 3/4`, `⋯` while they run) and
+  whether it is approved, has changes requested or still awaits approval, here and on a repository's pull requests tab.
 - **Inbox:** your GitHub notifications, the read ones dimmed. Open a thread on its screen, mark it read or done, or unsubscribe from it.
 - **Notifications:** `W` watches a repository as GitHub's watch menu does (participating and @mentions, all activity,
   or ignore), and subscribes to a pull request or an issue, or unsubscribes from it.

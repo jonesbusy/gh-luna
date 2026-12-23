@@ -5142,8 +5142,8 @@ public final class AppModel {
     }
 
     /**
-     * The review decisions of the dashboard's pull requests, read after their rows. Only the decisions are taken: a row
-     * changed or removed here since the search keeps its change.
+     * The review decisions and the checks of the dashboard's pull requests, read after their rows. Only those are taken:
+     * a row changed or removed here since the search keeps its change.
      */
     public void onDashboardDecisions(long requestId, List<WorkItem> pulls) {
         if (requestId == state.dashboard().requestId()) {
@@ -5192,7 +5192,7 @@ public final class AppModel {
         }
     }
 
-    /** The dashboard rows take the review decisions a fresh list has: an approval here changes them there. */
+    /** The dashboard rows take the review decisions and checks a fresh list has: an approval here changes them there. */
     private void showDecisions(Items items) {
         if (items instanceof Items.Ready ready) {
             setDashboard(state.dashboard().withDecisions(ready.items()));

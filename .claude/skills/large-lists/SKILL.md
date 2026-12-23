@@ -23,7 +23,7 @@ the newest items at once and grows on its own.
 | A page past the end answers `[]` (200) | Pages asked side by side past the end only cost requests: bound them by `Link` when you have it |
 | A 304 with `If-None-Match` does not count against the rate limit | Save every page (`ListCache`) and send its ETag, also for the pages read later |
 | GraphQL `totalCount` is one cheap request | Ask it beside the list, save it, and show the saved count at once |
-| Neither `/repos/{r}/pulls` nor `/search/issues` gives a pull request's `reviewDecision` | One GraphQL query of aliases (`r0: repository { p42: pullRequest(number: 42) }`), `WorkClient.REVIEWS_PER_QUERY` (100) a query, sent as each page arrives; `WorkClient.reviews` keeps the last decisions so a refresh never drops them |
+| Neither `/repos/{r}/pulls` nor `/search/issues` gives a pull request's `reviewDecision` or its checks | One GraphQL query of aliases (`r0: repository { p42: pullRequest(number: 42) }`), `WorkClient.REVIEWS_PER_QUERY` (100) a query, sent as each page arrives; `WorkClient.reviews` keeps the last answers so a refresh never drops them |
 | Releases go past page 99 but stop at page 100: page 101 answers **422** ("Only the first 10000 results") | `ReleasesClient.LAST_PAGE` is 100; renovatebot/renovate has 12,703 |
 | `/orgs/{org}/repos` gives `rel="last"` and answers 304 to an ETag, but a 304 still takes ~1 s a page | The repository list reads `RepoLister.PARALLEL` (8) pages at once: jenkinsci (2,810) cold in ~9 s, was 48 s |
 | `/search/issues` gives 1000 results at most (10 pages of 100), each page a request against 30 a minute | The filter's search (`Pane.wantsMoreFound`, `WorkClient.find`) grows a page at a time on movement, up to `WorkClient.LAST_FOUND_PAGE` |
