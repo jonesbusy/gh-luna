@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.github;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -34,6 +36,8 @@ class FeedClientTest {
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     private volatile String link = "";
     private volatile String query = "";
+    private volatile String etag = "";
+    private final List<String> conditions = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeEach
     void startServer() throws IOException {
@@ -48,6 +52,17 @@ class FeedClientTest {
             byte[] bytes = (reply == null ? "{\"message\":\"Not Found\"}" : reply).getBytes(StandardCharsets.UTF_8);
             if (key.equals(EVENTS) && !link.isEmpty()) {
                 exchange.getResponseHeaders().add("Link", link);
+            }
+            if (key.equals(EVENTS) && !etag.isEmpty()) {
+                String condition = exchange.getRequestHeaders().getFirst("If-None-Match");
+                conditions.add(condition == null ? "" : condition);
+                exchange.getResponseHeaders().add("ETag", etag);
+                exchange.getResponseHeaders().add("X-Poll-Interval", "90");
+                if (etag.equals(condition)) {
+                    exchange.sendResponseHeaders(304, -1);
+                    exchange.close();
+                    return;
+                }
             }
             exchange.sendResponseHeaders(reply == null ? 404 : 200, bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -102,6 +117,42 @@ class FeedClientTest {
 
         client.received();
         assertEquals(1, Collections.frequency(requests, "GET /user"), "the login is asked once per token");
+    }
+
+    @Test
+    void anUnchangedFeedIsAskedWithItsEtagAndKeepsTheEventsReadBefore() throws IOException {
+        link = "<https://api.github.com/user/1/received_events?per_page=100&page=2>; rel=\"last\"";
+        etag = "W/\"first\"";
+        replies.put(EVENTS, "[" + event("1", "WatchEvent", "2026-12-12T10:00:00Z", STARTED) + "]");
+        replies.put(EVENTS + "&page=2", "[" + event("2", "WatchEvent", "2026-12-12T09:00:00Z", STARTED) + "]");
+
+        FeedClient client = client();
+        FeedClient.Polled first = client.poll();
+        assertTrue(first.changed());
+        assertEquals(Duration.ofSeconds(90), first.interval(), "GitHub's X-Poll-Interval");
+
+        requests.clear();
+        FeedClient.Polled again = client.poll();
+        assertFalse(again.changed());
+        assertEquals(first.events(), again.events());
+        assertEquals(Duration.ofSeconds(90), again.interval());
+        assertEquals(List.of(EVENTS), requests, "a 304 asks no other page");
+        assertEquals(List.of("", "W/\"first\""), conditions);
+
+        etag = "W/\"second\"";
+        replies.put(EVENTS, "[" + event("3", "WatchEvent", "2026-12-12T11:00:00Z", STARTED) + "]");
+        FeedClient.Polled changed = client.poll();
+        assertTrue(changed.changed());
+        assertEquals(
+                List.of("3", "2"), changed.events().stream().map(FeedEvent::id).toList());
+    }
+
+    @Test
+    void withoutAnIntervalTheFeedWaitsAMinute() throws IOException {
+        replies.put(EVENTS, "[]");
+        FeedClient.Polled polled = client().poll();
+        assertEquals(FeedClient.POLL_INTERVAL, polled.interval());
+        assertEquals(Duration.ofSeconds(60), polled.interval());
     }
 
     @Test

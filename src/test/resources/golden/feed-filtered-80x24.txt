@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+╭ Feed 4 of 7 events ──────────────────────────────────────────────────────────╮
+│ / -type:star -type:fork                                                      │
+│ › hubot            merged        #42 Show the act... octocat/gh-luna      5m │
+│   monalisa         pushed        to main             octocat/dotfiles    10m │
+│   hubot            commented     #7 Shell is slow    octocat/dotfiles     1h │
+│   hubot            created       branch feat/old     octocat/gh-luna      1d │
+│ ! Only 4 of the 7 events GitHub lists match: it lists none older             │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42 Show the activity feed                                                   │
+│ hubot merged · octocat/gh-luna · 5m ago                                      │
+│ https://github.com/octocat/gh-luna/events/1                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move  enter  open  esc  clear filter  /  filter  ?  help  q  quit ✓ 13:00

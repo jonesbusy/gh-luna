@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The feed: reading it, grouping its events, and opening what one is about. */
@@ -286,6 +287,122 @@ class FeedTest {
         model.onFeedSignIn(
                 find(model.update(Command.FORKS), Effect.LoadFeed.class).requestId());
         assertTrue(frame(model, 80, 24).contains("Sign in to see your feed"));
+    }
+
+    private static final FeedEvent REVIEW =
+            event("9", "monalisa", GH_LUNA, "approved", new Subject.Item(true, 42, "feat/feed"), "", 1);
+
+    /** The wait before the next read ends: the feed is read again, and GitHub answers {@code events}. */
+    private static Effect reread(AppModel model, List<FeedEvent> events) {
+        Effect.LoadFeed load = assertInstanceOf(
+                Effect.LoadFeed.class, model.onFeedDue(model.state().feed().waitId()));
+        return model.onFeed(load.requestId(), events, Duration.ofSeconds(90));
+    }
+
+    @Test
+    void theFeedIsReadAgainAtGitHubsIntervalWhileItIsOnScreen() {
+        AppModel model = dashboard();
+        Effect.LoadFeed load = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.FORKS));
+        Effect.WaitFeed wait =
+                assertInstanceOf(Effect.WaitFeed.class, model.onFeed(load.requestId(), EVENTS, Duration.ofSeconds(90)));
+        assertEquals(Duration.ofSeconds(90), wait.delay(), "no sooner than GitHub's X-Poll-Interval");
+
+        Effect.LoadFeed again = assertInstanceOf(Effect.LoadFeed.class, model.onFeedDue(wait.waitId()));
+        assertEquals(6, model.state().feed().rows().size(), "the rows stay while GitHub is asked");
+        Effect.WaitFeed next = assertInstanceOf(
+                Effect.WaitFeed.class, model.onFeedUnchanged(again.requestId(), Duration.ofSeconds(60)));
+        assertEquals(Duration.ofSeconds(60), next.delay());
+        assertEquals(6, model.state().feed().rows().size(), "a 304 keeps the rows");
+        assertFalse(model.state().feed().loading());
+
+        assertEquals(Effect.NONE, model.onFeedDue(wait.waitId()), "a wait that is over says nothing");
+    }
+
+    @Test
+    void rStartsTheWaitOverAndAFailureStillWaitsForTheNextRead() {
+        AppModel model = feed(EVENTS);
+        long first = model.state().feed().waitId();
+        Effect.LoadFeed load = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.REFRESH));
+        assertEquals(Effect.NONE, model.onFeedDue(first), "r is reading already");
+        Effect.WaitFeed wait =
+                assertInstanceOf(Effect.WaitFeed.class, model.onFeedFailure(load.requestId(), "Bad gateway"));
+        assertEquals(Duration.ofSeconds(60), wait.delay(), "the last interval GitHub named, or a minute");
+        assertInstanceOf(Effect.LoadFeed.class, model.onFeedDue(wait.waitId()));
+    }
+
+    @Test
+    void aHiddenFeedIsNotReadUntilItShowsAgain() {
+        AppModel model = feed(EVENTS);
+        long wait = model.state().feed().waitId();
+        model.update(Command.SHOW_DASHBOARD);
+        assertEquals(Effect.NONE, model.onFeedDue(wait), "nobody looks at the feed");
+
+        assertInstanceOf(Effect.LoadFeed.class, model.update(Command.SHOW_FEED), "its wait is over: read at once");
+    }
+
+    @Test
+    void aFeedShownAgainBeforeItsWaitEndsIsNotReadSooner() {
+        AppModel model = feed(EVENTS);
+        model.update(Command.SHOW_INBOX);
+        model.update(Command.SHOW_FEED);
+        assertInstanceOf(
+                Effect.LoadFeed.class, model.onFeedDue(model.state().feed().waitId()));
+    }
+
+    @Test
+    void comingBackFromAnEventReadsTheFeedWhenItsWaitEnded() {
+        AppModel model = on(COMMENT);
+        long wait = model.state().feed().waitId();
+        model.update(Command.OPEN);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(Effect.NONE, model.onFeedDue(wait));
+
+        Effect back = model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.FEED, model.state().screen());
+        find(back, Effect.LoadFeed.class);
+    }
+
+    @Test
+    void theEventsANewReadFindsAreMarkedUntilTheFeedIsLeft() {
+        AppModel model = feed(EVENTS);
+        assertTrue(model.state().feed().fresh().isEmpty(), "the first read marks nothing");
+
+        // GitHub lists events late: one older than the rows is still new to the user
+        FeedEvent late = event("10", "defunkt", DOTFILES, "commented", new Subject.Item(false, 8, ""), "Late", 60 * 3);
+        List<FeedEvent> next = new ArrayList<>(List.of(REVIEW));
+        next.addAll(EVENTS);
+        next.add(late);
+        reread(model, next);
+        Feed feed = model.state().feed();
+        assertEquals(Set.of("9", "10"), feed.fresh());
+        assertTrue(feed.isNew(feed.rows().getFirst()));
+        assertFalse(feed.isNew(feed.rows().get(1)));
+        assertEquals(1, feed.clampedCursor(), "the cursor stays on its event as a row lands above it");
+        String frame = frame(model, 80, 24);
+        assertTrue(frame.contains("Feed 10 events · 2 new"), frame);
+        assertTrue(frame.contains("● monalisa"), frame);
+
+        reread(model, next);
+        assertEquals(2, model.state().feed().fresh().size(), "a later read keeps the marks");
+
+        model.update(Command.MOVE_UP);
+        model.update(Command.OPEN);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.FEED, model.state().screen());
+        assertEquals(2, model.state().feed().fresh().size(), "opening an event keeps the marks");
+
+        model.update(Command.SHOW_DASHBOARD);
+        assertTrue(model.state().feed().fresh().isEmpty(), "leaving the feed means they were seen");
+    }
+
+    @Test
+    void feedWithNewEvents80x24() throws IOException {
+        AppModel model = feed(EVENTS);
+        List<FeedEvent> next = new ArrayList<>(List.of(REVIEW));
+        next.addAll(EVENTS);
+        reread(model, next);
+        model.onFeedTitles(model.state().feed().requestId(), Map.of());
+        ScreensGoldenTest.assertGolden("feed-new-80x24.txt", model, 80, 24);
     }
 
     @Test

@@ -76,6 +76,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
 | Inbox | `repo:`, `reason:` (`mention`, `review_requested`, `assign`…), `is:unread`, `is:read`, `is:pr`, `is:issue`, `is:release`, `is:discussion`, `is:commit`, `is:ci`, `is:alert` |
+| Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
 
@@ -185,6 +186,23 @@ without counting it against your rate limit. Dashboard searches have no such con
 after reading it, and asks again when you start it or press `r`. The review decisions and checks of a reused
 search are still read again. The search limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
 screen with a notice that gives the time it was saved and the reason.
+
+## Feed filter
+
+The filter of the [feed](features.md#feed) is kept between runs, in one line of a file in your configuration folder:
+
+- Linux: `$XDG_CONFIG_HOME/gh-luna/feed-filter`, or `~/.config/gh-luna/feed-filter` when `XDG_CONFIG_HOME` is not set
+- macOS: `~/Library/Application Support/gh-luna/feed-filter`
+- Windows: `%APPDATA%\gh-luna\feed-filter`
+
+gh-luna writes it when you stop typing the filter (`Enter` or a move) and removes it when `Esc` clears the filter. You
+may also write the line yourself, for example `-type:star -type:fork -type:create -type:delete` to hide stars, forks,
+and the creation and deletion of branches. A keyword half typed is never saved. When the file cannot be written, the
+feed says so and keeps the filter for the run.
+
+GitHub's Events API takes no filter: the feed reads the same 300 events at most, and the filter narrows them on
+screen. When it keeps fewer than 20, the end of the list says that GitHub lists none older, so a quiet repository or
+person may not show at all on an account that follows busy ones.
 
 ## Trusted folders
 

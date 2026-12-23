@@ -21,4 +21,4 @@
 │ monalisa pushed 2 times since 30m ago · octocat/dotfiles · 10m ago           │
 │ https://github.com/octocat/dotfiles/events/2                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  open  o  browser  O  copy  ?  help  q  quit          ✓ 13:00
+  ↑↓  move  enter  open  /  filter  c  source  ?  help  q  quit         ✓ 13:00

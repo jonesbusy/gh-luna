@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
+import io.github.jonesbusy.ghluna.github.FeedSource;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -635,10 +636,21 @@ public final class AppModel {
         record LoadInbox(long requestId, boolean unreadOnly) implements Effect {}
 
         /**
-         * The activity feed, reported through {@link #onFeed}, {@link #onFeedFailure} or {@link #onFeedSignIn}, then the
-         * titles its events lack through {@link #onFeedTitles}. Read-only.
+         * The activity feed, reported through {@link #onFeed}, {@link #onFeedUnchanged}, {@link #onFeedFailure} or
+         * {@link #onFeedSignIn}, then the titles its events lack through {@link #onFeedTitles}. Read-only.
+         *
+         * @param source whose activity to read
          */
-        record LoadFeed(long requestId) implements Effect {}
+        record LoadFeed(long requestId, FeedSource source) implements Effect {}
+
+        /** Waits {@code delay} before the next read of the feed, then reports through {@link #onFeedDue}. */
+        record WaitFeed(long waitId, Duration delay) implements Effect {}
+
+        /**
+         * Saves the feed's keyword in the configuration folder, read back at the next start. A failure is reported
+         * through {@link #onFeedFilterUnsaved}; the keyword stays for this run.
+         */
+        record SaveFeedFilter(String keyword) implements Effect {}
 
         /** Runs a confirmed change on inbox threads, one by one, reported through {@link #onInboxDone}. */
         record RunInbox(long requestId, InboxOperation operation, List<Notification> threads) implements Effect {
@@ -909,6 +921,9 @@ public final class AppModel {
     /** When a list is read: staleness is measured from it. Tests pin it; the app uses the system clock. */
     private final Clock clock;
 
+    /** The feed's keyword as last saved, or read at start: another one is saved once typed. */
+    private String savedFeedFilter = "";
+
     public AppModel(Startup startup) {
         this(startup, Clock.systemUTC());
     }
@@ -991,16 +1006,63 @@ public final class AppModel {
             return new Effect.MouseCapture(true);
         }
         Place before = place();
-        Effect effect = act(action, pageRows);
+        Screen home = state.home();
+        Effect effect = withFeedFilterSaved(act(action, pageRows));
         if (!place().equals(before)) {
             dropBulkNote(before);
         }
+        effect = withFeedShown(before.screen(), home, effect);
         if (!recapture) {
             return effect;
         }
         mouseReleased = false;
         Effect capture = new Effect.MouseCapture(true);
         return effect instanceof Effect.Nothing ? capture : new Effect.Batch(List.of(capture, effect));
+    }
+
+    /**
+     * Leaving the feed for another home screen means its new events were seen. Coming back to it reads it again when the
+     * wait before the next read ended meanwhile, since that read was skipped while the feed was hidden.
+     */
+    private Effect withFeedShown(Screen screen, Screen home, Effect effect) {
+        if (home == Screen.FEED && state.home() != Screen.FEED) {
+            setFeed(state.feed().seen());
+        }
+        Feed feed = state.feed();
+        if (screen == Screen.FEED
+                || state.screen() != Screen.FEED
+                || !feed.asked()
+                || feed.loading()
+                || feed.waitId() != 0) {
+            return effect;
+        }
+        Effect read = loadFeed();
+        return effect instanceof Effect.Nothing ? read : new Effect.Batch(List.of(effect, read));
+    }
+
+    /**
+     * The feed's keyword is saved once it is no longer typed and differs from the one saved: Enter, a move and Esc end
+     * the typing, so a keyword half typed is never saved.
+     */
+    private Effect withFeedFilterSaved(Effect effect) {
+        ListFilter filter = state.feed().filter();
+        if (filter.typing() || filter.keyword().equals(savedFeedFilter)) {
+            return effect;
+        }
+        savedFeedFilter = filter.keyword();
+        Effect save = new Effect.SaveFeedFilter(savedFeedFilter);
+        return effect instanceof Effect.Nothing ? save : new Effect.Batch(List.of(effect, save));
+    }
+
+    /** The keyword an earlier run saved: the feed starts filtered with it, and it is not saved again unchanged. */
+    public void restoreFeedFilter(String keyword) {
+        setFeed(state.feed().withFilter(ListFilter.initial().withKeyword(keyword.strip(), false)));
+        savedFeedFilter = state.feed().filter().keyword();
+    }
+
+    /** The feed's keyword could not be saved: it stays for this run, and the feed says why. */
+    public void onFeedFilterUnsaved(String message) {
+        setFeed(state.feed().withNote(Optional.of(new Note(false, "Filter kept for this run only: " + message))));
     }
 
     /** Where the user is: a bulk note belongs to the place it was given on. */
@@ -1586,6 +1648,10 @@ public final class AppModel {
                 }
                 if (repoPullList()) {
                     yield proposeRepoBulk(PullOperation.WITHDRAW_REVIEW);
+                }
+                // A on the overview shows the repository's activity
+                if (onOverview() && !state.helpVisible()) {
+                    yield showActivity();
                 }
                 yield state.open().work().pull().isPresent() ? proposePull(PullOperation.WITHDRAW_REVIEW) : Effect.NONE;
             }
@@ -4897,7 +4963,7 @@ public final class AppModel {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
                 }
             }
-            case FEED -> {}
+            case FEED -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
             case REPOSITORY -> {
                 // Enter ends the typing and would also confirm what waits behind it
                 if (!proposalWaits()) {
@@ -5125,10 +5191,11 @@ public final class AppModel {
      */
     private Optional<ListFilter> focusedFilter() {
         return switch (state.screen()) {
-            case FEED, PICKER -> Optional.empty();
+            case PICKER -> Optional.empty();
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
             case INBOX -> Optional.of(state.inbox().filter());
+            case FEED -> Optional.of(state.feed().filter());
             case REPOSITORY ->
                 state.open().work().detailOpen()
                         ? Optional.empty()
@@ -5138,10 +5205,11 @@ public final class AppModel {
 
     private void setFocusedFilter(ListFilter filter) {
         switch (state.screen()) {
-            case FEED, PICKER -> {}
+            case PICKER -> {}
             case DASHBOARD ->
                 setDashboard(state.dashboard().withFilter(state.dashboard().focus(), filter));
             case INBOX -> setInbox(state.inbox().withFilter(filter));
+            case FEED -> setFeed(state.feed().withFilter(filter));
             case REPOSITORY -> setOpen(state.open().withWork(state.open().work().withFilter(filter)));
         }
     }
@@ -10527,6 +10595,9 @@ public final class AppModel {
 
     /** The qualifiers of the list on screen, suggested while its keyword is typed. */
     private List<String> qualifiers() {
+        if (state.screen() == Screen.FEED) {
+            return Feed.QUALIFIERS;
+        }
         if (onActions()) {
             return ActionsTab.QUALIFIERS;
         }
@@ -12938,7 +13009,7 @@ public final class AppModel {
 
     // Feed
 
-    /** Every key on the feed: it only moves, opens and reads, so any other key does nothing. */
+    /** Every key on the feed: it only moves, filters, opens and reads, so any other key does nothing. */
     private Effect feedCommand(Command command, int pageRows) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
@@ -12953,10 +13024,11 @@ public final class AppModel {
                 state = state.withHelp(KeyHelp.opened());
                 yield Effect.NONE;
             }
-            case CLOSE_OVERLAY -> {
-                setFeed(state.feed().withNote(Optional.empty()));
-                yield Effect.NONE;
-            }
+            case CLOSE_OVERLAY -> closeFeedOverlay();
+            case START_FILTER -> startFilter();
+            case COMPLETE -> complete();
+            case BACKSPACE -> backspace();
+            case CHANGE_SCOPE -> showSource(nextSource());
             case MOVE_UP -> move(-1);
             case MOVE_DOWN -> move(1);
             case PAGE_UP -> move(-pageRows);
@@ -12967,6 +13039,19 @@ public final class AppModel {
             case OPEN_BROWSER -> openInBrowser();
             default -> Effect.NONE;
         };
+    }
+
+    /** Esc on the feed: the note goes first, then the filter, which is then saved empty. */
+    private Effect closeFeedOverlay() {
+        Feed feed = state.feed();
+        if (feed.note().isPresent()) {
+            setFeed(feed.withNote(Optional.empty()));
+        } else if (feed.filter().active()) {
+            setFeed(feed.withFilter(feed.filter().withKeyword("", false)));
+        } else if (feedOverRepository()) {
+            return backFromFeed();
+        }
+        return Effect.NONE;
     }
 
     /** The key F on the dashboard and the inbox: the feed becomes the home, and it is read the first time it is shown. */
@@ -12986,11 +13071,73 @@ public final class AppModel {
         return state.feed().asked() ? Effect.NONE : loadFeed();
     }
 
+    /**
+     * The key A on a repository's overview: its activity on the feed, over the repository, where Esc comes back. The
+     * home stays what it was.
+     */
+    private Effect showActivity() {
+        state = new AppState(
+                Screen.FEED,
+                state.home(),
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                KeyHelp.CLOSED);
+        return showSource(new FeedSource.Repository(state.open().repo()));
+    }
+
+    /** Whether the feed was opened with A over the open repository: Esc goes back to it then. */
+    private boolean feedOverRepository() {
+        return state.screen() == Screen.FEED && state.home() != Screen.FEED && state.open() != null;
+    }
+
+    private Effect backFromFeed() {
+        state = new AppState(
+                Screen.REPOSITORY,
+                state.home(),
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                KeyHelp.CLOSED);
+        return Effect.NONE;
+    }
+
+    /**
+     * Shows the activity of {@code source} on the feed, read again unless it is already shown. The rows of another
+     * source go at once, and a read still on its way for it is dropped.
+     */
+    private Effect showSource(FeedSource source) {
+        Feed feed = state.feed();
+        if (feed.source().equals(source) && feed.asked()) {
+            return Effect.NONE;
+        }
+        setFeed(feed.from(source));
+        return loadFeed();
+    }
+
+    /**
+     * The source after the one shown, as {@code c} cycles them: what you follow, your own activity, the repository
+     * shown, then each of your organisations.
+     */
+    private FeedSource nextSource() {
+        FeedSource shown = state.feed().source();
+        List<FeedSource> sources = new ArrayList<>(List.of(FeedSource.RECEIVED, FeedSource.MINE));
+        if (shown instanceof FeedSource.Repository) {
+            sources.add(shown);
+        }
+        state.picker().organisations().forEach(org -> sources.add(new FeedSource.Organisation(org)));
+        return sources.get((sources.indexOf(shown) + 1) % sources.size());
+    }
+
     /** Reads the feed. The events already on screen stay until GitHub's answer replaces them. */
     private Effect loadFeed() {
         long id = nextId();
         setFeed(state.feed().requesting(id));
-        return new Effect.LoadFeed(id);
+        return new Effect.LoadFeed(id, state.feed().source());
     }
 
     /**
@@ -13042,10 +13189,37 @@ public final class AppModel {
         return reloadRepo();
     }
 
-    public void onFeed(long requestId, List<FeedEvent> events) {
-        if (requestId == state.feed().requestId()) {
-            setFeed(state.feed().withEvents(events, now()));
+    public Effect onFeed(long requestId, List<FeedEvent> events) {
+        return onFeed(requestId, events, Feed.POLL_INTERVAL);
+    }
+
+    /** The events GitHub listed; the next read waits {@code interval}, as GitHub asks. */
+    public Effect onFeed(long requestId, List<FeedEvent> events, Duration interval) {
+        if (requestId != state.feed().requestId()) {
+            return Effect.NONE;
         }
+        setFeed(state.feed().withEvents(events, now()));
+        return waitFeed(interval);
+    }
+
+    /** GitHub answered that no event arrived since the last read. */
+    public Effect onFeedUnchanged(long requestId, Duration interval) {
+        return onFeedUnchanged(requestId, List.of(), interval);
+    }
+
+    /**
+     * As {@link #onFeedUnchanged(long, Duration)}, with the events of the last read of the same source: a feed that
+     * switched source and back has no rows left, so they come from those events.
+     */
+    public Effect onFeedUnchanged(long requestId, List<FeedEvent> known, Duration interval) {
+        if (requestId != state.feed().requestId()) {
+            return Effect.NONE;
+        }
+        if (state.feed().groups().isEmpty()) {
+            return onFeed(requestId, known, interval);
+        }
+        setFeed(state.feed().unchanged(now()));
+        return waitFeed(interval);
     }
 
     /** The titles the events lack, read after them; none when GitHub refused them. */
@@ -13055,16 +13229,43 @@ public final class AppModel {
         }
     }
 
-    public void onFeedFailure(long requestId, String message) {
+    /** GitHub could not list the events: the next read still comes, after the last interval GitHub named. */
+    public Effect onFeedFailure(long requestId, String message) {
+        if (requestId != state.feed().requestId()) {
+            return Effect.NONE;
+        }
+        setFeed(state.feed().withFailure(message, now()));
+        return waitFeed(state.feed().interval());
+    }
+
+    /** No token to ask with: nothing is read again until {@code r}, or until the feed is shown again. */
+    public void onFeedSignIn(long requestId) {
         if (requestId == state.feed().requestId()) {
-            setFeed(state.feed().withFailure(message, now()));
+            setFeed(state.feed().needingSignIn(now()).due());
         }
     }
 
-    public void onFeedSignIn(long requestId) {
-        if (requestId == state.feed().requestId()) {
-            setFeed(state.feed().needingSignIn(now()));
+    /**
+     * Starts the wait before the next read. GitHub asks pollers to wait {@code X-Poll-Interval} between two reads, so a
+     * read never comes sooner, whatever the user does meanwhile, except {@code r}.
+     */
+    private Effect waitFeed(Duration interval) {
+        long id = nextId();
+        setFeed(state.feed().waiting(id, interval));
+        return new Effect.WaitFeed(id, interval);
+    }
+
+    /**
+     * The wait before the next read is over: the feed is read again while it is on screen. A hidden feed is not read; it
+     * is read as soon as it shows again (see {@link #withFeedShown}).
+     */
+    public Effect onFeedDue(long waitId) {
+        Feed feed = state.feed();
+        if (waitId != feed.waitId()) {
+            return Effect.NONE;
         }
+        setFeed(feed.due());
+        return state.screen() == Screen.FEED && !feed.loading() ? loadFeed() : Effect.NONE;
     }
 
     // Fork and delete on the repository list

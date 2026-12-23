@@ -2,6 +2,8 @@ package io.github.jonesbusy.ghluna.github;
 
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -13,9 +15,64 @@ import java.util.Objects;
  * @param subject what it was done to, which Enter opens
  * @param title the subject in words; empty for a pull request, whose event names no title: see {@link FeedClient#titles}
  * @param url the page on GitHub
+ * @param kind the kind of event, which the feed's {@code type:} filter names
  */
 public record FeedEvent(
-        String id, String actor, RepoRef repo, String verb, Subject subject, String title, Instant at, String url) {
+        String id,
+        String actor,
+        RepoRef repo,
+        String verb,
+        Subject subject,
+        String title,
+        Instant at,
+        String url,
+        Kind kind) {
+
+    /** The kinds of event GitHub sends, by the word a filter names them with. */
+    public enum Kind {
+        PUSH("push", "PushEvent"),
+        PULL("pr", "PullRequestEvent"),
+        REVIEW("review", "PullRequestReviewEvent", "PullRequestReviewCommentEvent"),
+        ISSUE("issue", "IssuesEvent"),
+        COMMENT("comment", "IssueCommentEvent", "CommitCommentEvent"),
+        RELEASE("release", "ReleaseEvent"),
+        STAR("star", "WatchEvent"),
+        FORK("fork", "ForkEvent"),
+        CREATE("create", "CreateEvent"),
+        DELETE("delete", "DeleteEvent"),
+        WIKI("wiki", "GollumEvent"),
+        DISCUSSION("discussion", "DiscussionEvent"),
+        MEMBER("member", "MemberEvent"),
+        PUBLIC("public", "PublicEvent"),
+        /** A type gh-luna does not know: GitHub adds some. */
+        OTHER("other");
+
+        private final String word;
+        private final List<String> types;
+
+        Kind(String word, String... types) {
+            this.word = word;
+            this.types = List.of(types);
+        }
+
+        public String word() {
+            return word;
+        }
+
+        /** The kind of GitHub's event {@code type}, such as {@code WatchEvent}. */
+        public static Kind of(String type) {
+            return Arrays.stream(values())
+                    .filter(kind -> kind.types.contains(type))
+                    .findFirst()
+                    .orElse(OTHER);
+        }
+    }
+
+    /** An event of a kind not told. */
+    public FeedEvent(
+            String id, String actor, RepoRef repo, String verb, Subject subject, String title, Instant at, String url) {
+        this(id, actor, repo, verb, subject, title, at, url, Kind.OTHER);
+    }
 
     /** What an event is about. */
     public sealed interface Subject {
@@ -47,6 +104,7 @@ public record FeedEvent(
         actor = actor == null ? "" : actor;
         title = title == null ? "" : title;
         url = url == null ? "" : url;
+        kind = kind == null ? Kind.OTHER : kind;
     }
 
     /** The name a title is known under: {@code owner/name#12} for an issue or a pull request, else empty. */
