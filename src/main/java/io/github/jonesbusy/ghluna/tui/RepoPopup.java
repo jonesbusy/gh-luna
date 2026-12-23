@@ -253,13 +253,15 @@ public sealed interface RepoPopup {
      * state is read each time. Enter on another state proposes it and the confirmation waits for Enter; Esc there comes
      * back to the list. Once GitHub has it, the popup stays with the new state marked and says so.
      *
-     * @param current the state GitHub reports, once read
+     * @param read whether GitHub answered the read, with a state or without one: the states are offered once it did
+     * @param current the state GitHub reports, empty when it reports none or is not read yet
      * @param note why it could not be read or changed, or what changed
      * @param proposed whether the state under the cursor waits for Enter in the confirmation
      * @param running the request of the change once Enter confirmed it
      */
     record Watch(
             long requestId,
+            boolean read,
             Optional<Subscription> current,
             Optional<AppState.OpenRepo.Note> note,
             int cursor,
@@ -273,21 +275,24 @@ public sealed interface RepoPopup {
 
         public Watch {
             cursor = Math.min(Math.max(cursor, 0), CHOICES.size() - 1);
+            current = current == null ? Optional.empty() : current;
         }
 
         static Watch loading(long requestId) {
-            return new Watch(requestId, Optional.empty(), Optional.empty(), 0, false, Optional.empty());
+            return new Watch(requestId, false, Optional.empty(), Optional.empty(), 0, false, Optional.empty());
         }
 
-        /** The state read: the cursor starts on it. */
-        Watch withCurrent(Subscription value) {
-            return new Watch(requestId, Optional.of(value), note, CHOICES.indexOf(value), false, Optional.empty());
+        /** The state read, or none when GitHub gave none: the cursor starts on the state, else on the first choice. */
+        Watch withCurrent(Optional<Subscription> value) {
+            return new Watch(
+                    requestId, true, value, note, value.map(CHOICES::indexOf).orElse(0), false, Optional.empty());
         }
 
         /** A refused read or change: nothing waits or runs any more. */
         Watch withFailure(String message) {
             return new Watch(
                     requestId,
+                    read,
                     current,
                     Optional.of(new AppState.OpenRepo.Note(false, message)),
                     cursor,
@@ -297,23 +302,23 @@ public sealed interface RepoPopup {
 
         /** GitHub has the new state: it is the one marked now. */
         Watch changed(Subscription value, String message) {
-            return withCurrent(value).withNote(new AppState.OpenRepo.Note(true, message));
+            return withCurrent(Optional.of(value)).withNote(new AppState.OpenRepo.Note(true, message));
         }
 
         private Watch withNote(AppState.OpenRepo.Note value) {
-            return new Watch(requestId, current, Optional.of(value), cursor, proposed, running);
+            return new Watch(requestId, read, current, Optional.of(value), cursor, proposed, running);
         }
 
         Watch moved(int delta) {
-            return new Watch(requestId, current, note, cursor + delta, false, running);
+            return new Watch(requestId, read, current, note, cursor + delta, false, running);
         }
 
         Watch proposing(boolean value) {
-            return new Watch(requestId, current, Optional.empty(), cursor, value, running);
+            return new Watch(requestId, read, current, Optional.empty(), cursor, value, running);
         }
 
         Watch started(long id) {
-            return new Watch(requestId, current, Optional.empty(), cursor, false, Optional.of(id));
+            return new Watch(requestId, read, current, Optional.empty(), cursor, false, Optional.of(id));
         }
 
         /** The state under the cursor. */

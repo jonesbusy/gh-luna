@@ -167,7 +167,8 @@ public record RepoPlan(
 
     /**
      * The {@code *} action on the overview: star the repository, or unstar it when the user starred it. Offered once
-     * GitHub said how many stars it has and whether the user is among them.
+     * GitHub said how many stars it has and whether the user is among them: a licence or watch state that GitHub did
+     * not give does not hold it back.
      */
     public static Optional<Offer> starOffer(AppState.OpenRepo open) {
         return open.info()
@@ -190,7 +191,11 @@ public record RepoPlan(
         Optional<Offer> offer = starOffer(open);
         if (offer.isEmpty()) {
             return Optional.of(
-                    "Still asking GitHub whether you starred " + open.repo().fullName());
+                    ((RepoInfo.Details) open.info().get()).starsRefused()
+                            ? "GitHub did not say whether you starred "
+                                    + open.repo().fullName() + ": r reads it again"
+                            : "Still asking GitHub whether you starred "
+                                    + open.repo().fullName());
         }
         if (offer.get().operation() != operation) {
             return Optional.of(

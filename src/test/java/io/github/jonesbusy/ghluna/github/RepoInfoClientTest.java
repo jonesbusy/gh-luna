@@ -185,7 +185,7 @@ class RepoInfoClientTest {
         RepoInfoClient.LicenceAndWatch read = client(Optional.of(TOKEN)).licenceAndWatch(FORK);
 
         assertEquals(Optional.of("MIT License"), read.licence());
-        assertEquals(Subscription.SUBSCRIBED, read.watching());
+        assertEquals(Optional.of(Subscription.SUBSCRIBED), read.watching());
         synchronized (asked) {
             assertEquals(List.of("/graphql"), asked);
         }
@@ -298,13 +298,19 @@ class RepoInfoClientTest {
         RepoInfoClient.LicenceAndWatch read = client(Optional.of(TOKEN)).licenceAndWatch(FORK);
 
         assertEquals(Optional.empty(), read.licence());
-        assertEquals(Subscription.IGNORED, read.watching());
+        assertEquals(Optional.of(Subscription.IGNORED), read.watching());
     }
 
     @Test
-    void anUnknownWatchStateIsAFailureNotAGuess() {
-        graphqlBody = "{\"data\":{\"repository\":{\"viewerSubscription\":null,\"licenseInfo\":null}}}";
-        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).licenceAndWatch(FORK));
+    void aNullWatchStateKeepsTheLicenceAndTheStars() throws IOException {
+        graphqlBody =
+                "{\"data\":{\"repository\":{\"viewerSubscription\":null,\"licenseInfo\":{\"name\":\"Apache License 2.0\"},"
+                        + "\"stargazerCount\":16060,\"viewerHasStarred\":true}}}";
+        RepoInfoClient.LicenceAndWatch read = client(Optional.of(TOKEN)).licenceAndWatch(FORK);
+
+        assertEquals(Optional.of("Apache License 2.0"), read.licence());
+        assertEquals(Optional.empty(), read.watching(), "a null state is unknown, never guessed");
+        assertEquals(Optional.of(new RepoInfo.Stars(16060, true)), read.stars());
     }
 
     @Test

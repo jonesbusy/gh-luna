@@ -86,9 +86,17 @@ class RepoWritesTest {
     @Test
     void watchingReadsHowTheUserWatchesTheRepository() throws IOException {
         replies.put("POST /graphql", watching("IGNORED", true));
-        assertEquals(Subscription.IGNORED, client().watching(UPSTREAM));
+        assertEquals(Optional.of(Subscription.IGNORED), client().watching(UPSTREAM));
         assertTrue(bodies.getFirst().contains("viewerSubscription"), bodies.getFirst());
         assertTrue(bodies.getFirst().contains("\"owner\":\"jenkinsci\""), bodies.getFirst());
+    }
+
+    @Test
+    void aNullWatchStateIsReadAsNoState() throws IOException {
+        replies.put(
+                "POST /graphql",
+                "{\"data\":{\"repository\":{\"id\":\"R_1\",\"viewerSubscription\":null,\"viewerCanSubscribe\":true}}}");
+        assertEquals(Optional.empty(), client().watching(UPSTREAM));
     }
 
     @Test

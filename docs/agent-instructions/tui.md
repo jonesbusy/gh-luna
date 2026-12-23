@@ -206,9 +206,12 @@
   `Effect.ChangeTopic`. `onTopicChanged` puts GitHub's answer in the popup and in `RepoInfo.Details.topics`, which the
   overview's GitHub tile shows. The overview reads the topics after the repository's facts (`onRepoTopics`); a refresh
   keeps the old ones until then.
-  Then the licence and the watch state, in one GraphQL read (`onRepoLicenceAndWatch`, or `onRepoWatchUnknown`): the
-  licence is kept through a refresh, but `reloadRepo` sets `RepoInfo.Watching.ASKING`, so the tile's top right never
-  shows an old state as current. The watch popup's `onWatching` and `onWatched` update it too.
+  Then the licence, the watch state and the stars, in one GraphQL read (`onRepoLicenceAndWatch`, or
+  `onRepoLicenceAndWatchFailed` when it fails): a null watch state is `Watching.UNKNOWN` and keeps the stars and the
+  licence; a failed read sets `Details.starsRefused`, which `RepoPlan.starRefusal` reports instead of asking. The licence
+  is kept through a refresh, but `reloadRepo` sets `RepoInfo.Watching.ASKING` and `withStarsAsking`, so the tile's top
+  right never shows an old state as current. The watch popup's `onWatching` and `onWatched` update it too.
+  `RepoPopup.Watch.read` says whether GitHub answered, so a null state offers the three states with none marked.
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.

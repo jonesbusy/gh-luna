@@ -16,6 +16,7 @@ public sealed interface RepoInfo {
      * @param licence the licence GitHub recognises, by its name: empty when it has none or it is not read yet
      * @param watching how the user watches the repository
      * @param stars how many people starred the repository and whether the user did: empty until GitHub says
+     * @param starsRefused whether the read that brings the stars and the licence failed, so the stars are not coming
      */
     record Details(
             RepoRef repo,
@@ -29,7 +30,8 @@ public sealed interface RepoInfo {
             Optional<String> homepage,
             Optional<String> licence,
             Watching watching,
-            Optional<Stars> stars)
+            Optional<Stars> stars,
+            boolean starsRefused)
             implements RepoInfo {
 
         public Details {
@@ -63,7 +65,8 @@ public sealed interface RepoInfo {
                     Optional.empty(),
                     Optional.empty(),
                     Watching.ASKING,
-                    Optional.empty());
+                    Optional.empty(),
+                    false);
         }
 
         public Details(
@@ -93,7 +96,8 @@ public sealed interface RepoInfo {
                     homepage,
                     licence,
                     watching,
-                    stars);
+                    stars,
+                    starsRefused);
         }
 
         public Details withAbout(Optional<String> description, Optional<String> homepage) {
@@ -109,7 +113,8 @@ public sealed interface RepoInfo {
                     homepage,
                     licence,
                     watching,
-                    stars);
+                    stars,
+                    starsRefused);
         }
 
         public Details withLicence(Optional<String> value) {
@@ -125,7 +130,8 @@ public sealed interface RepoInfo {
                     homepage,
                     value,
                     watching,
-                    stars);
+                    stars,
+                    starsRefused);
         }
 
         public Details withWatching(Watching value) {
@@ -141,7 +147,8 @@ public sealed interface RepoInfo {
                     homepage,
                     licence,
                     value,
-                    stars);
+                    stars,
+                    starsRefused);
         }
 
         public Details withStars(Stars value) {
@@ -157,7 +164,44 @@ public sealed interface RepoInfo {
                     homepage,
                     licence,
                     watching,
-                    Optional.of(value));
+                    Optional.of(value),
+                    false);
+        }
+
+        /** The read that brings the stars failed: the overview says so instead of asking GitHub again. */
+        public Details withStarsRefused() {
+            return new Details(
+                    repo,
+                    fork,
+                    parent,
+                    defaultBranch,
+                    source,
+                    archived,
+                    topics,
+                    description,
+                    homepage,
+                    licence,
+                    watching,
+                    stars,
+                    true);
+        }
+
+        /** The stars are asked for again: the refresh that starts it clears the refusal of the last read. */
+        public Details withStarsAsking() {
+            return new Details(
+                    repo,
+                    fork,
+                    parent,
+                    defaultBranch,
+                    source,
+                    archived,
+                    topics,
+                    description,
+                    homepage,
+                    licence,
+                    watching,
+                    stars,
+                    false);
         }
 
         /** A blank text from GitHub is no text: the overview leaves its line out. */
@@ -192,6 +236,11 @@ public sealed interface RepoInfo {
 
         public static Watching of(Subscription value) {
             return new Watching(true, Optional.of(value));
+        }
+
+        /** GitHub's answer: the state it gave, or {@link #UNKNOWN} when it gave none. */
+        public static Watching read(Optional<Subscription> value) {
+            return value.map(Watching::of).orElse(UNKNOWN);
         }
     }
 

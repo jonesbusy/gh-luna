@@ -11,8 +11,10 @@ import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.Subscription;
+import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.RepoPlan.Offer;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
@@ -44,8 +46,51 @@ class RepositoryDetailsTest {
         AppModel model = overview();
         long id = model.state().open().requestId();
         model.onRepoTopics(id, List.of("java", "tui"));
-        model.onRepoLicenceAndWatch(id, new RepoInfoClient.LicenceAndWatch(Optional.of("MIT License"), watching));
+        model.onRepoLicenceAndWatch(
+                id, new RepoInfoClient.LicenceAndWatch(Optional.of("MIT License"), Optional.of(watching)));
         return model;
+    }
+
+    @Test
+    void aNullWatchStateKeepsTheStarsAndTheLicenceAndCanStillBeStarred() {
+        AppModel model = overview();
+        long id = model.state().open().requestId();
+        model.onRepoLicenceAndWatch(
+                id,
+                new RepoInfoClient.LicenceAndWatch(
+                        Optional.of("Apache License 2.0"),
+                        Optional.empty(),
+                        Optional.of(new RepoInfo.Stars(16060, true))));
+        assertEquals(RepoInfo.Watching.UNKNOWN, details(model).watching());
+        assertEquals(Optional.of("Apache License 2.0"), details(model).licence());
+        assertEquals(
+                Optional.of(new RepoInfo.Stars(16060, true)), details(model).stars());
+        assertTrue(frame(model, 80).contains("watch unknown"), frame(model, 80));
+        assertEquals(
+                Optional.of(RepoOperation.UNSTAR),
+                RepoPlan.starOffer(model.state().open()).map(Offer::operation));
+        assertEquals(Optional.empty(), RepoPlan.starRefusal(model.state().open(), RepoOperation.UNSTAR));
+    }
+
+    @Test
+    void aStarsReadThatFailsSaysSoInsteadOfAsking() {
+        AppModel model = overview();
+        assertEquals(
+                Optional.of("Still asking GitHub whether you starred octocat/gh-luna"),
+                RepoPlan.starRefusal(model.state().open(), RepoOperation.STAR));
+        model.onRepoLicenceAndWatchFailed(model.state().open().requestId());
+        assertEquals(
+                Optional.of("GitHub did not say whether you starred octocat/gh-luna: r reads it again"),
+                RepoPlan.starRefusal(model.state().open(), RepoOperation.STAR));
+        assertEquals(RepoInfo.Watching.UNKNOWN, details(model).watching());
+    }
+
+    @Test
+    void aWatchStateReadByThePopupIsNotUndoneByAFailedRead() {
+        AppModel model = read(Subscription.SUBSCRIBED);
+        model.onRepoLicenceAndWatchFailed(model.state().open().requestId());
+        assertEquals(
+                RepoInfo.Watching.of(Subscription.SUBSCRIBED), details(model).watching());
     }
 
     private static RepoInfo.Details details(AppModel model) {
@@ -78,14 +123,14 @@ class RepositoryDetailsTest {
 
         model.onRepoLicenceAndWatch(
                 model.state().open().requestId(),
-                new RepoInfoClient.LicenceAndWatch(Optional.empty(), Subscription.SUBSCRIBED));
+                new RepoInfoClient.LicenceAndWatch(Optional.empty(), Optional.of(Subscription.SUBSCRIBED)));
         assertTrue(frame(model, 80).contains("watch All Activity"), frame(model, 80));
     }
 
     @Test
     void aWatchStateGitHubCouldNotGiveIsUnknownNotAskedForever() {
         AppModel model = overview();
-        model.onRepoWatchUnknown(model.state().open().requestId());
+        model.onRepoLicenceAndWatchFailed(model.state().open().requestId());
         assertTrue(frame(model, 80).contains("watch unknown"), frame(model, 80));
     }
 
@@ -94,7 +139,7 @@ class RepositoryDetailsTest {
         AppModel model = overview();
         model.onRepoLicenceAndWatch(
                 model.state().open().requestId() + 100,
-                new RepoInfoClient.LicenceAndWatch(Optional.of("Stale"), Subscription.IGNORED));
+                new RepoInfoClient.LicenceAndWatch(Optional.of("Stale"), Optional.of(Subscription.IGNORED)));
         assertEquals(RepoInfo.Watching.ASKING, details(model).watching());
         assertEquals(Optional.empty(), details(model).licence());
     }
@@ -112,7 +157,8 @@ class RepositoryDetailsTest {
         assertEquals(Optional.of("MIT License"), details(model).licence(), "kept until the licence is read again");
         assertEquals(RepoInfo.Watching.ASKING, details(model).watching());
 
-        model.onRepoLicenceAndWatch(id, new RepoInfoClient.LicenceAndWatch(Optional.empty(), Subscription.SUBSCRIBED));
+        model.onRepoLicenceAndWatch(
+                id, new RepoInfoClient.LicenceAndWatch(Optional.empty(), Optional.of(Subscription.SUBSCRIBED)));
         assertEquals(Optional.empty(), details(model).licence(), "a licence removed on GitHub goes");
         assertEquals(
                 RepoInfo.Watching.of(Subscription.SUBSCRIBED), details(model).watching());
@@ -122,7 +168,7 @@ class RepositoryDetailsTest {
     void theWatchPopupsReadAndChangeUpdateTheField() {
         AppModel model = read(Subscription.UNSUBSCRIBED);
         Effect.LoadWatch load = assertInstanceOf(Effect.LoadWatch.class, model.update(Command.WATCH));
-        model.onWatching(load.requestId(), Subscription.IGNORED);
+        model.onWatching(load.requestId(), Optional.of(Subscription.IGNORED));
         assertEquals(RepoInfo.Watching.of(Subscription.IGNORED), details(model).watching());
 
         model.update(Command.MOVE_UP);
@@ -140,7 +186,7 @@ class RepositoryDetailsTest {
         AppModel model = read(Subscription.UNSUBSCRIBED);
         Effect.LoadWatch load = assertInstanceOf(Effect.LoadWatch.class, model.update(Command.WATCH));
         model.update(Command.CLOSE_OVERLAY);
-        model.onWatching(load.requestId(), Subscription.IGNORED);
+        model.onWatching(load.requestId(), Optional.of(Subscription.IGNORED));
         assertEquals(
                 RepoInfo.Watching.of(Subscription.UNSUBSCRIBED), details(model).watching());
     }

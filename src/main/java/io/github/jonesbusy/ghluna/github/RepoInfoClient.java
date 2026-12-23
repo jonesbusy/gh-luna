@@ -371,26 +371,25 @@ public class RepoInfoClient {
     }
 
     /**
-     * Blocking. How the user watches {@code repo}, as GraphQL's {@code viewerSubscription} says: a custom watch
-     * (releases only, say) is reported as one of the three states, since the API has no other.
+     * Blocking. How the user watches {@code repo}, as GraphQL's {@code viewerSubscription} says. Empty when GitHub
+     * answers null, which its schema allows: the state is then unknown, and never guessed.
      */
-    public Subscription watching(RepoRef repo) throws IOException {
-        JsonNode repository = watchState(repo);
-        return Subscription.of(repository.path("viewerSubscription").asText(""))
-                .orElseThrow(() -> new IOException("GitHub did not say whether you watch " + repo.fullName()));
+    public Optional<Subscription> watching(RepoRef repo) throws IOException {
+        return Subscription.of(watchState(repo).path("viewerSubscription").asText(""));
     }
 
     /**
      * The facts the overview reads after the repository's: the licence GitHub recognises, by its name, how the user
      * watches it, and its stars.
      */
-    public record LicenceAndWatch(Optional<String> licence, Subscription watching, Optional<RepoInfo.Stars> stars) {
+    public record LicenceAndWatch(
+            Optional<String> licence, Optional<Subscription> watching, Optional<RepoInfo.Stars> stars) {
 
         public LicenceAndWatch {
             stars = stars == null ? Optional.empty() : stars;
         }
 
-        public LicenceAndWatch(Optional<String> licence, Subscription watching) {
+        public LicenceAndWatch(Optional<String> licence, Optional<Subscription> watching) {
             this(licence, watching, Optional.empty());
         }
     }
@@ -413,9 +412,9 @@ public class RepoInfoClient {
         if (repository.isMissingNode() || repository.isNull()) {
             throw new IOException("GitHub cannot find " + repo.fullName());
         }
-        Subscription watching = Subscription.of(
-                        repository.path("viewerSubscription").asText(""))
-                .orElseThrow(() -> new IOException("GitHub did not say whether you watch " + repo.fullName()));
+        // A null watch state is no reason to lose the stars and the licence read with it
+        Optional<Subscription> watching =
+                Subscription.of(repository.path("viewerSubscription").asText(""));
         String licence = repository.path("licenseInfo").path("name").asText("");
         Optional<RepoInfo.Stars> stars = repository.path("stargazerCount").isNumber()
                 ? Optional.of(new RepoInfo.Stars(

@@ -4,8 +4,9 @@ import java.util.Optional;
 
 /**
  * Whether the user receives notifications from a repository, an issue or a pull request: GraphQL's {@code
- * SubscriptionState}, the only states its API can set. GitHub's custom watch (releases only, say) is not among them:
- * GitHub reports it as one of these, and only its own page changes it.
+ * SubscriptionState}, the only states its API can set. GitHub's custom watch (releases only, say) is not among them, and
+ * only its own page changes it. GitHub's schema allows a null state in place of one of these, which may be a custom
+ * watch (not confirmed): that state is unknown, and gh-luna never reads it as one of these.
  */
 public enum Subscription {
     /** Notified of every conversation: "All Activity" on a repository, "Subscribed" on a thread. */

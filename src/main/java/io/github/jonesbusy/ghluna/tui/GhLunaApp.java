@@ -1074,7 +1074,7 @@ public final class GhLunaApp extends ToolkitApp {
                         RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
                         post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
                     } catch (IOException | RuntimeException ignored) {
-                        post(() -> model.onRepoWatchUnknown(load.requestId()));
+                        post(() -> model.onRepoLicenceAndWatchFailed(load.requestId()));
                     }
                 });
             }
@@ -2602,7 +2602,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadWatch(AppModel.Effect.LoadWatch load) {
         try {
-            Subscription current = infos.watching(load.repo());
+            Optional<Subscription> current = infos.watching(load.repo());
             post(() -> model.onWatching(load.requestId(), current));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);

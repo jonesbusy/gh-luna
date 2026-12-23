@@ -168,7 +168,9 @@
   request's or an issue's is read beside its head (`PullClient.subscription`, `issueOrPullRequest { viewerSubscription
   viewerCanSubscribe }`, never a failure: unread, `W` is not offered) and changed with `PullClient.subscribe`. A
   repository's is read when the watch popup opens (`RepoInfoClient.watching`) and changed with
-  `RepoInfoClient.watch`. Each write reads the state again first and reports one already set.
+  `RepoInfoClient.watch`. Each write reads the state again first and reports one already set. GitHub's schema allows a
+  null `viewerSubscription`: it is read as no state (`Optional.empty()`), never as one of the three, and it must not fail
+  the licence and stars read that comes with it.
 - The inbox is in `NotificationsClient`: `GET /notifications` (one page of 50, unread only until the user asks for
   the read ones with `all=true`), and three writes on a thread, each after its confirmation: mark read (`PATCH
   /notifications/threads/{id}`), mark done (`DELETE /notifications/threads/{id}`) and unsubscribe (`DELETE

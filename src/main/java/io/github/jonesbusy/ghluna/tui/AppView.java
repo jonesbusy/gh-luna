@@ -1924,13 +1924,13 @@ public final class AppView {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
         List<Element> rows = new ArrayList<>();
-        if (watch.current().isEmpty() && watch.note().isEmpty()) {
+        if (!watch.read() && watch.note().isEmpty()) {
             rows.add(lineElement(padded(pending("Asking GitHub how you watch " + repo.fullName()))));
-        } else if (watch.current().isPresent()) {
+        } else if (watch.read()) {
             for (int index = 0; index < RepoPopup.Watch.CHOICES.size(); index++) {
                 Subscription choice = RepoPopup.Watch.CHOICES.get(index);
                 boolean selected = index == watch.cursor();
-                boolean current = watch.current().get() == choice;
+                boolean current = watch.current().filter(choice::equals).isPresent();
                 rows.add(lineElement(selectable(
                         List.of(
                                 marker(selected),
@@ -5443,7 +5443,7 @@ public final class AppView {
                     if (watch.running().isPresent()) {
                         yield List.of(new KeyMap.Hint("q", "quit"));
                     }
-                    yield watch.current().isPresent() ? KeyMap.WATCH_HINTS : KeyMap.WATCH_LOADING_HINTS;
+                    yield watch.read() ? KeyMap.WATCH_HINTS : KeyMap.WATCH_LOADING_HINTS;
                 }
                 case RepoPopup.RerunJob rerun -> {
                     if (rerun.proposed()) {

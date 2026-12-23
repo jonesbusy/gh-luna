@@ -6851,7 +6851,7 @@ public final class AppModel {
         long id = nextId();
         // The watch state may have changed on GitHub: the overview says it is asked rather than show the old one
         if (open.info().orElse(null) instanceof RepoInfo.Details details) {
-            open = open.withInfo(details.withWatching(RepoInfo.Watching.ASKING));
+            open = open.withInfo(details.withWatching(RepoInfo.Watching.ASKING).withStarsAsking());
         }
         setOpen(rereadingLists(
                 open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class)))));
@@ -9965,10 +9965,11 @@ public final class AppModel {
             case HOME -> setRepoPopup(Optional.of(watch.moved(-FAR)));
             case END -> setRepoPopup(Optional.of(watch.moved(FAR)));
             case OPEN -> {
-                if (watch.current().isEmpty()) {
+                if (!watch.read()) {
                     yield Effect.NONE;
                 }
-                yield watch.current().get() == watch.chosen()
+                // With no state read, every state is a change: none is marked as the current one
+                yield watch.current().filter(watch.chosen()::equals).isPresent()
                         ? setRepoPopup(Optional.empty())
                         : setRepoPopup(Optional.of(watch.proposing(true)));
             }
@@ -10612,10 +10613,13 @@ public final class AppModel {
         setActions(change.apply(state.open().work().actions()));
     }
 
-    /** The watch popup's read: the overview's field takes the state too, as it is the newer one. */
-    public void onWatching(long requestId, Subscription current) {
+    /**
+     * The watch popup's read: the overview's field takes the state too, as it is the newer one. Empty when GitHub gave no
+     * state: the popup then offers every state with none marked.
+     */
+    public void onWatching(long requestId, Optional<Subscription> current) {
         if (watchPopup().filter(watch -> watch.requestId() == requestId).isPresent()) {
-            updateDetails(details -> details.withWatching(RepoInfo.Watching.of(current)));
+            updateDetails(details -> details.withWatching(RepoInfo.Watching.read(current)));
         }
         updateRepoPopup(requestId, RepoPopup.Watch.class, popup -> popup.withCurrent(current));
     }
@@ -11733,16 +11737,22 @@ public final class AppModel {
         if (isCurrent(requestId)) {
             updateDetails(details -> {
                 RepoInfo.Details known =
-                        details.withLicence(read.licence()).withWatching(RepoInfo.Watching.of(read.watching()));
-                return read.stars().map(known::withStars).orElse(known);
+                        details.withLicence(read.licence()).withWatching(RepoInfo.Watching.read(read.watching()));
+                return read.stars().map(known::withStars).orElse(known.withStarsRefused());
             });
         }
     }
 
-    /** GitHub could not say how the user watches the repository: the overview says so rather than asking forever. */
-    public void onRepoWatchUnknown(long requestId) {
+    /**
+     * The read failed: the overview says the watch state is unknown rather than asking forever, unless the watch popup
+     * already read it, and says the stars could not be read, which {@code *} reports.
+     */
+    public void onRepoLicenceAndWatchFailed(long requestId) {
         if (isCurrent(requestId)) {
-            updateDetails(details -> details.withWatching(RepoInfo.Watching.UNKNOWN));
+            updateDetails(details -> {
+                RepoInfo.Details failed = details.withStarsRefused();
+                return details.watching().answered() ? failed : failed.withWatching(RepoInfo.Watching.UNKNOWN);
+            });
         }
     }
 

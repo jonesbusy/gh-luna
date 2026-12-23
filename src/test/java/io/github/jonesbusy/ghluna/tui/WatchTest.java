@@ -55,7 +55,7 @@ class WatchTest {
     private static AppModel watching(Subscription current) {
         AppModel model = repository();
         Effect.LoadWatch load = assertInstanceOf(Effect.LoadWatch.class, model.update(Command.WATCH));
-        model.onWatching(load.requestId(), current);
+        model.onWatching(load.requestId(), Optional.of(current));
         return model;
     }
 
@@ -136,7 +136,7 @@ class WatchTest {
         assertEquals(PullFixtures.GH_LUNA, load.repo());
         assertTrue(frame(model).contains("Asking GitHub how you watch octocat/gh-luna"), frame(model));
 
-        model.onWatching(load.requestId(), Subscription.SUBSCRIBED);
+        model.onWatching(load.requestId(), Optional.of(Subscription.SUBSCRIBED));
         assertEquals(Subscription.SUBSCRIBED, popup(model).chosen(), "the cursor starts on the current state");
         String frame = frame(model);
         assertTrue(frame.contains("Watch octocat/gh-luna"), frame);
@@ -152,7 +152,7 @@ class WatchTest {
         Effect.LoadWatch first = assertInstanceOf(Effect.LoadWatch.class, model.update(Command.WATCH));
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.WATCH);
-        model.onWatching(first.requestId(), Subscription.IGNORED);
+        model.onWatching(first.requestId(), Optional.of(Subscription.IGNORED));
         assertTrue(popup(model).current().isEmpty());
     }
 
@@ -190,6 +190,21 @@ class WatchTest {
         assertEquals(Subscription.IGNORED, popup(model).chosen());
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().repoPopup().isEmpty());
+    }
+
+    @Test
+    void aWatchStateGitHubDidNotGiveOpensWithNoneMarkedAndCanStillBeChosen() {
+        AppModel model = repository();
+        Effect.LoadWatch load = assertInstanceOf(Effect.LoadWatch.class, model.update(Command.WATCH));
+        model.onWatching(load.requestId(), Optional.empty());
+        assertTrue(popup(model).read());
+        assertTrue(popup(model).current().isEmpty());
+        assertTrue(frame(model).contains("Participating and @mentions"), frame(model));
+        model.update(Command.MOVE_DOWN);
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(popup(model).proposed());
+        Effect.Watch watch = assertInstanceOf(Effect.Watch.class, model.update(Command.OPEN));
+        assertEquals(Subscription.SUBSCRIBED, watch.state());
     }
 
     @Test
