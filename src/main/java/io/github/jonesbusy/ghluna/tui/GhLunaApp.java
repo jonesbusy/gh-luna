@@ -2523,6 +2523,14 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Updated #" + run.number() + " with its base branch "
                         + update.method().words();
             }
+            case RELATE -> {
+                if (!(run.change().orElse(null) instanceof PullChange.Relate relate)) {
+                    throw new IllegalStateException("No issue chosen for #" + run.number());
+                }
+                Linked other = relate.other();
+                pulls.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
+                yield RelationText.done(run.number(), relate);
+            }
             case DELETE_BRANCH -> {
                 HeadBranch.Present deleted = pulls.deleteHeadBranch(run.repo(), run.number(), run.headSha());
                 yield "Deleted the branch " + deleted.name()

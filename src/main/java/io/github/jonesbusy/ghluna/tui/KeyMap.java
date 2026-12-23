@@ -821,7 +821,7 @@ public final class KeyMap {
     public static final Hint COPY_LINK_HINT = new Hint("O", "copy");
 
     /** The linked items popup: Enter opens one here, o on GitHub. */
-    /** The relationships popup of an issue: a adds one, Delete proposes removing the one under the cursor. */
+    /** The relationships popup of an issue, or of a pull request the issues it closes: a adds one, Delete proposes removing the one under the cursor. */
     public static final List<Hint> RELATIONS_HINTS = List.of(
             new Hint("a", "add"),
             new Hint("del", "remove"),
@@ -837,6 +837,10 @@ public final class KeyMap {
             new Hint("↑↓", "choose"),
             new Hint("enter", "add"),
             new Hint("esc", "back"));
+
+    /** The add form on a pull request: the one relation is the issue it closes, so Tab picks nothing. */
+    public static final List<Hint> CLOSING_ADD_HINTS = List.of(
+            new Hint("type", "issue"), new Hint("↑↓", "choose"), new Hint("enter", "add"), new Hint("esc", "back"));
 
     public static final List<Hint> LINKS_HINTS = List.of(
             new Hint("↑↓", "choose"),
@@ -1376,6 +1380,7 @@ public final class KeyMap {
             hints.add(new Hint("e", "title"));
             hints.add(new Hint("l", "labels"));
             hints.add(new Hint("I", "assignees"));
+            hints.add(new Hint("K", "closes"));
         }
         if (copilot) {
             hints.add(new Hint("g", "copilot"));

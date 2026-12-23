@@ -17,7 +17,10 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** K on an issue: its parent, sub-issues and dependencies, each removed with Delete, and new ones added with a. */
+/**
+ * K on an issue: its parent, sub-issues and dependencies, each removed with Delete, and new ones added with a. On a
+ * pull request, the issues it closes.
+ */
 class RelationsTest {
 
     private static final AppView VIEW = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
@@ -113,11 +116,81 @@ class RelationsTest {
                 screen(model).note().orElseThrow().text());
     }
 
+    private static PullScreen pull(AppModel model) {
+        return model.state().open().work().pull().orElseThrow();
+    }
+
     @Test
-    void kDoesNothingOnAPullRequest() {
-        AppModel model = PullFixtures.linkedPull(List.of());
+    void kOnAPullRequestListsTheIssuesItClosesButNotTheMentions() {
+        Linked closes = PullFixtures.linked(WorkItem.Kind.ISSUE, 7, "Crash on start", WorkItem.State.OPEN);
+        Linked mentioned = relation(9, "Some talk", Linked.Relation.MENTIONED_IN);
+        AppModel model = PullFixtures.linkedPull(List.of(closes, mentioned));
         assertEquals(Effect.NONE, model.update(Command.RELATIONS));
-        assertTrue(model.state().detailPopup().isEmpty());
+        assertEquals(List.of(closes), PullPopup.Relations.rows(pull(model).linked()));
+        String frame = frame(model);
+        assertTrue(frame.contains("Issues #42 closes"), frame);
+        assertTrue(frame.contains("closes"), frame);
+        assertTrue(frame.contains("#7"), frame);
+        assertFalse(frame.contains("#9"), frame);
+    }
+
+    @Test
+    void aOnAPullRequestLinksAnIssueItCloses() {
+        AppModel model = PullFixtures.linkedPull(List.of());
+        model.update(Command.RELATIONS);
+        assertTrue(frame(model).contains("Closes no issue yet"), frame(model));
+        model.update(Command.APPROVE);
+        PullPopup.Relations.Add add = popup(model).add().orElseThrow();
+        assertEquals(Linked.Relation.CLOSES, add.relation());
+        model.update(Command.NEXT_TAB);
+        assertEquals(
+                Linked.Relation.CLOSES,
+                popup(model).add().orElseThrow().relation(),
+                "Tab picks nothing on a pull request");
+        assertEquals(KeyMap.CLOSING_ADD_HINTS, AppView.hintsFor(model.state()));
+
+        type(model, "12");
+        model.update(Command.OPEN);
+        assertEquals(Optional.of(PullOperation.RELATE), pull(model).proposed());
+        assertTrue(frame(model).contains("Link #12 to #42? Merging #42 closes it."), frame(model));
+
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.RELATE, run.operation());
+        PullChange.Relate change =
+                assertInstanceOf(PullChange.Relate.class, run.change().orElseThrow());
+        assertTrue(change.add());
+        assertEquals(Linked.Relation.CLOSES, change.other().relation());
+        assertEquals(12, change.other().number());
+
+        Effect after = model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.RELATE, 42, true, "Linked #12 to #42"));
+        Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, after);
+        assertEquals(Set.of(PullScreen.Part.LINKED), load.parts());
+        assertEquals(Optional.empty(), popup(model).change());
+        assertTrue(popup(model).add().isEmpty(), "back on the list, which shows the issue once read again");
+    }
+
+    @Test
+    void deleteOnAPullRequestProposesUnlinkingTheIssue() {
+        Linked closes = PullFixtures.linked(WorkItem.Kind.ISSUE, 7, "Crash on start", WorkItem.State.OPEN);
+        AppModel model = PullFixtures.linkedPull(List.of(closes));
+        model.update(Command.RELATIONS);
+        model.update(Command.DELETE);
+        assertTrue(frame(model).contains("Unlink #7 from #42?"), frame(model));
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        PullChange.Relate change =
+                assertInstanceOf(PullChange.Relate.class, run.change().orElseThrow());
+        assertFalse(change.add());
+        assertEquals(closes, change.other());
+
+        model.onPullActionDone(new PullActionResult(
+                run.requestId(),
+                PullOperation.RELATE,
+                42,
+                false,
+                "#7 is linked by a keyword in the description of #42: edit the description to unlink it"));
+        assertEquals(Optional.empty(), popup(model).change(), "a refusal leaves the list without the change");
+        assertTrue(pull(model).proposed().isEmpty());
     }
 
     @Test

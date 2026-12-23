@@ -150,9 +150,6 @@ public final class PullPlan {
         if (operation == PullOperation.CLOSE_NOT_PLANNED) {
             return Optional.of("A pull request closes without a reason: not planned is for issues");
         }
-        if (operation == PullOperation.RELATE) {
-            return Optional.of("Only an issue has a parent, sub-issues and dependencies");
-        }
         if (operation.pins()) {
             return Optional.of("Only an issue can be pinned");
         }
@@ -486,7 +483,7 @@ public final class PullPlan {
             case COPILOT_REVIEW -> "Ask Copilot to review #" + pull.number() + "? It uses Copilot credits.";
             case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
             case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
-            case RELATE -> "Change a relationship of #" + pull.number() + "?";
+            case RELATE -> "Change the issues #" + pull.number() + " closes?";
             case PIN, UNPIN -> operation.label() + " #" + pull.number() + "?";
             case LOCK -> "Lock the conversation of #" + pull.number() + "?";
             case UNLOCK -> unlockQuestion(pull.number());

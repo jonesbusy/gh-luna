@@ -643,7 +643,7 @@ public record PullScreen(
             case PullPopup.Copilot copilot -> copilot.change();
             case PullPopup.Update update -> update.change();
             case PullPopup.Lock lock -> lock.change();
-            case PullPopup.Relations ignored -> Optional.<PullChange>empty();
+            case PullPopup.Relations relations -> relations.change();
         });
     }
 

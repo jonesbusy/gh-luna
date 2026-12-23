@@ -2814,6 +2814,58 @@ class PullClientTest {
     }
 
     @Test
+    void anIssueIsLinkedToAPullRequestByTheirNodeIds() throws IOException {
+        reply("GET", "/repos/octocat/other/issues/12", 200, "{\"id\":1200,\"node_id\":\"I_12\",\"number\":12}");
+        reply("GET", "/repos/octocat/gh-luna/pulls/42", 200, "{\"node_id\":\"PR_42\",\"number\":42}");
+        reply("POST", "/graphql", 200, "{\"data\":{\"addCloseIssueReferences\":{\"clientMutationId\":null}}}");
+        client(Optional.of(TOKEN)).relate(REPO, 42, Linked.Relation.CLOSES, OTHER, 12, true);
+        assertEquals("POST /graphql", requests.getLast());
+        assertTrue(lastBody.contains("addCloseIssueReferences"), lastBody);
+        assertTrue(lastBody.contains("\"issue\":\"I_12\""), lastBody);
+        assertTrue(lastBody.contains("\"pulls\":[\"PR_42\"]"), lastBody);
+    }
+
+    @Test
+    void anIssueLinkedByHandIsUnlinked() throws IOException {
+        reply("GET", "/repos/octocat/other/issues/12", 200, "{\"id\":1200,\"node_id\":\"I_12\",\"number\":12}");
+        reply("GET", "/repos/octocat/gh-luna/pulls/42", 200, "{\"node_id\":\"PR_42\",\"number\":42}");
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{"links":{"pageInfo":{"hasNextPage":false},"nodes":[
+                  {"number":12,"title":"Crash","state":"OPEN","url":"u","repository":{"nameWithOwner":"octocat/other"}}
+                ]}}},"removeCloseIssueReferences":{"clientMutationId":null}}}""");
+        client(Optional.of(TOKEN)).relate(REPO, 42, Linked.Relation.CLOSES, OTHER, 12, false);
+        assertEquals(2, requests.stream().filter("POST /graphql"::equals).count(), requests.toString());
+        assertTrue(lastBody.contains("removeCloseIssueReferences"), lastBody);
+        assertTrue(lastBody.contains("\"pulls\":[\"PR_42\"]"), lastBody);
+    }
+
+    @Test
+    void anIssueClosedByAKeywordIsNotUnlinkedAndSaysToEditTheDescription() {
+        reply("GET", "/repos/octocat/gh-luna/issues/12", 200, "{\"id\":1200,\"node_id\":\"I_12\",\"number\":12}");
+        reply("GET", "/repos/octocat/gh-luna/pulls/42", 200, "{\"node_id\":\"PR_42\",\"number\":42}");
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{"links":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}""");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).relate(REPO, 42, Linked.Relation.CLOSES, REPO, 12, false));
+        assertEquals(
+                "#12 is linked by a keyword in the description of #42: edit the description to unlink it",
+                failure.getMessage());
+        assertTrue(lastBody.contains("userLinkedOnly: true"), lastBody);
+        assertFalse(lastBody.contains("removeCloseIssueReferences"), lastBody);
+    }
+
+    @Test
+    void aPullRequestIsNotLinkedAsAnIssueItCloses() {
+        reply("GET", "/repos/octocat/gh-luna/issues/43", 200, "{\"id\":4300,\"number\":43,\"pull_request\":{}}");
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> client(Optional.of(TOKEN)).relate(REPO, 42, Linked.Relation.CLOSES, REPO, 43, true));
+        assertEquals("octocat/gh-luna#43 is a pull request, not an issue", failure.getMessage());
+        assertFalse(requests.contains("POST /graphql"), requests.toString());
+    }
+
+    @Test
     void aRefusedDependencySaysWhy() {
         replyWithTwoIssues();
         reply(

@@ -20,7 +20,8 @@ final class RelationText {
                 case BLOCKED_BY -> "Mark " + self + " as blocked by " + other + "?";
                 case BLOCKING -> "Mark " + self + " as blocking " + other + "?";
                 case DUPLICATE_OF -> "Close " + self + " as a duplicate of " + other + "?";
-                case CLOSES, CLOSED_BY, MENTIONED_IN, MENTIONS -> "Link " + other + " to " + self + "?";
+                case CLOSES -> "Link " + other + " to " + self + "? Merging " + self + " closes it.";
+                case CLOSED_BY, MENTIONED_IN, MENTIONS -> "Link " + other + " to " + self + "?";
             };
         }
         return switch (change.other().relation()) {
@@ -29,7 +30,8 @@ final class RelationText {
             case BLOCKED_BY -> "Mark " + self + " as no longer blocked by " + other + "?";
             case BLOCKING -> "Mark " + self + " as no longer blocking " + other + "?";
             case DUPLICATE_OF -> "Reopen " + self + " to take back the duplicate of " + other + "?";
-            case CLOSES, CLOSED_BY, MENTIONED_IN, MENTIONS -> "Unlink " + other + " from " + self + "?";
+            case CLOSES -> "Unlink " + other + " from " + self + "? Merging " + self + " no longer closes it.";
+            case CLOSED_BY, MENTIONED_IN, MENTIONS -> "Unlink " + other + " from " + self + "?";
         };
     }
 
