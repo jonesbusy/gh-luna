@@ -168,13 +168,22 @@
   request's or an issue's is read beside its head (`PullClient.subscription`, `issueOrPullRequest { viewerSubscription
   viewerCanSubscribe }`, never a failure: unread, `W` is not offered) and changed with `PullClient.subscribe`. A
   repository's is read when the watch popup opens (`RepoInfoClient.watching`) and changed with
-  `RepoInfoClient.watch`. Each write reads the state again first and reports one already set.
+  `RepoInfoClient.watch`. Each write reads the state again first and reports one already set. GitHub's schema allows a
+  null `viewerSubscription`: it is read as no state (`Optional.empty()`), never as one of the three, and it must not fail
+  the licence and stars read that comes with it.
 - The inbox is in `NotificationsClient`: `GET /notifications` (one page of 50, unread only until the user asks for
   the read ones with `all=true`), and three writes on a thread, each after its confirmation: mark read (`PATCH
   /notifications/threads/{id}`), mark done (`DELETE /notifications/threads/{id}`) and unsubscribe (`DELETE
   .../threads/{id}/subscription`). A thread id must be digits before it goes in a path. A 403 or 404 on the list is
   `InboxRefused`, which says that fine-grained tokens cannot read notifications. There is no "mark unread" and no undo
   of "done" in the API: do not fake one.
+- The commit activity is read only, in `ActivityClient`: the last year from `GET /repos/{repo}/stats/participation` (the
+  52 weekly totals of `all`, oldest first) and the whole history from `GET /repos/{repo}/stats/contributors` (one entry
+  per contributor, at most 100: `Activity.contributorsCut` says so), two separate calls. GitHub answers `202` with `{}`
+  while it computes them: the read is asked again after `ActivityClient.PAUSE`, up to `ActivityClient.TRIES`, then
+  `Read.NotReady`, which is neither an error nor an empty activity. A `204`, or an empty list, is an empty repository.
+  The wait blocks, so the caller runs it off the UI thread and cancels it by interrupting. `stats/contributors` leaves
+  out merge commits, so its totals can differ from the participation's: `Activity` says so.
 - The feed is read only, in `FeedClient`: `GET /users/{login}/received_events` (or, by `FeedSource`, the user's
   `/events`, `/repos/{repo}/events`, and `/users/{login}/events/orgs/{org}` falling back to `/orgs/{org}/events` on a
   403 or 404), 100 events a page, `FeedClient.PAGES`

@@ -137,6 +137,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | Key | Action |
 | --- | --- |
 | `w` | Actions tab: choose the workflow whose runs are listed (`o` opens it on GitHub); `Esc` on the tab shows every workflow again |
+| `/` | Workflow popup (`w`): filter the workflows by name or file, ignoring case. While typed, letters go to the filter; `Esc` clears it, then closes the popup |
 | `t` | Actions tab or workflow popup: run a workflow by hand. A form asks for the branch and the inputs, `Ctrl+S` proposes the run |
 | `a` | Actions tab: approve the run under the cursor when GitHub holds it for a maintainer (`action required`). Its pull request is read first, for the warning |
 | `←` `→` | In the jobs and steps of a run: hide or show the steps of the job under the cursor. In a job log: jump between steps |

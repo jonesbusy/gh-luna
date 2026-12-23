@@ -145,7 +145,9 @@ class ListStarsTest {
         model.onRepoLicenceAndWatch(
                 model.state().open().requestId(),
                 new RepoInfoClient.LicenceAndWatch(
-                        Optional.empty(), Subscription.UNSUBSCRIBED, Optional.of(new RepoInfo.Stars(10, true))));
+                        Optional.empty(),
+                        Optional.of(Subscription.UNSUBSCRIBED),
+                        Optional.of(new RepoInfo.Stars(10, true))));
         model.update(Command.STAR);
         Effect.Run run = assertInstanceOf(Effect.Run.class, model.update(Command.OPEN));
         long before = model.state().picker().requestId();

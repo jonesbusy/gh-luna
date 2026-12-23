@@ -5148,6 +5148,9 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.GitHubBranches branches) {
             return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
         }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Workflows workflows && workflows.typing()) {
+            return setRepoPopup(Optional.of(workflows.withFilter(workflows.filter() + text, true)));
+        }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
             // A tag name has no space: in a clone, space marks the tag under the cursor for a deletion
             return text.equals(" ") && tags.local()
@@ -6856,7 +6859,7 @@ public final class AppModel {
         long id = nextId();
         // The watch state may have changed on GitHub: the overview says it is asked rather than show the old one
         if (open.info().orElse(null) instanceof RepoInfo.Details details) {
-            open = open.withInfo(details.withWatching(RepoInfo.Watching.ASKING));
+            open = open.withInfo(details.withWatching(RepoInfo.Watching.ASKING).withStarsAsking());
         }
         setOpen(rereadingLists(
                 open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class)))));
@@ -9985,10 +9988,11 @@ public final class AppModel {
             case HOME -> setRepoPopup(Optional.of(watch.moved(-FAR)));
             case END -> setRepoPopup(Optional.of(watch.moved(FAR)));
             case OPEN -> {
-                if (watch.current().isEmpty()) {
+                if (!watch.read()) {
                     yield Effect.NONE;
                 }
-                yield watch.current().get() == watch.chosen()
+                // With no state read, every state is a change: none is marked as the current one
+                yield watch.current().filter(watch.chosen()::equals).isPresent()
                         ? setRepoPopup(Optional.empty())
                         : setRepoPopup(Optional.of(watch.proposing(true)));
             }
@@ -10020,7 +10024,12 @@ public final class AppModel {
                 new Effect.LoadArtifacts(id, state.open().repo(), run.get().id(), Duration.ZERO)));
     }
 
+    /**
+     * The workflow picker. {@code /} types a filter on the name or the file of a workflow; while it is typed the keys
+     * are text, and Enter shows the runs of the workflow under the cursor. Esc clears the filter, then closes.
+     */
     private Effect workflowsCommand(RepoPopup.Workflows workflows, Command command) {
+        String filter = workflows.filter();
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setRepoPopup(Optional.of(workflows.moved(-1)));
@@ -10029,8 +10038,20 @@ public final class AppModel {
             case PAGE_DOWN -> setRepoPopup(Optional.of(workflows.moved(DEFAULT_PAGE_ROWS)));
             case HOME -> setRepoPopup(Optional.of(workflows.moved(-FAR)));
             case END -> setRepoPopup(Optional.of(workflows.moved(FAR)));
+            case START_FILTER ->
+                workflows.workflows().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(workflows.typing(true)));
+            case BACKSPACE ->
+                filter.isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(workflows.withFilter(withoutLast(filter), true)));
+            case CLOSE_OVERLAY -> {
+                if (workflows.typing() || !filter.isEmpty()) {
+                    yield setRepoPopup(Optional.of(workflows.withFilter("", false)));
+                }
+                yield setRepoPopup(Optional.empty());
+            }
             case OPEN -> {
-                if (workflows.workflows().isEmpty()) {
+                if (workflows.workflows().isEmpty() || workflows.noMatch()) {
                     yield Effect.NONE;
                 }
                 setRepoPopup(Optional.empty());
@@ -10049,7 +10070,6 @@ public final class AppModel {
                         .chosen()
                         .map(workflow -> openDispatch(workflow.id(), workflow.name()))
                         .orElse(Effect.NONE);
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
     }
@@ -10632,10 +10652,13 @@ public final class AppModel {
         setActions(change.apply(state.open().work().actions()));
     }
 
-    /** The watch popup's read: the overview's field takes the state too, as it is the newer one. */
-    public void onWatching(long requestId, Subscription current) {
+    /**
+     * The watch popup's read: the overview's field takes the state too, as it is the newer one. Empty when GitHub gave no
+     * state: the popup then offers every state with none marked.
+     */
+    public void onWatching(long requestId, Optional<Subscription> current) {
         if (watchPopup().filter(watch -> watch.requestId() == requestId).isPresent()) {
-            updateDetails(details -> details.withWatching(RepoInfo.Watching.of(current)));
+            updateDetails(details -> details.withWatching(RepoInfo.Watching.read(current)));
         }
         updateRepoPopup(requestId, RepoPopup.Watch.class, popup -> popup.withCurrent(current));
     }
@@ -11753,16 +11776,22 @@ public final class AppModel {
         if (isCurrent(requestId)) {
             updateDetails(details -> {
                 RepoInfo.Details known =
-                        details.withLicence(read.licence()).withWatching(RepoInfo.Watching.of(read.watching()));
-                return read.stars().map(known::withStars).orElse(known);
+                        details.withLicence(read.licence()).withWatching(RepoInfo.Watching.read(read.watching()));
+                return read.stars().map(known::withStars).orElse(known.withStarsRefused());
             });
         }
     }
 
-    /** GitHub could not say how the user watches the repository: the overview says so rather than asking forever. */
-    public void onRepoWatchUnknown(long requestId) {
+    /**
+     * The read failed: the overview says the watch state is unknown rather than asking forever, unless the watch popup
+     * already read it, and says the stars could not be read, which {@code *} reports.
+     */
+    public void onRepoLicenceAndWatchFailed(long requestId) {
         if (isCurrent(requestId)) {
-            updateDetails(details -> details.withWatching(RepoInfo.Watching.UNKNOWN));
+            updateDetails(details -> {
+                RepoInfo.Details failed = details.withStarsRefused();
+                return details.watching().answered() ? failed : failed.withWatching(RepoInfo.Watching.UNKNOWN);
+            });
         }
     }
 

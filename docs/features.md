@@ -153,7 +153,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   until GitHub answers again. `*` on the overview stars the repository, or unstars it when you starred it: the
   confirmation names it, `Enter` sends it, and the count follows without reading the repository again. In the
   list, `*` unstars the marked repositories of the `starred` scope (or the one under the cursor), up to 20 at once,
-  and stars them in any other scope; the list is then read again, so the unstarred ones leave it.
+  and stars them in any other scope; the list is then read again, so the unstarred ones leave it. When GitHub could not
+  read the stars, `*` says so: `r` reads them again.
 - **Find any repository:** `Enter` while typing the repository list's filter asks GitHub's repository search for the
   keyword, so a repository of any owner can be found by name, its forks included, and opened on its repository screens
   without cloning it (see [Repositories of any owner](configuration.md#repositories-of-any-owner)).
@@ -164,10 +165,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   *Participating and @mentions* (GitHub's default), *All Activity* and *Ignore*. It reads how you watch the repository
   each time it opens. Enter on another state proposes it, and a second Enter changes it; the popup stays with the new
   state marked. GitHub's custom watch (releases only, or issues, pull requests, discussions, security alerts) is not in
-  its API: GitHub reports it as one of the three states, and `o` opens the repository on GitHub, where its own menu
-  sets it. The overview's GitHub tile shows the state at its top right, in words (`watch All Activity`), without `W`:
-  it is read with the repository's facts and on each refresh, says `asking GitHub` meanwhile rather than the old
-  state, `unknown` when GitHub could not say, and follows a change made in the popup.
+  its API, and `o` opens the repository on GitHub, where its own menu sets it. When GitHub gives no state, the popup
+  marks none and still offers the three states. The overview's GitHub tile shows the state at its top right, in words
+  (`watch All Activity`), without `W`: it is read with the repository's facts and on each refresh, says `asking GitHub`
+  meanwhile rather than the old state, `unknown` when GitHub gave none (the stars and the licence still show, and `*`
+  still works), and follows a change made in the popup.
 - **Repository screens:** an overview (local clone, branch, fork), every open pull request, every open issue, the
   latest GitHub Actions runs and the latest releases. The overview's GitHub tile starts with the repository's
   description (`About`), wrapped to the tile and cut after three rows, and adds the licence GitHub recognises
@@ -835,7 +837,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 
 - **Actions tab (`4`):** the latest 30 workflow runs, newest first: outcome, workflow, title, branch and age, and the
   selected run in full underneath (event, actor, length, attempt). `w` lists every workflow of the repository (a
-  disabled one says why) to show the runs of one only; Esc shows every workflow again. Enter opens a run.
+  disabled one says why) to show the runs of one only. In that popup, `/` filters the workflows by name or file, ignoring
+  case, with no call to GitHub; Esc clears the filter, then closes the popup. Enter shows the runs of the workflow under the cursor.
 - **A run:** its outcome, length, attempt, event, actor, branch, commit and workflow file, then all its jobs, however
   many a matrix makes, the cursor on the first one that failed, and its artifacts. Enter on a job opens the jobs and
   their steps, `o` the run on GitHub, and `r` reads the run, its jobs and its artifacts again. The summary a job writes

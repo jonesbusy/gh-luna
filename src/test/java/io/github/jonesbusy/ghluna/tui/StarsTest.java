@@ -31,7 +31,9 @@ class StarsTest {
         model.onRepoLicenceAndWatch(
                 model.state().open().requestId(),
                 new RepoInfoClient.LicenceAndWatch(
-                        Optional.empty(), Subscription.UNSUBSCRIBED, Optional.of(new RepoInfo.Stars(count, starred))));
+                        Optional.empty(),
+                        Optional.of(Subscription.UNSUBSCRIBED),
+                        Optional.of(new RepoInfo.Stars(count, starred))));
         return model;
     }
 
@@ -132,7 +134,9 @@ class StarsTest {
         model.onRepoLicenceAndWatch(
                 id,
                 new RepoInfoClient.LicenceAndWatch(
-                        Optional.empty(), Subscription.UNSUBSCRIBED, Optional.of(new RepoInfo.Stars(50, false))));
+                        Optional.empty(),
+                        Optional.of(Subscription.UNSUBSCRIBED),
+                        Optional.of(new RepoInfo.Stars(50, false))));
         assertEquals(Optional.of(new RepoInfo.Stars(50, false)), details(model).stars());
     }
 
