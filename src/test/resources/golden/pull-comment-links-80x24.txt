@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ dave · 4h ago                                                            │ │
+│ │ Same crash as #7, reported upstream in tamboui/tamboui#659 (comment) and │ │
+│ │ fixed by tamboui/tamboui@a1b2c3d.                                        │ │
+│ │                                                                          │ │
+│ │ The log says https://github.com/octocat/gh-luna/issues/8.                │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · tab link · R reply · H manage · + react · esc close          │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  tab  link  enter  open  o  browser  esc  close  q  quit   ✓ 13:00

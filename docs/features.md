@@ -450,7 +450,12 @@ the background.
 - **References in the conversation:** GitHub's short references read as links, underlined in the accent, as GitHub
   shows them: `#12` and `GH-12` name an issue or a pull request of the repository, `owner/name#12` one of another
   repository, and `owner/name@sha` or `owner@sha` a commit. None is read inside inline code, a fenced block, an
-  address or the text of a link. A click on one, or on a link to an issue or a pull request, opens it in gh-luna, in
+  address or the text of a link. A bare or `<…>` address of GitHub reads as GitHub shortens it, and still opens
+  the address: an issue or a pull request as `#12` in the repository and `owner/name#12` elsewhere, a comment of its
+  conversation with ` (comment)`, a review with ` (review)`, a pull request's files with ` (files)`, and a commit as
+  `abc1234` in the repository and `owner/name@abc1234` elsewhere. A `[text](address)` link keeps its text, and an
+  address in code reads as written. The comment preview (`Ctrl+P`), release notes and Markdown files show them the
+  same way. A click on one, or on a link to an issue or a pull request, opens it in gh-luna, in
   place of the pull request or issue on screen, as `J` opens a linked item: one GraphQL read asks GitHub whether the
   number is an issue or a pull request, then its screen opens, and `Esc` comes back to the conversation. One of
   another repository opens with its repository, as the dashboard opens an item, and `Esc` brings back the repository
@@ -686,13 +691,22 @@ the background.
   comments are read again. Your own diff comments, listed in the conversation, are edited the same way. A comment cannot
   be blank (delete it with `H`), another person's comment is not offered, and the text of a review is edited on
   GitHub.
-- **Mentions and references:** in the comment composer and the description editor, `@` lists the conversation's
-  participants (the newest commenters first, the author last), then the users the repository lets be assigned; `#`
-  lists the repository's 100 most recently updated issues and pull requests, open or closed, with the open ones its
-  tabs have listed. The list narrows as you type: a login, a number or words of a title, the ones that start with
-  what you typed first. `↑` `↓` choose, `Enter` or `Tab` puts the choice in, and `Esc` closes the list and keeps your
-  text. You, bots and deleted accounts are not offered, nor the item you are writing on. Each list is read once per
-  editor (`GET /repos/{repo}/assignees`, and GitHub's search, `GET /search/issues`), the first time you type its sign.
+- **Mentions and references:** in every Markdown editor, as on GitHub: the comment composer, the description and
+  comment editors, the review's summary (`w`), a review comment on lines of the diff, and the description of a new
+  issue or a new pull request. A title, a commit message and a tag message complete nothing. `@` lists the
+  conversation's participants (the newest commenters first, the author last), then the users the repository lets be
+  assigned; `#` lists the repository's 100 most recently updated issues and pull requests, open or closed, with the
+  open ones its tabs have listed. The list narrows as you type: a login, a number or words of a title, the ones that
+  start with what you typed first. `↑` `↓` choose, `Enter` or `Tab` puts the choice in (before `Tab` switches a field
+  or a review's event), and `Esc` closes the list and keeps your text. You, bots and deleted accounts are not
+  offered, nor the item you are writing on. Each list is read once per editor (`GET /repos/{repo}/assignees`, and
+  GitHub's search, `GET /search/issues`), the first time you type its sign.
+- **Older references:** past those 100, what follows `#` is looked up on GitHub once you pause typing for 300 ms, so
+  an item updated long ago is still offered. A number none of the listed items has is read by its number
+  (`GET /repos/{repo}/issues/{number}`); words, two letters or more, search the titles (`GET /search/issues` with
+  `in:title`, 30 items). Only the last word typed before the pause is sent, each query once per editor, and what it
+  finds joins the list. GitHub allows 30 searches a minute: once it refuses one, the list keeps what it has, says
+  until when the limit is spent, and no word is searched again in that editor.
 - **Hide or delete:** `H` on a comment shows what GitHub lets you do with it: hide it as spam, abuse, off-topic,
   outdated, duplicate or resolved, unhide a hidden one, or delete it. A hidden comment shows why instead of its text,
   and Enter still reads it in full. A review's text is not hidden or deleted with `H`: do it on GitHub.
@@ -756,6 +770,10 @@ the background.
   the download link of the chosen file instead. gh-luna uses the system's clipboard command (`pbcopy`, `clip`, `clip.exe` under WSL, `wl-copy`, `xclip` or
   `xsel`). Without one, or over SSH, it asks the terminal to copy the link (OSC 52): most terminals do, some only once
   allowed in their settings, and inside tmux `set-clipboard on` or `allow-passthrough on` is needed.
+- **Paste from the clipboard:** `Ctrl+V` reads the system's clipboard where you type (`pbpaste`, PowerShell's
+  `Get-Clipboard` on Windows and under WSL, `wl-paste`, `xclip` or `xsel`), and the middle button pastes the primary
+  selection in an editor (`wl-paste --primary`, `xclip` or `xsel`). Over SSH there is nothing to read, and the status
+  line says to use the terminal's paste key. See [Copy and paste](keys.md#copy-and-paste).
 
 ## Bulk changes
 

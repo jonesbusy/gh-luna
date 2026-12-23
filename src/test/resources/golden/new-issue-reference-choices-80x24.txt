@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 0   Actions   Releases
+╭ ╭ New issue in octocat/gh-luna ────────────────────────────────────────────╮─╮
+│ │ Title                                                                    │ │
+│ │ Crash on an empty list                                                   │ │
+│ │ Description · line 1 of 1                                                │ │
+│ │ Follows #                                                                │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ───────────────────────────────────────────────────────────────────────  │ │
+│ │ #7  Crash on start · issue open                                          │ │
+│ │ #12  Empty list shows no hint · issue open                               │ │
+│ │ #31  Slow list on large repositories · issue open                        │ │
+│ │ ctrl+s done, then enter to create · tab title or text · esc back         │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  enter  pick  ↑↓  choose  ctrl+s  done  esc  close list              ⋯ loading
