@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
@@ -18,12 +19,14 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +37,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone, the commits of a branch or
@@ -2104,6 +2108,7 @@ public sealed interface RepoPopup {
      * @param create whether {@code chosen} is a new branch to create
      * @param marked the names of the branches marked with space, to delete together
      * @param deletion the ways to delete the marked branches, or the one under the cursor, once Delete asks for them
+     * @param pulls the pull requests GitHub has from the branches, read once git has listed them
      */
     record Branches(
             long requestId,
@@ -2115,12 +2120,82 @@ public sealed interface RepoPopup {
             Optional<String> chosen,
             boolean create,
             List<String> marked,
-            Optional<Deletion> deletion)
+            Optional<Deletion> deletion,
+            Pulls pulls)
             implements RepoPopup {
 
         public Branches {
             branches = branches.map(List::copyOf);
             marked = List.copyOf(marked);
+            pulls = pulls == null ? Pulls.NONE : pulls;
+        }
+
+        /** A picker with no pull request asked yet. */
+        public Branches(
+                long requestId,
+                Optional<List<GitBranch>> branches,
+                String current,
+                String filter,
+                int cursor,
+                Optional<String> failure,
+                Optional<String> chosen,
+                boolean create,
+                List<String> marked,
+                Optional<Deletion> deletion) {
+            this(requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, Pulls.NONE);
+        }
+
+        /**
+         * The pull requests GitHub has from the branches, by branch: a branch asked with none has no entry. A refresh
+         * keeps what was found until the new answer replaces it.
+         *
+         * @param requestId id of the read: an answer with another id is dropped
+         * @param asked the branches GitHub was asked about, answered or not
+         * @param found the latest pull request of each branch that has one
+         * @param reading whether an answer is awaited
+         * @param failure why GitHub could not say
+         */
+        public record Pulls(
+                long requestId,
+                Set<String> asked,
+                Map<String, BranchPull> found,
+                boolean reading,
+                Optional<String> failure) {
+
+            public static final Pulls NONE = new Pulls(0, Set.of(), Map.of(), false, Optional.empty());
+
+            public Pulls {
+                asked = Set.copyOf(asked);
+                found = Map.copyOf(found);
+            }
+
+            /** A read of {@code names} more, keeping what is known. */
+            Pulls requesting(long id, List<String> names) {
+                Set<String> next = new HashSet<>(asked);
+                next.addAll(names);
+                return new Pulls(id, next, found, true, Optional.empty());
+            }
+
+            Pulls answered(List<BranchPull> pulls, List<String> names) {
+                Map<String, BranchPull> next = new HashMap<>(found);
+                names.forEach(next::remove);
+                pulls.forEach(pull -> next.put(pull.branch(), pull));
+                return new Pulls(requestId, asked, next, false, Optional.empty());
+            }
+
+            Pulls failed(String message) {
+                return new Pulls(requestId, asked, found, false, Optional.of(message));
+            }
+
+            /** Whether GitHub answered about {@code branch}: a branch with no entry in {@code found} then has none. */
+            public boolean known(String branch) {
+                return asked.contains(branch) && !(reading && !found.containsKey(branch));
+            }
+        }
+
+        /** The latest pull request from the branch, once GitHub said. */
+        public Optional<BranchPull> pull(GitBranch branch) {
+            return Optional.ofNullable(pulls.found().get(branch.name()));
         }
 
         static Branches loading(long requestId, String current) {
@@ -2134,19 +2209,27 @@ public sealed interface RepoPopup {
                     Optional.empty(),
                     false,
                     List.of(),
-                    Optional.empty());
+                    Optional.empty(),
+                    Pulls.NONE);
+        }
+
+        /** The picker read again after a deletion, keeping the pull requests found so far. */
+        static Branches reloading(long requestId, String current, Optional<Branches> before) {
+            Branches loading = loading(requestId, current);
+            return before.map(old -> loading.withPulls(old.pulls())).orElse(loading);
         }
 
         /**
          * The branches the filter keeps. A plain word is looked for in the name, ignoring case; {@code remote:<r>} keeps
          * the branches that remote has, {@code is:gone} those whose upstream the last fetch found deleted, {@code
-         * is:local} those the clone has here; a leading {@code -} excludes. {@code -remote:upstream} keeps the branches
-         * only here too: upstream does not have them.
+         * is:local} those the clone has here, {@code pr:merged}, {@code pr:open}, {@code pr:closed} and {@code pr:none}
+         * by the latest pull request from the branch; a leading {@code -} excludes. {@code -remote:upstream} keeps the
+         * branches only here too: upstream does not have them.
          */
         public List<GitBranch> shown() {
             FilterQuery query = FilterQuery.parse(filter);
             return branches.orElse(List.of()).stream()
-                    .filter(branch -> query.matches(branch, Branches::named, Branches::qualifies))
+                    .filter(branch -> query.matches(branch, Branches::named, this::qualifies))
                     .toList();
         }
 
@@ -2154,8 +2237,25 @@ public sealed interface RepoPopup {
             return FilterQuery.contains(branch.name(), term.text());
         }
 
-        private static Optional<Boolean> qualifies(GitBranch branch, FilterQuery.Term term) {
+        private Optional<Boolean> qualifies(GitBranch branch, FilterQuery.Term term) {
             return switch (term.key().orElseThrow()) {
+                case "pr" -> {
+                    Optional<WorkItem.State> state = pull(branch).map(BranchPull::state);
+                    yield switch (term.value()) {
+                        case "merged" ->
+                            Optional.of(
+                                    state.filter(WorkItem.State.MERGED::equals).isPresent());
+                        case "open" ->
+                            Optional.of(
+                                    state.filter(WorkItem.State.OPEN::equals).isPresent());
+                        case "closed" ->
+                            Optional.of(
+                                    state.filter(WorkItem.State.CLOSED::equals).isPresent());
+                        // A branch GitHub has not answered about yet is not taken for one without a pull request
+                        case "none" -> Optional.of(state.isEmpty() && pulls.known(branch.name()));
+                        default -> Optional.empty();
+                    };
+                }
                 case "remote" -> Optional.of(branch.remotes().stream().anyMatch(term.value()::equalsIgnoreCase));
                 case "is" ->
                     switch (term.value()) {
@@ -2176,13 +2276,19 @@ public sealed interface RepoPopup {
 
         /** The qualifiers the filter knows, for its suggestions and Tab: one {@code remote:} per remote the list names. */
         public List<String> qualifiers() {
-            List<String> qualifiers = new ArrayList<>(List.of("is:gone", "is:local"));
-            branches.orElse(List.of()).stream()
+            List<String> qualifiers =
+                    new ArrayList<>(List.of("is:gone", "is:local", "pr:merged", "pr:open", "pr:closed", "pr:none"));
+            remotes().forEach(remote -> qualifiers.add("remote:" + remote));
+            return List.copyOf(qualifiers);
+        }
+
+        /** The remotes the branches name, sorted: a remote's place in it gives its colour. */
+        public List<String> remotes() {
+            return branches.orElse(List.of()).stream()
                     .flatMap(branch -> branch.remotes().stream())
                     .distinct()
                     .sorted()
-                    .forEach(remote -> qualifiers.add("remote:" + remote));
-            return List.copyOf(qualifiers);
+                    .toList();
         }
 
         /**
@@ -2246,7 +2352,27 @@ public sealed interface RepoPopup {
                 List<String> marked,
                 Optional<Deletion> deletion) {
             return new Branches(
-                    requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion);
+                    requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, pulls);
+        }
+
+        Branches withPulls(Pulls value) {
+            return new Branches(
+                    requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, value);
+        }
+
+        /**
+         * The branches to ask GitHub about: those not asked yet, the local ones first, at most {@link
+         * PullClient#BRANCH_PULLS_LIMIT}. The default branch is no pull request's head.
+         */
+        List<String> pullsToAsk(String defaultBranch) {
+            List<GitBranch> all = branches.orElse(List.of());
+            return Stream.concat(
+                            all.stream().filter(GitBranch::local), all.stream().filter(branch -> !branch.local()))
+                    .map(GitBranch::name)
+                    .filter(name ->
+                            !name.equals(defaultBranch) && !pulls.asked().contains(name))
+                    .limit(PullClient.BRANCH_PULLS_LIMIT)
+                    .toList();
         }
 
         /** A new list keeps the marks of the branches still in it. */

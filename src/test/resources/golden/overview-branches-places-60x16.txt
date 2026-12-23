@@ -1,16 +1,16 @@
  ◆ oc...    Overview   Pulls   Issues   Actions   Releases
 ╭ Local clone ─────────────────────────────────────────────╮
-│ Path      /work/gh-luna                                  │
-│ Branch    main, up to date with origin/main              │
 │ ╭ Switch, create or delete a branch ───────────────────╮ │
-╰─│ branch  ▏  is: remote:                               │─╯
-╭ │› feature/login   local · origin ! gone               │─╮
-│ │  local-only      local                               │ │
-│ │  main            current · origin · upstream         │ │
+│ │ branch  ▏  is: pr: remote:                           │ │
+│ │› feature/login   local · origin ! gone               │ │
+╰─│  local-only      local                               │─╯
+╭ │  main            current · origin · upstream         │─╮
 │ │  renovate/maven  origin                              │ │
-╰─│ enter switch · space mark · del delete · esc close   │─╯
-╭ ╰──────────────────────────────────────────────────────╯─╮
-│ ▶ src/                                                   │
+│ │ ───────────────────────────────────────────────────  │ │
+│ │⋯ Asking GitHub for the pull requests                 │ │
+╰─│                                                      │─╯
+╭ │ enter switch · space mark · del delete · esc close   │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
 ╰──────────────────────────────────────────────────────────╯
  main is up to date with origin/main
   enter  switch  space  mark  del  delete  esc  close      ✓

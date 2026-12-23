@@ -719,7 +719,7 @@ public class Git {
                 repository,
                 List.of(
                         "for-each-ref",
-                        "--format=%(refname)%09%(upstream:track,nobracket)%09%(worktreepath)",
+                        "--format=%(refname)%09%(upstream:track,nobracket)%09%(worktreepath)%09%(objectname)",
                         "refs/heads",
                         "refs/remotes"));
         String here = lastLine(run(repository, List.of("rev-parse", "--show-toplevel")), "");
@@ -728,14 +728,16 @@ public class Git {
 
     /**
      * Reads lines of a ref name, a tab, the local branch's tracking state ("gone" once its upstream is deleted), a tab,
-     * then the folder of the worktree that has it checked out. {@code here} is this clone's own folder, whose branch
-     * is the checked-out one and not another worktree's.
+     * then the folder of the worktree that has it checked out, a tab and the commit the ref points to. {@code here} is
+     * this clone's own folder, whose branch is the checked-out one and not another worktree's.
      */
     static List<GitBranch> parseBranches(List<String> lines, String here) {
         Map<String, Boolean> local = new HashMap<>();
         Map<String, Boolean> gone = new HashMap<>();
         Map<String, String> worktrees = new HashMap<>();
         Map<String, List<String>> remotes = new HashMap<>();
+        Map<String, String> tips = new HashMap<>();
+        Map<String, String> remoteTips = new HashMap<>();
         for (String line : lines) {
             if (line.isBlank()) {
                 continue;
@@ -744,11 +746,15 @@ public class Git {
             String ref = fields[0].strip();
             String track = fields.length > 1 ? fields[1].strip() : "";
             String worktree = fields.length > 2 ? fields[2].strip() : "";
+            String tip = fields.length > 3 ? fields[3].strip() : "";
             if (ref.startsWith("refs/heads/")) {
                 String name = ref.substring("refs/heads/".length());
                 if (offered(name)) {
                     local.put(name, true);
                     gone.put(name, track.equals("gone"));
+                    if (!tip.isEmpty()) {
+                        tips.put(name, tip);
+                    }
                     if (!worktree.isEmpty() && !samePath(worktree, here)) {
                         worktrees.put(name, worktree);
                     }
@@ -759,6 +765,10 @@ public class Git {
                 String name = slash < 0 ? "" : rest.substring(slash + 1);
                 if (offered(name)) {
                     remotes.computeIfAbsent(name, ignored -> new ArrayList<>()).add(rest.substring(0, slash));
+                    // Refs come sorted: a branch only on remotes reads the tip of the first remote that has it
+                    if (!tip.isEmpty()) {
+                        remoteTips.putIfAbsent(name, tip);
+                    }
                 }
             }
         }
@@ -774,7 +784,8 @@ public class Git {
                                 .sorted()
                                 .toList(),
                         gone.getOrDefault(name, false),
-                        Optional.ofNullable(worktrees.get(name))))
+                        Optional.ofNullable(worktrees.get(name)),
+                        Optional.ofNullable(tips.getOrDefault(name, remoteTips.get(name)))))
                 .toList();
     }
 

@@ -34,6 +34,7 @@ import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -265,7 +266,8 @@ public final class AppView {
             return stack(
                     screen,
                     switch (state.repoPopup().get()) {
-                        case RepoPopup.Branches branches -> branchDialog(branches, width, height);
+                        case RepoPopup.Branches branches ->
+                            branchDialog(branches, state.open().repo(), width, height, now);
                         case RepoPopup.File file ->
                             fileDialog(file, state.open().links(file.path(), file.commit()), width, height, now);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
@@ -7012,22 +7014,119 @@ public final class AppView {
     }
 
     /** Where a branch lives, after its name in the picker: here, on remotes, and gone once its upstream is deleted. */
-    private List<Span> branchPlaces(GitBranch branch, boolean current) {
-        List<Span> spans = new ArrayList<>();
-        List<String> places = new ArrayList<>();
+    private List<Span> branchPlaces(GitBranch branch, boolean current, List<String> remotes) {
+        List<Span> places = new ArrayList<>();
         if (current) {
-            places.add("current");
+            places.add(Span.styled("current", Style.EMPTY.fg(theme.accent()).bold()));
         } else if (branch.worktree().isPresent()) {
-            places.add("worktree");
+            places.add(Span.styled("worktree", Style.EMPTY.fg(theme.worktreeBranch())));
         } else if (branch.local()) {
-            places.add("local");
+            places.add(Span.styled("local", Style.EMPTY.fg(theme.localBranch())));
         }
-        places.addAll(branch.remotes());
-        spans.add(Span.styled(" " + String.join(" · ", places), theme.label()));
+        branch.remotes()
+                .forEach(remote ->
+                        places.add(Span.styled(remote, Style.EMPTY.fg(theme.remote(remotes.indexOf(remote))))));
+        List<Span> spans = new ArrayList<>();
+        for (int index = 0; index < places.size(); index++) {
+            spans.add(Span.styled(index == 0 ? " " : " · ", theme.label()));
+            spans.add(places.get(index));
+        }
         if (branch.gone()) {
             spans.add(Span.styled(" ! gone", Style.EMPTY.fg(theme.warning())));
         }
         return spans;
+    }
+
+    /**
+     * Columns of text in the branch picker: 60 up to 80 columns, then three quarters of the screen, up to 120, so a
+     * wide screen shows long names, the pull requests and every remote on one row.
+     */
+    static int branchPickerWidth(int width) {
+        return Math.max(1, Math.min(width - 8, Math.max(60, Math.min(120, width * 3 / 4))));
+    }
+
+    /** A branch's pull request in its column: {@code #12 ◆ merged}, padded so the places after it line up. */
+    private List<Span> branchPull(RepoPopup.Branches branches, GitBranch branch, int pullWidth) {
+        Optional<BranchPull> pull = branches.pull(branch);
+        if (pull.isEmpty()) {
+            return List.of(Span.raw(" ".repeat(pullWidth)));
+        }
+        String label = pullLabel(pull.get());
+        return List.of(
+                Span.raw(" "),
+                Span.styled(label, pullStyle(pull.get().state())),
+                Span.raw(" ".repeat(Math.max(0, pullWidth - 1 - CharWidth.of(label)))));
+    }
+
+    /** A pull request's number and state, with a symbol so it reads without colour. */
+    private static String pullLabel(BranchPull pull) {
+        return "#" + pull.number() + " "
+                + switch (pull.state()) {
+                    case MERGED -> "◆ merged";
+                    case OPEN -> "● open";
+                    case CLOSED -> "✗ closed";
+                };
+    }
+
+    private Style pullStyle(WorkItem.State state) {
+        return switch (state) {
+            case MERGED -> Style.EMPTY.fg(theme.merged());
+            case OPEN -> Style.EMPTY.fg(theme.success());
+            case CLOSED -> theme.label();
+        };
+    }
+
+    /**
+     * Three rows on the branch under the cursor, under a rule: its latest pull request, where it went and when, and whether the branch
+     * moved since; or why there is nothing to say.
+     */
+    private List<Line> branchAbout(RepoPopup.Branches branches, RepoRef repo, int inner, Instant now) {
+        RepoPopup.Branches.Pulls pulls = branches.pulls();
+        Optional<GitBranch> selected = branches.selected();
+        Optional<BranchPull> pull = selected.flatMap(branches::pull);
+        Line rule = line(" " + "─".repeat(Math.max(0, inner - 1)), Style.EMPTY.fg(theme.border()));
+        if (pull.isEmpty()) {
+            Line said;
+            if (selected.isEmpty()) {
+                said = line("", theme.label());
+            } else if (pulls.failure().isPresent()) {
+                said = line(
+                        fit(" Cannot read the pull requests: " + pulls.failure().get(), inner),
+                        Style.EMPTY.fg(theme.warning()));
+            } else if (!pulls.known(selected.get().name())) {
+                said = pulls.reading() ? pending("Asking GitHub for the pull requests") : line("", theme.label());
+            } else {
+                said = line(" No pull request from this branch.", theme.label());
+            }
+            return List.of(rule, said, line("", theme.label()));
+        }
+        BranchPull found = pull.get();
+        String number = "#" + found.number() + " ";
+        Line title = Line.from(
+                Span.styled(" " + number, pullStyle(found.state()).bold()),
+                Span.styled(fit(found.title(), Math.max(4, inner - 1 - CharWidth.of(number))), Style.EMPTY.bold()));
+        List<Span> facts = new ArrayList<>();
+        String when = ago(found.at(), now);
+        String where = found.repo().equals(repo) ? "" : " in " + found.repo().fullName();
+        facts.add(Span.styled(
+                " "
+                        + switch (found.state()) {
+                            case MERGED -> "merged into " + found.base() + where + " " + when;
+                            case CLOSED -> "closed unmerged" + where + " " + when;
+                            case OPEN -> "open into " + found.base() + where + ", opened " + when;
+                        },
+                theme.label()));
+        selected.flatMap(GitBranch::tip).ifPresent(tip -> {
+            if (found.state() == WorkItem.State.OPEN) {
+                return;
+            }
+            facts.add(Span.styled(" · ", theme.label()));
+            facts.add(
+                    found.sameHead(tip)
+                            ? Span.styled("✓ nothing new since", Style.EMPTY.fg(theme.success()))
+                            : Span.styled("! commits differ since", Style.EMPTY.fg(theme.warning())));
+        });
+        return List.of(rule, title, Line.from(facts));
     }
 
     /** The ways to delete one or more branches, each with the commits it would lose once git has counted them. */
@@ -7087,11 +7186,11 @@ public final class AppView {
     }
 
     /** The branch picker: the filter as typed, then the branches that match it, the current one marked. */
-    private Element branchDialog(RepoPopup.Branches branches, int width, int height) {
+    private Element branchDialog(RepoPopup.Branches branches, RepoRef repo, int width, int height, Instant now) {
         if (branches.deletion().isPresent()) {
             return deletionDialog(branches.deletion().get(), width, height);
         }
-        int inner = Math.min(readerTextWidth(width), 60);
+        int inner = branchPickerWidth(width);
         List<Element> rows = new ArrayList<>();
         List<Span> filter = new ArrayList<>(List.of(
                 Span.styled(" branch  ", theme.label()),
@@ -7105,7 +7204,9 @@ public final class AppView {
             }
         }
         rows.add(lineElement(Line.from(filter)));
-        int visible = Math.max(1, readerRows(height) - 1);
+        // Once GitHub is asked, three rows under the list tell the pull request of the branch under the cursor
+        boolean about = branches.pulls().requestId() != 0 && branches.rows() > 0;
+        int visible = Math.max(1, readerRows(height) - 1 - (about ? 3 : 0));
         branches.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
         if (branches.branches().isEmpty()) {
             if (branches.failure().isEmpty()) {
@@ -7123,7 +7224,13 @@ public final class AppView {
                     .max()
                     .orElse(0);
             boolean marks = !branches.marked().isEmpty();
-            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26 - (marks ? 2 : 0)));
+            int pullWidth = shown.stream()
+                    .flatMap(branch -> branches.pull(branch).stream())
+                    .mapToInt(pull -> CharWidth.of(pullLabel(pull)) + 1)
+                    .max()
+                    .orElse(0);
+            List<String> remotes = branches.remotes();
+            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26 - (marks ? 2 : 0) - pullWidth));
             for (int index = 0; index < shown.size(); index++) {
                 GitBranch branch = shown.get(index);
                 boolean current = branch.name().equals(branches.current());
@@ -7135,7 +7242,10 @@ public final class AppView {
                             Style.EMPTY.fg(theme.accent()).bold()));
                 }
                 spans.add(Span.raw(fit(branch.name(), nameWidth)));
-                spans.addAll(branchPlaces(branch, current));
+                if (pullWidth > 0) {
+                    spans.addAll(branchPull(branches, branch, pullWidth));
+                }
+                spans.addAll(branchPlaces(branch, current, remotes));
                 lines.add(selectable(spans, index == cursor, inner));
             }
             branches.newName()
@@ -7147,6 +7257,9 @@ public final class AppView {
                             branches.onNew(),
                             inner)));
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            if (about) {
+                branchAbout(branches, repo, inner, now).forEach(row -> rows.add(lineElement(row)));
+            }
         }
         rows.add(lineElement(line(
                 branches.onNew()
@@ -7159,7 +7272,7 @@ public final class AppView {
         return dialog(" Switch, create or delete a branch ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
-                .width(Math.min(readerWidth(width), inner + 4))
+                .width(Math.min(width - 4, inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
 

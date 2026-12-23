@@ -101,6 +101,29 @@ public record Theme(Depth depth, Palette palette) {
         return pick(palette.reference(), Color.CYAN);
     }
 
+    /** A branch the clone has here, in the branch picker. */
+    public Color localBranch() {
+        return success();
+    }
+
+    /** A branch another worktree has checked out, which git keeps from deletion. */
+    public Color worktreeBranch() {
+        return number();
+    }
+
+    /**
+     * The remote at {@code index} among a clone's remotes sorted by name: each remote keeps one colour in every row, so
+     * origin and upstream tell apart at a glance. The name is always written too, so no colour reads the same.
+     */
+    public Color remote(int index) {
+        return switch (Math.floorMod(index, 4)) {
+            case 0 -> reference();
+            case 1 -> restricted();
+            case 2 -> type();
+            default -> keyword();
+        };
+    }
+
     /** What only some can see: a private repository. */
     public Color restricted() {
         return pick(palette.restricted(), Color.MAGENTA);

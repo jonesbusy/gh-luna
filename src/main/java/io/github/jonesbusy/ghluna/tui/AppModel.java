@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Blame;
+import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -644,6 +645,20 @@ public final class AppModel {
         record LoadBranches(long requestId, Path checkout) implements Effect {}
 
         /**
+         * Reads the latest pull request from each of {@code branches} in {@code repos}, whose head one of {@code owners}
+         * holds, for the branch picker: reported through {@link #onBranchPulls}. Read-only.
+         */
+        record LoadBranchPulls(long requestId, List<RepoRef> repos, List<String> branches, Set<String> owners)
+                implements Effect {
+
+            public LoadBranchPulls {
+                repos = List.copyOf(repos);
+                branches = List.copyOf(branches);
+                owners = Set.copyOf(owners);
+            }
+        }
+
+        /**
          * Counts, for each way to delete a branch, the commits no other branch or tag has. Reported through {@link
          * #onLostCommits}. Read-only.
          */
@@ -816,6 +831,9 @@ public final class AppModel {
      * Whether V released the mouse, until V again or any other key. Kept here, since a new screen starts a new state.
      */
     private boolean mouseReleased;
+
+    /** The branch picker a deletion closed, until the picker comes back after it with the pull requests it found. */
+    private Optional<RepoPopup.Branches> deletedFrom = Optional.empty();
 
     /** Ids for repository loads and operations. Shared by all of them, so a result never matches a newer request. */
     private long sequence;
@@ -6718,6 +6736,8 @@ public final class AppModel {
         Optional<String> branch = chosenBranch(open);
         List<BranchDeletion> deletions =
                 chosenDeletion(open).map(RepoPopup.Branches.Choice::deletions).orElse(List.of());
+        // The picker closes while the branches go, and comes back after: what GitHub said of them waits meanwhile
+        deletedFrom = operation == RepoOperation.DELETE_BRANCH ? branchPicker() : Optional.empty();
         setOpen(open.withAction(id)
                 .withProposed(Optional.empty())
                 .withRunning(Optional.of(operation))
@@ -8000,8 +8020,62 @@ public final class AppModel {
                 : message.withBody(message.body().typed(text));
     }
 
-    public void onBranches(long requestId, List<GitBranch> branches) {
+    /** The branches git listed: then GitHub is asked for the pull requests from those it was not asked about yet. */
+    public Effect onBranches(long requestId, List<GitBranch> branches) {
         updateRepoPopup(requestId, RepoPopup.Branches.class, picker -> picker.withBranches(branches));
+        return branchPicker()
+                .filter(picker -> picker.requestId() == requestId)
+                .map(this::askBranchPulls)
+                .orElse(Effect.NONE);
+    }
+
+    private Optional<RepoPopup.Branches> branchPicker() {
+        return state.open() == null
+                ? Optional.empty()
+                : state.open()
+                        .work()
+                        .popup()
+                        .filter(RepoPopup.Branches.class::isInstance)
+                        .map(RepoPopup.Branches.class::cast);
+    }
+
+    /**
+     * Asks GitHub for the pull requests from the branches not asked about yet: in the repository and, for a fork, in
+     * its parent, from heads that the owners of the clone's GitHub remotes hold.
+     */
+    private Effect askBranchPulls(RepoPopup.Branches picker) {
+        OpenRepo open = state.open();
+        Optional<RepoInfo.Details> details =
+                open.info().filter(RepoInfo.Details.class::isInstance).map(RepoInfo.Details.class::cast);
+        List<String> names =
+                picker.pullsToAsk(details.map(RepoInfo.Details::defaultBranch).orElse(""));
+        if (names.isEmpty()) {
+            return Effect.NONE;
+        }
+        List<RepoRef> repos = new ArrayList<>(List.of(open.repo()));
+        details.filter(RepoInfo.Details::fork).flatMap(RepoInfo.Details::parent).ifPresent(repos::add);
+        Set<String> owners = new HashSet<>();
+        owners.add(open.repo().owner());
+        open.git().map(GitStatus::remotes).orElse(List.of()).stream()
+                .flatMap(remote -> GitHubRemotes.fromUrl(remote.url()).stream())
+                .forEach(repo -> owners.add(repo.owner()));
+        long id = nextId();
+        setRepoPopup(Optional.of(picker.withPulls(picker.pulls().requesting(id, names))));
+        return new Effect.LoadBranchPulls(id, repos, names, owners);
+    }
+
+    public void onBranchPulls(long requestId, List<String> asked, List<BranchPull> pulls) {
+        updateBranchPulls(requestId, read -> read.answered(pulls, asked));
+    }
+
+    public void onBranchPullsFailure(long requestId, String message) {
+        updateBranchPulls(requestId, read -> read.failed(message));
+    }
+
+    private void updateBranchPulls(long requestId, UnaryOperator<RepoPopup.Branches.Pulls> change) {
+        branchPicker()
+                .filter(picker -> picker.pulls().requestId() == requestId)
+                .ifPresent(picker -> setRepoPopup(Optional.of(picker.withPulls(change.apply(picker.pulls())))));
     }
 
     public void onLostCommits(long requestId, List<Integer> lost) {
@@ -10803,8 +10877,13 @@ public final class AppModel {
                 && state.open().path().isPresent()) {
             long id = nextId();
             String current = state.open().git().map(GitStatus::branch).orElse("");
+            // The pull requests found stay: a deletion changes none of them
+            Optional<RepoPopup.Branches> before = deletedFrom;
+            deletedFrom = Optional.empty();
             setOpen(state.open()
-                    .withWork(state.open().work().withPopup(Optional.of(RepoPopup.Branches.loading(id, current)))));
+                    .withWork(state.open()
+                            .work()
+                            .withPopup(Optional.of(RepoPopup.Branches.reloading(id, current, before)))));
             return new Effect.Batch(List.of(
                     reload, new Effect.LoadBranches(id, state.open().path().orElseThrow())));
         }

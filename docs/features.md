@@ -362,6 +362,18 @@ the background.
   `-` excludes (`Tab` completes them, `remote:` with each remote the branches name). Plain words still match the name,
   so `is:gone fix` gives the gone branches with `fix` in their name. In a fork, `-remote:upstream` lists every branch
   the upstream repository does not have, the ones only here included (`-remote:upstream is:local` gives those alone).
+  Each place has its colour: `local` green, `worktree` orange, and one colour per remote, the same in every row; the
+  popup widens with the screen, up to 120 columns of text.
+  Once git has listed the branches, one read-only GraphQL query per 40 branches asks GitHub for the latest pull
+  request from each (the local ones first, at most 400, never the default branch), in the repository and, in a fork,
+  its parent too. Only a pull request whose head belongs to the owner of one of the clone's GitHub remotes counts, so
+  someone else's `patch-1` is not taken for yours. A column then gives its number and state (`#343 ◆ merged`,
+  `#346 ● open`, `#12 ✗ closed`), and under the list, the branch under the cursor shows its title, where it went and
+  when, and, once merged or closed, whether the branch still points at the commit GitHub saw (`✓ nothing new since`)
+  or not (`! commits differ since`): a branch merged by squash or rebase reads `unmerged` to git, while GitHub knows it
+  is done. `pr:merged`, `pr:open`, `pr:closed` and `pr:none` filter by it, so `pr:merged remote:origin` lists the
+  remote branches whose work is in, ready to mark with `Ctrl+A` and delete. The pull requests found stay while the
+  picker reopens after a deletion, and only the branches not asked yet are asked.
   `space` marks branches, even across filters, `Ctrl+A` marks every branch the filter shows (or unmarks them when all
   are marked), and `Delete` lists the ways to
   delete the marked ones, or the one under the cursor: the local branches, their copies on one remote, or both. A

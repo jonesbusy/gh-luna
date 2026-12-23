@@ -27,6 +27,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1252,6 +1253,104 @@ public class PullClient {
                     .ifPresent(links::add);
         }
         return links;
+    }
+
+    /** Branches asked in one GraphQL query of {@link #branchPulls}: each is one aliased field. */
+    static final int BRANCH_PULLS_CHUNK = 40;
+
+    /** The most branches {@link #branchPulls} asks about, so a clone with thousands of remote branches stays cheap. */
+    public static final int BRANCH_PULLS_LIMIT = 400;
+
+    /**
+     * Blocking. The latest pull request from each branch, by its head branch's name, in any of {@code repos}: the
+     * repository and, for a fork, its parent. Only one whose head lives under one of {@code owners} counts, so another
+     * person's {@code patch-1} is not taken for the clone's; with no owner, any counts. A branch with none is left out.
+     * One GraphQL query per {@link #BRANCH_PULLS_CHUNK} branches and repository. Read-only.
+     */
+    public List<BranchPull> branchPulls(List<RepoRef> repos, List<String> branches, Set<String> owners)
+            throws IOException {
+        List<String> asked =
+                branches.stream().distinct().limit(BRANCH_PULLS_LIMIT).toList();
+        Set<String> allowed =
+                owners.stream().map(owner -> owner.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        Map<String, BranchPull> latest = new LinkedHashMap<>();
+        for (RepoRef repo : repos.stream().distinct().toList()) {
+            for (int from = 0; from < asked.size(); from += BRANCH_PULLS_CHUNK) {
+                List<String> chunk = asked.subList(from, Math.min(asked.size(), from + BRANCH_PULLS_CHUNK));
+                for (BranchPull pull : branchPullsOf(repo, chunk, allowed)) {
+                    latest.merge(pull.branch(), pull, (one, other) -> newer(one, other));
+                }
+            }
+        }
+        return List.copyOf(latest.values());
+    }
+
+    /** An open pull request comes before a closed one, then the more recent. */
+    private static BranchPull newer(BranchPull one, BranchPull other) {
+        if ((one.state() == WorkItem.State.OPEN) != (other.state() == WorkItem.State.OPEN)) {
+            return one.state() == WorkItem.State.OPEN ? one : other;
+        }
+        return other.at().isAfter(one.at()) ? other : one;
+    }
+
+    private List<BranchPull> branchPullsOf(RepoRef repo, List<String> branches, Set<String> owners) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!");
+        StringBuilder fields = new StringBuilder();
+        for (int index = 0; index < branches.size(); index++) {
+            variables.put("b" + index, branches.get(index));
+            parameters.append(", $b").append(index).append(": String!");
+            fields.append(" p")
+                    .append(index)
+                    .append(": pullRequests(headRefName: $b")
+                    .append(index)
+                    .append(", first: 5, orderBy: {field: CREATED_AT, direction: DESC}) { nodes {"
+                            + " number title state mergedAt closedAt createdAt baseRefName headRefOid"
+                            + " headRepositoryOwner { login } } }");
+        }
+        JsonNode repository = graphql(
+                        "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
+                        variables)
+                .path("data")
+                .path("repository");
+        List<BranchPull> found = new ArrayList<>();
+        for (int index = 0; index < branches.size(); index++) {
+            String branch = branches.get(index);
+            BranchPull best = null;
+            for (JsonNode node : repository.path("p" + index).path("nodes")) {
+                String owner = text(node.path("headRepositoryOwner"), "login");
+                if (!owners.isEmpty() && !owners.contains(owner.toLowerCase(Locale.ROOT))) {
+                    continue;
+                }
+                WorkItem.State state = switch (text(node, "state")) {
+                    case "MERGED" -> WorkItem.State.MERGED;
+                    case "CLOSED" -> WorkItem.State.CLOSED;
+                    default -> WorkItem.State.OPEN;
+                };
+                Instant at = switch (state) {
+                    case MERGED -> instant(node, "mergedAt");
+                    case CLOSED -> instant(node, "closedAt");
+                    case OPEN -> instant(node, "createdAt");
+                };
+                BranchPull pull = new BranchPull(
+                        branch,
+                        repo,
+                        node.path("number").asInt(),
+                        text(node, "title"),
+                        state,
+                        text(node, "baseRefName"),
+                        text(node, "headRefOid"),
+                        owner,
+                        at);
+                best = best == null ? pull : newer(best, pull);
+            }
+            if (best != null) {
+                found.add(best);
+            }
+        }
+        return found;
     }
 
     /** An issue or a pull request read with {@link #EITHER_FIELDS}, or empty when it is neither. */

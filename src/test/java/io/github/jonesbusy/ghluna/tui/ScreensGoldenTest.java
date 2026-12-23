@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.github.Association;
+import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -938,6 +939,66 @@ class ScreensGoldenTest {
                         new GitBranch("renovate/maven", false, List.of("origin"), false)));
         assertGolden("overview-branches-places-80x24.txt", model, 80, 24);
         assertGolden("overview-branches-places-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void branchPickerTellsEachBranchsPullRequest() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        Effect.LoadBranchPulls ask = (Effect.LoadBranchPulls) model.onBranches(
+                load.requestId(),
+                List.of(
+                        new GitBranch(
+                                "feat/branch-picker-cleanup",
+                                true,
+                                List.of("origin"),
+                                true,
+                                Optional.empty(),
+                                Optional.of("c84e9b1")),
+                        new GitBranch("feat/pull-closing-links", false, List.of("origin"), false),
+                        GitBranch.local("local-only"),
+                        new GitBranch("main", true, List.of("origin", "upstream"), false),
+                        new GitBranch("spike", true, List.of("origin"), false, Optional.of("/work/gh-luna-spike"))));
+        Instant now = TestClock.FIXED.instant();
+        model.onBranchPulls(
+                ask.requestId(),
+                ask.branches(),
+                List.of(
+                        new BranchPull(
+                                "feat/branch-picker-cleanup",
+                                PullFixtures.GH_LUNA,
+                                343,
+                                "Filter the branch picker by remote or gone and mark every branch shown",
+                                WorkItem.State.MERGED,
+                                "main",
+                                "c84e9b1",
+                                "octocat",
+                                now.minus(Duration.ofHours(3))),
+                        new BranchPull(
+                                "feat/pull-closing-links",
+                                PullFixtures.GH_LUNA,
+                                346,
+                                "Link a pull request to the issues it closes",
+                                WorkItem.State.OPEN,
+                                "main",
+                                "b192e8e",
+                                "octocat",
+                                now.minus(Duration.ofDays(1))),
+                        new BranchPull(
+                                "spike",
+                                PullFixtures.GH_LUNA,
+                                12,
+                                "Try another layout",
+                                WorkItem.State.CLOSED,
+                                "main",
+                                "0000000",
+                                "octocat",
+                                now.minus(Duration.ofDays(40)))));
+        assertGolden("overview-branches-pulls-80x24.txt", model, 80, 24);
+        assertGolden("overview-branches-pulls-140x30.txt", model, 140, 30);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("overview-branches-pulls-none-80x24.txt", model, 80, 24);
     }
 
     @Test

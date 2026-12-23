@@ -1513,6 +1513,57 @@ class PullClientTest {
     }
 
     @Test
+    void branchPullsKeepTheLatestFromTheClonesOwnersAcrossTheForkAndItsParent() throws IOException {
+        RepoRef parent = new RepoRef("acme", "gh-luna");
+        graphqlWhen.add(Map.entry(List.of("\"owner\":\"acme\""), """
+                {"data":{"repository":{
+                  "p0":{"nodes":[
+                    {"number":7,"title":"Done","state":"MERGED","mergedAt":"2026-12-01T10:00:00Z",
+                     "closedAt":"2026-12-01T10:00:00Z","createdAt":"2026-11-30T10:00:00Z","baseRefName":"main",
+                     "headRefOid":"aaa","headRepositoryOwner":{"login":"Octocat"}}]},
+                  "p1":{"nodes":[
+                    {"number":9,"title":"Someone else's","state":"OPEN","createdAt":"2026-12-02T10:00:00Z",
+                     "baseRefName":"main","headRefOid":"bbb","headRepositoryOwner":{"login":"stranger"}}]}}}}"""));
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{
+                  "p0":{"nodes":[
+                    {"number":3,"title":"First try","state":"CLOSED","closedAt":"2026-11-01T10:00:00Z",
+                     "createdAt":"2026-10-30T10:00:00Z","baseRefName":"main","headRefOid":"ccc",
+                     "headRepositoryOwner":{"login":"octocat"}}]},
+                  "p1":{"nodes":[]}}}}""");
+
+        List<BranchPull> pulls = client(Optional.of(TOKEN))
+                .branchPulls(List.of(REPO, parent), List.of("done", "patch-1"), Set.of("octocat"));
+
+        BranchPull done = pulls.stream()
+                .filter(pull -> pull.branch().equals("done"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(7, done.number(), "the merge in the parent is newer than the closed one in the fork");
+        assertEquals(WorkItem.State.MERGED, done.state());
+        assertEquals(parent, done.repo());
+        assertEquals(Instant.parse("2026-12-01T10:00:00Z"), done.at());
+        assertTrue(done.sameHead("aaa"));
+        assertFalse(done.sameHead("ddd"));
+        assertEquals(1, pulls.size(), "another person's patch-1 is not the clone's");
+        assertEquals(List.of("POST /graphql", "POST /graphql"), requests);
+        assertTrue(lastBody.contains("\"b1\":\"patch-1\""), lastBody);
+    }
+
+    @Test
+    void branchPullsAskInChunks() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{}}}");
+        List<String> branches = java.util.stream.IntStream.range(0, PullClient.BRANCH_PULLS_CHUNK + 1)
+                .mapToObj(index -> "b" + index)
+                .toList();
+
+        assertEquals(List.of(), client(Optional.of(TOKEN)).branchPulls(List.of(REPO), branches, Set.of()));
+
+        assertEquals(2, requests.size());
+        assertTrue(lastBody.contains("p0:") && !lastBody.contains("p1:"), lastBody);
+    }
+
+    @Test
     void mentionedAsksNothingWithoutAReference() throws IOException {
         assertEquals(List.of(), client(Optional.of(TOKEN)).mentioned(List.of()));
         assertTrue(requests.isEmpty());
