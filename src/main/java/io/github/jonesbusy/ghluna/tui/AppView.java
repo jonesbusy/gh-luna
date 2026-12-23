@@ -2079,7 +2079,7 @@ public final class AppView {
             }
             window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
         }
-        list.input().ifPresent(input -> {
+        list.typed().ifPresent(input -> {
             rows.add(lineElement(Line.empty()));
             rows.addAll(inputRows(input, inner));
             rows.add(lineElement(
@@ -2156,7 +2156,7 @@ public final class AppView {
             cursorLine += Math.max(0, cursor - list.list().size());
             window(lines, cursorLine, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
         }
-        list.input().ifPresent(input -> {
+        list.typed().ifPresent(input -> {
             rows.add(lineElement(Line.empty()));
             rows.addAll(inputRows(input, inner));
         });
@@ -2197,7 +2197,7 @@ public final class AppView {
             }
             window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
         }
-        list.input().ifPresent(input -> {
+        list.typed().ifPresent(input -> {
             rows.add(lineElement(Line.empty()));
             rows.addAll(inputRows(input, inner));
             String branch = input.value(0);
@@ -7231,7 +7231,10 @@ public final class AppView {
                     .orElse(0);
             List<String> remotes = branches.remotes();
             int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26 - (marks ? 2 : 0) - pullWidth));
-            for (int index = 0; index < shown.size(); index++) {
+            // Only the rows that fit are laid out: a clone may have thousands of branches
+            int start = windowStart(branches.rows(), cursor, visible);
+            int end = Math.min(branches.rows(), start + visible);
+            for (int index = start; index < Math.min(end, shown.size()); index++) {
                 GitBranch branch = shown.get(index);
                 boolean current = branch.name().equals(branches.current());
                 List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
@@ -7249,6 +7252,7 @@ public final class AppView {
                 lines.add(selectable(spans, index == cursor, inner));
             }
             branches.newName()
+                    .filter(name -> end > shown.size())
                     .ifPresent(name -> lines.add(selectable(
                             List.of(
                                     marker(branches.onNew()),
@@ -7256,7 +7260,7 @@ public final class AppView {
                                     Span.styled(fit(name, Math.max(4, inner - 18)), Style.EMPTY.bold())),
                             branches.onNew(),
                             inner)));
-            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            lines.forEach(row -> rows.add(lineElement(row)));
             if (about) {
                 branchAbout(branches, repo, inner, now).forEach(row -> rows.add(lineElement(row)));
             }
@@ -7503,7 +7507,9 @@ public final class AppView {
                     .orElse(0);
             boolean marks = !tags.marked().isEmpty();
             int nameWidth = Math.max(4, Math.min(longest + 1, inner - (tags.local() ? 30 : 16) - (marks ? 2 : 0)));
-            for (int index = 0; index < shown.size(); index++) {
+            int start = windowStart(tags.rows(), cursor, visible);
+            int end = Math.min(tags.rows(), start + visible);
+            for (int index = start; index < Math.min(end, shown.size()); index++) {
                 Tag tag = shown.get(index);
                 List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
                 // Once a tag is marked, every row keeps a column for the mark so the names stay aligned
@@ -7520,6 +7526,7 @@ public final class AppView {
                 lines.add(selectable(spans, index == cursor, inner));
             }
             tags.newName()
+                    .filter(name -> end > shown.size())
                     .ifPresent(name -> lines.add(selectable(
                             List.of(
                                     marker(tags.onNew()),
@@ -7527,7 +7534,7 @@ public final class AppView {
                                     Span.styled(fit(name, Math.max(4, inner - 15)), Style.EMPTY.bold())),
                             tags.onNew(),
                             inner)));
-            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            lines.forEach(row -> rows.add(lineElement(row)));
             if (tags.more()) {
                 rows.add(lineElement(
                         line(" The " + PullClient.PAGE_LIMIT + " newest only: type to narrow them", theme.label())));

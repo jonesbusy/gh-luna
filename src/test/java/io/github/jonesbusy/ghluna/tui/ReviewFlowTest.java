@@ -155,6 +155,12 @@ class ReviewFlowTest {
         assertInstanceOf(PullPopup.Diff.class, shown(model), "the diff comes back");
     }
 
+    /** The threads read again, beside the head: an unresolved thread can block the merge. */
+    private static Effect.LoadReviewThreads blockedRead(Effect resolved) {
+        assertTrue(Effects.find(resolved, Effect.LoadPull.class).parts().contains(PullScreen.Part.HEAD));
+        return Effects.find(resolved, Effect.LoadReviewThreads.class);
+    }
+
     @Test
     void xResolvesAThreadAfterEnterAndUnresolvesAResolvedOne() {
         AppModel model = open(List.of(THREAD)).model();
@@ -166,8 +172,7 @@ class ReviewFlowTest {
         Effect.ResolveThread resolve = assertInstanceOf(Effect.ResolveThread.class, model.update(Command.OPEN));
         assertEquals("T1", resolve.threadId());
         assertTrue(resolve.resolve());
-        Effect.LoadReviewThreads read =
-                assertInstanceOf(Effect.LoadReviewThreads.class, model.onThreadResolved(resolve.requestId()));
+        Effect.LoadReviewThreads read = blockedRead(model.onThreadResolved(resolve.requestId()));
         model.onReviewThreads(read.requestId(), List.of(resolved()));
         assertTrue(diff(model).threads().orElseThrow().resolution().isEmpty());
 

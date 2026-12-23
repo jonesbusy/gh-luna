@@ -16,10 +16,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -28,6 +30,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Runs the {@code git} command for the repository screen. Git never prompts: a clone or update that needs a password
@@ -309,6 +312,7 @@ public class Git {
             case CloneChange.Stash stash -> stash(repository, stash);
             case CloneChange.ApplyStash apply -> applyStash(repository, apply);
             case CloneChange.DropStash drop -> {
+                requireListed(repository, drop.stash());
                 run(repository, List.of("stash", "drop", "--quiet", drop.stash().ref()));
                 yield "Dropped " + drop.stash().ref() + ".";
             }
@@ -343,8 +347,16 @@ public class Git {
         return stashes(repository).size() > before ? "Stashed the changes as stash@{0}." : "No local changes to stash.";
     }
 
+    /** A stash is named by its place, which another one takes when the stashes change: the one meant must still be there. */
+    private void requireListed(Path repository, GitStash stash) throws IOException {
+        if (!stashes(repository).contains(stash)) {
+            throw new IOException("The stashes changed since they were listed: " + stash.ref() + " was left alone");
+        }
+    }
+
     /** Git keeps a stash whose apply conflicts, even on a pop: the user then fixes the files and drops it. */
     private String applyStash(Path repository, CloneChange.ApplyStash apply) throws IOException {
+        requireListed(repository, apply.stash());
         String ref = apply.stash().ref();
         try {
             run(repository, List.of("stash", apply.pop() ? "pop" : "apply", "--quiet", ref));
@@ -812,12 +824,43 @@ public class Git {
      * them only when both go.
      */
     public int lostCommits(Path repository, List<BranchDeletion> deletions) throws IOException {
-        List<String> deleted =
-                deletions.stream().flatMap(deletion -> deletion.refs().stream()).toList();
-        List<String> present =
-                run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")).stream()
-                        .map(String::strip)
-                        .toList();
+        return lostCommits(repository, deletions, refs(repository));
+    }
+
+    /**
+     * What each way to delete loses, as {@link #lostCommits} counts it, in the order of {@code choices}: the counts only
+     * read, so they run side by side.
+     */
+    public List<Integer> lostByEach(Path repository, List<List<BranchDeletion>> choices) throws IOException {
+        Set<String> present = refs(repository);
+        List<Integer> lost = new ArrayList<>(choices.size());
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Integer>> counts = choices.stream()
+                    .map(choice -> pool.submit(() -> lostCommits(repository, choice, present)))
+                    .toList();
+            for (Future<Integer> count : counts) {
+                lost.add(count.get());
+            }
+        } catch (ExecutionException failure) {
+            throw new IOException(failure.getCause().getMessage(), failure.getCause());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while counting the commits", interrupted);
+        }
+        return lost;
+    }
+
+    /** The local and remote branches of the clone, by full name. */
+    private Set<String> refs(Path repository) throws IOException {
+        return run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")).stream()
+                .map(String::strip)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private int lostCommits(Path repository, List<BranchDeletion> deletions, Set<String> present) throws IOException {
+        Set<String> deleted = deletions.stream()
+                .flatMap(deletion -> deletion.refs().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
         List<String> going = deleted.stream().filter(present::contains).toList();
         if (going.isEmpty()) {
             return 0;
@@ -850,7 +893,7 @@ public class Git {
         if (deletions.size() == 1) {
             return deleteBranch(repository, deletions.getFirst());
         }
-        List<Optional<IOException>> pushed = deleteRemotes(repository, deletions);
+        List<Optional<IOException>> pushed = pushAll(deletions, deletion -> deleteRemote(repository, deletion));
         int deleted = 0;
         List<String> failed = new ArrayList<>();
         String reason = "";
@@ -880,21 +923,23 @@ public class Git {
         return "Deleted " + deleted + " branches.";
     }
 
-    /**
-     * Pushes the deletions that have a remote, at most {@link #PARALLEL_PUSHES} at once: how each one ended, in the
-     * order of {@code deletions}.
-     */
-    private List<Optional<IOException>> deleteRemotes(Path repository, List<BranchDeletion> deletions)
-            throws IOException {
+    /** A push of one deletion, which does nothing for one without a remote. */
+    @FunctionalInterface
+    private interface Push<T> {
+        void run(T deletion) throws IOException;
+    }
+
+    /** Runs the pushes, at most {@link #PARALLEL_PUSHES} at once: how each one ended, in the order of {@code deletions}. */
+    private static <T> List<Optional<IOException>> pushAll(List<T> deletions, Push<T> push) throws IOException {
         Semaphore slots = new Semaphore(PARALLEL_PUSHES);
         List<Optional<IOException>> outcomes = new ArrayList<>(deletions.size());
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<Optional<IOException>>> pushes = new ArrayList<>(deletions.size());
-            for (BranchDeletion deletion : deletions) {
+            for (T deletion : deletions) {
                 pushes.add(pool.submit(() -> {
                     slots.acquire();
                     try {
-                        deleteRemote(repository, deletion);
+                        push.run(deletion);
                         return Optional.<IOException>empty();
                     } catch (IOException failure) {
                         return Optional.of(failure);
@@ -903,14 +948,14 @@ public class Git {
                     }
                 }));
             }
-            for (Future<Optional<IOException>> push : pushes) {
-                outcomes.add(push.get());
+            for (Future<Optional<IOException>> pushed : pushes) {
+                outcomes.add(pushed.get());
             }
         } catch (ExecutionException failure) {
             throw new IOException(failure.getCause().getMessage(), failure.getCause());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while deleting the branches", interrupted);
+            throw new IOException("Interrupted while deleting on the remote", interrupted);
         }
         return outcomes;
     }
@@ -1294,25 +1339,35 @@ public class Git {
     }
 
     /**
-     * Deletes each tag in turn, as {@link #deleteTag} does: a tag that fails does not stop the others. Fails with what
-     * was deleted and why the first failure happened when any tag is left.
+     * Deletes the tags as {@link #deleteTag} does, the remote ones side by side as {@link #deleteBranches} pushes, then
+     * the clone's one after another. A tag that fails does not stop the others. Fails with what was deleted and why the
+     * first failure happened when any tag is left.
      */
     public String deleteTags(Path repository, List<TagDeletion> deletions) throws IOException {
         if (deletions.size() == 1) {
             return deleteTag(repository, deletions.getFirst());
         }
+        List<Optional<IOException>> pushed = pushAll(deletions, deletion -> deleteRemoteTag(repository, deletion));
         int deleted = 0;
         List<String> failed = new ArrayList<>();
         String reason = "";
-        for (TagDeletion deletion : deletions) {
-            try {
-                deleteTag(repository, deletion);
-                deleted++;
-            } catch (IOException failure) {
+        for (int index = 0; index < deletions.size(); index++) {
+            TagDeletion deletion = deletions.get(index);
+            Optional<IOException> failure = pushed.get(index);
+            if (failure.isEmpty()) {
+                try {
+                    deleteLocalTag(repository, deletion);
+                } catch (IOException local) {
+                    failure = Optional.of(local);
+                }
+            }
+            if (failure.isPresent()) {
                 failed.add(deletion.tag());
                 if (reason.isEmpty()) {
-                    reason = deletion.tag() + ": " + failure.getMessage();
+                    reason = deletion.tag() + ": " + failure.get().getMessage();
                 }
+            } else {
+                deleted++;
             }
         }
         if (!failed.isEmpty()) {
@@ -1324,6 +1379,12 @@ public class Git {
 
     /** Deletes the tag on its remote first, then here: when the remote refuses, the clone keeps its tag. */
     public String deleteTag(Path repository, TagDeletion deletion) throws IOException {
+        deleteRemoteTag(repository, deletion);
+        deleteLocalTag(repository, deletion);
+        return "Deleted the tag " + deletion.tag() + " " + deletion.where() + ".";
+    }
+
+    private void deleteRemoteTag(Path repository, TagDeletion deletion) throws IOException {
         if (deletion.remote().isPresent()) {
             run(
                     repository,
@@ -1335,10 +1396,12 @@ public class Git {
                             ":refs/tags/" + deletion.tag()),
                     NETWORK_TIMEOUT);
         }
+    }
+
+    private void deleteLocalTag(Path repository, TagDeletion deletion) throws IOException {
         if (deletion.local()) {
             run(repository, List.of("tag", "--delete", "--", deletion.tag()));
         }
-        return "Deleted the tag " + deletion.tag() + " " + deletion.where() + ".";
     }
 
     /** The message of the checked-out commit, empty in a repository without a commit. */

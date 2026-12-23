@@ -385,6 +385,29 @@ class ActionsClientTest {
     }
 
     @Test
+    void aThirdPageOfChecksIsReadToo() {
+        String base = "GET /repos/octocat/gh-luna/commits/abc123/check-runs?per_page=100&page=";
+        for (int page = 1; page <= 3; page++) {
+            int from = (page - 1) * 100;
+            String runs = java.util.stream.IntStream.range(from, page == 3 ? 250 : from + 100)
+                    .mapToObj(index -> "{\"id\":" + index + ",\"name\":\"job " + index
+                            + "\",\"status\":\"completed\",\"conclusion\":\"success\"}")
+                    .collect(java.util.stream.Collectors.joining(","));
+            reply(base + page, 200, "{\"total_count\":250,\"check_runs\":[" + runs + "]}");
+        }
+        reply("GET /repos/octocat/gh-luna/commits/abc123/status?per_page=100&page=1", 200, "{\"statuses\":[]}");
+
+        PullDetail.Checks checks = new PullClient(() -> Optional.of(TOKEN), endpoint()).checks(REPO, "abc123");
+
+        assertEquals(
+                java.util.stream.IntStream.range(0, 250)
+                        .mapToObj(index -> "job " + index)
+                        .toList(),
+                checks.items().stream().map(Check::name).toList(),
+                "in GitHub's order, whichever page answers first");
+    }
+
+    @Test
     void checksAreReadPageAfterPageAndKeepTheirActionsJob() {
         String base = "GET /repos/octocat/gh-luna/commits/abc123/check-runs?per_page=100&page=";
         StringBuilder page1 = new StringBuilder("{\"total_count\":101,\"check_runs\":[");

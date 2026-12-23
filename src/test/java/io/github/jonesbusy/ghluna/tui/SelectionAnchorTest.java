@@ -37,6 +37,23 @@ class SelectionAnchorTest {
     }
 
     @Test
+    void theDashboardKeepsTheSelectedItemWhenAnotherIsAssigned() {
+        Dashboard dashboard = Dashboard.initial()
+                .withItems(
+                        Dashboard.Group.ASSIGNED,
+                        new Items.Ready(List.of(PullFixtures.item(41), PullFixtures.item(42))),
+                        NOW)
+                .withFocus(Dashboard.Group.ASSIGNED)
+                .moved(1);
+
+        dashboard = dashboard.withAssigned(PullFixtures.item(43), true);
+        assertEquals(42, dashboard.selected().orElseThrow().item().number());
+
+        dashboard = dashboard.withoutItems(item -> item.number() == 43);
+        assertEquals(42, dashboard.selected().orElseThrow().item().number());
+    }
+
+    @Test
     void theDashboardKeepsTheSelectedItemWhenItMoves() {
         Dashboard dashboard = Dashboard.initial()
                 .withItems(

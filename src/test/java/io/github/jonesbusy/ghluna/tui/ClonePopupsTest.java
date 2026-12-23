@@ -310,6 +310,8 @@ class ClonePopupsTest {
                 Optional.of(
                         new CloneChange.AddWorktree(Path.of("/work/gh-luna.worktrees/feat-zed"), "feat/zed", false)),
                 popup(model, RepoPopup.Worktrees.class).list().proposed());
+        // Esc goes back to the name, Esc again stops typing
+        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
 
         model.update(Command.APPROVE);
@@ -318,6 +320,7 @@ class ClonePopupsTest {
         CloneChange.AddWorktree fresh = (CloneChange.AddWorktree)
                 popup(model, RepoPopup.Worktrees.class).list().proposed().orElseThrow();
         assertTrue(fresh.create(), "a name no branch has creates one");
+        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
 
         // The main worktree, which is also the one on screen, is never removed

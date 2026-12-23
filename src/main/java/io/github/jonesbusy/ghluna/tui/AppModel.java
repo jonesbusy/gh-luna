@@ -45,6 +45,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.Reviewers;
@@ -81,6 +82,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -1065,11 +1067,24 @@ public final class AppModel {
     /** GitHub said what the reference is: it opens, unless the user has left the item it was clicked on. */
     public Effect onReference(long requestId, WorkItem.Kind kind) {
         Optional<ReferenceRead> read = answeredReference(requestId);
-        if (read.isEmpty()) {
+        if (read.isEmpty() || movedOnFromReference()) {
             return Effect.NONE;
         }
         setReader(Optional.empty());
         return openItem(read.get().target().repo(), kind, read.get().target().number());
+    }
+
+    /**
+     * Whether the user began something else on the item since the click: opening the reference now would drop the text
+     * being written, or the answer of the change that runs.
+     */
+    private boolean movedOnFromReference() {
+        OpenRepo open = state.open();
+        DetailScreen detail = open.work().detail().orElseThrow();
+        return detailBusy(open)
+                || detail.proposed().isPresent()
+                || detail.popup().isPresent()
+                || state.repoPopup().isPresent();
     }
 
     public void onReferenceFailure(long requestId, String message) {
@@ -2101,6 +2116,11 @@ public final class AppModel {
      * line. The name typed to confirm a deletion must be typed: a paste there is ignored, as it is everywhere else.
      */
     private Effect paste(String text) {
+        // The help covers every editor: its keyword is the only text the keys can be
+        if (state.helpVisible()) {
+            text.strip().replaceAll("\\s*\\R\\s*", " ").codePoints().forEach(this::typeHelp);
+            return Effect.NONE;
+        }
         if (!state.typingRepoName() && (state.filtering() || typingScope())) {
             // A branch or tag name has no space, and a space in the branch picker marks the branch under the cursor
             String line = state.pickingBranch()
@@ -2924,10 +2944,13 @@ public final class AppModel {
                         .orElseThrow()
                         .withResolution(Optional.empty())
                         .rereading(id)));
-        return new Effect.LoadReviewThreads(
-                id,
-                state.open().repo(),
-                state.open().work().pull().orElseThrow().number());
+        // An unresolved thread can block the merge: the head says whether one still does
+        return new Effect.Batch(List.of(
+                loadPull(EnumSet.of(PullScreen.Part.HEAD)),
+                new Effect.LoadReviewThreads(
+                        id,
+                        state.open().repo(),
+                        state.open().work().pull().orElseThrow().number())));
     }
 
     /** GitHub refused: the confirmation says why, until Esc. */
@@ -3163,6 +3186,8 @@ public final class AppModel {
                     diff -> diff.withThreads(diff.threads().orElseThrow().rereading(id)));
             effects.add(new Effect.LoadReviewThreads(id, repo, pull.number()));
         }
+        // The lists show the review decision
+        effects.add(loadWork());
         return new Effect.Batch(effects);
     }
 
@@ -3506,10 +3531,10 @@ public final class AppModel {
 
     /**
      * The conversation behind the diff after a review comment changed: GitHub lists the comment there, under a review
-     * of its own.
+     * of its own. A new thread can block the merge, which the head says.
      */
     private Effect reviewChanged() {
-        return loadPull(EnumSet.of(PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS));
+        return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS));
     }
 
     /** GitHub refused the review comment: the composer stays, with the reason, so nothing typed is lost. */
@@ -4989,7 +5014,24 @@ public final class AppModel {
     public void onPulls(long requestId, Items items) {
         if (isCurrentLists(requestId)) {
             setOpen(state.open().withWork(state.open().work().withPulls(items, now())));
+            showDecisions(items);
         }
+    }
+
+    /** The dashboard rows take the review decisions a fresh list has: an approval here changes them there. */
+    private void showDecisions(Items items) {
+        if (!(items instanceof Items.Ready ready)) {
+            return;
+        }
+        Map<Integer, WorkItem> decided = new HashMap<>();
+        ready.items().stream()
+                .filter(item -> item.review() != ReviewDecision.UNKNOWN)
+                .forEach(item -> decided.put(item.number(), item));
+        RepoRef repo = state.open().repo();
+        setDashboard(state.dashboard().withRelabelled(item -> {
+            WorkItem read = item.repo().equals(repo) ? decided.get(item.number()) : null;
+            return read == null || read.review() == item.review() ? item : item.withReview(read.review());
+        }));
     }
 
     public void onIssues(long requestId, Items items) {
@@ -6167,12 +6209,28 @@ public final class AppModel {
     public Effect onBulkDone(BulkResult result, List<String> labels) {
         // Matched by id, not by the screen: the user may have left the screen the change was started from
         if (runs(state.dashboard().bulk(), result)) {
-            return onDashboardBulkDone(result, labels);
+            return withOpenItem(onDashboardBulkDone(result, labels), result);
         }
         if (state.open() != null && runs(state.open().work().bulk(), result)) {
-            return onRepoBulkDone(result, labels);
+            return withOpenItem(onRepoBulkDone(result, labels), result);
         }
         return Effect.NONE;
+    }
+
+    /** An item opened while the change ran on it was maybe read before its turn came: it is read again. */
+    private Effect withOpenItem(Effect effect, BulkResult result) {
+        if (state.open() == null) {
+            return effect;
+        }
+        RepoRef repo = state.open().repo();
+        Optional<Integer> number = state.open().work().detail().map(DetailScreen::number);
+        if (number.filter(open -> result.succeeded(repo, open)).isEmpty()) {
+            return effect;
+        }
+        Effect read = state.open().work().pull().isPresent()
+                ? loadPull(PullScreen.Part.all())
+                : loadIssue(IssueScreen.Part.all());
+        return effect.equals(Effect.NONE) ? read : new Effect.Batch(List.of(effect, read));
     }
 
     /** Gives each item the label change succeeded on the labels it now has on GitHub. */
@@ -6293,27 +6351,42 @@ public final class AppModel {
                 && result.operation() != PullOperation.WITHDRAW_REVIEW
                 && result.operation() != PullOperation.REOPEN
                 && !result.operation().pins()) {
-            // A closed or merged item leaves the open lists now; a list that shows closed items keeps it in its
-            // place with its new state, rather than dropping it until the reload brings it back
             Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
             WorkItem.State closed =
                     result.operation() == PullOperation.MERGE || result.operation() == PullOperation.ADMIN_MERGE
                             ? WorkItem.State.MERGED
                             : WorkItem.State.CLOSED;
-            UnaryOperator<WorkItem> shut = item -> kept.test(item) ? item : item.withState(closed);
             Dashboard.Bulk retainedBulk = bulk.retaining(kept);
-            setOpen(open.withWork(work.withPanes(
-                            work.closedPulls()
-                                    ? work.pulls().mapped(shut, now())
-                                    : work.pulls().filtered(kept, now()),
-                            work.closedIssues()
-                                    ? work.issues().mapped(shut, now())
-                                    : work.issues().filtered(kept, now()))
-                    .withBulk(retainedBulk.finished(note))));
+            setOpen(open.withWork(shutIn(work, kept, closed).withBulk(retainedBulk.finished(note))));
         } else {
             setOpen(open.withWork(work.withBulk(bulk.finished(note))));
         }
         return loadWork();
+    }
+
+    /**
+     * A closed or merged item leaves the open lists, and what GitHub's search found, now; a list that shows closed items
+     * keeps it in its place with its new state, rather than dropping it until the reload brings it back.
+     */
+    private RepoWork shutIn(RepoWork work, Predicate<WorkItem> kept, WorkItem.State closed) {
+        UnaryOperator<WorkItem> shut = item -> kept.test(item) ? item : item.withState(closed);
+        return work.withPanes(
+                work.closedPulls()
+                        ? work.pulls().mapped(shut, now())
+                        : work.pulls().filtered(kept, now()),
+                work.closedIssues()
+                        ? work.issues().mapped(shut, now())
+                        : work.issues().filtered(kept, now()));
+    }
+
+    /** The lists after the item on screen was closed or merged from it. */
+    private void shutInLists(int number, PullOperation operation) {
+        WorkItem.State closed = operation == PullOperation.MERGE || operation == PullOperation.ADMIN_MERGE
+                ? WorkItem.State.MERGED
+                : WorkItem.State.CLOSED;
+        OpenRepo open = state.open();
+        setOpen(open.withWork(shutIn(
+                open.work(), item -> item.number() != number || !item.repo().equals(open.repo()), closed)));
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
@@ -6329,7 +6402,7 @@ public final class AppModel {
      * The dashboard once a change succeeded on some of its items. GitHub's search takes a while to see a change, and a
      * search read now would bring the old rows back, so the tiles change here instead.
      */
-    private static Dashboard changedOnDashboard(
+    private Dashboard changedOnDashboard(
             Dashboard dashboard, BulkResult result, List<String> labels, Optional<String> login) {
         if (result.operation() == PullOperation.RELABEL) {
             return dashboard.withRelabelled(relabelled(result, labels));
@@ -6371,15 +6444,16 @@ public final class AppModel {
      * tile and back on a withdrawn approval, and a merged or closed one leaves the dashboard. A withdrawn change request
      * asks for no review and moves nothing: callers leave it out.
      */
-    private static Dashboard changedOnDashboard(
-            Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
+    private Dashboard changedOnDashboard(Dashboard dashboard, RepoRef repo, int number, PullOperation operation) {
         Predicate<WorkItem> same =
                 item -> item.number() == number && item.repo().equals(repo);
         if (leavesTheLists(operation)) {
             return dashboard.withoutItems(same);
         }
-        Optional<WorkItem> item = Arrays.stream(Dashboard.Group.values())
-                .flatMap(group -> dashboard.allRows(group).stream())
+        // An item no tile shows yet joins with its row of the repository's lists
+        Optional<WorkItem> item = Stream.concat(
+                        Arrays.stream(Dashboard.Group.values()).flatMap(group -> dashboard.allRows(group).stream()),
+                        listedRows().filter(row -> row.state() == WorkItem.State.OPEN))
                 .filter(same)
                 .findFirst();
         if (item.isEmpty()) {
@@ -6390,6 +6464,15 @@ public final class AppModel {
             case APPROVE, WITHDRAW_REVIEW -> dashboard.withReviewed(item.get(), operation == PullOperation.APPROVE);
             default -> dashboard;
         };
+    }
+
+    /** The pull requests and issues the open repository lists. */
+    private Stream<WorkItem> listedRows() {
+        return state.open() == null
+                ? Stream.empty()
+                : Stream.concat(
+                        state.open().work().pulls().allRows().stream(),
+                        state.open().work().issues().allRows().stream());
     }
 
     private static boolean isAssignment(PullOperation operation) {
@@ -6973,7 +7056,8 @@ public final class AppModel {
      * takes the key itself.
      */
     private Optional<Effect> listCommon(RepoPopup popup, RepoPopup.ListState<?> list, Command command) {
-        if (command == Command.QUIT && list.input().isEmpty()) {
+        if (command == Command.QUIT
+                && (list.input().isEmpty() || list.proposed().isPresent())) {
             return Optional.of(Effect.QUIT);
         }
         if (list.running().isPresent()) {
@@ -7018,7 +7102,7 @@ public final class AppModel {
         if (state.open().running().isPresent()) {
             return setList(popup, list.withNote(new Note(false, WAIT)));
         }
-        return setList(popup, list.withInput(Optional.empty()).proposing(Optional.of(change)));
+        return setList(popup, list.proposing(Optional.of(change)));
     }
 
     private Effect refuse(RepoPopup popup, RepoPopup.ListState<?> list, String reason) {
@@ -7587,6 +7671,13 @@ public final class AppModel {
                 ? Optional.empty()
                 : state.open().work().files().selected().map(row -> row.node().path());
         updateRepoPopup(requestId, RepoPopup.Changes.class, changes -> {
+            if (changes.diff().files().isPresent()) {
+                int rows = DiffText.layout(files, AppView.readerTextWidth(width), false)
+                        .rows()
+                        .size();
+                return new RepoPopup.Changes(
+                        changes.diff().rereadAs(files, AppView.diffRows(height, changes.diff()), rows));
+            }
             PullPopup.Diff diff = changes.diff().withFiles(files);
             int index = selected.map(
                             path -> files.stream().map(FileDiff::path).toList().indexOf(path))
@@ -8076,6 +8167,9 @@ public final class AppModel {
         branchPicker()
                 .filter(picker -> picker.pulls().requestId() == requestId)
                 .ifPresent(picker -> setRepoPopup(Optional.of(picker.withPulls(change.apply(picker.pulls())))));
+        // The picker is closed while a deletion runs: it comes back with the answer
+        deletedFrom = deletedFrom.map(picker ->
+                picker.pulls().requestId() == requestId ? picker.withPulls(change.apply(picker.pulls())) : picker);
     }
 
     public void onLostCommits(long requestId, List<Integer> lost) {
@@ -8298,6 +8392,47 @@ public final class AppModel {
         return openHistory(branch.get());
     }
 
+    /**
+     * Back to the popup a pick or a file was opened over. An answer that came meanwhile found it hidden and was dropped,
+     * so what it still waits for is asked again.
+     */
+    private Effect backTo(Optional<RepoPopup> popup) {
+        long id = nextId();
+        switch (popup.orElse(null)) {
+            case RepoPopup.History history
+            when history.waitsForFirstPage() -> {
+                return openHistory(history.branch());
+            }
+            case RepoPopup.History history
+            when history.reading().isPresent() -> {
+                setRepoPopup(Optional.of(history.reading(id)));
+                return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+            }
+            case RepoPopup.Compare compare
+            when compare.waitsForComparison() -> {
+                return openCompare(compare.base(), compare.head(), compare.back());
+            }
+            case RepoPopup.Compare compare
+            when compare.reading().isPresent() -> {
+                return readOlder(compare);
+            }
+            case RepoPopup.Changes changes
+            when changes.diff().requestId() == OUTDATED -> {
+                setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
+                return new Effect.LoadLocalDiff(id, state.open().path().orElseThrow());
+            }
+            case RepoPopup.Search search
+            when search.requestId() == OUTDATED -> {
+                setRepoPopup(Optional.of(search.rereading(id)));
+                return new Effect.SearchFiles(
+                        id, state.open().path().orElseThrow(), search.searched().orElseThrow());
+            }
+            case null, default -> {
+                return setRepoPopup(popup);
+            }
+        }
+    }
+
     private Effect openHistory(String branch) {
         long id = nextId();
         setRepoPopup(Optional.of(RepoPopup.History.loading(id, branch)));
@@ -8409,7 +8544,7 @@ public final class AppModel {
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
                         ? setRepoPopup(Optional.of(branches.withFilter("")))
-                        : setRepoPopup(branches.comparing()
+                        : backTo(branches.comparing()
                                 .flatMap(RepoPopup.Comparing::compare)
                                 .<RepoPopup>map(RepoPopup.class::cast)
                                 .or(() -> branches.back().map(RepoPopup.class::cast)));
@@ -8422,7 +8557,7 @@ public final class AppModel {
                     RepoPopup.Comparing comparing = branches.comparing().get();
                     // The comparison already has that ref on the side picked: it comes back as it was
                     if (chosen.equals(comparing.current())) {
-                        yield setRepoPopup(comparing.compare());
+                        yield backTo(comparing.compare().map(RepoPopup.class::cast));
                     }
                     RepoPopup.History history = branches.back().orElseThrow();
                     yield comparing.base()
@@ -8432,7 +8567,7 @@ public final class AppModel {
                 // The history, or the overview, already shows that branch: it comes back as it was, the cursor where it
                 // was
                 if (chosen.equals(branches.current())) {
-                    yield setRepoPopup(branches.back());
+                    yield backTo(branches.back().map(RepoPopup.class::cast));
                 }
                 if (branches.overview().isPresent()) {
                     setRepoPopup(Optional.empty());
@@ -8540,7 +8675,7 @@ public final class AppModel {
                 browse(commits.chosen()
                         .map(commit -> repoUrl + "/commit/" + commit.sha())
                         .orElse(compareUrl));
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(compare.back()));
+            case CLOSE_OVERLAY -> backTo(Optional.of(compare.back()));
             default -> Effect.NONE;
         };
     }
@@ -8550,15 +8685,19 @@ public final class AppModel {
         if (!moved.wantsMore()) {
             return setRepoPopup(Optional.of(moved));
         }
+        return readOlder(moved);
+    }
+
+    private Effect readOlder(RepoPopup.Compare compare) {
         long id = nextId();
-        setRepoPopup(Optional.of(moved.reading(id)));
-        Comparison comparison = moved.comparison().orElseThrow();
+        setRepoPopup(Optional.of(compare.reading(id)));
+        Comparison comparison = compare.comparison().orElseThrow();
         return new Effect.LoadCompareCommits(
                 id,
                 state.open().repo(),
                 comparison.baseSha(),
                 comparison.headSha().orElseThrow(),
-                moved.olderPage());
+                compare.olderPage());
     }
 
     /** GitHub's comparison, for the popup that asked for it. */
@@ -8635,7 +8774,9 @@ public final class AppModel {
                         ? Effect.NONE
                         : setRepoPopup(Optional.of(tags.withFilter(withoutLast(tags.filter()))));
             case CLOSE_OVERLAY ->
-                !tags.filter().isEmpty() ? setRepoPopup(Optional.of(tags.withFilter(""))) : setRepoPopup(tags.back());
+                !tags.filter().isEmpty()
+                        ? setRepoPopup(Optional.of(tags.withFilter("")))
+                        : backTo(tags.back().map(RepoPopup.class::cast));
             case OPEN -> {
                 if (tags.onNew()) {
                     yield setRepoPopup(
@@ -10510,7 +10651,7 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
             case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
-            case CLOSE_OVERLAY, OPEN -> setRepoPopup(file.back());
+            case CLOSE_OVERLAY, OPEN -> backTo(file.back());
             case EDIT_TITLE -> editFile(file.path());
             case OPEN_BROWSER ->
                 file.commit()
@@ -10633,6 +10774,18 @@ public final class AppModel {
                 .orElse(Effect.NONE);
     }
 
+    /** The request id of a popup read before the file over it was edited: Esc back to it reads it again. */
+    private static final long OUTDATED = -1;
+
+    private static RepoPopup outdated(RepoPopup back) {
+        return switch (back) {
+            case RepoPopup.Changes changes ->
+                new RepoPopup.Changes(changes.diff().rereading(OUTDATED));
+            case RepoPopup.Search search -> search.rereading(OUTDATED);
+            default -> back;
+        };
+    }
+
     private Effect editFile(String path) {
         return state.open()
                 .path()
@@ -10658,7 +10811,7 @@ public final class AppModel {
         if (open.work().popup().orElse(null) instanceof RepoPopup.File file
                 && file.path().equals(path)) {
             long id = nextId();
-            setRepoPopup(Optional.of(file.rereading(id)));
+            setRepoPopup(Optional.of(file.rereading(id).withBack(file.back().map(AppModel::outdated))));
             effects.add(new Effect.ReadFile(id, checkout, path));
         }
         // A read still running started before the edit: this one replaces it
@@ -10811,6 +10964,10 @@ public final class AppModel {
     public void onGitStatus(long requestId, GitStatus status) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withGit(Optional.of(status)));
+            // The stashes are listed before the status when both are read again after a stash or a pop
+            if (state.open().work().popup().orElse(null) instanceof RepoPopup.Stashes stashes) {
+                setRepoPopup(Optional.of(stashes.withChanges(status.changed() + status.untracked())));
+            }
         }
     }
 
@@ -10872,9 +11029,12 @@ public final class AppModel {
             return state.picker().scope() instanceof RepoScope.Starred ? reloadList() : Effect.NONE;
         }
         Effect reload = reloadRepo();
-        // A cleanup deletes one branch after another: the picker comes back with what is left
+        // A cleanup deletes one branch after another: the picker comes back with what is left,
+        // unless the user went to something else while git ran
         if (result.operation() == RepoOperation.DELETE_BRANCH
-                && state.open().path().isPresent()) {
+                && state.open().path().isPresent()
+                && onOverview()
+                && state.open().work().popup().isEmpty()) {
             long id = nextId();
             String current = state.open().git().map(GitStatus::branch).orElse("");
             // The pull requests found stay: a deletion changes none of them
@@ -11150,16 +11310,89 @@ public final class AppModel {
                 .flatMap(PullScreen::head)
                 .filter(shown -> shown == head)
                 .isPresent()) {
+            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
+                if (old.state() == WorkItem.State.CLOSED && head.state() == WorkItem.State.OPEN) {
+                    reopenedOnDashboard(shownItem(head), head.reviewRequests());
+                }
+                movedOnDashboard(head.number(), old.assignees(), head.assignees());
+                askedOnDashboard(head.number(), old.reviewRequests(), head.reviewRequests());
+            });
             showOnDashboard(
                     head.number(),
                     item -> item.withShown(head.title(), head.draft(), head.labels(), head.labelColors())
                             .withAssignees(head.assignees()));
-            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
-                movedOnDashboard(head.number(), old.assignees(), head.assignees());
-                askedOnDashboard(head.number(), old.reviewRequests(), head.reviewRequests());
-            });
         }
         return askMentions();
+    }
+
+    /**
+     * A reopened item goes back to the tiles its close took it off, as GitHub's search will list it: the user's own pull
+     * requests, those assigned to the user, and those waiting for the user's review.
+     */
+    private void reopenedOnDashboard(WorkItem item, List<String> reviewRequests) {
+        state.picker().login().ifPresent(login -> {
+            Dashboard dashboard = state.dashboard();
+            if (item.kind() == WorkItem.Kind.PULL_REQUEST && login.equalsIgnoreCase(item.author())) {
+                dashboard = dashboard.withOpened(item);
+            }
+            if (item.assigned(login)) {
+                dashboard = dashboard.withAssigned(item, true);
+            }
+            if (reviewRequests.stream().anyMatch(login::equalsIgnoreCase)) {
+                dashboard = dashboard.withRequested(item, true);
+            }
+            setDashboard(dashboard);
+        });
+    }
+
+    /** The open pull request as a row: the one the list holds, for the times it knows, or one made from its head. */
+    private WorkItem shownItem(PullRequest head) {
+        return listedRow(head.number(), head.assignees())
+                .orElseGet(() -> new WorkItem(
+                        WorkItem.Kind.PULL_REQUEST,
+                        state.open().repo(),
+                        head.number(),
+                        head.title(),
+                        head.author(),
+                        WorkItem.State.OPEN,
+                        head.draft(),
+                        Optional.of(head.head()),
+                        head.labels(),
+                        now(),
+                        head.url(),
+                        head.labelColors(),
+                        false,
+                        Family.NONE,
+                        head.assignees()));
+    }
+
+    private WorkItem shownItem(Issue head) {
+        return listedRow(head.number(), head.assignees())
+                .orElseGet(() -> new WorkItem(
+                        WorkItem.Kind.ISSUE,
+                        state.open().repo(),
+                        head.number(),
+                        head.title(),
+                        head.author(),
+                        WorkItem.State.OPEN,
+                        false,
+                        Optional.empty(),
+                        head.labels(),
+                        now(),
+                        head.url(),
+                        head.labelColors(),
+                        false,
+                        Family.NONE,
+                        head.assignees(),
+                        head.createdAt()));
+    }
+
+    private Optional<WorkItem> listedRow(int number, List<String> assignees) {
+        RepoRef repo = state.open().repo();
+        return listedRows()
+                .filter(item -> item.number() == number && item.repo().equals(repo))
+                .findFirst()
+                .map(item -> item.withState(WorkItem.State.OPEN).withAssignees(assignees));
     }
 
     /**
@@ -11254,7 +11487,14 @@ public final class AppModel {
     }
 
     public void onPullChecks(long requestId, int number, PullDetail.Checks checks) {
-        updatePullPart(number, pull -> pull.withChecks(requestId, checks));
+        updatePullPart(number, pull -> {
+            PullScreen next = pull.withChecks(requestId, checks);
+            if (next == pull || !(pull.popup().orElse(null) instanceof PullPopup.Checks popup)) {
+                return next;
+            }
+            List<Check> before = pull.checks().map(PullDetail.Checks::items).orElse(List.of());
+            return next.withPopup(Optional.of(popup.following(before, checks.items())));
+        });
     }
 
     public void onPullEvents(long requestId, int number, List<TimelineEvent> events) {
@@ -11288,6 +11528,9 @@ public final class AppModel {
             RepoRef repo = state.open().repo();
             showAssignment(
                     item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
+            if (leavesTheLists(result.operation())) {
+                shutInLists(result.number(), result.operation());
+            }
             if (result.operation() != PullOperation.WITHDRAW_REVIEW || approvalWithdrawn(result.number())) {
                 setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
             }
@@ -11318,7 +11561,10 @@ public final class AppModel {
             case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
             case EDIT_COMMENT, HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT ->
                 loadPull(EnumSet.of(PullScreen.Part.COMMENTS));
-            case APPROVE, WITHDRAW_REVIEW -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS));
+            // The lists show the review decision
+            case APPROVE, WITHDRAW_REVIEW ->
+                new Effect.Batch(
+                        List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS)), loadWork()));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists mark a draft with its own symbol
@@ -11570,12 +11816,16 @@ public final class AppModel {
                 .flatMap(IssueScreen::head)
                 .filter(shown -> shown == head)
                 .isPresent()) {
+            before.filter(old -> old.number() == head.number()).ifPresent(old -> {
+                if (old.state() == WorkItem.State.CLOSED && head.state() == WorkItem.State.OPEN) {
+                    reopenedOnDashboard(shownItem(head), List.of());
+                }
+                movedOnDashboard(head.number(), old.assignees(), head.assignees());
+            });
             showOnDashboard(
                     head.number(),
                     item -> item.withShown(head.title(), item.draft(), head.labels(), head.labelColors())
                             .withAssignees(head.assignees()));
-            before.filter(old -> old.number() == head.number())
-                    .ifPresent(old -> movedOnDashboard(head.number(), old.assignees(), head.assignees()));
         }
         return askMentions();
     }
@@ -11623,6 +11873,7 @@ public final class AppModel {
                                 .flatMap(IssueScreen::change)
                                 .orElse(null)
                         instanceof PullChange.Relate relate
+                && relate.add()
                 && relate.other().relation() == Linked.Relation.DUPLICATE_OF;
         updateIssueNumbered(result.number(), issue -> (IssueScreen) commented(
                 issue.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
@@ -11631,7 +11882,12 @@ public final class AppModel {
             RepoRef repo = state.open().repo();
             showAssignment(
                     item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
-            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
+            // A duplicate is closed as one
+            PullOperation done = duplicated ? PullOperation.CLOSE : result.operation();
+            if (leavesTheLists(done)) {
+                shutInLists(result.number(), done);
+            }
+            setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), done));
         }
         if (result.ok() && result.operation() == PullOperation.COMMENT) {
             return postedCommentRead(loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS)));

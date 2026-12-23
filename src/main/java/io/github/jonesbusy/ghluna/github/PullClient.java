@@ -371,8 +371,13 @@ public class PullClient {
         patch(repo, ISSUES, number, "title", requireTitle(title));
     }
 
+    /** Blocking. The pull request alone, in one request: what most bulk changes check before they change anything. */
+    public PullRequest pullAlone(RepoRef repo, int number) throws IOException {
+        return pullRequest(repo, send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null));
+    }
+
     /**
-     * Blocking. The pull request alone: what a bulk change reads before it changes anything. One request, and more
+     * Blocking. The pull request, and whether the user may merge it past branch protection. One request, and more
      * only when branch protection blocks an open pull request and the pull request does not say the user administers
      * the repository: the rulesets of the base branch, then GraphQL's {@code viewerCanMergeAsAdmin}, tell whether they
      * may bypass it.
@@ -545,16 +550,28 @@ public class PullClient {
         }
     }
 
-    /** The entries of {@code field}, page after page, until GitHub's {@code total_count} is reached or a page is short. */
+    /**
+     * The entries of {@code field}: the first page says how many there are in {@code total_count}, and the pages after it
+     * are read side by side, up to {@link #CHECKS_PAGES}.
+     */
     private List<JsonNode> pages(String path, String field) throws IOException {
+        String pages = path + "?per_page=" + CHECKS_LIMIT + "&page=";
+        JsonNode first = send("GET", pages + 1, null);
         List<JsonNode> all = new ArrayList<>();
-        for (int page = 1; page <= CHECKS_PAGES; page++) {
-            JsonNode answer = send("GET", path + "?per_page=" + CHECKS_LIMIT + "&page=" + page, null);
-            JsonNode entries = answer.path(field);
-            entries.forEach(all::add);
-            int total = answer.path("total_count").asInt(all.size());
-            if (entries.size() < CHECKS_LIMIT || all.size() >= total) {
-                break;
+        first.path(field).forEach(all::add);
+        int total = first.path("total_count").asInt(all.size());
+        if (all.size() < CHECKS_LIMIT || all.size() >= total) {
+            return all;
+        }
+        int last = Math.min((total + CHECKS_LIMIT - 1) / CHECKS_LIMIT, CHECKS_PAGES);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<JsonNode>> rest = new ArrayList<>();
+            for (int page = 2; page <= last; page++) {
+                String next = pages + page;
+                rest.add(pool.submit(() -> send("GET", next, null)));
+            }
+            for (Future<JsonNode> page : rest) {
+                GitHubHttp.join(page).path(field).forEach(all::add);
             }
         }
         return all;
@@ -1176,20 +1193,12 @@ public class PullClient {
      * it, as GitHub's timeline shows them.
      */
     public List<Linked> pullLinks(RepoRef repo, int number) throws IOException {
-        List<Linked> links = closingIssues(repo, number);
-        return Linked.merged(
-                links,
-                mentionsOf(
-                        repo,
-                        number,
-                        connection(
-                                repo,
-                                number,
-                                "pullRequest",
-                                "timelineItems",
-                                MENTION_ARGUMENTS,
-                                null,
-                                MENTION_FIELDS)));
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<List<Linked>> closing = pool.submit(() -> closingIssues(repo, number));
+            Future<List<JsonNode>> timeline = pool.submit(() ->
+                    connection(repo, number, "pullRequest", "timelineItems", MENTION_ARGUMENTS, null, MENTION_FIELDS));
+            return Linked.merged(GitHubHttp.join(closing), mentionsOf(repo, number, GitHubHttp.join(timeline)));
+        }
     }
 
     /**
@@ -1265,7 +1274,7 @@ public class PullClient {
      * Blocking. The latest pull request from each branch, by its head branch's name, in any of {@code repos}: the
      * repository and, for a fork, its parent. Only one whose head lives under one of {@code owners} counts, so another
      * person's {@code patch-1} is not taken for the clone's; with no owner, any counts. A branch with none is left out.
-     * One GraphQL query per {@link #BRANCH_PULLS_CHUNK} branches and repository. Read-only.
+     * One GraphQL query per {@link #BRANCH_PULLS_CHUNK} branches and repository, side by side. Read-only.
      */
     public List<BranchPull> branchPulls(List<RepoRef> repos, List<String> branches, Set<String> owners)
             throws IOException {
@@ -1274,10 +1283,18 @@ public class PullClient {
         Set<String> allowed =
                 owners.stream().map(owner -> owner.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         Map<String, BranchPull> latest = new LinkedHashMap<>();
-        for (RepoRef repo : repos.stream().distinct().toList()) {
-            for (int from = 0; from < asked.size(); from += BRANCH_PULLS_CHUNK) {
-                List<String> chunk = asked.subList(from, Math.min(asked.size(), from + BRANCH_PULLS_CHUNK));
-                for (BranchPull pull : branchPullsOf(repo, chunk, allowed)) {
+        Semaphore slots = new Semaphore(GitHubHttp.MAX_CONCURRENT);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<List<BranchPull>>> reads = new ArrayList<>();
+            for (RepoRef repo : repos.stream().distinct().toList()) {
+                for (int from = 0; from < asked.size(); from += BRANCH_PULLS_CHUNK) {
+                    List<String> chunk = asked.subList(from, Math.min(asked.size(), from + BRANCH_PULLS_CHUNK));
+                    reads.add(pool.submit(() -> GitHubHttp.limited(slots, () -> branchPullsOf(repo, chunk, allowed))));
+                }
+            }
+            // Merged in the order they were asked, whichever answered first
+            for (Future<List<BranchPull>> read : reads) {
+                for (BranchPull pull : GitHubHttp.join(read)) {
                     latest.merge(pull.branch(), pull, (one, other) -> newer(one, other));
                 }
             }

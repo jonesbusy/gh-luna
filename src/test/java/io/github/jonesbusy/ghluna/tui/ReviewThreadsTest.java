@@ -195,9 +195,13 @@ class ReviewThreadsTest {
         Effect refreshed = model.onReviewCommented(post.requestId());
         Effect.LoadReviewThreads reread = Effects.find(refreshed, Effect.LoadReviewThreads.class);
         assertEquals(
-                java.util.EnumSet.of(PullScreen.Part.COMMENTS, PullScreen.Part.REVIEWS),
+                java.util.EnumSet.of(
+                        PullScreen.Part.HEAD,
+                        PullScreen.Part.EVENTS,
+                        PullScreen.Part.COMMENTS,
+                        PullScreen.Part.REVIEWS),
                 Effects.find(refreshed, Effect.LoadPull.class).parts(),
-                "the conversation behind the diff shows the new comment");
+                "the conversation behind the diff shows the new comment, and the head whether it blocks the merge");
         assertEquals(cursor, diff(model).cursor(), "the diff comes back as it was");
         assertTrue(
                 layout(model).rows().stream().anyMatch(row -> row.text().contains("Why more()?")),

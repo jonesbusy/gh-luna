@@ -311,27 +311,29 @@ public record Dashboard(
      */
     public Dashboard withAssigned(WorkItem item, boolean assigned) {
         return new Dashboard(
-                requestId,
-                replaced(lists, Group.ASSIGNED, placed(items(Group.ASSIGNED), item, assigned)),
-                focus,
-                cursors,
-                chosen,
-                bulk,
-                filters,
-                progress);
+                        requestId,
+                        replaced(lists, Group.ASSIGNED, placed(items(Group.ASSIGNED), item, assigned)),
+                        focus,
+                        cursors,
+                        chosen,
+                        bulk,
+                        filters,
+                        progress)
+                .anchoredTo(this);
     }
 
     /** A pull request the user just opened joins their tile now, not when GitHub's search catches up. */
     public Dashboard withOpened(WorkItem pull) {
         return new Dashboard(
-                requestId,
-                replaced(lists, Group.MINE, placed(items(Group.MINE), pull, true)),
-                focus,
-                cursors,
-                chosen,
-                bulk,
-                filters,
-                progress);
+                        requestId,
+                        replaced(lists, Group.MINE, placed(items(Group.MINE), pull, true)),
+                        focus,
+                        cursors,
+                        chosen,
+                        bulk,
+                        filters,
+                        progress)
+                .anchoredTo(this);
     }
 
     /**
@@ -343,20 +345,21 @@ public record Dashboard(
         List<Items> next = new ArrayList<>(lists);
         next.set(Group.REVIEW.ordinal(), placed(items(Group.REVIEW), item, !reviewed));
         next.set(Group.REVIEWED.ordinal(), placed(items(Group.REVIEWED), item, reviewed));
-        return new Dashboard(requestId, next, focus, cursors, chosen, bulk, filters, progress);
+        return new Dashboard(requestId, next, focus, cursors, chosen, bulk, filters, progress).anchoredTo(this);
     }
 
     /** A pull request the user was just asked to review joins the review tile, and leaves it once no longer asked. */
     public Dashboard withRequested(WorkItem item, boolean requested) {
         return new Dashboard(
-                requestId,
-                replaced(lists, Group.REVIEW, placed(items(Group.REVIEW), item, requested)),
-                focus,
-                cursors,
-                chosen,
-                bulk,
-                filters,
-                progress);
+                        requestId,
+                        replaced(lists, Group.REVIEW, placed(items(Group.REVIEW), item, requested)),
+                        focus,
+                        cursors,
+                        chosen,
+                        bulk,
+                        filters,
+                        progress)
+                .anchoredTo(this);
     }
 
     /** The list with the item first, or without it. A list still loading is left alone. */
@@ -403,16 +406,17 @@ public record Dashboard(
      */
     public Dashboard withoutItems(Predicate<WorkItem> gone) {
         return new Dashboard(
-                requestId,
-                lists.stream()
-                        .map(items -> Items.filtered(items, gone.negate()))
-                        .toList(),
-                focus,
-                cursors,
-                chosen,
-                bulk.retaining(item -> !gone.test(item)),
-                filters,
-                progress);
+                        requestId,
+                        lists.stream()
+                                .map(items -> Items.filtered(items, gone.negate()))
+                                .toList(),
+                        focus,
+                        cursors,
+                        chosen,
+                        bulk.retaining(item -> !gone.test(item)),
+                        filters,
+                        progress)
+                .anchoredTo(this);
     }
 
     /**

@@ -156,10 +156,11 @@ Check these first: each was found, then left on purpose. Fix one only when its r
 - **Viewed marks of a diff** are read up to 30 GraphQL pages in sequence, while the diff shows the first 100 files. One
   page is enough only if GraphQL and REST list the files in the same order, which GitHub does not document.
 - **Repository marks** keep old labels after a single-item `l` (cosmetic: `relabel` tolerates a label already gone).
-- **Sequential bulk loops** still in `GhLunaApp`: `checkForks` asks GitHub for each fork's open pull requests in turn,
-  the README badges are read one per image, the workflow approvals and the branch deletion choices run one by one.
-  Move each to `throttledAll` as the repository changes were moved; they are not fixed yet.
-- **`PullScreen.reviewTexts`** inserts at the front of a list, quadratic in the number of reviews.
+- **A bulk approval from the dashboard** leaves the review decision of its rows as it was until `r`: one approval does not
+  say whether the pull request now has enough, and the dashboard is not searched again after a change.
+- **Issues a merge closes** stay in the assigned tile until `r`: whether GitHub closes them depends on the base branch.
+- **The pull request of a deleted remote branch** keeps its state in the branch picker and on the dashboard until it is
+  read again.
 - **Cleanup not done yet** (no behaviour change, worth a pass of its own): about 60 effect handlers in `GhLunaApp`
   share one try/post/catch shape that a synchronous twin of `part(...)` would fold; GraphQL `errors` are unwrapped in
   six places with slightly different fallbacks; the cursor clamp `Math.min(Math.max(c, 0), Math.max(0, n - 1))` is

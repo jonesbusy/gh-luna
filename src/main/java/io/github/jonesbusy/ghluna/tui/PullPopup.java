@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -36,6 +37,7 @@ import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
@@ -765,6 +767,30 @@ public sealed interface PullPopup {
                     threads,
                     viewed,
                     about);
+        }
+
+        /** The same diff read again: it stays on screen until {@link #rereadAs} brings the new files. */
+        Diff rereading(long id) {
+            return new Diff(
+                    id, files, failure, scroll, commit, conflicts, cursor, mark, comments, threads, viewed, about);
+        }
+
+        /** The files read again, the cursor and the rows shown where they were. */
+        Diff rereadAs(List<FileDiff> value, int visible, int total) {
+            return new Diff(
+                            requestId,
+                            Optional.of(value),
+                            Optional.empty(),
+                            scroll,
+                            commit,
+                            conflicts,
+                            cursor,
+                            OptionalInt.empty(),
+                            comments,
+                            threads,
+                            viewed,
+                            about)
+                    .movedTo(cursor, visible, total);
         }
 
         Diff withFailure(String message) {
@@ -1766,6 +1792,29 @@ public sealed interface PullPopup {
 
         Checks moved(int delta, int size) {
             return new Checks(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)), log, change);
+        }
+
+        /**
+         * The cursor on the check it was on, wherever the new answer lists it: a check run again changes its place, and
+         * may get a new id. Two checks of one name cannot be told apart without it.
+         */
+        Checks following(List<Check> before, List<Check> now) {
+            if (before.isEmpty()) {
+                return this;
+            }
+            Check chosen = before.get(Math.min(cursor, before.size() - 1));
+            List<Integer> same = IntStream.range(0, now.size())
+                    .filter(index -> chosen.checkRunId().isPresent()
+                            && now.get(index).checkRunId().equals(chosen.checkRunId()))
+                    .boxed()
+                    .toList();
+            if (same.isEmpty()) {
+                same = IntStream.range(0, now.size())
+                        .filter(index -> now.get(index).name().equals(chosen.name()))
+                        .boxed()
+                        .toList();
+            }
+            return same.size() == 1 ? new Checks(same.getFirst(), log, change) : this;
         }
 
         Checks withLog(Optional<LogView> value) {

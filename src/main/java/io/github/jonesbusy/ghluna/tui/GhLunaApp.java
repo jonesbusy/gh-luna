@@ -14,7 +14,6 @@ import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
-import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitRemote;
@@ -220,6 +219,10 @@ public final class GhLunaApp extends ToolkitApp {
     private void post(Runnable action) {
         if (editing != null) {
             held.add(action);
+            // The screen may have come back, and run what was held, between the check and the add
+            if (editing == null) {
+                runHeld();
+            }
             return;
         }
         ToolkitRunner ui = runner();
@@ -249,6 +252,12 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void runHeld() {
+        for (Runnable action = held.poll(); action != null; action = held.poll()) {
+            runner().runOnRenderThread(action);
+        }
+    }
+
     @Override
     protected void onStart() {
         setWindowTitle("gh-luna");
@@ -260,9 +269,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         AppModel.Effect.EditFile edit = editing;
         editing = null;
-        for (Runnable action = held.poll(); action != null; action = held.poll()) {
-            runner().runOnRenderThread(action);
-        }
+        runHeld();
         run(model.onEdited(edit.checkout(), edit.path(), editorFailure));
     }
 
@@ -334,20 +341,24 @@ public final class GhLunaApp extends ToolkitApp {
         post(() -> run(model.onRepoActionDone(fork.requestId(), done, text)));
     }
 
-    /** Asks GitHub for the open pull requests of each fork, one at a time, each answer shown as it comes. */
+    /** Asks GitHub for the open pull requests of each fork, a few at a time, each answer shown as it comes. */
     private void checkForks(AppModel.Effect.CheckForks check) {
-        for (RepoRef fork : check.forks()) {
-            OpenPulls pulls = OpenPulls.of(List.of());
-            Optional<String> error = Optional.empty();
-            try {
-                pulls = infos.openPulls(fork);
-            } catch (IOException | RuntimeException failure) {
-                error = Optional.of(messageOf(failure));
-            }
-            OpenPulls found = pulls;
-            Optional<String> reason = error;
-            post(() -> run(model.onForkChecked(check.requestId(), fork, found, reason)));
+        throttledAll(check.forks(), REPO_CHANGE_PARALLELISM, fork -> checkFork(check, fork));
+    }
+
+    /** Asks for one fork, reports the answer, and says whether there was one. */
+    private boolean checkFork(AppModel.Effect.CheckForks check, RepoRef fork) {
+        OpenPulls pulls = OpenPulls.of(List.of());
+        Optional<String> error = Optional.empty();
+        try {
+            pulls = infos.openPulls(fork);
+        } catch (IOException | RuntimeException failure) {
+            error = Optional.of(messageOf(failure));
         }
+        OpenPulls found = pulls;
+        Optional<String> reason = error;
+        post(() -> run(model.onForkChecked(check.requestId(), fork, found, reason)));
+        return reason.isEmpty();
     }
 
     /**
@@ -1442,10 +1453,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void countLostCommits(AppModel.Effect.CountLostCommits count) {
         try {
-            List<Integer> lost = new ArrayList<>();
-            for (List<BranchDeletion> choice : count.choices()) {
-                lost.add(git.lostCommits(count.checkout(), choice));
-            }
+            List<Integer> lost = git.lostByEach(count.checkout(), count.choices());
             post(() -> model.onLostCommits(count.requestId(), lost));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
@@ -2419,7 +2427,19 @@ public final class GhLunaApp extends ToolkitApp {
      * a hint for the merge popup: when they cannot be read, every method is offered and GitHub refuses the others.
      */
     private PullRequest pullWithSettings(RepoRef repo, int number) throws IOException {
-        CompletableFuture<MergeSettings> settings = CompletableFuture.supplyAsync(
+        CompletableFuture<MergeSettings> settings = settingsOf(repo);
+        CompletableFuture<Optional<ReactionTally>> reactions =
+                CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
+        CompletableFuture<Optional<Subscription>> subscription =
+                CompletableFuture.supplyAsync(() -> subscription(repo, number), Thread::startVirtualThread);
+        PullRequest pull = withHeadBranch(pulls.pull(repo, number)).withSettings(settings.join());
+        PullRequest reacted = reactions.join().map(pull::withReactions).orElse(pull);
+        return subscription.join().map(reacted::withSubscription).orElse(reacted);
+    }
+
+    /** The merge settings, read beside the pull request: unknown when GitHub does not give them. */
+    private CompletableFuture<MergeSettings> settingsOf(RepoRef repo) {
+        return CompletableFuture.supplyAsync(
                 () -> {
                     try {
                         return pulls.mergeSettings(repo);
@@ -2428,13 +2448,6 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 },
                 Thread::startVirtualThread);
-        CompletableFuture<Optional<ReactionTally>> reactions =
-                CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
-        CompletableFuture<Optional<Subscription>> subscription =
-                CompletableFuture.supplyAsync(() -> subscription(repo, number), Thread::startVirtualThread);
-        PullRequest pull = withHeadBranch(pulls.pull(repo, number)).withSettings(settings.join());
-        PullRequest reacted = reactions.join().map(pull::withReactions).orElse(pull);
-        return subscription.join().map(reacted::withSubscription).orElse(reacted);
     }
 
     /**
@@ -2617,22 +2630,29 @@ public final class GhLunaApp extends ToolkitApp {
 
     /**
      * The one place a workflow run held for a maintainer is approved, from the pull request screen or the actions tab,
-     * once the user confirmed the runs the warning named. A refusal after some runs were approved says how many were.
+     * once the user confirmed the runs the warning named, a few at a time. A refused run does not stop the others, and the
+     * failure says how many were approved.
      */
     private String approveRuns(RepoRef repo, RunApproval approval) throws IOException {
         List<WorkflowRun> runs = approval.runs();
-        int approved = 0;
-        for (WorkflowRun held : runs) {
+        List<Optional<Exception>> refusals = throttledAll(runs, BULK_PARALLELISM, held -> {
             try {
                 actions.approve(repo, held.id());
-            } catch (IOException refused) {
-                if (approved == 0) {
-                    throw refused;
-                }
-                throw new IOException("approved " + approved + " of " + runs.size() + " runs, then GitHub refused "
-                        + held.workflow() + ": " + messageOf(refused));
+                return Optional.<Exception>empty();
+            } catch (IOException | RuntimeException refused) {
+                return Optional.of(refused);
             }
-            approved++;
+        });
+        int approved = (int) refusals.stream().filter(Optional::isEmpty).count();
+        for (int index = 0; index < runs.size(); index++) {
+            if (refusals.get(index).isPresent()) {
+                String reason = messageOf(refusals.get(index).get());
+                throw new IOException(
+                        approved == 0
+                                ? reason
+                                : "approved " + approved + " of " + runs.size() + " runs, GitHub refused "
+                                        + runs.get(index).workflow() + ": " + reason);
+            }
         }
         String which = runs.size() == 1 ? runs.getFirst().workflow() : runs.size() + " workflow runs";
         String where = approval.pull().map(number -> " on #" + number).orElse("");
@@ -2894,6 +2914,21 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    /**
+     * The pull request as a bulk change checks it: only a merge past branch protection needs to know whether the user
+     * may bypass it, and only a merge needs the repository's merge settings.
+     */
+    private PullRequest pullToChange(WorkItem item, PullOperation change) throws IOException {
+        if (change == PullOperation.ADMIN_MERGE) {
+            return pulls.pull(item.repo(), item.number());
+        }
+        if (change != PullOperation.MERGE) {
+            return pulls.pullAlone(item.repo(), item.number());
+        }
+        CompletableFuture<MergeSettings> settings = settingsOf(item.repo());
+        return pulls.pullAlone(item.repo(), item.number()).withSettings(settings.join());
+    }
+
     private BulkResult.Outcome bulkOutcome(PullOperation operation, WorkItem item) {
         try {
             // Assignment works on issues too, and on a closed item: there is nothing to check first
@@ -2937,9 +2972,7 @@ public final class GhLunaApp extends ToolkitApp {
             }
             // A pull request has no close reason: marked with issues closed as not planned, it closes without merging
             PullOperation change = operation.closes() ? PullOperation.CLOSE : operation;
-            PullRequest pull = change == PullOperation.MERGE
-                    ? pullWithSettings(item.repo(), item.number())
-                    : pulls.pull(item.repo(), item.number());
+            PullRequest pull = pullToChange(item, change);
             PullDetail read = new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
             Optional<String> refusal = PullPlan.refusal(Optional.of(read), change);
             if (refusal.isPresent()) {
