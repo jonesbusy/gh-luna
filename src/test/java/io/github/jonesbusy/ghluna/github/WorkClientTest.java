@@ -18,10 +18,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +55,22 @@ class WorkClientTest {
     /** The queries for review decisions the client sent, as JSON. */
     private final List<String> reviewQueries = new ArrayList<>();
 
+    /** Set to hold the review decisions back until it opens. */
+    private volatile CountDownLatch reviewGate;
+
+    /** Opens when the first query for review decisions arrives. */
+    private final CountDownLatch reviewAsked = new CountDownLatch(1);
+
+    private void awaitGate() {
+        if (reviewGate != null) {
+            try {
+                reviewGate.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     @BeforeEach
     void startServer() throws IOException {
         cache = new ListCache(cacheDir);
@@ -70,6 +89,8 @@ class WorkClientTest {
                 String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 if (request.contains("reviewDecision")) {
                     reviewQueries.add(request);
+                    reviewAsked.countDown();
+                    awaitGate();
                     if (reviewAnswer == null) {
                         respond(exchange, 502, "{\"message\":\"Server Error\"}");
                     } else {
@@ -414,21 +435,150 @@ class WorkClientTest {
         assertTrue(reviewQueries.isEmpty());
     }
 
-    @Test
-    void theDashboardSearchShowsTheDecisionsInItsAnswer() throws IOException {
+    /** What the dashboard reported, in order: the rows of each search, then the decisions. */
+    private static final class DashboardReports implements WorkClient.DashboardReporter {
+
+        private final List<WorkClient.Listed> rows = Collections.synchronizedList(new ArrayList<>());
+        private final List<WorkClient.Query> failed = Collections.synchronizedList(new ArrayList<>());
+        private final List<List<WorkItem>> decided = new ArrayList<>();
+
+        @Override
+        public void listed(WorkClient.Query query, WorkClient.Listed listed) {
+            assertTrue(decided.isEmpty(), "the decisions come last");
+            rows.add(listed);
+        }
+
+        @Override
+        public void failed(WorkClient.Query query, Exception failure) {
+            failed.add(query);
+        }
+
+        @Override
+        public void decided(List<WorkItem> pulls) {
+            decided.add(pulls);
+        }
+
+        private Map<Integer, ReviewDecision> decisions() {
+            assertEquals(1, decided.size());
+            Map<Integer, ReviewDecision> decisions = new HashMap<>();
+            decided.getFirst().forEach(pull -> decisions.put(pull.number(), pull.review()));
+            assertEquals(decided.getFirst().size(), decisions.size(), "each pull request once");
+            return decisions;
+        }
+    }
+
+    private static DashboardReports dashboard(WorkClient client, boolean refresh) {
+        DashboardReports reports = new DashboardReports();
+        client.dashboard(refresh, reports);
+        return reports;
+    }
+
+    private void searchFinds(String... items) {
         bodies.put(
                 "/search/issues",
-                "{\"total_count\":2,\"incomplete_results\":false,\"items\":["
-                        + pullJson(42, "Add repository picker", false, null) + ","
-                        + issueJson(7, "A problem", false) + "]}");
+                "{\"total_count\":" + items.length + ",\"incomplete_results\":false,\"items\":["
+                        + String.join(",", items) + "]}");
+    }
+
+    @Test
+    void theFirstDashboardOfALaunchReadsTheDecisionsOfItsReusedSearches() throws IOException {
+        searchFinds(pullJson(42, "Add repository picker", false, null), issueJson(7, "A problem", false));
+        for (WorkClient.Query query : WorkClient.Query.values()) {
+            client(Optional.of(TOKEN)).search(query, true, listed -> {});
+        }
+        queries.clear();
         reviewAnswer = REVIEWS;
-        List<WorkClient.Listed> reports = new ArrayList<>();
 
-        client(Optional.of(TOKEN)).search(WorkClient.Query.MINE, true, reports::add);
+        DashboardReports reports = dashboard(client(Optional.of(TOKEN)), false);
 
-        assertEquals(1, reports.size(), "the rows change once, decisions and all");
+        assertTrue(queries.isEmpty(), "the searches are recent: none is asked again");
+        assertEquals(4, reports.rows.size());
+        assertEquals(Map.of(42, ReviewDecision.APPROVED), reports.decisions());
+        assertEquals(1, reviewQueries.size(), "one query for the four searches");
+        assertEquals(2, reviewQueries.getFirst().split("p42:", -1).length, "each pull request is asked once");
+    }
+
+    @Test
+    void theDashboardShowsItsRowsWhileTheDecisionsAreRead() throws Exception {
+        searchFinds(pullJson(42, "Add repository picker", false, null));
+        reviewAnswer = REVIEWS;
+        reviewGate = new CountDownLatch(1);
+        DashboardReports reports = new DashboardReports();
+        WorkClient client = client(Optional.of(TOKEN));
+
+        Thread load = Thread.ofVirtual().start(() -> client.dashboard(true, reports));
+        try {
+            assertTrue(reviewAsked.await(10, TimeUnit.SECONDS));
+            assertEquals(4, reports.rows.size(), "the rows do not wait for the decisions");
+            reports.rows.forEach(rows -> assertEquals(ReviewDecision.UNKNOWN, review(rows, 42)));
+            assertTrue(reports.decided.isEmpty());
+        } finally {
+            reviewGate.countDown();
+        }
+        load.join();
+
+        assertEquals(4, reports.rows.size(), "the rows are not reported again");
+        assertEquals(Map.of(42, ReviewDecision.APPROVED), reports.decisions());
+    }
+
+    @Test
+    void theNextLaunchShowsTheSavedDecisionsUntilGitHubGivesNewOnes() throws IOException {
+        searchFinds(pullJson(42, "Add repository picker", false, null));
+        reviewAnswer = REVIEWS;
+        dashboard(client(Optional.of(TOKEN)), false);
+        reviewAnswer = REVIEWS.replace("APPROVED", "CHANGES_REQUESTED");
+
+        DashboardReports reports = dashboard(client(Optional.of(TOKEN)), false);
+
+        reports.rows.forEach(rows -> assertEquals(ReviewDecision.APPROVED, review(rows, 42)));
+        assertEquals(Map.of(42, ReviewDecision.CHANGES_REQUESTED), reports.decisions());
+
+        reviewAnswer = null;
+        DashboardReports offline = dashboard(client(Optional.of(TOKEN)), false);
+        assertEquals(Map.of(42, ReviewDecision.CHANGES_REQUESTED), offline.decisions(), "the newest saved one stays");
+    }
+
+    @Test
+    void savedDecisionsNeverReplaceNewerOnes() throws IOException {
+        searchFinds(pullJson(42, "Add repository picker", false, null));
+        reviewAnswer = REVIEWS.replace("APPROVED", "CHANGES_REQUESTED");
+        dashboard(client(Optional.of(TOKEN)), false);
+        // The repository's list reads a newer decision, and the dashboard's saved one is now the older
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        reviewAnswer = REVIEWS;
+        WorkClient client = client(Optional.of(TOKEN));
+        pulls(client);
+        reviewAnswer = null;
+
+        DashboardReports reports = dashboard(client, false);
+
+        reports.rows.forEach(rows -> assertEquals(ReviewDecision.APPROVED, review(rows, 42)));
+        assertEquals(Map.of(42, ReviewDecision.APPROVED), reports.decisions());
+    }
+
+    @Test
+    void aSavedPullRequestListCarriesItsSavedDecisions() throws IOException {
+        bodies.put(PULLS, "[" + pullJson(42, "Add repository picker", false, null) + "]");
+        reviewAnswer = REVIEWS;
+        pulls(client(Optional.of(TOKEN)));
+
+        List<WorkClient.Listed> reports = pulls(client(Optional.of(TOKEN)));
+
+        assertTrue(reports.getFirst().savedAt().isPresent());
         assertEquals(ReviewDecision.APPROVED, review(reports.getFirst(), 42));
-        assertEquals(ReviewDecision.UNKNOWN, review(reports.getFirst(), 7));
+    }
+
+    @Test
+    void aDashboardOfIssuesAsksNoDecisionAndOneWithoutATokenAsksNothing() {
+        searchFinds(issueJson(7, "A problem", false));
+        reviewAnswer = REVIEWS;
+
+        assertTrue(dashboard(client(Optional.of(TOKEN)), true).decided.isEmpty());
+        assertTrue(reviewQueries.isEmpty());
+
+        asked.clear();
+        assertEquals(4, dashboard(client(Optional.empty()), true).failed.size());
+        assertTrue(asked.isEmpty());
     }
 
     @Test

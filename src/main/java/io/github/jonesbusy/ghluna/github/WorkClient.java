@@ -41,7 +41,8 @@ import java.util.function.Supplier;
  *
  * <p>Neither REST list says where a pull request's review stands, so the review decisions of the open pull requests are
  * asked of GraphQL once their list is in, {@link #REVIEWS_PER_QUERY} to a query. The last decisions read are kept for
- * the client's life and put on every report, so a refresh never drops them while GitHub is asked again.
+ * the client's life and put on every report, so a refresh never drops them while GitHub is asked again. They are saved
+ * beside their list too, so the next launch shows them with the saved rows.
  */
 @Singleton
 public class WorkClient {
@@ -83,7 +84,16 @@ public class WorkClient {
     static final int REVIEWS_PER_QUERY = 100;
 
     /** The last review decision read of each pull request, put on the lists until GitHub gives a newer one. */
-    private final Map<Key, ReviewDecision> reviews = new ConcurrentHashMap<>();
+    private final Map<Key, Decided> reviews = new ConcurrentHashMap<>();
+
+    /** A review decision and when it was asked: of two overlapping reads, the one asked last is kept. */
+    private record Decided(ReviewDecision decision, Instant askedAt) {}
+
+    /** Where the review decisions of a list are saved: this, then the address of the list. */
+    private static final String SAVED_REVIEWS = "/graphql#reviewDecisions";
+
+    /** The decisions of the dashboard's four searches, read and saved together. */
+    private static final String DASHBOARD_REVIEWS = SAVED_REVIEWS + "/dashboard";
 
     /** A pull request, as {@link #reviews} knows it. */
     private record Key(RepoRef repo, int number) {
@@ -264,6 +274,10 @@ public class WorkClient {
             Consumer<Listed> reporter)
             throws IOException {
         Token token = http.token();
+        Instant started = Instant.now();
+        if (showSaved) {
+            recallReviews(token, SAVED_REVIEWS + path);
+        }
         Facts saved = showSaved
                 ? cache.read(token, factsKey)
                         .map(entry -> Facts.of(entry.body(), repo, listing, closed))
@@ -306,6 +320,9 @@ public class WorkClient {
         if (last.get() == null) {
             return;
         }
+        if (listing == Listing.PULLS) {
+            saveReviews(token, SAVED_REVIEWS + path, last.get().items(), started);
+        }
         if (!showSaved) {
             reporter.accept(withReviews(fresh.orElse(Facts.NONE).applied(last.get())));
             return;
@@ -319,14 +336,16 @@ public class WorkClient {
 
     /** The open pull requests among {@code items}, {@link #REVIEWS_PER_QUERY} at a time. */
     private static List<List<WorkItem>> chunks(List<WorkItem> items) {
-        List<WorkItem> open = items.stream()
-                .filter(item -> item.kind() == WorkItem.Kind.PULL_REQUEST && item.state() == WorkItem.State.OPEN)
-                .toList();
+        List<WorkItem> open = items.stream().filter(WorkClient::isOpenPull).toList();
         List<List<WorkItem>> chunks = new ArrayList<>();
         for (int from = 0; from < open.size(); from += REVIEWS_PER_QUERY) {
             chunks.add(open.subList(from, Math.min(open.size(), from + REVIEWS_PER_QUERY)));
         }
         return chunks;
+    }
+
+    private static boolean isOpenPull(WorkItem item) {
+        return item.kind() == WorkItem.Kind.PULL_REQUEST && item.state() == WorkItem.State.OPEN;
     }
 
     /** Blocking. The review decisions of the open pull requests among {@code items}, read side by side. */
@@ -384,6 +403,7 @@ public class WorkClient {
         ObjectNode request = GitHubHttp.JSON.createObjectNode();
         request.put("query", "query(" + parameters + ") {" + fields + " }");
         request.set("variables", variables);
+        Instant askedAt = Instant.now();
         try {
             GitHubHttp.Response response =
                     http.exchange(token, "POST", "/graphql", Optional.of(request), Map.of(), GitHubHttp.TIMEOUT);
@@ -398,9 +418,10 @@ public class WorkClient {
                     JsonNode pull = repository.path("p" + number);
                     if (pull.isObject()) {
                         JsonNode decision = pull.path("reviewDecision");
-                        reviews.put(
+                        remember(
                                 new Key(repos.get(index), number),
-                                ReviewDecision.of(decision.isTextual() ? decision.asText() : null));
+                                ReviewDecision.of(decision.isTextual() ? decision.asText() : null),
+                                askedAt);
                     }
                 }
             }
@@ -409,18 +430,64 @@ public class WorkClient {
         }
     }
 
+    private void remember(Key key, ReviewDecision decision, Instant askedAt) {
+        reviews.merge(
+                key,
+                new Decided(decision, askedAt),
+                (known, read) -> read.askedAt().isBefore(known.askedAt()) ? known : read);
+    }
+
+    /** The decisions saved under {@code key} by an earlier launch, for the rows shown before GitHub answers. */
+    private void recallReviews(Token token, String key) {
+        cache.read(token, key)
+                .ifPresent(entry -> entry.body()
+                        .properties()
+                        .forEach(saved -> RepoRef.parse(saved.getKey())
+                                .ifPresent(repo -> saved.getValue().properties().forEach(pull -> {
+                                    try {
+                                        remember(
+                                                new Key(repo, Integer.parseInt(pull.getKey())),
+                                                ReviewDecision.valueOf(
+                                                        pull.getValue().asText()),
+                                                entry.confirmedAt());
+                                    } catch (IllegalArgumentException broken) {
+                                        // Left out: GitHub is asked for it again
+                                    }
+                                }))));
+    }
+
+    /**
+     * Saves the decisions of the open pull requests among {@code items}, in place of those saved under {@code key}, so
+     * the file never outgrows its list. Nothing is saved when GitHub gave none since {@code started}.
+     */
+    private void saveReviews(Token token, String key, List<WorkItem> items, Instant started) {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        boolean read = false;
+        for (WorkItem item : items) {
+            Decided decided = isOpenPull(item) ? reviews.get(Key.of(item)) : null;
+            if (decided != null) {
+                body.withObjectProperty(item.repo().fullName())
+                        .put(String.valueOf(item.number()), decided.decision().name());
+                read |= !decided.askedAt().isBefore(started);
+            }
+        }
+        if (read) {
+            cache.write(token, key, new ListCache.Entry(Optional.empty(), started, body));
+        }
+    }
+
     /** The list with the last review decision read of each of its pull requests. */
     private Listed withReviews(Listed listed) {
-        if (reviews.isEmpty()) {
-            return listed;
-        }
-        return listed.withItems(listed.items().stream()
+        return reviews.isEmpty() ? listed : listed.withItems(withReviews(listed.items()));
+    }
+
+    private List<WorkItem> withReviews(List<WorkItem> items) {
+        return items.stream()
                 .map(item -> {
-                    ReviewDecision decision =
-                            item.kind() == WorkItem.Kind.PULL_REQUEST ? reviews.get(Key.of(item)) : null;
-                    return decision == null ? item : item.withReview(decision);
+                    Decided decided = item.kind() == WorkItem.Kind.PULL_REQUEST ? reviews.get(Key.of(item)) : null;
+                    return decided == null ? item : item.withReview(decided.decision());
                 })
-                .toList());
+                .toList();
     }
 
     /** The facts GitHub gave, or nothing when it could not answer. */
@@ -560,12 +627,72 @@ public class WorkClient {
         return items;
     }
 
+    /** Takes the answers of {@link #dashboard}, from several threads at once until {@code decided}. */
+    public interface DashboardReporter {
+
+        /** The rows of a search: its saved copy, then GitHub's answer. */
+        void listed(Query query, Listed listed);
+
+        /** A search failed, with no saved copy to show. */
+        void failed(Query query, Exception failure);
+
+        /** Last, and once at most: the open pull requests of every search, each with its review decision when known. */
+        void decided(List<WorkItem> pulls);
+    }
+
+    /**
+     * Blocking. The dashboard's searches, side by side, as {@link #search} reads each. The rows do not wait for the
+     * review decisions: once every search has answered, the decisions of all their pull requests are asked together,
+     * each pull request once. A reused search asks them too, since it does not hold them.
+     */
+    public void dashboard(boolean refresh, DashboardReporter reporter) {
+        Token token;
+        try {
+            token = http.token();
+        } catch (IOException | RuntimeException failure) {
+            for (Query query : Query.values()) {
+                reporter.failed(query, failure);
+            }
+            return;
+        }
+        recallReviews(token, DASHBOARD_REVIEWS);
+        Map<Query, List<WorkItem>> rows = new ConcurrentHashMap<>();
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Query query : Query.values()) {
+                pool.submit(() -> {
+                    try {
+                        search(query, refresh, listed -> {
+                            rows.put(query, listed.items());
+                            reporter.listed(query, listed);
+                        });
+                    } catch (IOException | RuntimeException failure) {
+                        reporter.failed(query, failure);
+                    }
+                });
+            }
+        }
+        Map<Key, WorkItem> pulls = new LinkedHashMap<>();
+        rows.values().stream()
+                .flatMap(List::stream)
+                .filter(WorkClient::isOpenPull)
+                .forEach(item -> pulls.putIfAbsent(Key.of(item), item));
+        if (pulls.isEmpty()) {
+            return;
+        }
+        List<WorkItem> items = List.copyOf(pulls.values());
+        Instant started = Instant.now();
+        readReviews(token, items);
+        saveReviews(token, DASHBOARD_REVIEWS, items, started);
+        reporter.decided(withReviews(items));
+    }
+
     /**
      * Blocking. Searches every repository the token can see. A search read within {@link #SEARCH_WINDOW} is reused
      * unless {@code refresh} is set. A refresh does not report the saved copy first: the screen keeps what it shows until
-     * GitHub answers, so a pull request changed since the save does not reappear.
+     * GitHub answers, so a pull request changed since the save does not reappear. The rows carry the review decisions
+     * already known; {@link #dashboard} asks for the others.
      */
-    public void search(Query query, boolean refresh, Consumer<Listed> reporter) throws IOException {
+    void search(Query query, boolean refresh, Consumer<Listed> reporter) throws IOException {
         list(
                 "/search/issues?q="
                         + URLEncoder.encode(query.terms(), StandardCharsets.UTF_8)
@@ -751,10 +878,8 @@ public class WorkClient {
                     more(saved.get().body()))));
             return;
         }
-        List<WorkItem> items = itemsOf(body, repo, listing);
-        // One more request before the answer shows, so its rows do not change twice
-        readReviews(token, items);
-        reporter.accept(withReviews(new Listed(items, Optional.empty(), Optional.empty(), more(body))));
+        reporter.accept(
+                withReviews(new Listed(itemsOf(body, repo, listing), Optional.empty(), Optional.empty(), more(body))));
     }
 
     /** True when a search found more than its page holds. */

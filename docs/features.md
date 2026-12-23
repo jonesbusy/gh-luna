@@ -44,6 +44,8 @@ The column stays empty for an issue, a closed or merged pull request, and a pull
 no review and has none yet. It takes its cells only when a row of the list has a decision, so a repository that requires
 no review keeps its author column; on a narrow terminal it goes after the author and the labels. The decisions are read
 with one GraphQL request for up to 100 pull requests once the list is in, and kept while a refresh asks GitHub again.
+The dashboard shows its rows first, then asks for the decisions of all its tiles together. They are saved with the
+list, so the next launch shows the last ones at once and replaces them when GitHub answers.
 `review:approved`, `review:changes_requested`, `review:required` and `review:none` filter on it (see
 [Filtering and sorting](configuration.md#filtering-and-sorting)).
 

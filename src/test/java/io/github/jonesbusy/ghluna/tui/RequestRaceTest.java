@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
@@ -69,6 +71,37 @@ class RequestRaceTest {
         assertInstanceOf(Items.Ready.class, model.state().dashboard().items(Dashboard.Group.MINE));
 
         assertEquals(Effect.NONE, model.update(Command.SHOW_DASHBOARD));
+    }
+
+    @Test
+    void theDashboardTakesOnlyTheDecisionsReadAfterItsRows() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
+        model.start();
+        long id = assertInstanceOf(Effect.LoadDashboard.class, model.update(Command.CLOSE_OVERLAY))
+                .requestId();
+        Dashboard.Group mine = Dashboard.Group.MINE;
+        model.onDashboard(id, mine, new Items.Ready(List.of(PullFixtures.item(41), PullFixtures.item(42))));
+        model.update(Command.MOVE_DOWN);
+
+        // 43 left the dashboard since the search: its decision does not bring it back
+        List<WorkItem> read = List.of(
+                PullFixtures.item(43).withReview(ReviewDecision.APPROVED),
+                PullFixtures.item(42).withReview(ReviewDecision.CHANGES_REQUESTED),
+                PullFixtures.item(41));
+        model.onDashboardDecisions(id - 1, read);
+        assertEquals(
+                ReviewDecision.UNKNOWN,
+                model.state().dashboard().allRows(mine).get(1).review(),
+                "the decisions of an earlier load are dropped");
+        model.onDashboardDecisions(id, read);
+
+        Dashboard dashboard = model.state().dashboard();
+        assertEquals(
+                List.of(PullFixtures.item(41), PullFixtures.item(42).withReview(ReviewDecision.CHANGES_REQUESTED)),
+                dashboard.allRows(mine));
+        assertEquals(42, dashboard.selected().orElseThrow().item().number());
     }
 
     @Test

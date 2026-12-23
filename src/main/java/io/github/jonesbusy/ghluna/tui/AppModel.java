@@ -46,7 +46,6 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Review;
-import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.Reviewers;
@@ -83,7 +82,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -5143,6 +5141,16 @@ public final class AppModel {
         }
     }
 
+    /**
+     * The review decisions of the dashboard's pull requests, read after their rows. Only the decisions are taken: a row
+     * changed or removed here since the search keeps its change.
+     */
+    public void onDashboardDecisions(long requestId, List<WorkItem> pulls) {
+        if (requestId == state.dashboard().requestId()) {
+            setDashboard(state.dashboard().withDecisions(pulls));
+        }
+    }
+
     /** The searches of a dashboard group have given their last answer. */
     public void onDashboardDone(long requestId, Dashboard.Group group) {
         if (requestId == state.dashboard().requestId()) {
@@ -5186,18 +5194,9 @@ public final class AppModel {
 
     /** The dashboard rows take the review decisions a fresh list has: an approval here changes them there. */
     private void showDecisions(Items items) {
-        if (!(items instanceof Items.Ready ready)) {
-            return;
+        if (items instanceof Items.Ready ready) {
+            setDashboard(state.dashboard().withDecisions(ready.items()));
         }
-        Map<Integer, WorkItem> decided = new HashMap<>();
-        ready.items().stream()
-                .filter(item -> item.review() != ReviewDecision.UNKNOWN)
-                .forEach(item -> decided.put(item.number(), item));
-        RepoRef repo = state.open().repo();
-        setDashboard(state.dashboard().withRelabelled(item -> {
-            WorkItem read = item.repo().equals(repo) ? decided.get(item.number()) : null;
-            return read == null || read.review() == item.review() ? item : item.withReview(read.review());
-        }));
     }
 
     public void onIssues(long requestId, Items items) {

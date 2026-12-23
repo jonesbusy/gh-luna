@@ -1,13 +1,17 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -433,6 +437,23 @@ public record Dashboard(
                 bulk.relabelled(change),
                 filters,
                 progress);
+    }
+
+    /**
+     * The rows and the marks with the review decisions {@code read} has. One not read leaves its row as it is, and the
+     * cursors stay on their items when a filter on the review lets rows in or out.
+     */
+    public Dashboard withDecisions(List<WorkItem> read) {
+        record Key(RepoRef repo, int number) {}
+        Map<Key, ReviewDecision> decided = new HashMap<>();
+        read.stream()
+                .filter(item -> item.review() != ReviewDecision.UNKNOWN)
+                .forEach(item -> decided.put(new Key(item.repo(), item.number()), item.review()));
+        return withRelabelled(item -> {
+                    ReviewDecision decision = decided.get(new Key(item.repo(), item.number()));
+                    return decision == null || decision == item.review() ? item : item.withReview(decision);
+                })
+                .anchoredTo(this);
     }
 
     private static List<Items> replaced(List<Items> lists, Group group, Items value) {
