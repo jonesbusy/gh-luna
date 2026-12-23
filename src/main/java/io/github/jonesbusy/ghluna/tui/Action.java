@@ -48,6 +48,13 @@ public sealed interface Action {
         COMPLETE,
         /** Ctrl+A: in the branch picker, marks every branch shown, or unmarks them when all are marked. */
         MARK_ALL,
+        /**
+         * Ctrl+V: in an editor, a filter or a field typed, the system's clipboard, read and pasted as the terminal's own
+         * paste would be.
+         */
+        PASTE,
+        /** The middle button: in an editor, the primary selection of X11 or Wayland, pasted. */
+        PASTE_SELECTION,
         BACKSPACE,
         DELETE,
         SAVE,

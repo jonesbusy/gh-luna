@@ -2028,6 +2028,10 @@ public final class KeyMap {
         if (!dialog && event.hasCtrl() && event.isCharIgnoreCase('a')) {
             return Command.MARK_ALL;
         }
+        // The terminal's paste key is Ctrl+Shift+V on most of Linux: Ctrl+V reads the clipboard itself
+        if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('v')) {
+            return Command.PASTE;
+        }
         if (event.hasCtrl() || event.hasAlt()) {
             return Command.NONE;
         }

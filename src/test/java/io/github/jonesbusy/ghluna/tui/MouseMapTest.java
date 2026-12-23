@@ -101,6 +101,14 @@ class MouseMapTest {
     }
 
     @Test
+    void theMiddleButtonPastesThePrimarySelectionEvenOverADialog() {
+        Buffer buffer = screen(dashboard());
+        assertEquals(
+                Command.PASTE_SELECTION, MouseMap.actionFor(MouseEvent.press(MouseButton.MIDDLE, 5, 5), buffer, true));
+        assertEquals(Command.NONE, MouseMap.actionFor(MouseEvent.press(MouseButton.RIGHT, 5, 5), buffer, false));
+    }
+
+    @Test
     void theWheelMovesTheSelectionLikeTheArrows() {
         Buffer buffer = screen(dashboard());
         assertEquals(Command.MOVE_UP, MouseMap.actionFor(MouseEvent.scrollUp(5, 5), buffer, false));

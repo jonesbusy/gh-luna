@@ -282,12 +282,7 @@ public final class GhLunaApp extends ToolkitApp {
             }
         }
         if (event instanceof PasteEvent paste) {
-            // Outside an editor, a filter or the scope, the text has nowhere to go: it is dropped
-            if (modeOf(model.state()) != KeyMap.Mode.BROWSE) {
-                Size size = runner().tuiRunner().terminal().size();
-                run(model.update(
-                        new Action.Paste(paste.text()), AppView.pageRows(size.height()), size.width(), size.height()));
-            }
+            paste(paste.text());
             return EventResult.HANDLED;
         }
         if (event instanceof MouseEvent mouse) {
@@ -300,6 +295,38 @@ public final class GhLunaApp extends ToolkitApp {
             }
         }
         return EventResult.UNHANDLED;
+    }
+
+    /** Pasted text, from the terminal or the clipboard. Outside an editor, a filter or the scope it is dropped. */
+    private void paste(String text) {
+        if (modeOf(model.state()) != KeyMap.Mode.BROWSE) {
+            Size size = runner().tuiRunner().terminal().size();
+            run(model.update(new Action.Paste(text), AppView.pageRows(size.height()), size.width(), size.height()));
+        }
+    }
+
+    /**
+     * Ctrl+V or the middle button: the first clipboard command that answers gives the text, pasted on the screen's
+     * thread. Each runs without a shell, and none sends anything anywhere.
+     */
+    private void readClipboard(AppModel.Effect.ReadClipboard read) {
+        for (List<String> command :
+                Clipboard.readCommands(System.getProperty("os.name", ""), System.getenv(), read.selection())) {
+            try {
+                Processes.Result result = Processes.run(command, Optional.empty(), Map.of(), false, CLIPBOARD_TIMEOUT);
+                if (result.ok()) {
+                    boolean powershell = command.getFirst()
+                            .toLowerCase(java.util.Locale.ROOT)
+                            .contains("powershell");
+                    String text = Clipboard.pasted(result.output(), powershell);
+                    post(() -> paste(text));
+                    return;
+                }
+            } catch (IOException unavailable) {
+                // Not installed, or no display to reach: the next command may still read it
+            }
+        }
+        post(() -> model.onClipboardUnread(read.selection()));
     }
 
     /** The frame on screen, drawn again off the terminal so a click can read what lies under it. */
@@ -588,6 +615,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-reviewers").start(() -> loadReviewers(load));
             case AppModel.Effect.LoadReferences load ->
                 Thread.ofVirtual().name("gh-luna-references").start(() -> loadReferences(load));
+            case AppModel.Effect.ReadClipboard read ->
+                Thread.ofVirtual().name("gh-luna-clipboard").start(() -> readClipboard(read));
             case AppModel.Effect.SearchReferences search ->
                 Thread.ofVirtual().name("gh-luna-reference-pause").start(() -> pauseReferenceSearch(search));
             case AppModel.Effect.LoadReactions load ->

@@ -584,6 +584,12 @@ public final class AppModel {
          */
         record Copy(String text, String what) implements Effect {}
 
+        /**
+         * Reads the system's clipboard, or its primary selection, and pastes the text as an {@link Action.Paste}; a
+         * clipboard that cannot be read is reported through {@link #onClipboardUnread}. Nothing leaves the machine.
+         */
+        record ReadClipboard(boolean selection) implements Effect {}
+
         /** Reads the account, the token's scopes, the rate limits and the tools for the doctor popup. */
         record Diagnose(long requestId) implements Effect {}
 
@@ -1008,6 +1014,9 @@ public final class AppModel {
             return Effect.NONE;
         }
         return switch (action) {
+            case Command command
+            when command == Command.PASTE || command == Command.PASTE_SELECTION ->
+                pasteClipboard(command == Command.PASTE_SELECTION);
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
             case Action.Pick pick -> pick(pick);
@@ -1575,7 +1584,7 @@ public final class AppModel {
             case SORT -> sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE, PREVIEW, MARK_ALL -> Effect.NONE;
+            case DELETE, SAVE, PREVIEW, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -2101,6 +2110,28 @@ public final class AppModel {
     /** Whether the signed-in user wrote {@code comment}: unknown before the login is read, so never. */
     private boolean mine(Comment comment) {
         return state.picker().login().filter(comment.author()::equalsIgnoreCase).isPresent();
+    }
+
+    /**
+     * Ctrl+V, or the middle button: the clipboard, or the primary selection, is read, then pasted where the keys type.
+     * The middle button pastes in an editor only, and a name typed to confirm a deletion takes no paste.
+     */
+    private Effect pasteClipboard(boolean selection) {
+        if (state.typingRepoName() || state.quitAsked() || state.doctor().isPresent()) {
+            return Effect.NONE;
+        }
+        boolean typing = state.editingText() || !selection && (state.filtering() || typingScope());
+        return typing ? new Effect.ReadClipboard(selection) : Effect.NONE;
+    }
+
+    /** The clipboard could not be read: the terminal's own paste key still works. */
+    public void onClipboardUnread(boolean selection) {
+        showNote(
+                new Note(
+                        false,
+                        selection
+                                ? "Cannot read the primary selection here: paste with the terminal's key"
+                                : "Cannot read the clipboard here: paste with the terminal's key, ctrl+shift+v on most terminals"));
     }
 
     /**

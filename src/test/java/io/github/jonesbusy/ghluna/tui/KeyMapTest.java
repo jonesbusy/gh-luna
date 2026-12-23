@@ -76,6 +76,16 @@ class KeyMapTest {
     }
 
     @Test
+    void ctrlVPastesTheClipboardWhereTextIsTypedOnly() {
+        KeyEvent ctrlV = KeyEvent.ofChar('v', KeyModifiers.CTRL);
+        assertEquals(Command.PASTE, KeyMap.actionFor(ctrlV, KeyMap.Mode.EDIT));
+        assertEquals(Command.PASTE, KeyMap.actionFor(ctrlV, KeyMap.Mode.FILTER));
+        assertEquals(Command.PASTE, KeyMap.actionFor(ctrlV, KeyMap.Mode.CONTEXT));
+        assertEquals(Command.NONE, KeyMap.actionFor(ctrlV, KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('v'), KeyMap.actionFor(KeyEvent.ofChar('v'), KeyMap.Mode.EDIT));
+    }
+
+    @Test
     void hTogglesStaleItemsAndIsTypedWhileFiltering() {
         assertEquals(Command.TOGGLE_STALE, KeyMap.actionFor(KeyEvent.ofChar('h'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('h'), KeyMap.actionFor(KeyEvent.ofChar('h'), KeyMap.Mode.FILTER));

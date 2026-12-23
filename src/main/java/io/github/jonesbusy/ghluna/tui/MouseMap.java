@@ -61,6 +61,11 @@ public final class MouseMap {
             }
             return up ? Command.MOVE_UP : Command.MOVE_DOWN;
         }
+        // The middle button pastes the primary selection, as X11 and Wayland do: the model takes it in an editor only,
+        // which is a dialog
+        if (event.kind() == MouseEventKind.PRESS && event.button() == MouseButton.MIDDLE) {
+            return Command.PASTE_SELECTION;
+        }
         if (overlay || event.kind() != MouseEventKind.PRESS || event.button() != MouseButton.LEFT) {
             return Command.NONE;
         }
