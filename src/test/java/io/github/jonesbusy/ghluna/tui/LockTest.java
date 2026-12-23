@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -72,7 +73,7 @@ class LockTest {
         Effect after =
                 model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.LOCK, 42, true, "Locked"));
         Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, after);
-        assertEquals(java.util.Set.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), load.parts());
+        assertEquals(Set.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), load.parts());
     }
 
     @Test
@@ -104,7 +105,7 @@ class LockTest {
         Effect after =
                 model.onIssueActionDone(new PullActionResult(run.requestId(), PullOperation.LOCK, 7, true, "Locked"));
         Effect.LoadIssue load = assertInstanceOf(Effect.LoadIssue.class, after);
-        assertEquals(java.util.Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS), load.parts());
+        assertEquals(Set.of(IssueScreen.Part.HEAD, IssueScreen.Part.EVENTS), load.parts());
     }
 
     @Test

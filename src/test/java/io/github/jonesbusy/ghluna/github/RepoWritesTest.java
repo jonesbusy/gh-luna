@@ -18,6 +18,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -254,9 +256,9 @@ class RepoWritesTest {
 
     @Test
     void aTopicPastGitHubsLimitIsRefusedBeforeAnyChange() {
-        String twenty = java.util.stream.IntStream.range(0, RepoInfoClient.TOPIC_LIMIT)
+        String twenty = IntStream.range(0, RepoInfoClient.TOPIC_LIMIT)
                 .mapToObj(index -> "\"t" + index + "\"")
-                .collect(java.util.stream.Collectors.joining(","));
+                .collect(Collectors.joining(","));
         replies.put("GET /repos/jenkinsci/plugin/topics", "{\"names\":[" + twenty + "]}");
 
         IOException refused = assertThrows(IOException.class, () -> client().changeTopic(UPSTREAM, "tui", true));

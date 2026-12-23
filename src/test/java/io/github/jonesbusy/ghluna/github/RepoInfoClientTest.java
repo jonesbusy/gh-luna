@@ -15,6 +15,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -208,9 +209,7 @@ class RepoInfoClientTest {
         assertEquals(Optional.of("main"), stats.branch());
         assertEquals(
                 new RepoStats.History(
-                        Optional.of(492L),
-                        Optional.of(java.time.Instant.parse("2020-01-02T03:04:05Z")),
-                        Optional.of(37)),
+                        Optional.of(492L), Optional.of(Instant.parse("2020-01-02T03:04:05Z")), Optional.of(37)),
                 stats.history());
         assertEquals(Optional.of(5), stats.branches());
         assertEquals(Optional.of(7), stats.tags());

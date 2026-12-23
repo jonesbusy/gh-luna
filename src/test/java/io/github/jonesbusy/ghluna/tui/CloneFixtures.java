@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,6 +47,6 @@ final class CloneFixtures {
 
     /** Local branches with no copy on a remote, as git lists them for the branch picker. */
     static List<GitBranch> branches(String... names) {
-        return java.util.Arrays.stream(names).map(GitBranch::local).toList();
+        return Arrays.stream(names).map(GitBranch::local).toList();
     }
 }

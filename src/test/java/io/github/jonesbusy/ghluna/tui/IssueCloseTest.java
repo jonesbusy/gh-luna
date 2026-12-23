@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -84,8 +85,7 @@ class IssueCloseTest {
     @Test
     void xOnTheDashboardClosesTheItemUnderTheCursorWhenNothingIsMarked() {
         AppModel model = new AppModel(
-                new AppModel.Startup(java.nio.file.Path.of("/work"), Optional.empty(), Optional.empty(), false),
-                TestClock.FIXED);
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.empty(), false), TestClock.FIXED);
         model.start();
         long id = model.state().dashboard().requestId();
         model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(IssueFixtures.item())));

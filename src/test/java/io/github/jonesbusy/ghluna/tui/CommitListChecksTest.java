@@ -16,6 +16,7 @@ import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,7 +88,7 @@ class CommitListChecksTest {
 
     @Test
     void aPageOfTheHistoryShowsAtOnceThenAsksForItsChecksUnderItsOwnId() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
 
         Effect.LoadCheckRollups read = assertInstanceOf(
@@ -103,7 +104,7 @@ class CommitListChecksTest {
 
     @Test
     void theChecksFillTheColumnWhenGitHubAnswers() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         Effect.LoadCheckRollups read = (Effect.LoadCheckRollups)
                 model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 3), false));
@@ -127,7 +128,7 @@ class CommitListChecksTest {
 
     @Test
     void theColumnShowsOnlyWhenSomeCommitHasChecks() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         Effect.LoadCheckRollups read = (Effect.LoadCheckRollups)
                 model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false));
@@ -142,7 +143,7 @@ class CommitListChecksTest {
 
     @Test
     void anAnswerForAnotherListIsDropped() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         Effect.LoadCheckRollups read = (Effect.LoadCheckRollups)
                 model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false));
@@ -154,7 +155,7 @@ class CommitListChecksTest {
 
     @Test
     void everyNewPageAsksForTheChecksOfItsOwnCommitsOnly() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         Effect.LoadCheckRollups first = (Effect.LoadCheckRollups)
                 model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), true));
@@ -176,7 +177,7 @@ class CommitListChecksTest {
 
     @Test
     void withoutAnAnswerTheListHasNoColumnAndStillOpensACommit() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false));
 
@@ -188,7 +189,7 @@ class CommitListChecksTest {
 
     @Test
     void checksThatAnsweredWhileTheHistoryWasHiddenAreAskedAgainWhenItShows() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         Effect.LoadCheckRollups read = (Effect.LoadCheckRollups)
                 model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false));
@@ -265,7 +266,7 @@ class CommitListChecksTest {
 
     @Test
     void theMarkTakesTheColourOfItsStateAndTheCountKeepsIt() {
-        List<Effect.LoadHistory> loads = new java.util.ArrayList<>();
+        List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         Effect.LoadCheckRollups read = (Effect.LoadCheckRollups)
                 model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 3), false));

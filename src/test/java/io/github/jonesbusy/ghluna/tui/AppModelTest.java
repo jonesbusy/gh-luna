@@ -22,6 +22,7 @@ import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -357,7 +358,7 @@ class AppModelTest {
                 List.of(PLUGIN, DOTFILES),
                 model.state().picker().entries().stream()
                         .map(entry -> entry.repo())
-                        .sorted(java.util.Comparator.comparing(RepoRef::fullName))
+                        .sorted(Comparator.comparing(RepoRef::fullName))
                         .toList());
     }
 
@@ -640,8 +641,7 @@ class AppModelTest {
         long id = model.state().open().requestId();
         model.onGitStatus(
                 id,
-                io.github.jonesbusy.ghluna.git.GitStatus.parse(
-                        List.of("# branch.head main", "1 D. N... 100644 000000 000000 abc 000 src/Old.java")));
+                GitStatus.parse(List.of("# branch.head main", "1 D. N... 100644 000000 000000 abc 000 src/Old.java")));
         model.onFiles(id, List.of("src/App.java"));
         model.update(Command.UNFOLD);
         List<String> paths = model.state().open().work().files().rows().stream()

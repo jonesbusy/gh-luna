@@ -17,12 +17,20 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1164,12 +1172,9 @@ class PullClientTest {
         List<Commit> commits = client(Optional.of(TOKEN)).commits(REPO, 42);
         assertEquals(
                 List.of(
-                        new Commit("fedcba9876543210", "Fix it", "Bob B", java.time.Instant.EPOCH),
+                        new Commit("fedcba9876543210", "Fix it", "Bob B", Instant.EPOCH),
                         new Commit(
-                                "0123456789abcdef",
-                                "Add the thing",
-                                "alice",
-                                java.time.Instant.parse("2026-12-01T10:00:00Z"))),
+                                "0123456789abcdef", "Add the thing", "alice", Instant.parse("2026-12-01T10:00:00Z"))),
                 commits,
                 "GitHub lists them oldest first: the newest comes first");
         assertEquals("0123456", commits.get(1).shortSha());
@@ -1194,10 +1199,10 @@ class PullClientTest {
 
     /** {@code count} commits named from {@code c<from>}, oldest first as GitHub lists them. */
     private static String commitPage(int from, int count) {
-        return java.util.stream.IntStream.range(from, from + count)
+        return IntStream.range(from, from + count)
                 .mapToObj(i -> "{\"sha\":\"c" + i + "\",\"commit\":{\"message\":\"Commit " + i
                         + "\",\"author\":{\"name\":\"A\"}}}")
-                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     @Test
@@ -1242,8 +1247,7 @@ class PullClientTest {
 
         assertEquals("sha=feat%2Fa+b&per_page=100&page=2", lastQuery);
         assertEquals(
-                List.of(new Commit(
-                                "0123456789abcdef", "Newest", "alice", java.time.Instant.parse("2026-12-01T10:00:00Z"))
+                List.of(new Commit("0123456789abcdef", "Newest", "alice", Instant.parse("2026-12-01T10:00:00Z"))
                         .withParents(List.of("aaa", "bbb"))),
                 page.commits());
         assertTrue(page.more());
@@ -1557,7 +1561,7 @@ class PullClientTest {
     @Test
     void branchPullsAskInChunks() throws IOException {
         reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{}}}");
-        List<String> branches = java.util.stream.IntStream.range(0, PullClient.BRANCH_PULLS_CHUNK + 1)
+        List<String> branches = IntStream.range(0, PullClient.BRANCH_PULLS_CHUNK + 1)
                 .mapToObj(index -> "b" + index)
                 .toList();
 
@@ -1570,19 +1574,18 @@ class PullClientTest {
 
     @Test
     void branchPullsAskEveryRepositoryAndChunkSideBySide() throws Exception {
-        java.util.concurrent.CountDownLatch together = new java.util.concurrent.CountDownLatch(4);
-        java.util.concurrent.atomic.AtomicBoolean alone = new java.util.concurrent.atomic.AtomicBoolean();
+        CountDownLatch together = new CountDownLatch(4);
+        AtomicBoolean alone = new AtomicBoolean();
         byte[] answer = "{\"data\":{\"repository\":{}}}".getBytes(StandardCharsets.UTF_8);
         HttpServer slow = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        try (java.util.concurrent.ExecutorService pool =
-                java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             slow.setExecutor(pool);
             slow.createContext("/", exchange -> {
                 exchange.getRequestBody().readAllBytes();
                 together.countDown();
                 try {
                     // No query is answered before all four are asked
-                    if (!together.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    if (!together.await(5, TimeUnit.SECONDS)) {
                         alone.set(true);
                     }
                 } catch (InterruptedException interrupted) {
@@ -1594,7 +1597,7 @@ class PullClientTest {
                 }
             });
             slow.start();
-            List<String> branches = java.util.stream.IntStream.range(0, PullClient.BRANCH_PULLS_CHUNK + 1)
+            List<String> branches = IntStream.range(0, PullClient.BRANCH_PULLS_CHUNK + 1)
                     .mapToObj(index -> "b" + index)
                     .toList();
 
@@ -2707,7 +2710,7 @@ class PullClientTest {
 
     /** A file of the template folder, as the contents API gives it: Base64 with line breaks. */
     private void templateFile(String folder, String name, String text) {
-        String encoded = java.util.Base64.getMimeEncoder()
+        String encoded = Base64.getMimeEncoder()
                 .encodeToString(text.getBytes(StandardCharsets.UTF_8))
                 .replace("\r\n", "\\n");
         reply("GET", folder + "/" + name, 200, "{\"encoding\":\"base64\",\"content\":\"" + encoded + "\"}");
@@ -3065,7 +3068,7 @@ class PullClientTest {
     @Test
     void checkRollupsOfMoreThanAQueryHoldsAreAskedInSeveralQueries() throws IOException {
         reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{}}}");
-        List<String> shas = java.util.stream.IntStream.range(0, PullClient.ROLLUP_CHUNK + 1)
+        List<String> shas = IntStream.range(0, PullClient.ROLLUP_CHUNK + 1)
                 .mapToObj(index -> "sha" + index)
                 .toList();
 

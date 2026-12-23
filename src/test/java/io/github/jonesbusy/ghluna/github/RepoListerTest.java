@@ -17,6 +17,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -195,8 +197,7 @@ class RepoListerTest {
         assertEquals(41234, found.stars().get(original));
         assertEquals(new RepoFlags(true, true, false), found.flags().get(fork));
         assertFalse(found.flags().containsKey(original));
-        assertEquals(
-                java.time.Instant.parse("2026-12-19T10:00:00Z"), found.pushed().get(original));
+        assertEquals(Instant.parse("2026-12-19T10:00:00Z"), found.pushed().get(original));
         assertFalse(found.pushed().containsKey(fork));
         assertEquals(List.of("GET /search/repositories", "q=opencode+fork%3Atrue&per_page=100"), requests);
     }
@@ -205,10 +206,10 @@ class RepoListerTest {
     void aSpentSearchLimitSaysWhenGitHubSearchesAgain() {
         searchStatus = 403;
 
-        SearchLimited limited = org.junit.jupiter.api.Assertions.assertThrows(
-                SearchLimited.class, () -> smallPages().search("x"));
+        SearchLimited limited =
+                Assertions.assertThrows(SearchLimited.class, () -> smallPages().search("x"));
 
-        assertEquals(java.time.Instant.ofEpochSecond(1797000000), limited.resetAt());
+        assertEquals(Instant.ofEpochSecond(1797000000), limited.resetAt());
     }
 
     @Test
@@ -220,7 +221,7 @@ class RepoListerTest {
                 new ListCache(cacheDir),
                 SMALL);
 
-        org.junit.jupiter.api.Assertions.assertThrows(SignInRequired.class, () -> signedOut.search("x"));
+        Assertions.assertThrows(SignInRequired.class, () -> signedOut.search("x"));
         assertEquals(List.of(), requests);
     }
 

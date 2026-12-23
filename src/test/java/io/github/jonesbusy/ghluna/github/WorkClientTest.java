@@ -12,19 +12,27 @@ import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +55,7 @@ class WorkClientTest {
     private final List<String> queries = new ArrayList<>();
     private final List<String> ifNoneMatch = new ArrayList<>();
     private final List<String> asked = new ArrayList<>();
-    private final java.util.Set<String> failing = new java.util.HashSet<>();
+    private final Set<String> failing = new HashSet<>();
 
     /** The answer to a query for review decisions, or a server error while it is null. */
     private String reviewAnswer;
@@ -81,8 +89,7 @@ class WorkClientTest {
         server.createContext("/", exchange -> {
             String query = exchange.getRequestURI().getQuery();
             // A later page has its own body and ETag, under the path and its page
-            java.util.regex.Matcher page =
-                    java.util.regex.Pattern.compile("(?:^|&)page=(\\d+)").matcher(query == null ? "" : query);
+            Matcher page = Pattern.compile("(?:^|&)page=(\\d+)").matcher(query == null ? "" : query);
             String path = exchange.getRequestURI().getPath() + (page.find() ? "&page=" + page.group(1) : "");
             if (query != null && path.startsWith("/search/")) {
                 queries.add(query);
@@ -145,8 +152,7 @@ class WorkClientTest {
         if (query == null || !query.contains("per_page=")) {
             return Optional.empty();
         }
-        java.util.regex.Matcher asked =
-                java.util.regex.Pattern.compile("(?:^|&)page=(\\d+)").matcher(query);
+        Matcher asked = Pattern.compile("(?:^|&)page=(\\d+)").matcher(query);
         int page = asked.find() ? Integer.parseInt(asked.group(1)) : 1;
         int last = 1;
         while (bodies.containsKey(base + "&page=" + (last + 1))) {
@@ -500,7 +506,7 @@ class WorkClientTest {
                     }
                 });
             } catch (IOException failure) {
-                throw new java.io.UncheckedIOException(failure);
+                throw new UncheckedIOException(failure);
             }
         });
         try {
@@ -913,12 +919,12 @@ class WorkClientTest {
         List<WorkClient.Listed> every = new ArrayList<>();
         client(Optional.of(TOKEN)).issues(GH_LUNA, true, true, every::add);
 
-        assertEquals(java.util.OptionalInt.of(3047), last(open).total());
-        assertEquals(java.util.OptionalInt.of(37742), last(every).total());
+        assertEquals(OptionalInt.of(3047), last(open).total());
+        assertEquals(OptionalInt.of(37742), last(every).total());
         // The next open shows the saved count at once, before GitHub answers
         List<WorkClient.Listed> again = new ArrayList<>();
         client(Optional.of(TOKEN)).issues(GH_LUNA, false, true, again::add);
-        assertEquals(java.util.OptionalInt.of(3047), again.getFirst().total());
+        assertEquals(OptionalInt.of(3047), again.getFirst().total());
     }
 
     @Test
@@ -928,8 +934,7 @@ class WorkClientTest {
                 {"data":{"repository":{"open":{"totalCount":1482},"every":{"totalCount":20000}}}}""");
 
         assertEquals(
-                java.util.OptionalInt.of(1482),
-                last(pulls(client(Optional.of(TOKEN)))).total());
+                OptionalInt.of(1482), last(pulls(client(Optional.of(TOKEN)))).total());
     }
 
     @Test
@@ -1247,7 +1252,7 @@ class WorkClientTest {
     }
 
     private static final String MINE_SEARCH = "/search/issues?q="
-            + java.net.URLEncoder.encode(WorkClient.Query.MINE.terms(), StandardCharsets.UTF_8)
+            + URLEncoder.encode(WorkClient.Query.MINE.terms(), StandardCharsets.UTF_8)
             + "&sort=updated&order=desc&per_page=" + WorkClient.LIMIT;
 
     @Test
@@ -1320,9 +1325,9 @@ class WorkClientTest {
                 client(Optional.of(TOKEN)).find("repo:octocat/gh-luna is:pr label:\"good first issue\"");
 
         assertEquals(List.of(42), found.items().stream().map(WorkItem::number).toList());
-        assertEquals(java.util.OptionalInt.of(148), found.total());
+        assertEquals(OptionalInt.of(148), found.total());
         assertTrue(found.more());
-        String query = java.net.URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
+        String query = URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
         assertTrue(
                 query.startsWith("q=repo:octocat/gh-luna is:pr label:\"good first issue\"&sort=updated&order=desc"),
                 query);
@@ -1341,7 +1346,7 @@ class WorkClientTest {
 
         assertEquals(List.of(42), found.stream().map(WorkItem::number).toList());
         assertEquals(1, asked.size(), "one request, without the reviews");
-        String query = java.net.URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
+        String query = URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
         assertEquals("q=repo:octocat/gh-luna&sort=updated&order=desc&per_page=" + WorkClient.FOUND, query);
     }
 
@@ -1369,7 +1374,7 @@ class WorkClientTest {
         List<WorkItem> found = client(Optional.of(TOKEN)).references(GH_LUNA, "slow_list");
 
         assertEquals(List.of(3), found.stream().map(WorkItem::number).toList());
-        String query = java.net.URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
+        String query = URLDecoder.decode(queries.getFirst(), StandardCharsets.UTF_8);
         assertEquals(
                 "q=repo:octocat/gh-luna slow list in:title&sort=updated&order=desc&per_page=" + WorkClient.REFERENCES,
                 query);

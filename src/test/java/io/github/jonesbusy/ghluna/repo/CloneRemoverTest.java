@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,7 +85,7 @@ class CloneRemoverTest {
     @Test
     void aWorktreeIsRefused() throws IOException {
         Files.walk(clone.resolve(".git"))
-                .sorted(java.util.Comparator.reverseOrder())
+                .sorted(Comparator.reverseOrder())
                 .forEach(path -> path.toFile().delete());
         Files.writeString(clone.resolve(".git"), "gitdir: /elsewhere/.git/worktrees/gone");
         assertThrows(IOException.class, () -> remover.remove(clone, root, REPO));

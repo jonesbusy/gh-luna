@@ -332,9 +332,8 @@ public final class GhLunaApp extends ToolkitApp {
             try {
                 Processes.Result result = Processes.run(command, Optional.empty(), Map.of(), false, CLIPBOARD_TIMEOUT);
                 if (result.ok()) {
-                    boolean powershell = command.getFirst()
-                            .toLowerCase(java.util.Locale.ROOT)
-                            .contains("powershell");
+                    boolean powershell =
+                            command.getFirst().toLowerCase(Locale.ROOT).contains("powershell");
                     String text = Clipboard.pasted(result.output(), powershell);
                     post(() -> paste(text));
                     return;
@@ -1594,7 +1593,7 @@ public final class GhLunaApp extends ToolkitApp {
             return git.remotes(clone).stream()
                     .filter(GitRemote::blocked)
                     .map(GitRemote::name)
-                    .collect(java.util.stream.Collectors.toSet());
+                    .collect(Collectors.toSet());
         } catch (IOException | RuntimeException unreadable) {
             return Set.of();
         }

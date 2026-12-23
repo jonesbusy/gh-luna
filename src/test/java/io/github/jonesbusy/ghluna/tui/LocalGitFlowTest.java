@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** On the overview of a clone: a new branch, a commit of the marked files, a push, then a new pull request. */
@@ -68,7 +69,7 @@ class LocalGitFlowTest {
         // README.md is the second row, after the src folder
         model.update(Command.MOVE_DOWN);
         model.update(Command.MARK);
-        assertEquals(java.util.Set.of("README.md"), open(model).work().files().marked());
+        assertEquals(Set.of("README.md"), open(model).work().files().marked());
 
         model.update(Command.CHECKS);
         RepoPopup.Commit commit = (RepoPopup.Commit) model.state().repoPopup().orElseThrow();

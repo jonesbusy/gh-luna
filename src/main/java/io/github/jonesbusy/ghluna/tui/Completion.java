@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * The mentions and references offered while a comment or a description is written: {@code @} lists the conversation's
@@ -299,7 +301,7 @@ public record Completion(
         }
         if (query.chars().allMatch(Character::isDigit)) {
             boolean offered = query.length() > 9
-                    || java.util.stream.Stream.of(items.get(), held, search.items())
+                    || Stream.of(items.get(), held, search.items())
                             .flatMap(List::stream)
                             .anyMatch(item -> String.valueOf(item.number()).equals(query));
             return offered ? Optional.empty() : Optional.of(query);
@@ -330,8 +332,7 @@ public record Completion(
     }
 
     /** The choices whose text holds every word of the query, those whose text starts with it first. */
-    private static List<Choice> ranked(
-            Iterable<Choice> choices, java.util.function.Function<Choice, String> text, String query) {
+    private static List<Choice> ranked(Iterable<Choice> choices, Function<Choice, String> text, String query) {
         List<String> words = List.of(query.split("[\\s_-]+")).stream()
                 .filter(part -> !part.isEmpty())
                 .toList();

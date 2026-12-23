@@ -7,12 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -148,8 +151,8 @@ class PullEditTest {
 
     @Test
     void aRenameOfAMergedPullRequestIsAllowed() {
-        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.pull(
-                io.github.jonesbusy.ghluna.github.WorkItem.State.MERGED, false, Optional.of(true), "clean", false)));
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(
+                PullFixtures.pull(WorkItem.State.MERGED, false, Optional.of(true), "clean", false)));
         model.update(Command.EDIT_TITLE);
         type(model, "!");
         model.update(Command.OPEN);
@@ -164,7 +167,7 @@ class PullEditTest {
         PullPopup.Labels labels = assertInstanceOf(
                 PullPopup.Labels.class, pull(model).shownPopup().orElseThrow());
         assertTrue(labels.available().isEmpty());
-        assertEquals(java.util.Set.of("bug", "ui"), labels.chosen());
+        assertEquals(Set.of("bug", "ui"), labels.chosen());
     }
 
     @Test
@@ -259,7 +262,7 @@ class PullEditTest {
                 .map(Effect.LoadPull.class::cast)
                 .findFirst()
                 .orElseThrow();
-        assertEquals(java.util.Set.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), reload.parts());
+        assertEquals(Set.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS), reload.parts());
         assertEquals("Renamed #42", pull(model).note().orElseThrow().text());
         assertTrue(pull(model).running().isEmpty());
     }
@@ -277,9 +280,7 @@ class PullEditTest {
     private static List<FileDiff> files() {
         String patch = String.join(
                 "\n",
-                java.util.stream.IntStream.rangeClosed(1, 40)
-                        .mapToObj(index -> "+line " + index)
-                        .toList());
+                IntStream.rangeClosed(1, 40).mapToObj(index -> "+line " + index).toList());
         return List.of(
                 new FileDiff("a.txt", "", "modified", 40, 0, Optional.of(patch)),
                 new FileDiff("b.txt", "", "added", 40, 0, Optional.of(patch)));

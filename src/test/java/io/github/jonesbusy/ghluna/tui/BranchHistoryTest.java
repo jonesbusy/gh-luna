@@ -15,9 +15,11 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -191,11 +193,9 @@ class BranchHistoryTest {
 
     /** A merge of {@code count} branches of one commit each, wider than any screen. */
     private static List<Commit> octopus(int count) {
-        List<String> rows = new java.util.ArrayList<>();
-        rows.add("m: "
-                + IntStream.range(0, count)
-                        .mapToObj(index -> "p" + index)
-                        .collect(java.util.stream.Collectors.joining(" ")));
+        List<String> rows = new ArrayList<>();
+        rows.add(
+                "m: " + IntStream.range(0, count).mapToObj(index -> "p" + index).collect(Collectors.joining(" ")));
         IntStream.range(0, count).forEach(index -> rows.add("p" + index + ": a"));
         rows.add("a:");
         return CommitGraphTest.commits(rows.toArray(String[]::new));

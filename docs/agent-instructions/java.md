@@ -45,5 +45,10 @@
 
 ## Formatting
 
-- Spotless runs palantir-java-format and removes unused imports. The build fails on unformatted code.
+- Spotless runs palantir-java-format, orders the imports and removes the unused ones. The build fails on unformatted
+  code.
+- Import every type: no fully qualified name in the code. `spotless:apply` replaces most of them with an import, but it
+  misses a few, so do not rely on it. The only exception is a type whose simple name is already taken in the file, such
+  as `github.Commit` in `RepoPopup`, which has its own `Commit`.
+- Do not add Spotless's `indent` step: it also turns the tabs inside a text block into spaces, which changes the string.
 - LF line endings, 4-space indent, UTF-8 (see `.editorconfig`).

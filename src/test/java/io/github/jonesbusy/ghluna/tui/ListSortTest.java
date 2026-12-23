@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -160,9 +161,6 @@ class ListSortTest {
     void everyOrderHasItsOwnLabel() {
         assertEquals(
                 ListSort.values().length,
-                java.util.Arrays.stream(ListSort.values())
-                        .map(ListSort::label)
-                        .distinct()
-                        .count());
+                Arrays.stream(ListSort.values()).map(ListSort::label).distinct().count());
     }
 }

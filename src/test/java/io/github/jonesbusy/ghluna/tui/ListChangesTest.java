@@ -325,12 +325,11 @@ class ListChangesTest {
         // A repository listed first now: the cursor stays on its repository, not on its row
         RepoRef first = new RepoRef("octocat", "aaa");
         model.onRemote(
-                load.requestId(),
-                new RepoListing.Partial("octocat", "GH_TOKEN", List.of(first, PUBLIC_A), java.util.Map.of()));
+                load.requestId(), new RepoListing.Partial("octocat", "GH_TOKEN", List.of(first, PUBLIC_A), Map.of()));
         assertEquals(rows, model.state().picker().rows().size(), "a first page does not replace the whole list");
         List<RepoRef> repos =
                 new ArrayList<>(List.of(first, FORK_A, FORK_B, PUBLIC_A, PUBLIC_B, SECRET, OLD, UPSTREAM));
-        model.onRemote(load.requestId(), new RepoListing.Listed("octocat", "GH_TOKEN", repos, java.util.Map.of()));
+        model.onRemote(load.requestId(), new RepoListing.Listed("octocat", "GH_TOKEN", repos, Map.of()));
         assertEquals(PUBLIC_B, model.state().picker().selected().orElseThrow().repo());
     }
 

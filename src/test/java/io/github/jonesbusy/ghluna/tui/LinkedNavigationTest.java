@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -255,7 +257,7 @@ class LinkedNavigationTest {
         pull.loading().forEach((part, id) -> {
             switch (part) {
                 case LINKED -> model.onPullLinked(id, 42, links);
-                case CHECKS -> model.onPullChecks(id, 42, io.github.jonesbusy.ghluna.github.PullDetail.Checks.none());
+                case CHECKS -> model.onPullChecks(id, 42, PullDetail.Checks.none());
                 case EVENTS -> model.onPullEvents(id, 42, List.of());
                 default -> throw new AssertionError("Still waiting for " + part);
             }
@@ -270,7 +272,7 @@ class LinkedNavigationTest {
     void jListsWhatTheConversationMentionsAfterTheLinkedIssues() {
         AppModel model = waitingForComments();
         long id = pullRead(model);
-        List<io.github.jonesbusy.ghluna.github.Comment> comments = List.of(PullFixtures.comment(
+        List<Comment> comments = List.of(PullFixtures.comment(
                 "alice", "Same as #9 and octocat/other#3, see #9; this is #42. Not `#5`.", "2026-12-01T10:00:00Z"));
 
         Effect.ResolveMentions resolve =
@@ -308,8 +310,7 @@ class LinkedNavigationTest {
     void theSameConversationReadAgainAsksNothingNew() {
         AppModel model = waitingForComments();
         long id = pullRead(model);
-        List<io.github.jonesbusy.ghluna.github.Comment> comments =
-                List.of(PullFixtures.comment("alice", "See #9", "2026-12-01T10:00:00Z"));
+        List<Comment> comments = List.of(PullFixtures.comment("alice", "See #9", "2026-12-01T10:00:00Z"));
         Effect.ResolveMentions resolve =
                 assertInstanceOf(Effect.ResolveMentions.class, model.onPullComments(id, 42, comments));
         model.onMentions(resolve.requestId(), List.of(mentioned(LOOP)));

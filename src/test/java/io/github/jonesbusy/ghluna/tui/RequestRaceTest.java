@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** Answers that arrive after the user moved on: each kind of request keeps its own id, so none drops another. */
@@ -27,10 +28,10 @@ class RequestRaceTest {
                 .orElseThrow(() -> new AssertionError("no " + type.getSimpleName() + " in " + effect));
     }
 
-    private static java.util.stream.Stream<Effect> flat(Effect effect) {
+    private static Stream<Effect> flat(Effect effect) {
         return effect instanceof Effect.Batch batch
                 ? batch.effects().stream().flatMap(RequestRaceTest::flat)
-                : java.util.stream.Stream.of(effect);
+                : Stream.of(effect);
     }
 
     @Test

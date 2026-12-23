@@ -239,7 +239,7 @@ class DiffCursorTest {
         int start = layout.fileStarts().getFirst();
         assertTrue(start > 2, "the name takes several rows");
         for (int row = 0; row < start - 1; row++) {
-            assertEquals(java.util.OptionalInt.of(start), layout.jumpFrom(row), "row " + row);
+            assertEquals(OptionalInt.of(start), layout.jumpFrom(row), "row " + row);
         }
         assertTrue(layout.jumpFrom(start).isEmpty());
     }

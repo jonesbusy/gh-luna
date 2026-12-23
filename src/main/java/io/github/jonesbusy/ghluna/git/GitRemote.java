@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.git;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -61,7 +62,7 @@ public record GitRemote(String name, String url, Optional<String> pushUrl, boole
                 continue;
             }
             String name = key.substring("remote.".length(), last);
-            String variable = key.substring(last + 1).toLowerCase(java.util.Locale.ROOT);
+            String variable = key.substring(last + 1).toLowerCase(Locale.ROOT);
             // The first value wins: a remote with more than one push address keeps its first in the popup
             remotes.computeIfAbsent(name, ignored -> new LinkedHashMap<>()).putIfAbsent(variable, value);
         }
