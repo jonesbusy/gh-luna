@@ -2225,7 +2225,10 @@ public final class GhLunaApp extends ToolkitApp {
         boolean ok;
         String message;
         try {
-            message = git.change(change.checkout(), change.change());
+            message = git.change(
+                    change.checkout(),
+                    change.change(),
+                    (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total)));
             ok = true;
         } catch (IOException | RuntimeException failure) {
             message = "Not done: " + messageOf(failure);

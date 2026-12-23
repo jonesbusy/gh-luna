@@ -1273,6 +1273,56 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void worktreesMarkedRemoveAndProgress80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.WORKTREES);
+        model.onWorktrees(
+                read.requestId(),
+                List.of(
+                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                                CloneFixtures.CLONE,
+                                Optional.of("main"),
+                                "a".repeat(40),
+                                true,
+                                Optional.empty(),
+                                Optional.empty()),
+                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                                java.nio.file.Path.of("/work/gh-luna.worktrees/feat-x"),
+                                Optional.of("feat/x"),
+                                "b".repeat(40),
+                                false,
+                                Optional.empty(),
+                                Optional.empty()),
+                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                                java.nio.file.Path.of("/work/gh-luna.worktrees/feat-y"),
+                                Optional.of("feat/y"),
+                                "d".repeat(40),
+                                false,
+                                Optional.empty(),
+                                Optional.empty()),
+                        new io.github.jonesbusy.ghluna.git.GitWorktree(
+                                java.nio.file.Path.of("/tmp/old"),
+                                Optional.empty(),
+                                "c".repeat(40),
+                                false,
+                                Optional.empty(),
+                                Optional.of("gitdir file points to non-existent location"))),
+                List.of("main", "feat/x", "feat/y"));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertGolden("worktrees-marked-80x24.txt", model, 80, 24);
+
+        model.update(Command.DELETE);
+        assertGolden("worktrees-remove-80x24.txt", model, 80, 24);
+
+        AppModel.Effect.ChangeClone change = (AppModel.Effect.ChangeClone) model.update(Command.OPEN);
+        model.onCloneProgress(change.requestId(), 1, 2);
+        assertGolden("worktrees-progress-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void pushTarget80x24() throws IOException {
         GitStatus status = new GitStatus("feat/x", Optional.of("origin/feat/x"), 2, 0, 0, 0)
                 .withRemotes(List.of(

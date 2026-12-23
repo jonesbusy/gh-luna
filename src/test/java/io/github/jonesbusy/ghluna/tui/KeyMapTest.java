@@ -547,6 +547,22 @@ class KeyMapTest {
     }
 
     @Test
+    void ctrlAMarksEveryRowWhileBrowsingAndIsTextInAnEditor() {
+        KeyEvent ctrlA = KeyEvent.ofChar('a', KeyModifiers.CTRL);
+        assertEquals(Command.MARK_ALL, KeyMap.actionFor(ctrlA, KeyMap.Mode.BROWSE));
+        assertEquals(Command.NONE, KeyMap.actionFor(ctrlA, KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void theWorktreesHintsNameTheMarkedCount() {
+        assertTrue(KeyMap.worktreeHints(true, false, 0).contains(new KeyMap.Hint("del", "remove")));
+        assertTrue(KeyMap.worktreeHints(true, false, 0).contains(new KeyMap.Hint("space", "mark")));
+        assertTrue(KeyMap.worktreeHints(true, false, 0).contains(new KeyMap.Hint("ctrl+a", "mark all")));
+        assertTrue(KeyMap.worktreeHints(true, false, 3).contains(new KeyMap.Hint("del", "remove 3")));
+        assertFalse(KeyMap.worktreeHints(false, false, 0).contains(new KeyMap.Hint("space", "mark")));
+    }
+
+    @Test
     void inTheEditorLettersAreTextAndTheArrowsMoveInIt() {
         assertEquals(new Action.Type('q'), KeyMap.actionFor(KeyEvent.ofChar('q'), KeyMap.Mode.EDIT));
         assertEquals(new Action.Type(' '), KeyMap.actionFor(KeyEvent.ofChar(' '), KeyMap.Mode.EDIT));

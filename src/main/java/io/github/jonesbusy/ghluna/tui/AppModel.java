@@ -7434,7 +7434,12 @@ public final class AppModel {
         }
         long id = nextId();
         CloneChange change = list.proposed().get();
-        setList(popup, list.started(id));
+        RepoPopup started = withList(popup, list.started(id));
+        if (started instanceof RepoPopup.Worktrees worktrees && change instanceof CloneChange.RemoveWorktrees remove) {
+            started = worktrees.withProgress(Optional.of(
+                    new RepoPopup.Worktrees.Progress(0, remove.worktrees().size())));
+        }
+        setRepoPopup(Optional.of(started));
         return new Effect.ChangeClone(id, checkout.get(), change);
     }
 
@@ -7587,7 +7592,8 @@ public final class AppModel {
 
     /**
      * The worktrees: Enter opens the one under the cursor on the overview, a types a branch to add one for (Tab
-     * completes it), Delete removes one, P prunes the ones whose folder is gone. Each change asks first.
+     * completes it), space and Ctrl+A mark the ones to remove, Delete removes the marked ones (or the one under the
+     * cursor), P prunes the ones whose folder is gone. Each change asks first, once for all of them.
      */
     private Effect worktreesCommand(RepoPopup.Worktrees worktrees, Command command) {
         RepoPopup.ListState<GitWorktree> list = worktrees.list();
@@ -7646,28 +7652,20 @@ public final class AppModel {
                 }
                 yield openWorktree(selected.get());
             }
+            case MARK -> markWorktree(worktrees, list, selected);
+            case MARK_ALL -> markAllWorktrees(worktrees, list);
             case DELETE -> {
-                if (selected.isEmpty()) {
+                List<GitWorktree> targets = worktrees.targets();
+                if (targets.isEmpty()) {
                     yield Effect.NONE;
                 }
-                GitWorktree worktree = selected.get();
-                if (worktree.main()) {
-                    yield refuse(worktrees, list, "The main worktree is the clone itself: gh-luna does not remove it");
+                for (GitWorktree worktree : targets) {
+                    Optional<String> refusal = worktreeRefusal(worktrees, worktree);
+                    if (refusal.isPresent()) {
+                        yield refuse(worktrees, list, refusal.get());
+                    }
                 }
-                if (worktrees.isHere(worktree)) {
-                    yield refuse(worktrees, list, "The overview shows this worktree: open another one first");
-                }
-                if (worktree.locked().isPresent()) {
-                    yield refuse(
-                            worktrees,
-                            list,
-                            worktree.path() + " is locked"
-                                    + (worktree.locked().get().isBlank()
-                                            ? ""
-                                            : " (" + worktree.locked().get() + ")")
-                                    + ": unlock it with git worktree unlock first");
-                }
-                yield propose(worktrees, list, new CloneChange.RemoveWorktree(worktree));
+                yield propose(worktrees, list, new CloneChange.RemoveWorktrees(targets));
             }
             case PUSH ->
                 list.list().stream().anyMatch(worktree -> worktree.prunable().isPresent())
@@ -7679,6 +7677,61 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             default -> Effect.NONE;
         };
+    }
+
+    /** Why {@code worktree} cannot be removed, or nothing: the main one, the one on screen and a locked one are kept. */
+    private static Optional<String> worktreeRefusal(RepoPopup.Worktrees worktrees, GitWorktree worktree) {
+        if (worktree.main()) {
+            return Optional.of("The main worktree is the clone itself: gh-luna does not remove it");
+        }
+        if (worktrees.isHere(worktree)) {
+            return Optional.of("The overview shows this worktree: open another one first");
+        }
+        if (worktree.locked().isPresent()) {
+            return Optional.of(worktree.path() + " is locked"
+                    + (worktree.locked().get().isBlank()
+                            ? ""
+                            : " (" + worktree.locked().get() + ")")
+                    + ": unlock it with git worktree unlock first");
+        }
+        return Optional.empty();
+    }
+
+    /** Space: marks the worktree under the cursor, or unmarks it. A worktree that cannot go is refused with why. */
+    private Effect markWorktree(
+            RepoPopup.Worktrees worktrees, RepoPopup.ListState<GitWorktree> list, Optional<GitWorktree> selected) {
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        GitWorktree worktree = selected.get();
+        if (!worktrees.isMarked(worktree)) {
+            Optional<String> refusal = worktreeRefusal(worktrees, worktree);
+            if (refusal.isPresent()) {
+                return refuse(worktrees, list, refusal.get());
+            }
+        }
+        return setRepoPopup(Optional.of(worktrees.withMarks(List.of(worktree), !worktrees.isMarked(worktree))));
+    }
+
+    /**
+     * Ctrl+A: marks every worktree that can go, or unmarks them when all of them are marked. When none can go, says why
+     * for the first.
+     */
+    private Effect markAllWorktrees(RepoPopup.Worktrees worktrees, RepoPopup.ListState<GitWorktree> list) {
+        if (list.list().isEmpty()) {
+            return Effect.NONE;
+        }
+        List<GitWorktree> removable = list.list().stream()
+                .filter(worktree -> worktreeRefusal(worktrees, worktree).isEmpty())
+                .toList();
+        if (removable.isEmpty()) {
+            return refuse(
+                    worktrees,
+                    list,
+                    worktreeRefusal(worktrees, list.list().getFirst()).orElseThrow());
+        }
+        boolean all = removable.stream().allMatch(worktrees::isMarked);
+        return setRepoPopup(Optional.of(worktrees.withMarks(removable, !all)));
     }
 
     /** The overview moves to another worktree of the same repository, and reads it. */
@@ -7710,10 +7763,7 @@ public final class AppModel {
     }
 
     public void onWorktrees(long requestId, List<GitWorktree> worktrees, List<String> branches) {
-        updateRepoPopup(
-                requestId,
-                RepoPopup.Worktrees.class,
-                popup -> popup.with(popup.list().withItems(worktrees)).withBranches(branches));
+        updateRepoPopup(requestId, RepoPopup.Worktrees.class, popup -> popup.arrived(worktrees, branches));
     }
 
     public void onCloneReadFailure(long requestId, String message) {
@@ -7766,13 +7816,27 @@ public final class AppModel {
             case RepoPopup.Remotes ignored -> Effect.CloneList.REMOTES;
             default -> Effect.CloneList.WORKTREES;
         };
-        setList(popup.get(), list.get().rereading(id, new Note(ok, message)));
+        RepoPopup current = popup.get();
+        if (current instanceof RepoPopup.Worktrees worktrees) {
+            current = worktrees.withProgress(Optional.empty());
+        }
+        setRepoPopup(Optional.of(withList(current, list.get().rereading(id, new Note(ok, message)))));
         List<Effect> effects = new ArrayList<>();
         effects.add(new Effect.ReadClone(id, state.open().path().orElseThrow(), kind));
         if (!isBusy(state.open())) {
             effects.add(reloadRepo());
         }
         return new Effect.Batch(effects);
+    }
+
+    /** How many of a worktree removal have ended, while git runs it. Dropped unless the popup still waits for it. */
+    public void onCloneProgress(long requestId, int done, int total) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Worktrees worktrees
+                && worktrees.list().running().filter(id -> id == requestId).isPresent()) {
+            setRepoPopup(
+                    Optional.of(worktrees.withProgress(Optional.of(new RepoPopup.Worktrees.Progress(done, total)))));
+        }
     }
 
     // Branch picker and file viewer

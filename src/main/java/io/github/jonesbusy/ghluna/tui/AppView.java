@@ -2206,7 +2206,9 @@ public final class AppView {
                 boolean selected = index == cursor;
                 List<Span> spans = new ArrayList<>(List.of(
                         marker(selected),
-                        Span.styled(worktrees.isHere(worktree) ? "● " : "  ", Style.EMPTY.fg(theme.accent())),
+                        Span.styled(
+                                worktrees.isMarked(worktree) ? "✓ " : worktrees.isHere(worktree) ? "● " : "  ",
+                                Style.EMPTY.fg(theme.accent())),
                         Span.styled(fit(worktree.what(), branchWidth), Style.EMPTY.fg(theme.reference()))));
                 String tags = (worktree.main() ? " main" : "")
                         + (worktree.locked().isPresent() ? " locked" : "")
@@ -2229,7 +2231,14 @@ public final class AppView {
                         theme.label())));
             }
         });
-        listFooter(list, "Asking git to change the worktrees", rows, inner);
+        listFooter(
+                list,
+                worktrees
+                        .progress()
+                        .map(progress -> progress.done() + " of " + progress.total() + " done")
+                        .orElse("Asking git to change the worktrees"),
+                rows,
+                inner);
         return listDialog(" Worktrees ", rows, inner, width, height);
     }
 
@@ -5080,7 +5089,8 @@ public final class AppView {
                                     worktrees.selected().isPresent(),
                                     worktrees.list().list().stream()
                                             .anyMatch(worktree ->
-                                                    worktree.prunable().isPresent())));
+                                                    worktree.prunable().isPresent()),
+                                    worktrees.marked().size()));
                 case RepoPopup.Branches branches ->
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
@@ -6394,6 +6404,7 @@ public final class AppView {
                         .flatMap(RepoPopup.ListState::proposed)
                         .orElseThrow();
                 question.add(questionLine(CloneChangeText.question(change)));
+                CloneChangeText.listed(change).forEach(text -> question.add(line(text, theme.label())));
                 CloneChangeText.caution(change).ifPresent(text -> question.add(line(text, theme.label())));
                 danger = CloneChangeText.dangerous(change);
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {

@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.git;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /** A change to the clone that the stash, remotes or worktrees popup proposes, and that runs only once confirmed. */
 public sealed interface CloneChange {
@@ -24,7 +25,16 @@ public sealed interface CloneChange {
     /** Adds a worktree at {@code path} for {@code branch}, which is created from the checked-out commit when new. */
     record AddWorktree(Path path, String branch, boolean create) implements CloneChange {}
 
-    record RemoveWorktree(GitWorktree worktree) implements CloneChange {}
+    /**
+     * Removes the worktrees, their folders with the files in them, ignored ones too. A worktree with changes is left and
+     * the others still go.
+     */
+    record RemoveWorktrees(List<GitWorktree> worktrees) implements CloneChange {
+
+        public RemoveWorktrees {
+            worktrees = List.copyOf(worktrees);
+        }
+    }
 
     /** Forgets the worktrees whose folders are gone. */
     record PruneWorktrees() implements CloneChange {}
