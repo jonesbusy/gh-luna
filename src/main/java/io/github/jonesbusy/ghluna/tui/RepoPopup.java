@@ -526,6 +526,11 @@ public sealed interface RepoPopup {
             return items.orElse(List.of());
         }
 
+        /** The line on screen: it waits, hidden, behind the confirmation of the change it makes. */
+        public Optional<LineInput> typed() {
+            return proposed.isPresent() ? Optional.empty() : input;
+        }
+
         /** Whether the keys are commands: nothing typed, proposed or running. */
         public boolean browsing() {
             return input.isEmpty() && proposed.isEmpty() && running.isEmpty();

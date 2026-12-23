@@ -1065,11 +1065,24 @@ public final class AppModel {
     /** GitHub said what the reference is: it opens, unless the user has left the item it was clicked on. */
     public Effect onReference(long requestId, WorkItem.Kind kind) {
         Optional<ReferenceRead> read = answeredReference(requestId);
-        if (read.isEmpty()) {
+        if (read.isEmpty() || movedOnFromReference()) {
             return Effect.NONE;
         }
         setReader(Optional.empty());
         return openItem(read.get().target().repo(), kind, read.get().target().number());
+    }
+
+    /**
+     * Whether the user began something else on the item since the click: opening the reference now would drop the text
+     * being written, or the answer of the change that runs.
+     */
+    private boolean movedOnFromReference() {
+        OpenRepo open = state.open();
+        DetailScreen detail = open.work().detail().orElseThrow();
+        return detailBusy(open)
+                || detail.proposed().isPresent()
+                || detail.popup().isPresent()
+                || state.repoPopup().isPresent();
     }
 
     public void onReferenceFailure(long requestId, String message) {
@@ -2101,6 +2114,11 @@ public final class AppModel {
      * line. The name typed to confirm a deletion must be typed: a paste there is ignored, as it is everywhere else.
      */
     private Effect paste(String text) {
+        // The help covers every editor: its keyword is the only text the keys can be
+        if (state.helpVisible()) {
+            text.strip().replaceAll("\\s*\\R\\s*", " ").codePoints().forEach(this::typeHelp);
+            return Effect.NONE;
+        }
         if (!state.typingRepoName() && (state.filtering() || typingScope())) {
             // A branch or tag name has no space, and a space in the branch picker marks the branch under the cursor
             String line = state.pickingBranch()
@@ -6973,7 +6991,8 @@ public final class AppModel {
      * takes the key itself.
      */
     private Optional<Effect> listCommon(RepoPopup popup, RepoPopup.ListState<?> list, Command command) {
-        if (command == Command.QUIT && list.input().isEmpty()) {
+        if (command == Command.QUIT
+                && (list.input().isEmpty() || list.proposed().isPresent())) {
             return Optional.of(Effect.QUIT);
         }
         if (list.running().isPresent()) {
@@ -7018,7 +7037,7 @@ public final class AppModel {
         if (state.open().running().isPresent()) {
             return setList(popup, list.withNote(new Note(false, WAIT)));
         }
-        return setList(popup, list.withInput(Optional.empty()).proposing(Optional.of(change)));
+        return setList(popup, list.proposing(Optional.of(change)));
     }
 
     private Effect refuse(RepoPopup popup, RepoPopup.ListState<?> list, String reason) {
@@ -10872,9 +10891,12 @@ public final class AppModel {
             return state.picker().scope() instanceof RepoScope.Starred ? reloadList() : Effect.NONE;
         }
         Effect reload = reloadRepo();
-        // A cleanup deletes one branch after another: the picker comes back with what is left
+        // A cleanup deletes one branch after another: the picker comes back with what is left,
+        // unless the user went to something else while git ran
         if (result.operation() == RepoOperation.DELETE_BRANCH
-                && state.open().path().isPresent()) {
+                && state.open().path().isPresent()
+                && onOverview()
+                && state.open().work().popup().isEmpty()) {
             long id = nextId();
             String current = state.open().git().map(GitStatus::branch).orElse("");
             // The pull requests found stay: a deletion changes none of them

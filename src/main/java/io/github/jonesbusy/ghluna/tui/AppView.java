@@ -2079,7 +2079,7 @@ public final class AppView {
             }
             window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
         }
-        list.input().ifPresent(input -> {
+        list.typed().ifPresent(input -> {
             rows.add(lineElement(Line.empty()));
             rows.addAll(inputRows(input, inner));
             rows.add(lineElement(
@@ -2156,7 +2156,7 @@ public final class AppView {
             cursorLine += Math.max(0, cursor - list.list().size());
             window(lines, cursorLine, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
         }
-        list.input().ifPresent(input -> {
+        list.typed().ifPresent(input -> {
             rows.add(lineElement(Line.empty()));
             rows.addAll(inputRows(input, inner));
         });
@@ -2197,7 +2197,7 @@ public final class AppView {
             }
             window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
         }
-        list.input().ifPresent(input -> {
+        list.typed().ifPresent(input -> {
             rows.add(lineElement(Line.empty()));
             rows.addAll(inputRows(input, inner));
             String branch = input.value(0);

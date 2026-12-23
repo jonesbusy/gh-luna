@@ -220,6 +220,10 @@ public final class GhLunaApp extends ToolkitApp {
     private void post(Runnable action) {
         if (editing != null) {
             held.add(action);
+            // The screen may have come back, and run what was held, between the check and the add
+            if (editing == null) {
+                runHeld();
+            }
             return;
         }
         ToolkitRunner ui = runner();
@@ -249,6 +253,12 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void runHeld() {
+        for (Runnable action = held.poll(); action != null; action = held.poll()) {
+            runner().runOnRenderThread(action);
+        }
+    }
+
     @Override
     protected void onStart() {
         setWindowTitle("gh-luna");
@@ -260,9 +270,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         AppModel.Effect.EditFile edit = editing;
         editing = null;
-        for (Runnable action = held.poll(); action != null; action = held.poll()) {
-            runner().runOnRenderThread(action);
-        }
+        runHeld();
         run(model.onEdited(edit.checkout(), edit.path(), editorFailure));
     }
 
