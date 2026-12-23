@@ -12,7 +12,7 @@
 │ │    Docs                                docs.yml                          │ │
 │ │    Nightly                             nightly.yml  disabled inactivity  │ │
 │ │                                                                          │ │
-│ │ enter shows its runs · t runs it · o browser · esc close                 │ │
+│ │ enter shows its runs · t runs it · / filter · o browser · esc close      │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
