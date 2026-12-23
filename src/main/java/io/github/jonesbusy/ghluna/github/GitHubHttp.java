@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -34,6 +35,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Every call to GitHub, REST and GraphQL: one place builds the request, sets its timeout, maps a 401 to {@link
@@ -152,6 +154,7 @@ final class GitHubHttp {
         HttpRequest.Builder request = HttpRequest.newBuilder(target)
                 .timeout(timeout)
                 .header("Accept", "application/vnd.github+json")
+                .header("Accept-Encoding", "gzip")
                 .header("Authorization", "Bearer " + token.value())
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .method(
@@ -163,9 +166,9 @@ final class GitHubHttp {
         }
         // Set, not added: a call may ask for another API version than the default one above
         headers.forEach(request::setHeader);
-        HttpResponse<String> response;
+        HttpResponse<byte[]> response;
         try {
-            response = client().send(request.build(), HttpResponse.BodyHandlers.ofString());
+            response = client().send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("The request to GitHub was interrupted", e);
@@ -177,7 +180,7 @@ final class GitHubHttp {
         return new Response(
                 response.statusCode(),
                 response.headers().firstValue("ETag"),
-                response.body(),
+                text(response),
                 response.headers().firstValue("Location"),
                 response.headers().firstValue("Link"),
                 limitResetAt(response),
@@ -185,8 +188,23 @@ final class GitHubHttp {
                 pollInterval(response));
     }
 
+    /** The body as text. Java's client does not unpack gzip by itself, and an answer without a body may still name it. */
+    private static String text(HttpResponse<byte[]> response) throws IOException {
+        byte[] body = response.body();
+        boolean packed = response.headers()
+                .firstValue("Content-Encoding")
+                .filter("gzip"::equalsIgnoreCase)
+                .isPresent();
+        if (!packed || body.length == 0) {
+            return new String(body, StandardCharsets.UTF_8);
+        }
+        try (InputStream unpacked = new GZIPInputStream(new ByteArrayInputStream(body))) {
+            return new String(unpacked.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
     /** The {@code X-Poll-Interval} of an answer, in seconds; empty when absent, broken or not positive. */
-    private static Optional<Duration> pollInterval(HttpResponse<String> response) {
+    private static Optional<Duration> pollInterval(HttpResponse<?> response) {
         try {
             return response.headers()
                     .firstValue("X-Poll-Interval")
@@ -198,7 +216,7 @@ final class GitHubHttp {
     }
 
     /** The {@code X-RateLimit-Reset} of an answer that spent the last request of its rate limit. */
-    private static Optional<Instant> limitResetAt(HttpResponse<String> response) {
+    private static Optional<Instant> limitResetAt(HttpResponse<?> response) {
         if (!response.headers().firstValue("X-RateLimit-Remaining").orElse("").equals("0")) {
             return Optional.empty();
         }
