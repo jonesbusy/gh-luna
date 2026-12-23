@@ -1,24 +1,24 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
 ╭ ╭ CI #103 ─────────────────────────────────────────────────────────────────╮─╮
-│ │ ✗ Fix the parser                                                         │ │
-│ │ failure · push · main · 5m ago · took 3m 15s                             │ │
-│ │  ▸ ✓ lint                                                           40s  │ │
-│ │› ▾ ✗ test                                                        2m 30s  │ │
-│ │      ✓ Set up job                                                    2s  │ │
-│ │      ✗ Run ./mvnw verify                                         2m 20s  │ │
-│ │      – Upload reports                                           skipped  │ │
+│ │ Fix the parser                                                           │ │
 │ │                                                                          │ │
+│ │ Status    ✗ failure · took 3m 15s · 2 artifacts                          │ │
+│ │ Started   5m ago · push by alice                                         │ │
+│ │ Branch    main · commit abc1234                                          │ │
+│ │ Workflow  .github/workflows/ci.yml                                       │ │
 │ │                                                                          │ │
+│ │ Jobs 2 · 1 failed                                                        │ │
+│ │  ✓ lint                                                             40s  │ │
+│ │› ✗ test                                                          2m 30s  │ │
 │ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
+│ │ Artifacts 2                                                              │ │
+│ │  coverage                                       1.8 MB   expires in 6d   │ │
+│ │  test-reports                                    75 KB         expired   │ │
 │ │                                                                          │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ enter log · ←→ steps · R re-run · o browser · r refresh · esc close      │ │
+│ │ enter steps · R re-run · o browser · r refresh · esc close               │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  move  ←→  steps  enter  log  R  re-run  esc  close  q  quit       ✓ 13:00
+  ↑↓  move  enter  steps  R  re-run  o  browser  esc  close  q  quit    ✓ 13:00

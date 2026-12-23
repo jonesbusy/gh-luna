@@ -23,7 +23,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,16 +46,16 @@ class WorkClientTest {
     private ListCache cache;
     private final Map<String, String> bodies = new HashMap<>();
     private final Map<String, String> etags = new HashMap<>();
-    private final List<String> queries = new ArrayList<>();
-    private final List<String> ifNoneMatch = new ArrayList<>();
-    private final List<String> asked = new ArrayList<>();
+    private final List<String> queries = new CopyOnWriteArrayList<>();
+    private final List<String> ifNoneMatch = new CopyOnWriteArrayList<>();
+    private final List<String> asked = new CopyOnWriteArrayList<>();
     private final java.util.Set<String> failing = new java.util.HashSet<>();
 
     /** The answer to a query for review decisions, or a server error while it is null. */
     private String reviewAnswer;
 
     /** The queries for review decisions the client sent, as JSON. */
-    private final List<String> reviewQueries = new ArrayList<>();
+    private final List<String> reviewQueries = new CopyOnWriteArrayList<>();
 
     /** Set to hold the review decisions back until it opens. */
     private volatile CountDownLatch reviewGate;
@@ -78,6 +80,8 @@ class WorkClientTest {
     void startServer() throws IOException {
         cache = new ListCache(cacheDir);
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        // One request at a time by default: a query held at the gate would hold every other
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", exchange -> {
             String query = exchange.getRequestURI().getQuery();
             // A later page has its own body and ETag, under the path and its page

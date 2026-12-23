@@ -118,6 +118,23 @@ public record ActionsTab(
         return index < 0 ? next : next.withCursor(index);
     }
 
+    /** One run read again takes the place of the one listed, if it is. */
+    ActionsTab withRun(WorkflowRun value) {
+        return new ActionsTab(
+                requestId,
+                runs.map(list -> list.stream()
+                        .map(run -> run.id() == value.id() ? value : run)
+                        .toList()),
+                failure,
+                signIn,
+                loading,
+                cursor,
+                workflow,
+                filter,
+                sort,
+                notice);
+    }
+
     ActionsTab withFailure(String message) {
         return new ActionsTab(
                 requestId, runs, Optional.of(message), false, false, cursor, workflow, filter, sort, notice);

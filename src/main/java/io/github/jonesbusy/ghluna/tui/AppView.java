@@ -68,6 +68,7 @@ import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
+import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
@@ -105,6 +106,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -314,7 +316,9 @@ public final class AppView {
                         case RepoPopup.Run run ->
                             run.log().isPresent()
                                     ? logDialog(run.log().get(), width, height)
-                                    : runDialog(run, width, height, now);
+                                    : run.stepsShown()
+                                            ? runStepsDialog(run, width, height, now)
+                                            : runDialog(run, width, height, now);
                         case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
                         case RepoPopup.ApproveRun approve -> approveRunDialog(approve, width);
                         case RepoPopup.RerunJob rerun -> rerunJobDialog(rerun, width);
@@ -2329,8 +2333,148 @@ public final class AppView {
                         "  " + (field.option() + 1) + " of " + field.options().size(), theme.label()));
     }
 
-    /** A run: its facts, then its jobs, the steps of the unfolded ones under them. */
+    /** A run: its facts, then its jobs without their steps and its artifacts, which scroll together. */
     private Element runDialog(RepoPopup.Run popup, int width, int height, Instant now) {
+        WorkflowRun run = popup.run();
+        int inner = readerWidth(width) - 4;
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(Line.from(Span.styled(" " + fit(run.title(), inner - 1), Style.EMPTY.bold()))));
+        elements.add(lineElement(Line.from(Span.raw(""))));
+        elements.add(lineElement(Line.from(
+                runLabel("Status"),
+                Span.styled(
+                        checkSymbol(run.outcome()) + " " + run.state(),
+                        checkStyle(run.outcome()).bold()),
+                Span.styled(
+                        run.took().map(took -> " · took " + took(took)).orElse("")
+                                + (run.attempt() > 1 ? " · attempt " + run.attempt() : "")
+                                + (popup.artifacts().rows().isEmpty()
+                                        ? ""
+                                        : " · "
+                                                + plural(
+                                                        String.valueOf(popup.artifacts()
+                                                                .rows()
+                                                                .size()),
+                                                        "artifact")),
+                        theme.label()))));
+        elements.add(lineElement(runFact(
+                "Started",
+                ago(run.startedAt(), now)
+                        + (run.event().isBlank() ? "" : " · " + run.event())
+                        + (run.actor().isBlank() ? "" : " by " + run.actor()),
+                inner)));
+        elements.add(lineElement(
+                runFact("Branch", run.branch() + (run.sha().isEmpty() ? "" : " · commit " + run.shortSha()), inner)));
+        if (!run.path().isBlank()) {
+            elements.add(lineElement(runFact("Workflow", run.path(), inner)));
+        }
+        elements.add(lineElement(Line.from(Span.raw(""))));
+        // The popup's border and margin, and its key line
+        elements.add(lines(runSections(popup, Math.max(1, height - 5 - elements.size()), inner, now)));
+        elements.add(lineElement(line(
+                popup.artifacts().cursor().isPresent()
+                        ? " o download in the browser · r refresh · esc close"
+                        : " enter steps · R re-run · o browser · r refresh · esc close",
+                theme.label())));
+        return dialog(" " + run.workflow() + " #" + run.number() + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /** The jobs of a run, then its artifacts, each under a heading: the {@code room} lines around the cursor. */
+    private List<Line> runSections(RepoPopup.Run popup, int room, int inner, Instant now) {
+        // Laid out only when on screen: a matrix can have hundreds of jobs, each with its artifacts
+        List<Supplier<Line>> all = new ArrayList<>();
+        int cursor = 0;
+        all.add(() -> runHeading("Jobs", popup.jobs().map(AppView::jobCounts).orElse("")));
+        if (popup.jobs().filter(jobs -> !jobs.isEmpty()).isEmpty()) {
+            runRows(popup, 1, inner).forEach(row -> all.add(() -> row));
+        } else {
+            for (RepoPopup.Run.Row row : popup.rows()) {
+                boolean selected = popup.artifacts().cursor().isEmpty() && row.job() == popup.cursor();
+                cursor = selected ? all.size() : cursor;
+                all.add(() -> runRow(popup, row, selected, inner));
+            }
+            popup.failure().ifPresent(message -> all.add(() -> failure(message)));
+        }
+        all.add(() -> Line.from(Span.raw("")));
+        RepoPopup.Run.Artifacts artifacts = popup.artifacts();
+        all.add(() -> runHeading(
+                "Artifacts", artifacts.list().map(list -> " " + list.size()).orElse("")));
+        for (int index = 0; index < artifacts.rows().size(); index++) {
+            RunArtifact artifact = artifacts.rows().get(index);
+            boolean selected = artifacts.cursor().equals(OptionalInt.of(index));
+            cursor = selected ? all.size() : cursor;
+            all.add(() -> artifactRow(artifact, selected, inner, now));
+        }
+        if (artifacts.failure().isPresent()) {
+            all.add(() ->
+                    failure("Cannot read the artifacts: " + artifacts.failure().get()));
+        } else if (artifacts.list().isEmpty()) {
+            all.add(() -> pending("Asking GitHub for the artifacts"));
+        }
+        int start = windowStart(all.size(), cursor, room);
+        return all.subList(start, Math.min(all.size(), start + room)).stream()
+                .map(Supplier::get)
+                .toList();
+    }
+
+    private Line runHeading(String title, String count) {
+        return Line.from(Span.styled(" " + title, Style.EMPTY.bold()), Span.styled(count, theme.label()));
+    }
+
+    /** An artifact: its name, the size of its archive and how long GitHub keeps it. */
+    private Line artifactRow(RunArtifact artifact, boolean selected, int inner, Instant now) {
+        boolean expired = artifact.expiredAt(now);
+        int name = Math.max(8, inner - 27);
+        return selectable(
+                List.of(
+                        marker(selected),
+                        Span.styled(pad(fit(artifact.name(), name - 1), name), expired ? theme.label() : Style.EMPTY),
+                        Span.styled(padLeft(size(artifact.size()), 8), theme.label()),
+                        Span.styled(padLeft(expiry(artifact, now), 16), theme.label())),
+                selected,
+                inner);
+    }
+
+    private static String expiry(RunArtifact artifact, Instant now) {
+        if (artifact.expiredAt(now)) {
+            return "expired";
+        }
+        if (artifact.expiresAt().equals(Instant.EPOCH)) {
+            return "";
+        }
+        Duration left = Duration.between(now, artifact.expiresAt());
+        return "expires in "
+                + (left.toDays() > 0 ? left.toDays() + "d" : left.toHours() > 0 ? left.toHours() + "h" : "<1h");
+    }
+
+    private static final int RUN_LABEL_WIDTH = 11;
+
+    private Span runLabel(String label) {
+        return Span.styled(pad(" " + label, RUN_LABEL_WIDTH), theme.label());
+    }
+
+    private Line runFact(String label, String value, int inner) {
+        return Line.from(runLabel(label), Span.raw(fit(value, Math.max(8, inner - RUN_LABEL_WIDTH))));
+    }
+
+    /** How many jobs there are, and how many of them failed or still run. */
+    private static String jobCounts(List<RunJob> jobs) {
+        long failed = jobs.stream()
+                .filter(job -> job.outcome() == Check.Outcome.FAILING)
+                .count();
+        long pending = jobs.stream()
+                .filter(job -> job.outcome() == Check.Outcome.PENDING)
+                .count();
+        return " " + jobs.size() + (failed > 0 ? " · " + failed + " failed" : "")
+                + (pending > 0 ? " · " + pending + " not finished" : "");
+    }
+
+    /** The jobs of a run, the steps of the unfolded ones under them. */
+    private Element runStepsDialog(RepoPopup.Run popup, int width, int height, Instant now) {
         WorkflowRun run = popup.run();
         int inner = readerWidth(width) - 4;
         List<Element> elements = new ArrayList<>();
@@ -2343,9 +2487,20 @@ public final class AppView {
                         + ago(run.startedAt(), now)
                         + run.took().map(took -> " · took " + took(took)).orElse(""),
                 theme.label())));
-        List<Line> rows = new ArrayList<>();
         // The popup's border and margin, its title, facts and key lines
-        int room = Math.max(1, height - 7);
+        elements.add(lines(runRows(popup, Math.max(1, height - 7), inner)));
+        elements.add(lineElement(
+                line(" enter log · ←→ steps · R re-run · o browser · r refresh · esc back", theme.label())));
+        return dialog(" " + run.workflow() + " #" + run.number() + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    /** The rows of a run around the cursor, in {@code room} lines. */
+    private List<Line> runRows(RepoPopup.Run popup, int room, int inner) {
+        List<Line> rows = new ArrayList<>();
         if (popup.jobs().isEmpty()) {
             rows.add(popup.failure()
                     .map(message -> failure("Cannot read the jobs: " + message))
@@ -2353,7 +2508,11 @@ public final class AppView {
         } else {
             List<RunJob> jobs = popup.jobs().get();
             if (jobs.isEmpty()) {
-                rows.add(line("This run has no jobs.", theme.label()));
+                rows.add(line(
+                        popup.run().awaitsApproval()
+                                ? "Its jobs start once a maintainer approves it: a on the actions tab."
+                                : "This run has no jobs.",
+                        theme.label()));
             }
             List<RepoPopup.Run.Row> all = popup.rows();
             int cursor = all.indexOf(new RepoPopup.Run.Row(popup.cursor(), popup.step()));
@@ -2364,22 +2523,17 @@ public final class AppView {
             }
             popup.failure().ifPresent(message -> rows.add(failure(message)));
         }
-        elements.add(lines(rows));
-        elements.add(lineElement(
-                line(" enter log · ←→ steps · R re-run · o browser · r refresh · esc close", theme.label())));
-        return dialog(" " + run.workflow() + " #" + run.number() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(height - 2);
+        return rows;
     }
 
     /** A job, marked when its steps show, or one of its steps, set in under it. */
     private Line runRow(RepoPopup.Run popup, RepoPopup.Run.Row row, boolean selected, int inner) {
         RunJob job = popup.jobs().orElseThrow().get(row.job());
         if (row.step().isEmpty()) {
-            String fold = job.steps().isEmpty() ? "  " : popup.unfolded().contains(job.name()) ? "▾ " : "▸ ";
-            int name = Math.max(8, inner - 15);
+            String fold = !popup.stepsShown()
+                    ? ""
+                    : job.steps().isEmpty() ? "  " : popup.unfolded().contains(job.name()) ? "▾ " : "▸ ";
+            int name = Math.max(8, inner - 13 - fold.length());
             return selectable(
                     List.of(
                             marker(selected),
@@ -5273,7 +5427,14 @@ public final class AppView {
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
-                case RepoPopup.Run run -> run.log().map(AppView::logHints).orElse(KeyMap.RUN_HINTS);
+                case RepoPopup.Run run ->
+                    run.log().isPresent()
+                            ? logHints(run.log().get())
+                            : run.stepsShown()
+                                    ? KeyMap.RUN_STEP_HINTS
+                                    : run.artifacts().cursor().isPresent()
+                                            ? KeyMap.RUN_ARTIFACT_HINTS
+                                            : KeyMap.RUN_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
                 case RepoPopup.Watch watch -> {
                     if (watch.proposed()) {

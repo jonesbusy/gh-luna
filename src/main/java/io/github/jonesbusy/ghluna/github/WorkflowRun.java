@@ -17,6 +17,8 @@ import java.util.Optional;
  * @param updatedAt when GitHub last changed it: its end, once it finished
  * @param headRepo the repository its code comes from, {@code owner/name}: a fork for a pull request from one, empty
  *     when GitHub did not say
+ * @param sha the commit it ran on, empty when GitHub did not say
+ * @param path the file of its workflow, empty when GitHub did not say
  */
 public record WorkflowRun(
         long id,
@@ -33,10 +35,14 @@ public record WorkflowRun(
         Instant startedAt,
         Instant updatedAt,
         String url,
-        String headRepo) {
+        String headRepo,
+        String sha,
+        String path) {
 
     public WorkflowRun {
         headRepo = headRepo == null ? "" : headRepo;
+        sha = sha == null ? "" : sha;
+        path = path == null ? "" : path;
     }
 
     /** A run whose code comes from the repository itself, or from a repository GitHub did not name. */
@@ -70,6 +76,8 @@ public record WorkflowRun(
                 startedAt,
                 updatedAt,
                 url,
+                "",
+                "",
                 "");
     }
 
@@ -83,6 +91,11 @@ public record WorkflowRun(
 
     /** {@link Check#stateWord} of a run GitHub holds for approval. */
     static final String ACTION_REQUIRED = "action required";
+
+    /** The commit as GitHub abbreviates it. */
+    public String shortSha() {
+        return sha.substring(0, Math.min(7, sha.length()));
+    }
 
     /** How long it took, once it finished. */
     public Optional<Duration> took() {

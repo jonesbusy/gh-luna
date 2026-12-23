@@ -247,18 +247,36 @@ public final class KeyMap {
                 new Hint("q", "quit"));
     }
 
-    /** The log of a job: ← and → jump between its steps. */
-    /** A run: the jobs' keys, and the arrows that show or hide the steps of one. */
+    /** A run: Enter opens its jobs and steps, on the job under the cursor. */
     public static final List<Hint> RUN_HINTS = List.of(
             new Hint("↑↓", "move"),
-            new Hint("←→", "steps"),
-            new Hint("enter", "log"),
+            new Hint("enter", "steps"),
             new Hint("R", "re-run"),
             new Hint("o", "browser"),
             new Hint("r", "refresh"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** An artifact of a run: o has the browser download it. */
+    public static final List<Hint> RUN_ARTIFACT_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("o", "browser"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The jobs and steps of a run: the arrows show or hide the steps of a job. */
+    public static final List<Hint> RUN_STEP_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("←→", "steps"),
+            new Hint("enter", "log"),
+            new Hint("R", "re-run"),
+            new Hint("o", "browser"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "back"),
+            new Hint("q", "quit"));
+
+    /** The log of a job: ← and → jump between its steps. */
     public static final List<Hint> LOG_HINTS = List.of(
             new Hint("↑↓", "scroll"),
             new Hint("←→", "step"),

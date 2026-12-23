@@ -14,6 +14,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -257,6 +258,7 @@ class ActionsClientTest {
         reply("GET /repos/octocat/gh-luna/actions/runs?per_page=30", 200, """
                 {"total_count":2,"workflow_runs":[
                  {"id":11,"workflow_id":7,"name":"CI","display_title":"Fix the thing","run_number":42,
+                  "head_sha":"abc1234def","path":".github/workflows/ci.yml",
                   "run_attempt":2,"head_branch":"main","event":"push","status":"completed","conclusion":"failure",
                   "actor":{"login":"alice"},"run_started_at":"2026-12-16T10:00:00Z",
                   "updated_at":"2026-12-16T10:03:30Z","html_url":"https://github.com/octocat/gh-luna/actions/runs/11"},
@@ -273,12 +275,43 @@ class ActionsClientTest {
         assertEquals(Check.Outcome.FAILING, first.outcome());
         assertEquals("failure", first.state());
         assertEquals(2, first.attempt());
+        assertEquals("abc1234", first.shortSha());
+        assertEquals(".github/workflows/ci.yml", first.path());
         assertEquals(Optional.of(Duration.ofSeconds(210)), first.took());
         WorkflowRun second = runs.get(1);
         assertEquals(Check.Outcome.PENDING, second.outcome());
         assertEquals("in progress", second.state());
         assertEquals(Optional.empty(), second.took(), "a running run has no length yet");
         assertEquals(1, second.attempt());
+    }
+
+    @Test
+    void theArtifactsOfARunComeByNameWithTheirSizeAndExpiry() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs/11/artifacts?per_page=100", 200, """
+                {"total_count":2,"artifacts":[
+                 {"id":72,"name":"reports","size_in_bytes":76748,"expired":true,"expires_at":"2026-12-01T10:00:00Z"},
+                 {"id":71,"name":"Coverage","size_in_bytes":10,"expired":false,"expires_at":null}]}""");
+
+        List<RunArtifact> artifacts = client().artifacts(REPO, 11);
+
+        assertEquals(
+                List.of(
+                        new RunArtifact(71, "Coverage", 10, false, Instant.EPOCH),
+                        new RunArtifact(72, "reports", 76748, true, Instant.parse("2026-12-01T10:00:00Z"))),
+                artifacts);
+        assertFalse(artifacts.getFirst().expiredAt(Instant.now()), "GitHub did not say when");
+    }
+
+    @Test
+    void oneRunIsReadByItself() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs/11", 200, """
+                {"id":11,"name":"CI","run_number":42,"status":"in_progress","conclusion":null}""");
+
+        WorkflowRun run = client().run(REPO, 11);
+
+        assertEquals(42, run.number());
+        assertEquals("in progress", run.state());
+        assertEquals("", run.shortSha(), "GitHub did not say");
     }
 
     @Test
