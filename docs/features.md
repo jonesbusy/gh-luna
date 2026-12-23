@@ -189,7 +189,8 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   clone git counts them on the checked-out branch, without the network, adds the size its objects take on disk, and
   counts contributors by author name; without a clone GitHub counts them, on the branch the overview shows. The first
   line says which. They are read when the popup opens, the quick ones first (`⋯` marks one still counted), and the
-  history is counted once per head commit. GitHub does not count the contributors of a very large repository:
+  history is counted once per head commit. The last line names the hash algorithm, SHA-1 or SHA-256, and in a clone how
+  git stores its branches and tags (`files` or `reftable`); it is left out when GitHub does not say. GitHub does not count the contributors of a very large repository:
   `not available` then. A shallow clone lacks the history to count, so GitHub counts it and a line says so.
 - **Commit view:** the diff of a commit read from GitHub (from a pull request's commits, the history, a comparison, or
   blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the

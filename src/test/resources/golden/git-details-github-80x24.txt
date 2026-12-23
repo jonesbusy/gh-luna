@@ -4,15 +4,15 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
-│ Fork╭ Git details ─────────────────────────────────────────────────────╮     │
-│ Defa│ From GitHub, on main                                             │     │
-│ Topi│ Commits        12,345                                            │     │
-╰─────│ First commit   2024-06-25 · 2y ago                               │─────╯
-╭ File│ Latest commit  2026-12-12 · 3h ago                               │─────╮
-│ ▶ sr│ Contributors   not available                                     │     │
-│ READ│ Branches       20                                                │     │
-│     │ Tags           8                                                 │     │
+╭ GitH╭ Git details ─────────────────────────────────────────────────────╮Hub ─╮
+│ Fork│ From GitHub, on main                                             │     │
+│ Defa│ Commits        12,345                                            │     │
+│ Topi│ First commit   2024-06-25 · 2y ago                               │     │
+╰─────│ Latest commit  2026-12-12 · 3h ago                               │─────╯
+╭ File│ Contributors   not available                                     │─────╮
+│ ▶ sr│ Branches       20                                                │     │
+│ READ│ Tags           8                                                 │     │
+│     │ Hash           SHA-256                                           │     │
 │     │ esc close                                                        │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │

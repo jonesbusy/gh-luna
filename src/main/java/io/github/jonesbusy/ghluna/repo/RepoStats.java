@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.repo;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Optional;
 
 /**
@@ -16,6 +17,8 @@ import java.util.Optional;
  * @param empty whether there is no commit yet
  * @param shallow whether the clone has the end of the history only: it cannot count it
  * @param historyFrom the branch on GitHub a shallow clone's history was counted on
+ * @param hash how the repository names its commits, empty when its source does not say
+ * @param refStorage how a clone stores its branches and tags: {@code files} or {@code reftable}
  */
 public record RepoStats(
         boolean fromClone,
@@ -28,7 +31,32 @@ public record RepoStats(
         Optional<Long> size,
         boolean empty,
         boolean shallow,
-        Optional<String> historyFrom) {
+        Optional<String> historyFrom,
+        Optional<HashAlgorithm> hash,
+        Optional<String> refStorage) {
+
+    /** The algorithm of the object names: 40 hexadecimal digits with SHA-1, 64 with SHA-256. */
+    public enum HashAlgorithm {
+        SHA1("SHA-1"),
+        SHA256("SHA-256");
+
+        private final String label;
+
+        HashAlgorithm(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        /** The algorithm git and GitHub write as {@code sha1} or {@code sha256}; empty for any other text. */
+        public static Optional<HashAlgorithm> of(String name) {
+            return Arrays.stream(values())
+                    .filter(algorithm -> algorithm.name().equalsIgnoreCase(name.strip()))
+                    .findFirst();
+        }
+    }
 
     /**
      * What takes a walk of the whole history, and changes only with the head commit.
@@ -54,7 +82,36 @@ public record RepoStats(
 
     public RepoStats withHistory(History value) {
         return new RepoStats(
-                fromClone, branch, latest, value, branches, remoteBranches, tags, size, empty, shallow, historyFrom);
+                fromClone,
+                branch,
+                latest,
+                value,
+                branches,
+                remoteBranches,
+                tags,
+                size,
+                empty,
+                shallow,
+                historyFrom,
+                hash,
+                refStorage);
+    }
+
+    public RepoStats withHash(Optional<HashAlgorithm> value) {
+        return new RepoStats(
+                fromClone,
+                branch,
+                latest,
+                history,
+                branches,
+                remoteBranches,
+                tags,
+                size,
+                empty,
+                shallow,
+                historyFrom,
+                value,
+                refStorage);
     }
 
     /** The figures of a shallow clone with the history GitHub counted. */
@@ -70,6 +127,8 @@ public record RepoStats(
                 size,
                 empty,
                 shallow,
-                github.branch());
+                github.branch(),
+                hash,
+                refStorage);
     }
 }

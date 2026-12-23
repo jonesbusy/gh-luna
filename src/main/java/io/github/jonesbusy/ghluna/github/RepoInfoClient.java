@@ -39,6 +39,8 @@ public class RepoInfoClient {
     /** The history GitHub counted for a commit, by repository and hash: it never changes. */
     private final Map<String, RepoStats.History> histories = new ConcurrentHashMap<>();
 
+    private final Map<String, RepoStats.HashAlgorithm> hashes = new ConcurrentHashMap<>();
+
     @Inject
     public RepoInfoClient(TokenSource tokens) {
         this(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
@@ -461,26 +463,50 @@ public class RepoInfoClient {
                 Optional.empty(),
                 repository.path("isEmpty").asBoolean(false),
                 false,
+                Optional.empty(),
+                Optional.ofNullable(hashes.get(repo.fullName())),
                 Optional.empty());
         String sha = head.path("oid").asText("");
-        if (sha.isEmpty() || commits.isEmpty()) {
-            return stats;
-        }
-        String key = repo.fullName() + "@" + sha;
-        RepoStats.History known = histories.get(key);
+        RepoStats.History known = histories.get(repo.fullName() + "@" + sha);
+        boolean counted = known != null || sha.isEmpty() || commits.isEmpty();
         if (known != null) {
-            return stats.withHistory(known);
+            stats = stats.withHistory(known);
+        }
+        if (counted && stats.hash().isPresent()) {
+            return stats;
         }
         partial.accept(stats);
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            RepoStats read = stats;
+            Future<Optional<RepoStats.HashAlgorithm>> hash =
+                    pool.submit(() -> read.hash().isPresent() ? read.hash() : hashAlgorithm(repo));
+            if (counted) {
+                return stats.withHash(GitHubHttp.join(hash));
+            }
             Future<Optional<Integer>> contributors = pool.submit(() -> contributors(repo));
             RepoStats.History history = stats.history().withFirst(firstCommit(repo, sha, commits.get()));
-            partial.accept(stats.withHistory(history));
+            stats = stats.withHistory(history).withHash(GitHubHttp.join(hash));
+            partial.accept(stats);
             history = history.withContributors(GitHubHttp.join(contributors));
             if (history.complete()) {
-                histories.put(key, history);
+                histories.put(repo.fullName() + "@" + sha, history);
             }
             return stats.withHistory(history);
+        }
+    }
+
+    /** How the repository names its commits, which never changes; empty when GitHub does not say. */
+    private Optional<RepoStats.HashAlgorithm> hashAlgorithm(RepoRef repo) {
+        try {
+            GitHubHttp.Response response = http.get("/repos/" + repo.fullName() + "/hash-algorithm");
+            Optional<RepoStats.HashAlgorithm> hash = response.ok()
+                    ? RepoStats.HashAlgorithm.of(
+                            response.json().path("hash_algorithm").asText(""))
+                    : Optional.empty();
+            hash.ifPresent(found -> hashes.put(repo.fullName(), found));
+            return hash;
+        } catch (IOException refused) {
+            return Optional.empty();
         }
     }
 

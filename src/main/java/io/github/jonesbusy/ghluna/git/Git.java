@@ -1530,7 +1530,9 @@ public class Git {
                 objectsSize(run(repository, List.of("count-objects", "-v"))),
                 head.isEmpty(),
                 shallow,
-                Optional.empty());
+                Optional.empty(),
+                hashAlgorithm(repository),
+                refStorage(repository));
         if (head.isEmpty() || shallow) {
             return stats;
         }
@@ -1554,6 +1556,20 @@ public class Git {
                 .count()));
         counted.put(repository, new Counted(sha, history));
         return stats.withHistory(history);
+    }
+
+    private Optional<RepoStats.HashAlgorithm> hashAlgorithm(Path repository) throws IOException {
+        return RepoStats.HashAlgorithm.of(lastLine(run(repository, List.of("rev-parse", "--show-object-format")), ""));
+    }
+
+    /** A git older than 2.45 prints the option it does not know back: the setting then says it, unset for files. */
+    private Optional<String> refStorage(Path repository) throws IOException {
+        String said = lastLine(run(repository, List.of("rev-parse", "--show-ref-format")), "");
+        if (said.startsWith("--")) {
+            said = config(repository, "extensions.refStorage");
+            said = said.isEmpty() ? "files" : said;
+        }
+        return Optional.of(said).filter(Set.of("files", "reftable")::contains);
     }
 
     /** The oldest of the dates, one per line, that is a date: some old imports have a commit at the epoch. */
@@ -1632,8 +1648,8 @@ public class Git {
                         sha)));
     }
 
-    /** A full commit hash: anything else, such as a name starting with "-", never reaches git. */
-    private static final Pattern SHA = Pattern.compile("[0-9a-f]{40}");
+    /** A full commit hash, SHA-1 or SHA-256: anything else, such as a name starting with "-", never reaches git. */
+    private static final Pattern SHA = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 
     private static Optional<String> readable(Path repository, String path) {
         try {

@@ -40,6 +40,7 @@ class RepoInfoClientTest {
     private final List<String> stars = new ArrayList<>();
     private int starStatus = 204;
     private int contributorsStatus = 200;
+    private int hashStatus = 200;
 
     @BeforeEach
     void startServer() throws IOException {
@@ -99,6 +100,9 @@ class RepoInfoClientTest {
                     asked.add(exchange.getRequestURI().getQuery());
                 }
                 body = "[{\"commit\":{\"author\":{\"date\":\"2020-01-02T03:04:05Z\"}}}]";
+            } else if (path.equals("/repos/octocat/dotfiles/hash-algorithm")) {
+                status = hashStatus;
+                body = status == 200 ? "{\"hash_algorithm\":\"sha256\"}" : "{\"message\":\"Not Found\"}";
             } else if (path.equals("/repos/octocat/dotfiles/contributors")) {
                 status = contributorsStatus;
                 body = status == 200 ? "[{\"login\":\"octocat\"}]" : "{\"message\":\"too large\"}";
@@ -211,6 +215,7 @@ class RepoInfoClientTest {
         assertEquals(Optional.of(5), stats.branches());
         assertEquals(Optional.of(7), stats.tags());
         assertEquals(2, parts.size());
+        assertEquals(Optional.of(RepoStats.HashAlgorithm.SHA256), stats.hash());
         synchronized (asked) {
             assertTrue(asked.contains("sha=abc123&per_page=1&page=492"), asked.toString());
             asked.clear();
@@ -226,6 +231,7 @@ class RepoInfoClientTest {
     void contributorsGitHubRefusesAreLeftOut() throws IOException {
         graphqlBody = STATS;
         contributorsStatus = 403;
+        hashStatus = 404;
 
         RepoStats stats = client(Optional.of(TOKEN)).stats(FORK, Optional.of("dev"), ignored -> {});
 
@@ -233,6 +239,7 @@ class RepoInfoClientTest {
         assertTrue(queries.getFirst().contains("refs/heads/dev"), queries.getFirst());
         assertEquals(Optional.empty(), stats.history().contributors());
         assertTrue(stats.history().first().isPresent());
+        assertEquals(Optional.empty(), stats.hash(), "a hash GitHub does not give is not guessed");
     }
 
     @Test
@@ -245,8 +252,9 @@ class RepoInfoClientTest {
 
         assertTrue(stats.empty());
         assertEquals(RepoStats.History.UNREAD, stats.history());
+        assertEquals(Optional.of(RepoStats.HashAlgorithm.SHA256), stats.hash());
         synchronized (asked) {
-            assertEquals(List.of("/graphql"), asked);
+            assertEquals(List.of("/graphql", "/repos/octocat/dotfiles/hash-algorithm"), asked);
         }
     }
 

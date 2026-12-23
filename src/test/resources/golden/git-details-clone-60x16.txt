@@ -9,8 +9,8 @@
 │ │ Branches       3 local, 17 remote                    │ │
 │ │ Tags           8                                     │ │
 ╰─│ Size on disk   12.3 MiB                              │─╯
-╭ │ esc close                                            │─╮
-│ ╰──────────────────────────────────────────────────────╯ │
-╰──────────────────────────────────────────────────────────╯
+╭ │ Hash           SHA-1 · refs stored as files          │─╮
+│ │ esc close                                            │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
  main is up to date with origin/main
   esc  close  q  quit                                      ✓

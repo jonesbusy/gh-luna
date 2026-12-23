@@ -13,9 +13,9 @@
 │ ▶ sr│ Branches       3 local, 17 remote                                │     │
 │ READ│ Tags           8                                                 │     │
 │     │ Size on disk   12.3 MiB                                          │     │
+│     │ Hash           SHA-1 · refs stored as files                      │     │
 │     │ esc close                                                        │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

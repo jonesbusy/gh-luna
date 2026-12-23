@@ -37,7 +37,9 @@ class GitDetailsTest {
                 Optional.of(12_900_000L),
                 false,
                 shallow,
-                Optional.empty());
+                Optional.empty(),
+                Optional.of(RepoStats.HashAlgorithm.SHA1),
+                Optional.of("files"));
     }
 
     private static RepoStats github(RepoStats.History history, boolean empty) {
@@ -52,6 +54,8 @@ class GitDetailsTest {
                 Optional.empty(),
                 empty,
                 false,
+                Optional.empty(),
+                Optional.of(RepoStats.HashAlgorithm.SHA256),
                 Optional.empty());
     }
 
@@ -175,7 +179,10 @@ class GitDetailsTest {
     @Test
     void emptyFrame() throws IOException {
         AppModel model = opened();
-        model.onStats(details(model).requestId(), github(RepoStats.History.UNREAD, true), true);
+        model.onStats(
+                details(model).requestId(),
+                github(RepoStats.History.UNREAD, true).withHash(Optional.empty()),
+                true);
         ScreensGoldenTest.assertGolden("git-details-empty-80x24.txt", model, 80, 24);
     }
 }

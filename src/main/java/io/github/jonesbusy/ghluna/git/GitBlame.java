@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 final class GitBlame {
 
     /** A line's header: the commit, its line there, its line in the file, and on a group's first line its size. */
-    private static final Pattern HEADER = Pattern.compile("^([0-9a-f]{40}) \\d+ (\\d+)(?: \\d+)?$");
+    private static final Pattern HEADER = Pattern.compile("^([0-9a-f]{40}|[0-9a-f]{64}) \\d+ (\\d+)(?: \\d+)?$");
 
     private GitBlame() {}
 

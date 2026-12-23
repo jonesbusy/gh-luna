@@ -9188,6 +9188,17 @@ public final class AppView {
         if (stats.fromClone()) {
             rows.add(detail("Size on disk", stats.size().map(AppView::bytes), done));
         }
+        // GitHub may not say it: a row without a value would only raise a question
+        if (stats.hash().isPresent() || !done) {
+            rows.add(detail(
+                    "Hash",
+                    stats.hash()
+                            .map(hash -> hash.label()
+                                    + stats.refStorage()
+                                            .map(storage -> " · refs stored as " + storage)
+                                            .orElse("")),
+                    false));
+        }
         if (stats.shallow()) {
             String warning = stats.historyFrom()
                     .map(branch -> "GitHub counted its history, on " + branch)

@@ -240,11 +240,45 @@ class GitTest {
         assertEquals(Optional.of(1), stats.remoteBranches(), "a remote's HEAD is no branch");
         assertEquals(Optional.of(1), stats.tags());
         assertTrue(stats.size().orElseThrow() > 0);
+        assertEquals(Optional.of(RepoStats.HashAlgorithm.SHA1), stats.hash());
+        assertEquals(Optional.of("files"), stats.refStorage());
         assertEquals(RepoStats.History.UNREAD, parts.getFirst().history(), "the quick figures come first");
 
         parts.clear();
         assertEquals(stats, git.stats(source, parts::add));
         assertEquals(List.of(), parts, "the history of the same head is not walked again");
+    }
+
+    @Test
+    void aSha256RepositoryIsReadAsAnyOther() throws Exception {
+        Path source = Files.createDirectories(dir.resolve("sha256"));
+        run(source, "init", "--quiet", "--object-format=sha256");
+        Files.writeString(source.resolve("README.md"), "one\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "first");
+        Files.writeString(source.resolve("README.md"), "one\ntwo\n");
+        run(source, "commit", "--quiet", "-am", "second");
+        String head = head(source);
+        assertEquals(64, head.length());
+
+        assertEquals(
+                Optional.of(RepoStats.HashAlgorithm.SHA256),
+                git.stats(source, ignored -> {}).hash());
+        assertEquals(List.of("second", "first"), headlines(git.log(source, Optional.empty(), 0)));
+        assertEquals(1, git.show(source, head).size());
+        Blame blame = git.blame(source, "README.md");
+        assertEquals(head, blame.at(2).orElseThrow().commit().sha());
+        assertEquals("first", blame.at(1).orElseThrow().commit().headline());
+        git.createTag(source, "v1", Optional.of(head), Optional.empty());
+        assertEquals(List.of("v1"), tagNames(source));
+        assertEquals("main", git.status(source).branch());
+
+        Path clone = dir.resolve("sha256-clone");
+        run(dir, "clone", "--quiet", source.toUri().toString(), clone.toString());
+        Files.writeString(source.resolve("README.md"), "three\n");
+        run(source, "commit", "--quiet", "-am", "third");
+        git.pull(clone);
+        assertEquals(head(source), head(clone));
     }
 
     @Test
