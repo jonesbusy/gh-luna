@@ -6,7 +6,7 @@
 ╰──────────────────────────────────────────────────────────╯│                                                          │
 ╭ Commits ─────────────────────────────────────────────────╮│                                                          │
 │ asking G╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
-│         │ Dependabot  Code scanning  3 open                                                                │         │
+│         │ Dependabot  Code scanning  Secret scanning  3 open                                               │         │
 ╰─────────│                                                                                                  │─────────╯
 ╭ Files ──│› ✗ critical js/zipslip         CodeQL   src/unzip.js:12-14        Unsafe use of js/zip...  20d   │─────────╮
 │ ⋯ Readin│  ! medium   js/regex/missin... CodeQL   src/routes/index.js:4-6   Unsafe use of js/reg...   1d   │         │

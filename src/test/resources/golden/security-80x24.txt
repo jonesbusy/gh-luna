@@ -5,7 +5,7 @@
 │ Changes                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ ╭ Security ────────────────────────────────────────────────────────────────╮─╮
-│ │ Dependabot  Code scanning  4 open                                        │ │
+│ │ Dependabot  Code scanning  Secret scanning  4 open                       │ │
 │ │                                                                          │ │
 │ │› ✗ critical lodash        npm      Prototype pollution in lodash   1mo   │ │
 │ │  ✗ high     requests      pip      Prototype pollution in requ...   1y   │ │

@@ -36,7 +36,9 @@ confirm it.
   ecosystem, manifest and summary. Enter reads one in full (the advisory, its GHSA and CVE identifiers, the vulnerable
   and patched versions, its CVSS score) and opens the pull request that fixes it. `Tab` shows the code scanning alerts
   (the rule, the tool, the file and line): Enter reads one with its rule's help, its CWEs and where it was last found,
-  and Enter there opens the file at its lines. Read-only.
+  and Enter there opens the file at its lines. The secret scanning tab lists the leaked secrets (the kind of secret,
+  its provider, whether it still works, a push protection bypass, a public leak) and where each was found: Enter opens
+  the file at that line, or the issue or comment on GitHub. The secret itself is never shown. Read-only.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`l`, then `b` to pick the branch, with how far each is ahead of and
@@ -158,7 +160,7 @@ Then:
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity |
-| `$` | On a repository: its security alerts (Dependabot, code scanning; `Tab` switches) |
+| `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning; `Tab` switches) |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |

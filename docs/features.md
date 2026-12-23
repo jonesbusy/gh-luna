@@ -925,6 +925,22 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   rule's help, laid out from Markdown. Enter on it opens the file in the file viewer at the alert's commit, its first
   line marked (`o` there opens it on GitHub at that line, `Esc` comes back to the alert); without a commit, it opens
   on GitHub at the alert's branch with its lines marked.
+- **Secret scanning:** the next tab lists the open secret scanning alerts, the credentials (tokens, keys) GitHub found
+  in the repository. GitHub gives them no severity, so the list sorts them by the secret's validity: an `active` one,
+  which its provider still accepts, as high, one never checked (`unknown`) as medium, an `inactive` one as low, and a
+  publicly leaked one a step worse; the column shows the validity. Then the kind of secret, its provider, the first
+  place it was found from 100 columns (a file and line, or an issue, a pull request, a comment, the wiki), what makes it
+  worse (`push protection bypassed`, `publicly leaked`, `in other repositories`) and its age. The line under the list
+  names GitHub's identifier of the kind of secret, the place, and who pushed it past push protection. Enter reads the
+  alert alone with every place it was found (the first 100): its kind and identifier, the provider, the validity, when
+  GitHub last updated it, who bypassed push protection and when, whether it leaked publicly or into other
+  repositories, how it was closed for a resolved one, then each place, a file with its line and commit or a link to the
+  issue, pull request or comment. Enter on it opens the first place: a file of a commit in the file viewer at that
+  commit, its line marked (`Esc` comes back to the alert), any other place on GitHub.
+- **The secret is never shown:** gh-luna asks GitHub to hide each secret (`hide_secret=true`) and never reads the
+  field that holds it, nor the comments or metadata that may repeat it: no screen, error or log shows it, only its
+  kind. `o` opens the alert on GitHub, where you can see it. Opening the file where it was found shows the
+  repository's own content at that line, which holds the secret: that is your file, not gh-luna showing it.
 - **Open the fix:** the page looks for the pull request that fixes the alert: the one GitHub links to it (Dependabot's
   security update), or else Dependabot's latest pull request that names the package in its title, found by a search
   and marked `found by search`, an open one first. Enter opens it on the pull request screen, as Enter on the pull
@@ -933,10 +949,12 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **When GitHub refuses:** the popup says what is missing instead of a bare error. Dependabot alerts turned off for
   the repository: turn them on in its security settings. A classic token without the `security_events` scope: `gh
   auth refresh -s security_events` adds it. Any other refusal names the scope, the fine-grained permission
-  (`Dependabot alerts: Read-only`, `Code scanning alerts: Read-only`) and the access GitHub asks for (write access to
-  the repository or more). For code scanning, a repository no tool has analysed yet (`no analysis found`) says to set
+  (`Dependabot alerts: Read-only`, `Code scanning alerts: Read-only`, `Secret scanning alerts: Read-only`) and the
+  access GitHub asks for (write access to the repository or more, admin access for secret scanning). For code scanning, a repository no tool has analysed yet (`no analysis found`) says to set
   up code scanning, CodeQL's default setup say, and one without GitHub Code Security (`Advanced Security must be
-  enabled`) says to turn it on. See [Authentication](configuration.md#authentication).
+  enabled`) says to turn it on. For secret scanning, GitHub answers `Secret scanning is disabled for the repository`
+  both when it is off and when the user may not read it: the popup says to turn it on, or else names the access and
+  the scope or permission it needs. See [Authentication](configuration.md#authentication).
 - **Read-only:** the popup changes nothing on GitHub: it never dismisses or reopens an alert.
 
 ## Bulk changes

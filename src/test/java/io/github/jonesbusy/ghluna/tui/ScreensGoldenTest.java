@@ -70,10 +70,15 @@ class ScreensGoldenTest {
     private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
     private static final RepoRef DOTFILES = new RepoRef("octocat", "dotfiles");
 
-    static void assertGolden(String name, AppModel model, int width, int height) throws IOException {
+    /** The frame the view draws for the model, as plain text. */
+    static String frame(AppModel model, int width, int height) {
         // Paths print with the platform separator: the golden frames use "/" everywhere
-        String actual = Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height))
+        return Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, height), width, height))
                 .replace('\\', '/');
+    }
+
+    static void assertGolden(String name, AppModel model, int width, int height) throws IOException {
+        String actual = frame(model, width, height);
         if (Boolean.getBoolean("golden.update")) {
             Files.writeString(Path.of("src/test/resources/golden", name), actual);
         }

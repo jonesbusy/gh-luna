@@ -1,7 +1,7 @@
  ◆ oc...    Overview   Pulls   Issues   Actions   Releases
 ╭ Local clone ─────────────────────────────────────────────╮
 │ ╭ Security ────────────────────────────────────────────╮ │
-│ │ Dependabot  Code scanning  4 open                    │ │
+│ │ Dependabot  Code scanning  Secret scanning  4 open   │ │
 │ │                                                      │ │
 ╰─│› ✗ critical lodash    Prototype pollution ...  1mo   │─╯
 ╭ │  ✗ high     requests  Prototype pollution ...   1y   │─╮

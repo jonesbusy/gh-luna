@@ -2,7 +2,7 @@
 ╭ Local clone ─────────────────────────────────────────────╮
 │ Path      not cloned yet                                 │
 │ ╭ Security ────────────────────────────────────────────╮ │
-│ │ Dependabot  Code scanning  3 open                    │ │
+│ │ Dependabot  Code scanning  Secret scanning  3 open   │ │
 ╰─│                                                      │─╯
 ╭ │› ✗ critical js/zip... Unsafe use of js/zip...  20d   │─╮
 │ │  ! medium   js/reg... Unsafe use of js/reg...   1d   │ │

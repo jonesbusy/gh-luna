@@ -60,6 +60,7 @@ import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
@@ -10161,12 +10162,14 @@ public final class AppModel {
         return switch (kind) {
             case DEPENDABOT -> base + "/dependabot";
             case CODE_SCANNING -> base + "/code-scanning";
+            case SECRET_SCANNING -> base + "/secret-scanning";
         };
     }
 
     /**
      * Enter on an alert: read in full from the list; for a Dependabot alert, the pull request that fixes it is looked
-     * for, and a code scanning alert is read alone, since the list leaves out its rule's help.
+     * for, and a code scanning alert is read alone, since the list leaves out its rule's help, as is a secret scanning
+     * alert, for every place its secret was found.
      */
     private Effect openAlert(SecurityAlert alert) {
         RepoPopup.Security security =
@@ -10181,6 +10184,11 @@ public final class AppModel {
                 setRepoPopup(
                         Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id)))));
                 yield new Effect.LoadSecurityAlert(id, state.open().repo(), scanning.kind(), scanning.number());
+            }
+            case SecretScanningAlert secret -> {
+                setRepoPopup(
+                        Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id)))));
+                yield new Effect.LoadSecurityAlert(id, state.open().repo(), secret.kind(), secret.number());
             }
         };
     }
@@ -10209,6 +10217,7 @@ public final class AppModel {
                 switch (page.alert()) {
                     case DependabotAlert ignored -> openFix(security, page);
                     case CodeScanningAlert scanning -> openAlertFile(security, page, scanning);
+                    case SecretScanningAlert secret -> openSecretLocation(security, page, secret);
                 };
             case OPEN_BROWSER -> browse(page.alert().url());
             case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withPage(Optional.empty())));
@@ -10221,7 +10230,38 @@ public final class AppModel {
         return switch (alert) {
             case DependabotAlert dependabot -> dependabot.description();
             case CodeScanningAlert scanning -> scanning.description();
+            case SecretScanningAlert secret -> secretDescription(secret);
         };
+    }
+
+    /**
+     * What a secret scanning alert's page reads under its facts: every place its secret was found. Never the secret,
+     * which the alert does not hold.
+     */
+    private static String secretDescription(SecretScanningAlert alert) {
+        StringBuilder text = new StringBuilder("## Where it was found\n\n");
+        if (alert.locations().isEmpty()) {
+            text.append("GitHub names no place.\n");
+        }
+        for (SecretScanningAlert.Location at : alert.locations()) {
+            text.append("- `").append(at.place().replace("`", "'")).append('`');
+            if (!at.path().isBlank() && !at.type().equals("commit")) {
+                text.append(" (").append(at.typeLabel()).append(')');
+            }
+            if (!at.commitSha().isBlank()) {
+                String commit = at.commitSha().length() > 7 ? at.commitSha().substring(0, 7) : at.commitSha();
+                text.append(" at commit `").append(commit).append('`');
+            }
+            if (!at.webUrl().isBlank() && !at.inFile()) {
+                text.append(" ").append(at.webUrl());
+            }
+            text.append('\n');
+        }
+        if (alert.moreLocations()) {
+            text.append("- and more places on GitHub (o)\n");
+        }
+        text.append("\ngh-luna never shows the secret itself: open the alert on GitHub (o) to see it.\n");
+        return text.toString();
     }
 
     /**
@@ -10240,12 +10280,39 @@ public final class AppModel {
         if (at.commitSha().isBlank()) {
             return browse(at.ref().isBlank() ? alert.url() : blobUrl(at.shortRef(), at));
         }
+        return openFileAt(security, at.path(), at.commitSha(), at.startLine());
+    }
+
+    /**
+     * Opens the first place a secret was found: a file of a commit in the file viewer, at the commit and on its first
+     * line, Esc there coming back to the alert; any other place (an issue, a comment, the wiki) on GitHub. The file is
+     * the repository's own content, which may show the secret: gh-luna itself never does.
+     */
+    private Effect openSecretLocation(
+            RepoPopup.Security security, RepoPopup.Security.AlertPage page, SecretScanningAlert alert) {
+        Optional<SecretScanningAlert.Location> first = alert.firstLocation();
+        if (first.isEmpty()) {
+            return setRepoPopup(Optional.of(security.withPage(Optional.of(
+                    page.withNote(Optional.of(new Note(false, "GitHub names no place for this secret")))))));
+        }
+        SecretScanningAlert.Location at = first.get();
+        if (!at.inFile()) {
+            return browse(at.webUrl().isBlank() ? alert.url() : at.webUrl());
+        }
+        return openFileAt(security, at.path(), at.commitSha(), at.startLine());
+    }
+
+    /**
+     * The file an alert points at in the file viewer, at {@code commit} and on {@code line} (from 1), the security
+     * popup as its way back.
+     */
+    private Effect openFileAt(RepoPopup.Security security, String path, String commit, int line) {
         long id = nextId();
-        RepoPopup.File file = RepoPopup.File.onGitHub(id, at.path(), at.commitSha(), false)
-                .at(Math.max(0, at.startLine() - 1), AppView.readerRows(height))
+        RepoPopup.File file = RepoPopup.File.onGitHub(id, path, commit, false)
+                .at(Math.max(0, line - 1), AppView.readerRows(height))
                 .withBack(Optional.of(security));
         setRepoPopup(Optional.of(file));
-        return new Effect.ReadRemoteFile(id, state.open().repo(), at.path(), at.commitSha());
+        return new Effect.ReadRemoteFile(id, state.open().repo(), path, commit);
     }
 
     /** The file of an alert on GitHub at {@code ref}, its lines marked: {@code #L12-L14}. */

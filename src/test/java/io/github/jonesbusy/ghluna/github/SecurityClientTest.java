@@ -433,4 +433,172 @@ class SecurityClientTest {
                 assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.CODE_SCANNING, 9));
         assertTrue(refused.getMessage().startsWith("GitHub shows no code scanning alerts here (HTTP 404)"));
     }
+
+    private static final String SECRET_SCANNING =
+            "GET /repos/octocat/gh-luna/secret-scanning/alerts?state=open&per_page=100&hide_secret=true";
+    private static final String SECRET_ALERT = "GET /repos/octocat/gh-luna/secret-scanning/alerts/3?hide_secret=true";
+    private static final String SECRET_LOCATIONS =
+            "GET /repos/octocat/gh-luna/secret-scanning/alerts/3/locations?per_page=100";
+
+    @Test
+    void readsASecretScanningAlertWithoutItsSecret() throws IOException {
+        reply(SECRET_SCANNING, 200, "[" + SecretScanningFixtures.alert(3, "active", true) + "]");
+        SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.SECRET_SCANNING);
+        assertEquals(List.of(SECRET_SCANNING), requests);
+        SecretScanningAlert alert =
+                assertInstanceOf(SecretScanningAlert.class, listed.alerts().getFirst());
+        assertEquals(3, alert.number());
+        assertEquals(SecurityKind.SECRET_SCANNING, alert.kind());
+        assertEquals("GitHub Personal Access Token", alert.typeName());
+        assertEquals("github_personal_access_token", alert.secretType());
+        assertEquals("GitHub", alert.provider());
+        assertEquals("active", alert.severityLabel());
+        assertEquals(AlertSeverity.CRITICAL, alert.severity());
+        assertEquals("push protection bypassed · publicly leaked", alert.summary());
+        assertEquals(
+                Optional.of(new SecretScanningAlert.Bypass("hubot", Instant.parse("2026-11-28T08:59:00Z"))),
+                alert.bypass());
+        assertEquals(Optional.empty(), alert.resolution());
+        SecretScanningAlert.Location first = alert.firstLocation().orElseThrow();
+        assertEquals("commit", first.type());
+        assertEquals("config/app.yml:3", first.place());
+        assertTrue(first.inFile());
+        assertTrue(alert.moreLocations());
+        assertEquals(Instant.parse("2026-12-10T09:00:00Z"), alert.updatedAt());
+        assertEquals("https://github.com/octocat/gh-luna/security/secret-scanning/3", alert.url());
+        assertFalse(alert.toString().contains(SecretScanningFixtures.SECRET_PART), "the record holds the secret");
+    }
+
+    @Test
+    void aSecretScanningAlertReadAloneHasEveryPlaceAndNoSecret() throws IOException {
+        reply(SECRET_ALERT, 200, SecretScanningFixtures.alert(3, "unknown", false));
+        reply(SECRET_LOCATIONS, 200, SecretScanningFixtures.locations());
+        SecretScanningAlert alert =
+                assertInstanceOf(SecretScanningAlert.class, client().alert(REPO, SecurityKind.SECRET_SCANNING, 3));
+        assertEquals(List.of(SECRET_ALERT, SECRET_LOCATIONS), requests);
+        assertEquals(AlertSeverity.HIGH, alert.severity());
+        assertEquals("publicly leaked", alert.summary());
+        assertEquals(
+                List.of("config/app.yml:3", "issue comment", "pull request body"),
+                alert.locations().stream()
+                        .map(SecretScanningAlert.Location::place)
+                        .toList());
+        assertEquals(
+                "https://github.com/octocat/gh-luna/issues/12#issuecomment-1081119451",
+                alert.locations().get(1).webUrl());
+        assertEquals(
+                "https://github.com/octocat/gh-luna/pull/7",
+                alert.locations().get(2).webUrl());
+        assertFalse(alert.locations().get(1).inFile());
+        assertFalse(alert.moreLocations());
+        assertFalse(alert.toString().contains(SecretScanningFixtures.SECRET_PART), "the record holds the secret");
+    }
+
+    @Test
+    void secretScanningSeverityFollowsTheValidity() {
+        assertEquals(AlertSeverity.HIGH, AlertSeverity.ofSecretScanning("active", false));
+        assertEquals(AlertSeverity.CRITICAL, AlertSeverity.ofSecretScanning("Active", true));
+        assertEquals(AlertSeverity.MEDIUM, AlertSeverity.ofSecretScanning("unknown", false));
+        assertEquals(AlertSeverity.MEDIUM, AlertSeverity.ofSecretScanning(null, false));
+        assertEquals(AlertSeverity.LOW, AlertSeverity.ofSecretScanning("inactive", false));
+    }
+
+    @Test
+    void aResolvedSecretSaysHowAndAPlaceIsToldByItsFields() {
+        SecretScanningAlert alert = SecurityClient.secretScanningAlert(GitHubHttp.JSON
+                .createObjectNode()
+                .put("resolution", "false_positive")
+                .put("resolved_at", "2026-12-01T00:00:00Z")
+                .set("resolved_by", GitHubHttp.JSON.createObjectNode().put("login", "octocat")));
+        assertEquals(
+                Optional.of(new SecretScanningAlert.Resolution(
+                        "false_positive", "octocat", Instant.parse("2026-12-01T00:00:00Z"))),
+                alert.resolution());
+        assertEquals("false positive", alert.resolution().orElseThrow().label());
+        assertEquals("unknown", alert.severityLabel());
+        assertEquals("", alert.summary());
+        assertTrue(alert.firstLocation().isEmpty());
+        assertEquals(
+                "issue_title",
+                SecurityClient.location(
+                                "",
+                                GitHubHttp.JSON
+                                        .createObjectNode()
+                                        .put(
+                                                "issue_title_url",
+                                                "https://api.github.com/repos/octocat/gh-luna/issues/4"))
+                        .type());
+        SecretScanningAlert.Location wiki = SecurityClient.location(
+                "",
+                GitHubHttp.JSON
+                        .createObjectNode()
+                        .put("path", "Home.md")
+                        .put("commit_sha", "abc")
+                        .put("page_url", "https://github.com/octocat/gh-luna/wiki/Home/abc"));
+        assertEquals("wiki_commit", wiki.type());
+        assertFalse(wiki.inFile());
+        assertEquals("https://github.com/octocat/gh-luna/wiki/Home/abc", wiki.webUrl());
+    }
+
+    @Test
+    void secretScanningDisabledSaysToTurnItOnOrWhatAccessItNeeds() {
+        reply(
+                SECRET_SCANNING,
+                404,
+                "{\"message\":\"Secret scanning is disabled for the repository, or the repository was not found.\"}");
+        IOException refused = assertThrows(IOException.class, () -> client().secretScanningAlerts(REPO));
+        assertEquals(
+                "Secret scanning is disabled for the repository, or the repository was not found. Turn secret scanning"
+                        + " on in the repository's security settings on GitHub. If it is on, they need admin access to"
+                        + " the repository, and a token with the security_events scope or the \"Secret scanning"
+                        + " alerts\" read permission.",
+                refused.getMessage());
+        assertFalse(refused.getMessage().contains(TOKEN.value()));
+    }
+
+    @Test
+    void secretScanningRefusedNamesItsScopeAndPermission() {
+        replies.put(
+                SECRET_SCANNING,
+                new Reply(
+                        403,
+                        "{\"message\":\"Resource not accessible by personal access token\"}",
+                        Map.of("X-OAuth-Scopes", "read:org, gist")));
+        IOException classic = assertThrows(IOException.class, () -> client().secretScanningAlerts(REPO));
+        assertEquals(
+                "The token cannot read secret scanning alerts: it needs the security_events scope (with gh: gh auth"
+                        + " refresh -s security_events)",
+                classic.getMessage());
+        reply(SECRET_SCANNING, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
+        IOException fineGrained = assertThrows(IOException.class, () -> client().secretScanningAlerts(REPO));
+        assertTrue(fineGrained.getMessage().contains("\"Secret scanning alerts\" read permission"));
+        assertTrue(fineGrained.getMessage().contains("you need admin access to the repository"));
+        assertFalse(fineGrained.getMessage().contains(TOKEN.value()));
+    }
+
+    @Test
+    void noOpenSecretIsAnEmptyList() throws IOException {
+        reply(SECRET_SCANNING, 200, "[]");
+        assertEquals(List.of(), client().secretScanningAlerts(REPO).alerts());
+    }
+
+    @Test
+    void aFailureNeverCarriesTheSecret() {
+        // A body that holds the secret beside GitHub's message: only the message and the path reach the error
+        reply(
+                SECRET_SCANNING,
+                500,
+                "{\"message\":\"Server Error\",\"secret\":\"" + SecretScanningFixtures.SECRET + "\"}");
+        IOException list = assertThrows(IOException.class, () -> client().secretScanningAlerts(REPO));
+        assertFalse(list.getMessage().contains(SecretScanningFixtures.SECRET_PART), list.getMessage());
+        reply(SECRET_ALERT, 200, SecretScanningFixtures.alert(3, "active", false));
+        reply(
+                SECRET_LOCATIONS,
+                502,
+                "{\"message\":\"Bad Gateway\",\"snippet\":\"" + SecretScanningFixtures.SECRET + "\"}");
+        IOException places =
+                assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.SECRET_SCANNING, 3));
+        assertFalse(places.getMessage().contains(SecretScanningFixtures.SECRET_PART), places.getMessage());
+        assertFalse(places.getMessage().contains(TOKEN.value()));
+    }
 }

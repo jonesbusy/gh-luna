@@ -39,6 +39,19 @@ public enum AlertSeverity {
         };
     }
 
+    /**
+     * A secret scanning alert's severity, which GitHub does not rate: by the secret's validity, an {@code active} one
+     * as high, an {@code inactive} one as low, one never checked ({@code unknown}) as medium, and a publicly leaked one a
+     * step worse.
+     */
+    public static AlertSeverity ofSecretScanning(String validity, boolean publiclyLeaked) {
+        return switch (validity == null ? "" : validity.toLowerCase(Locale.ROOT)) {
+            case "active" -> publiclyLeaked ? CRITICAL : HIGH;
+            case "inactive" -> publiclyLeaked ? MEDIUM : LOW;
+            default -> publiclyLeaked ? HIGH : MEDIUM;
+        };
+    }
+
     /** The word the screens show: critical, high, medium, low, or unknown. */
     public String label() {
         return name().toLowerCase(Locale.ROOT);
