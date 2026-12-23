@@ -886,6 +886,87 @@ class ActionsTest {
         ScreensGoldenTest.assertGolden("actions-log-running-80x24.txt", model, 80, 24);
     }
 
+    /** The workflow popup with three workflows, the filter typed with {@code /}. */
+    static AppModel onWorkflowFilter(String text) {
+        AppModel model = onActions();
+        Effect.LoadWorkflows load = assertInstanceOf(Effect.LoadWorkflows.class, model.update(Command.RESET));
+        model.onWorkflows(
+                load.requestId(),
+                List.of(
+                        new Workflow(7, "CI", ".github/workflows/ci.yml", "active", ""),
+                        new Workflow(8, "Docs", ".github/workflows/docs.yml", "active", ""),
+                        new Workflow(9, "Nightly", ".github/workflows/nightly.yml", "disabled_inactivity", "")));
+        model.update(Command.START_FILTER);
+        type(model, text);
+        return model;
+    }
+
+    @Test
+    void slashFiltersTheWorkflowsByNameOrFileIgnoringCase() {
+        AppModel model = onWorkflowFilter("NIGHT");
+        assertEquals(List.of(9L), workflowIds(model));
+
+        model = onWorkflowFilter("docs.yml");
+        assertEquals(List.of(8L), workflowIds(model));
+    }
+
+    @Test
+    void whileTypedTheLettersOfTheWorkflowAreTheFilter() {
+        // o opens the workflow in the browser and t runs it, unless they are typed
+        AppModel model = onWorkflowFilter("ot");
+
+        assertEquals("ot", workflowFilter(model));
+        assertTrue(popup(model).isPresent(), "the popup stays open while typed");
+    }
+
+    @Test
+    void theMovementKeysGoThroughTheFilteredListAndEnterShowsItsRuns() {
+        AppModel model = onWorkflowFilter("ci");
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+
+        Effect.LoadRuns narrowed = assertInstanceOf(Effect.LoadRuns.class, model.update(Command.OPEN));
+
+        assertEquals(Optional.of(7L), narrowed.workflowId(), "the only workflow kept is CI, the cursor stops on it");
+    }
+
+    @Test
+    void aFilterThatKeepsNothingSaysSoAndEnterDoesNothing() throws IOException {
+        AppModel model = onWorkflowFilter("zzz");
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(popup(model).isPresent());
+        ScreensGoldenTest.assertGolden("actions-workflows-nomatch-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void escClearsTheFilterBeforeClosingTheWorkflowPopup() {
+        AppModel model = onWorkflowFilter("ci");
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertTrue(popup(model).isPresent(), "the first Esc clears the filter and keeps the popup");
+        assertEquals("", workflowFilter(model));
+        assertEquals(3, workflowIds(model).size());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).isEmpty(), "the second closes it");
+    }
+
+    @Test
+    void aFilteredWorkflowsPopup80x24() throws IOException {
+        AppModel model = onWorkflowFilter("do");
+        ScreensGoldenTest.assertGolden("actions-workflows-filtered-80x24.txt", model, 80, 24);
+    }
+
+    private static List<Long> workflowIds(AppModel model) {
+        return ((RepoPopup.Workflows) popup(model).orElseThrow())
+                .shown().stream().map(Workflow::id).toList();
+    }
+
+    private static String workflowFilter(AppModel model) {
+        return ((RepoPopup.Workflows) popup(model).orElseThrow()).filter();
+    }
+
     @Test
     void actionsWorkflows80x24() throws IOException {
         AppModel model = onActions();

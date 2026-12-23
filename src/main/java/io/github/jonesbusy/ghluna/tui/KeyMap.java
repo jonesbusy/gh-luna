@@ -195,6 +195,7 @@ public final class KeyMap {
             new Hint("↑↓", "choose"),
             new Hint("enter", "show its runs"),
             new Hint("t", "run it"),
+            new Hint("/", "filter"),
             new Hint("o", "browser"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));

@@ -5143,6 +5143,9 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.GitHubBranches branches) {
             return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
         }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Workflows workflows && workflows.typing()) {
+            return setRepoPopup(Optional.of(workflows.withFilter(workflows.filter() + text, true)));
+        }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
             // A tag name has no space: in a clone, space marks the tag under the cursor for a deletion
             return text.equals(" ") && tags.local()
@@ -10001,7 +10004,12 @@ public final class AppModel {
                 new Effect.LoadArtifacts(id, state.open().repo(), run.get().id(), Duration.ZERO)));
     }
 
+    /**
+     * The workflow picker. {@code /} types a filter on the name or the file of a workflow; while it is typed the keys
+     * are text, and Enter shows the runs of the workflow under the cursor. Esc clears the filter, then closes.
+     */
     private Effect workflowsCommand(RepoPopup.Workflows workflows, Command command) {
+        String filter = workflows.filter();
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setRepoPopup(Optional.of(workflows.moved(-1)));
@@ -10010,8 +10018,20 @@ public final class AppModel {
             case PAGE_DOWN -> setRepoPopup(Optional.of(workflows.moved(DEFAULT_PAGE_ROWS)));
             case HOME -> setRepoPopup(Optional.of(workflows.moved(-FAR)));
             case END -> setRepoPopup(Optional.of(workflows.moved(FAR)));
+            case START_FILTER ->
+                workflows.workflows().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(workflows.typing(true)));
+            case BACKSPACE ->
+                filter.isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(workflows.withFilter(withoutLast(filter), true)));
+            case CLOSE_OVERLAY -> {
+                if (workflows.typing() || !filter.isEmpty()) {
+                    yield setRepoPopup(Optional.of(workflows.withFilter("", false)));
+                }
+                yield setRepoPopup(Optional.empty());
+            }
             case OPEN -> {
-                if (workflows.workflows().isEmpty()) {
+                if (workflows.workflows().isEmpty() || workflows.noMatch()) {
                     yield Effect.NONE;
                 }
                 setRepoPopup(Optional.empty());
@@ -10030,7 +10050,6 @@ public final class AppModel {
                         .chosen()
                         .map(workflow -> openDispatch(workflow.id(), workflow.name()))
                         .orElse(Effect.NONE);
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
     }

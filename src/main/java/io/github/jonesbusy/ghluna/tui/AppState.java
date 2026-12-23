@@ -663,6 +663,7 @@ public record AppState(
                         .filter(RepoPopup.GitHubBranches.class::isInstance)
                         .isPresent()
                 || repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()
+                || repoPopup().orElse(null) instanceof RepoPopup.Workflows workflows && workflows.typing()
                 || repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()
                 || repoPopup().orElse(null) instanceof RepoPopup.CloneGraph clone
                         && clone.picking().isPresent()

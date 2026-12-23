@@ -2458,20 +2458,31 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * The workflows of the repository, to narrow the actions tab to one. Row 0 is every workflow.
+     * The workflows of the repository, to narrow the actions tab to one. Row 0 is every workflow; the rows after it are
+     * the workflows the filter keeps, by name or by file, ignoring case. The keys type the filter while it is being
+     * typed.
      *
      * @param requestId id of the read: an answer with another id is dropped
      * @param workflows empty while GitHub is asked
+     * @param filter the text typed after {@code /}; empty for none
+     * @param typing whether the keys go to the filter
      */
-    record Workflows(long requestId, Optional<List<Workflow>> workflows, Optional<String> failure, int cursor)
+    record Workflows(
+            long requestId,
+            Optional<List<Workflow>> workflows,
+            Optional<String> failure,
+            int cursor,
+            String filter,
+            boolean typing)
             implements RepoPopup {
 
         public Workflows {
             workflows = workflows.map(List::copyOf);
+            filter = filter == null ? "" : filter;
         }
 
         static Workflows loading(long requestId) {
-            return new Workflows(requestId, Optional.empty(), Optional.empty(), 0);
+            return new Workflows(requestId, Optional.empty(), Optional.empty(), 0, "", false);
         }
 
         /** The workflows, the cursor on {@code current}, or on every workflow. */
@@ -2479,23 +2490,52 @@ public sealed interface RepoPopup {
             int index = current.map(
                             chosen -> value.stream().map(Workflow::id).toList().indexOf(chosen.id()) + 1)
                     .orElse(0);
-            return new Workflows(requestId, Optional.of(value), Optional.empty(), Math.max(0, index));
+            return new Workflows(requestId, Optional.of(value), Optional.empty(), Math.max(0, index), filter, typing);
         }
 
         Workflows withFailure(String message) {
-            return new Workflows(requestId, workflows, Optional.of(message), cursor);
+            return new Workflows(requestId, workflows, Optional.of(message), cursor, filter, typing);
+        }
+
+        /** The filter as typed; once one is set, the cursor goes to the first workflow it keeps. */
+        Workflows withFilter(String value, boolean stillTyping) {
+            Workflows narrowed = new Workflows(requestId, workflows, failure, 0, value, stillTyping);
+            int first = value.isEmpty() || narrowed.shown().isEmpty() ? 0 : 1;
+            return new Workflows(requestId, workflows, failure, first, value, stillTyping);
+        }
+
+        Workflows typing(boolean stillTyping) {
+            return new Workflows(requestId, workflows, failure, cursor, filter, stillTyping);
+        }
+
+        /** The workflows whose name or file contains the filter, ignoring case. */
+        public List<Workflow> shown() {
+            List<Workflow> all = workflows.orElse(List.of());
+            if (filter.isEmpty()) {
+                return all;
+            }
+            String needle = filter.toLowerCase(Locale.ROOT);
+            return all.stream()
+                    .filter(workflow -> workflow.name().toLowerCase(Locale.ROOT).contains(needle)
+                            || workflow.file().toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+        }
+
+        /** Whether the filter keeps no workflow: the list says so. */
+        public boolean noMatch() {
+            return !filter.isEmpty() && shown().isEmpty();
         }
 
         Workflows moved(int delta) {
-            int last = workflows.map(List::size).orElse(0);
-            return new Workflows(requestId, workflows, failure, Math.min(Math.max(cursor + delta, 0), last));
+            int last = shown().size();
+            return new Workflows(
+                    requestId, workflows, failure, Math.min(Math.max(cursor + delta, 0), last), filter, typing);
         }
 
         /** The row under the cursor: empty for every workflow. */
         Optional<Workflow> chosen() {
-            return cursor == 0 || workflows.isEmpty()
-                    ? Optional.empty()
-                    : Optional.of(workflows.get().get(cursor - 1));
+            List<Workflow> shown = shown();
+            return cursor == 0 || cursor > shown.size() ? Optional.empty() : Optional.of(shown.get(cursor - 1));
         }
     }
 

@@ -1809,17 +1809,21 @@ public final class AppView {
         return seconds / 3600 + "h " + seconds % 3600 / 60 + "m";
     }
 
-    /** The workflow picker: every workflow first, then each one with its file, and why a disabled one does not run. */
+    /**
+     * The workflow picker: every workflow first, then each one with its file, and why a disabled one does not run. A
+     * filter line shows while it is typed or set, and the workflows it keeps are the only ones listed under it.
+     */
     private Element workflowsDialog(RepoPopup.Workflows popup, AppState.OpenRepo open, int width, int height) {
         int dialogWidth = readerWidth(width);
         int inner = dialogWidth - 4;
         List<Line> rows = new ArrayList<>();
+        boolean filtered = popup.typing() || !popup.filter().isEmpty();
         if (popup.workflows().isEmpty()) {
             rows.add(popup.failure()
                     .map(message -> failure("Cannot read the workflows: " + message))
                     .orElseGet(() -> pending("Asking GitHub for the workflows")));
         } else {
-            List<Workflow> workflows = popup.workflows().get();
+            List<Workflow> workflows = popup.shown();
             Optional<Long> current = open.work().actions().workflow().map(Workflow::id);
             rows.add(selectable(
                     List.of(
@@ -1848,16 +1852,29 @@ public final class AppView {
                         selected,
                         inner));
             }
-            if (workflows.isEmpty()) {
+            if (popup.workflows().get().isEmpty()) {
                 rows.add(line("  This repository has no workflows.", theme.label()));
+            } else if (workflows.isEmpty()) {
+                rows.add(line("  No workflow matches \"" + popup.filter() + "\".", theme.label()));
             }
         }
-        int room = Math.max(1, height - 2 - 2 - 2);
+        int room = Math.max(1, height - 2 - 2 - 2 - (filtered ? 1 : 0));
         List<Line> shown = window(rows, popup.cursor(), room);
         List<Element> elements = new ArrayList<>();
+        if (filtered) {
+            elements.add(lineElement(Line.from(
+                    Span.styled("  workflow  ", theme.label()),
+                    Span.styled(
+                            popup.filter() + (popup.typing() ? "▏" : ""),
+                            Style.EMPTY.fg(theme.accent()).bold()))));
+        }
         shown.forEach(row -> elements.add(lineElement(row)));
         elements.add(lineElement(Line.empty()));
-        elements.add(lineElement(line(" enter shows its runs · t runs it · o browser · esc close", theme.label())));
+        elements.add(lineElement(line(
+                popup.typing()
+                        ? " enter shows its runs · esc clears the filter"
+                        : " enter shows its runs · t runs it · / filter · o browser · esc close",
+                theme.label())));
         return dialog(" Workflows ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())

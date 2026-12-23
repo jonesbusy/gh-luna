@@ -835,7 +835,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 
 - **Actions tab (`4`):** the latest 30 workflow runs, newest first: outcome, workflow, title, branch and age, and the
   selected run in full underneath (event, actor, length, attempt). `w` lists every workflow of the repository (a
-  disabled one says why) to show the runs of one only; Esc shows every workflow again. Enter opens a run.
+  disabled one says why) to show the runs of one only. In that popup, `/` filters the workflows by name or file, ignoring
+  case, with no call to GitHub; Esc clears the filter, then closes the popup. Enter shows the runs of the workflow under the cursor.
 - **A run:** its outcome, length, attempt, event, actor, branch, commit and workflow file, then all its jobs, however
   many a matrix makes, the cursor on the first one that failed, and its artifacts. Enter on a job opens the jobs and
   their steps, `o` the run on GitHub, and `r` reads the run, its jobs and its artifacts again. The summary a job writes
