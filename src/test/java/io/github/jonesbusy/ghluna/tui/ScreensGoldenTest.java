@@ -75,6 +75,10 @@ class ScreensGoldenTest {
         }
     }
 
+    private static final CheckRollup CHECKS_PASSED = new CheckRollup(CheckRollup.State.SUCCESS, 4, 4);
+    private static final CheckRollup CHECKS_FAILED = new CheckRollup(CheckRollup.State.FAILURE, 3, 12);
+    private static final CheckRollup CHECKS_RUNNING = new CheckRollup(CheckRollup.State.PENDING, 1, 3);
+
     private static AppModel dashboard() {
         AppModel model =
                 new AppModel(new AppModel.Startup(ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
@@ -90,8 +94,11 @@ class ScreensGoldenTest {
                 Dashboard.Group.MINE,
                 new Items.Ready(List.of(
                         WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement"))
-                                .withReview(ReviewDecision.APPROVED),
-                        WorkNavigationTest.pull(GH_LUNA, 43).withReview(ReviewDecision.REQUIRED),
+                                .withReview(ReviewDecision.APPROVED)
+                                .withChecks(CHECKS_PASSED),
+                        WorkNavigationTest.pull(GH_LUNA, 43)
+                                .withReview(ReviewDecision.REQUIRED)
+                                .withChecks(CHECKS_FAILED),
                         WorkNavigationTest.pull(DOTFILES, 5))));
         model.onDashboard(id, Dashboard.Group.REVIEW, new Items.Ready(List.of()));
         model.onDashboard(
@@ -105,8 +112,9 @@ class ScreensGoldenTest {
         model.onDashboard(
                 id,
                 Dashboard.Group.REVIEWED,
-                new Items.Ready(
-                        List.of(WorkNavigationTest.pull(DOTFILES, 100).withReview(ReviewDecision.CHANGES_REQUESTED))));
+                new Items.Ready(List.of(WorkNavigationTest.pull(DOTFILES, 100)
+                        .withReview(ReviewDecision.CHANGES_REQUESTED)
+                        .withChecks(CHECKS_RUNNING))));
         for (Dashboard.Group group : Dashboard.Group.values()) {
             model.onDashboardDone(id, group);
         }
@@ -127,8 +135,11 @@ class ScreensGoldenTest {
                 id,
                 new Items.Ready(List.of(
                         WorkNavigationTest.pull(GH_LUNA, 42, List.of("enhancement", "dependencies"))
-                                .withReview(ReviewDecision.APPROVED),
-                        WorkNavigationTest.pull(GH_LUNA, 43).withReview(ReviewDecision.REQUIRED))));
+                                .withReview(ReviewDecision.APPROVED)
+                                .withChecks(CHECKS_PASSED),
+                        WorkNavigationTest.pull(GH_LUNA, 43)
+                                .withReview(ReviewDecision.REQUIRED)
+                                .withChecks(CHECKS_FAILED))));
         model.onIssues(id, new Items.Ready(List.of(WorkNavigationTest.issue(GH_LUNA, 8))));
         model.onRepoDone(id);
         model.onWorkDone(id);
@@ -138,6 +149,11 @@ class ScreensGoldenTest {
     @Test
     void dashboard80x24() throws IOException {
         assertGolden("dashboard-80x24.txt", dashboard(), 80, 24);
+    }
+
+    @Test
+    void dashboard120x24() throws IOException {
+        assertGolden("dashboard-120x24.txt", dashboard(), 120, 24);
     }
 
     @Test
@@ -1775,6 +1791,13 @@ class ScreensGoldenTest {
         AppModel model = insideAClone();
         model.update(Command.NEXT_TAB);
         assertGolden("pulls-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void pullRequests120x24() throws IOException {
+        AppModel model = insideAClone();
+        model.update(Command.NEXT_TAB);
+        assertGolden("pulls-120x24.txt", model, 120, 24);
     }
 
     private static final RepoRef FORK = new RepoRef("octocat", "fork");

@@ -440,18 +440,21 @@ public record Dashboard(
     }
 
     /**
-     * The rows and the marks with the review decisions {@code read} has. One not read leaves its row as it is, and the
-     * cursors stay on their items when a filter on the review lets rows in or out.
+     * The rows and the marks with the review decisions and the checks {@code read} has. One not read leaves its row as
+     * it is, and the cursors stay on their items when a filter on the review lets rows in or out.
      */
     public Dashboard withDecisions(List<WorkItem> read) {
         record Key(RepoRef repo, int number) {}
-        Map<Key, ReviewDecision> decided = new HashMap<>();
-        read.stream()
-                .filter(item -> item.review() != ReviewDecision.UNKNOWN)
-                .forEach(item -> decided.put(new Key(item.repo(), item.number()), item.review()));
+        Map<Key, WorkItem> decided = new HashMap<>();
+        read.forEach(item -> decided.put(new Key(item.repo(), item.number()), item));
         return withRelabelled(item -> {
-                    ReviewDecision decision = decided.get(new Key(item.repo(), item.number()));
-                    return decision == null || decision == item.review() ? item : item.withReview(decision);
+                    WorkItem known = decided.get(new Key(item.repo(), item.number()));
+                    if (known == null) {
+                        return item;
+                    }
+                    WorkItem reviewed =
+                            known.review() == ReviewDecision.UNKNOWN ? item : item.withReview(known.review());
+                    return known.checks().map(reviewed::withChecks).orElse(reviewed);
                 })
                 .anchoredTo(this);
     }

@@ -1010,6 +1010,10 @@ public class PullClient {
     /** Commits whose checks {@link #checkRollups} asks in one GraphQL query. */
     static final int ROLLUP_CHUNK = 100;
 
+    /** What {@link #rollup} reads of a commit's checks, or of a pull request's: its head commit's. */
+    static final String ROLLUP_FIELDS = "statusCheckRollup { state contexts { totalCount"
+            + " checkRunCountsByState { state count } statusContextCountsByState { state count } } }";
+
     /**
      * Blocking. Where the checks of each commit stand, by its hash: one aliased GraphQL query per
      * {@link #ROLLUP_CHUNK} commits, side by side. REST would need two requests per commit. A commit with no check, or
@@ -1045,9 +1049,9 @@ public class PullClient {
                     .append(index)
                     .append(": object(oid: $c")
                     .append(index)
-                    .append(") { ... on Commit { statusCheckRollup { state contexts { totalCount"
-                            + " checkRunCountsByState { state count }"
-                            + " statusContextCountsByState { state count } } } } }");
+                    .append(") { ... on Commit { ")
+                    .append(ROLLUP_FIELDS)
+                    .append(" } }");
         }
         JsonNode repository = graphql(
                         "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
@@ -1064,7 +1068,8 @@ public class PullClient {
     /** Check run states that finished without failing: the same as {@link Check.Outcome#passed()}. */
     private static final Set<String> PASSED_RUNS = Set.of("SUCCESS", "NEUTRAL", "SKIPPED", "STALE");
 
-    private static CheckRollup rollup(JsonNode node) {
+    /** The checks a {@code statusCheckRollup} holds: {@link CheckRollup#NONE} when GitHub gave none. */
+    static CheckRollup rollup(JsonNode node) {
         if (!node.isObject()) {
             return CheckRollup.NONE;
         }

@@ -1,6 +1,6 @@
  ◆ gh-luna    Dashboard   Inbox   Repositories       v1.2.3
 ╭ Your pull requests 3 ────────────────────────────────────╮
-│   ● #42    Change 42       ✓ approved octocat/gh...   3h │
+│   ● #42    Change 42     ✓ ✓ approved octocat/gh...   3h │
 │   … 2 more                                               │
 ╰──────────────────────────────────────────────────────────╯
 ╭ Review requested 0 ──────────────────────────────────────╮
@@ -11,6 +11,6 @@
 │   … 3 more                                               │
 ╰──────────────────────────────────────────────────────────╯
 ╭ Reviewed by you 1 ───────────────────────────────────────╮
-│ › ● #100   Change 100      ✗ changes  octocat/do...   3h │
+│ › ● #100   Change 100    ⋯ ✗ changes  octocat/do...   3h │
 ╰──────────────────────────────────────────────────────────╯
   ↑↓  move  space  mark  A  withdraw  ?  help  q  quit     ✓

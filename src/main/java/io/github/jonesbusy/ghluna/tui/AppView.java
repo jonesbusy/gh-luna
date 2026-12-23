@@ -160,6 +160,9 @@ public final class AppView {
     /** The review column: a symbol, the longest word ({@code awaiting} or {@code approved}) and a space. */
     private static final int REVIEW_WIDTH = 11;
 
+    /** The checks column of the pull request lists without the count: the mark and a space. */
+    private static final int CHECKS_MARK_WIDTH = 2;
+
     private static final DateTimeFormatter UPDATED_AT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final Theme theme;
@@ -1360,7 +1363,7 @@ public final class AppView {
                         room--;
                         start = windowStart(visible.size(), cursor, room);
                     }
-                    boolean reviews = section == Section.PULLS && showsReviews(visible);
+                    PullFacts facts = section == Section.PULLS ? PullFacts.of(visible) : PullFacts.NONE;
                     for (int index = start; index < Math.min(visible.size(), start + room); index++) {
                         lines.add(MouseMap.picking(
                                 listRow(
@@ -1368,7 +1371,7 @@ public final class AppView {
                                         visible.get(index),
                                         index == cursor,
                                         bulk.isMarked(visible.get(index)),
-                                        reviews,
+                                        facts,
                                         inner,
                                         now),
                                 Optional.empty(),
@@ -3831,8 +3834,9 @@ public final class AppView {
         Dashboard.Group focus = dashboard.focus();
         Optional<Dashboard.Row> selected = dashboard.selected();
         // One column for every tile, so the rows of all of them stay in line
-        boolean reviews =
-                Arrays.stream(Dashboard.Group.values()).anyMatch(group -> showsReviews(dashboard.rows(group)));
+        PullFacts facts = PullFacts.of(Arrays.stream(Dashboard.Group.values())
+                .flatMap(group -> dashboard.rows(group).stream())
+                .toList());
 
         // On a short terminal the other tiles peek at fewer rows, so the focused tile keeps at least one
         Map<Dashboard.Group, List<Line>> peeks = new EnumMap<>(Dashboard.Group.class);
@@ -3842,7 +3846,7 @@ public final class AppView {
             peekRows = 0;
             for (Dashboard.Group group : Dashboard.Group.values()) {
                 if (group != focus) {
-                    List<Line> lines = peek(dashboard, group, inner, now, limit, reviews);
+                    List<Line> lines = peek(dashboard, group, inner, now, limit, facts);
                     peeks.put(group, lines);
                     peekRows += lines.size() + TILE_ROWS;
                 }
@@ -3871,7 +3875,7 @@ public final class AppView {
                 for (int index = 0; index < rows.size(); index++) {
                     WorkItem item = rows.get(index);
                     lines.add(MouseMap.picking(
-                            dashboardRow(item, index == cursor, dashboard.isMarked(item), reviews, inner, now),
+                            dashboardRow(item, index == cursor, dashboard.isMarked(item), facts, inner, now),
                             Optional.of(group),
                             index));
                 }
@@ -3903,7 +3907,7 @@ public final class AppView {
     /** The first items of a group the selection is not in, or what it shows instead of items. */
     /** The first {@code limit} rows of a tile without the focus, then how many more; none leaves the count alone. */
     private List<Line> peek(
-            Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit, boolean reviews) {
+            Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit, PullFacts facts) {
         List<WorkItem> rows = dashboard.rows(group);
         if (rows.isEmpty()) {
             return limit == 0
@@ -3914,9 +3918,7 @@ public final class AppView {
         for (int index = 0; index < Math.min(limit, rows.size()); index++) {
             WorkItem item = rows.get(index);
             lines.add(MouseMap.picking(
-                    dashboardRow(item, false, dashboard.isMarked(item), reviews, inner, now),
-                    Optional.of(group),
-                    index));
+                    dashboardRow(item, false, dashboard.isMarked(item), facts, inner, now), Optional.of(group), index));
         }
         int more = rows.size() - limit;
         if (more > 0 && limit > 0) {
@@ -4119,15 +4121,16 @@ public final class AppView {
 
     /** The cursor marker and, after it, a plus for an item marked for a bulk change: both fit the two columns. */
     private Line dashboardRow(
-            WorkItem item, boolean selected, boolean marked, boolean reviews, int inner, Instant now) {
+            WorkItem item, boolean selected, boolean marked, PullFacts facts, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
-        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true, reviews);
+        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true, facts);
         String mark = (selected ? "›" : " ") + (marked ? "+" : " ");
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
                 kindIcon(item),
                 Span.styled(number(item), theme.label())));
         spans.addAll(titleSpans(item, columns));
+        spans.add(checksMark(shownChecks(item), "", columns.checks()));
         spans.addAll(labelsAndAuthor(item, columns));
         spans.add(Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
@@ -4135,26 +4138,58 @@ public final class AppView {
     }
 
     /**
-     * The widths of the title, labels, author and review columns, out of the {@code free} cells a row leaves them. On a
-     * narrow terminal the author goes first, then the labels, then the review, so the title keeps {@link
-     * #MIN_TITLE_WIDTH} cells.
+     * What the open pull requests of a list have to show, which gives the review and the checks columns their cells: a
+     * list where no row has any keeps them for the other columns.
+     *
+     * @param checks the cells of the widest checks, the space after them included; 0 when no row has any
      */
-    private record Columns(int title, int labels, int author, int review) {
+    private record PullFacts(boolean reviews, int checks) {
 
-        static Columns of(int free, int inner, boolean withAuthor, boolean withReview) {
+        static final PullFacts NONE = new PullFacts(false, 0);
+
+        static PullFacts of(List<WorkItem> items) {
+            // From the highest total alone, so a check that passes never moves the columns
+            int most = 0;
+            for (WorkItem item : items) {
+                most = Math.max(most, shownChecks(item).total());
+            }
+            CheckRollup widest = new CheckRollup(CheckRollup.State.SUCCESS, most, most);
+            return new PullFacts(
+                    showsReviews(items), most == 0 ? 0 : checksText(widest).length() + 1);
+        }
+    }
+
+    /**
+     * The widths of the title, checks, labels, author and review columns, out of the {@code free} cells a row leaves
+     * them. On a narrow terminal the author and the count of the checks go first, then the labels, then the review, then
+     * the mark of the checks, so the title keeps {@link #MIN_TITLE_WIDTH} cells.
+     */
+    private record Columns(int title, int checks, int labels, int author, int review) {
+
+        static Columns of(int free, int inner, boolean withAuthor, PullFacts facts) {
             int labels = Math.min(20, Math.max(10, inner / 6));
             int author = withAuthor ? Math.min(16, Math.max(10, inner / 7)) : 0;
-            int review = withReview ? REVIEW_WIDTH : 0;
-            if (free - labels - author - review < MIN_TITLE_WIDTH) {
+            int review = facts.reviews() ? REVIEW_WIDTH : 0;
+            int checks = facts.checks();
+            if (free - checks - labels - author - review < MIN_TITLE_WIDTH) {
                 author = 0;
+                checks = Math.min(checks, CHECKS_MARK_WIDTH);
             }
-            if (free - labels - author - review < MIN_TITLE_WIDTH) {
+            if (free - checks - labels - author - review < MIN_TITLE_WIDTH) {
                 labels = 0;
             }
-            if (free - labels - author - review < MIN_TITLE_WIDTH) {
+            if (free - checks - labels - author - review < MIN_TITLE_WIDTH) {
                 review = 0;
             }
-            return new Columns(Math.max(MIN_TITLE_WIDTH, free - labels - author - review), labels, author, review);
+            if (free - checks - labels - author - review < MIN_TITLE_WIDTH) {
+                checks = 0;
+            }
+            return new Columns(
+                    Math.max(MIN_TITLE_WIDTH, free - checks - labels - author - review),
+                    checks,
+                    labels,
+                    author,
+                    review);
         }
     }
 
@@ -4175,6 +4210,13 @@ public final class AppView {
             spans.add(Span.styled(pad(reviewWord(item), columns.review()), reviewStyle(item)));
         }
         return spans;
+    }
+
+    /** The checks a row shows: those of an open pull request, once read; none for a closed one or an issue. */
+    private static CheckRollup shownChecks(WorkItem item) {
+        return item.kind() == WorkItem.Kind.PULL_REQUEST && item.state() == WorkItem.State.OPEN
+                ? item.checks().orElse(CheckRollup.NONE)
+                : CheckRollup.NONE;
     }
 
     /**
@@ -4224,15 +4266,16 @@ public final class AppView {
 
     /** A pull request shows its author and branch, an issue its labels; the status and the age are the same for both. */
     private Line listRow(
-            Section section, WorkItem item, boolean selected, boolean marked, boolean reviews, int inner, Instant now) {
+            Section section, WorkItem item, boolean selected, boolean marked, PullFacts facts, int inner, Instant now) {
         boolean pulls = section == Section.PULLS;
         int branchWidth = pulls ? Math.min(24, Math.max(10, inner / 5)) : 0;
-        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - branchWidth - 9 - AGE_WIDTH, inner, pulls, reviews);
+        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - branchWidth - 9 - AGE_WIDTH, inner, pulls, facts);
         List<Span> spans = new ArrayList<>(List.of(
                 Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                 kindIcon(item),
                 Span.styled(number(item), theme.label())));
         spans.addAll(titleSpans(item, columns));
+        spans.add(checksMark(shownChecks(item), "", columns.checks()));
         spans.addAll(labelsAndAuthor(item, columns));
         // A pull request's branch is a name to act on
         if (pulls) {
@@ -8903,7 +8946,7 @@ public final class AppView {
             int checksWidth = commits.stream()
                     .map(commit -> rollups.get(commit.sha()))
                     .filter(rollup -> rollup != null && rollup.any())
-                    .mapToInt(rollup -> rollup.count().length() + 5)
+                    .mapToInt(rollup -> checksText(rollup).length() + 3)
                     .max()
                     .orElse(0);
             // A column only when some commit has comments: the way to find the ones to read, edit or delete
@@ -8918,7 +8961,7 @@ public final class AppView {
                         List.of(
                                 marker(selected),
                                 Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
-                                checksMark(rollups.get(commit.sha()), checksWidth),
+                                checksMark(rollups.getOrDefault(commit.sha(), CheckRollup.NONE), " ", checksWidth),
                                 signatures ? signMark(commit) : Span.raw(""),
                                 Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
                                 commentWidth == 0
@@ -8961,18 +9004,23 @@ public final class AppView {
     }
 
     /**
-     * A commit's checks, as GitHub's commit lists show them: the mark of the rollup and how many passed, padded to the
-     * column; nothing for a commit with none or whose checks are not read.
+     * The checks of a commit, or of a pull request's head, as GitHub's lists show them: {@code lead}, the mark of the
+     * rollup and how many passed, padded to the column. A column too narrow for the count shows the mark alone. Nothing
+     * shows when there is no check, or while they are not read.
      */
-    private Span checksMark(CheckRollup rollup, int width) {
-        if (width == 0) {
-            return Span.raw("");
-        }
-        if (rollup == null || !rollup.any()) {
+    private Span checksMark(CheckRollup rollup, String lead, int width) {
+        if (!rollup.any() || width == 0) {
             return Span.raw(" ".repeat(width));
         }
+        String text = lead + checksText(rollup);
         return Span.styled(
-                pad(" " + rollupSymbol(rollup.state()) + " " + rollup.count(), width), rollupStyle(rollup.state()));
+                pad(text.length() < width ? text : lead + rollupSymbol(rollup.state()), width),
+                rollupStyle(rollup.state()));
+    }
+
+    /** The mark of the checks and how many passed: {@code ✓ 4/4}. */
+    private static String checksText(CheckRollup rollup) {
+        return rollupSymbol(rollup.state()) + " " + rollup.count();
     }
 
     static String rollupSymbol(CheckRollup.State state) {

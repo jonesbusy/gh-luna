@@ -1,7 +1,7 @@
  ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
 ╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
-│ › ● #42    Change 42          enhancement ✓ approved octocat/gh-luna      3h │
-│   ● #43    Change 43                      ○ awaiting octocat/gh-luna      3h │
+│ › ● #42    Change 42        ✓ enhancement ✓ approved octocat/gh-luna      3h │
+│   ● #43    Change 43        ✗             ○ awaiting octocat/gh-luna      3h │
 │   ● #5     Change 5                                  octocat/dotfiles     3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
@@ -14,7 +14,7 @@
 │   … 1 mo╰──────────────────────────────────────────────────────────╯         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Reviewed by you 1 ───────────────────────────────────────────────────────────╮
-│   ● #100   Change 100                     ✗ changes  octocat/dotfiles     3h │
+│   ● #100   Change 100       ⋯             ✗ changes  octocat/dotfiles     3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
 │ #42  Change 42  enhancement                                                  │

@@ -14,7 +14,9 @@ import java.util.Optional;
  * issue's parent and sub-issues. {@code assignees} are the logins assigned to it, as the list read them.
  * {@code createdAt} is when it was opened; an item made without it, such as one gh-luna just opened, takes its
  * {@code updatedAt}, since nothing is updated before it is created. {@code review} is a pull request's review
- * decision, read apart from the list: {@link ReviewDecision#UNKNOWN} until it is in, and for an issue.
+ * decision, read apart from the list: {@link ReviewDecision#UNKNOWN} until it is in, and for an issue. {@code checks}
+ * is where the checks of a pull request's head commit stand, read with the review decision: empty until it is in, and
+ * for an issue; {@link CheckRollup#NONE} when GitHub has none.
  */
 public record WorkItem(
         Kind kind,
@@ -33,7 +35,8 @@ public record WorkItem(
         Family family,
         List<String> assignees,
         Instant createdAt,
-        ReviewDecision review) {
+        ReviewDecision review,
+        Optional<CheckRollup> checks) {
 
     public enum Kind {
         PULL_REQUEST,
@@ -53,9 +56,10 @@ public record WorkItem(
         assignees = List.copyOf(assignees);
         createdAt = createdAt == null ? updatedAt : createdAt;
         review = review == null ? ReviewDecision.UNKNOWN : review;
+        Objects.requireNonNull(checks, "checks");
     }
 
-    /** An item whose review decision is not read yet. */
+    /** An item whose review decision and checks are not read yet. */
     public WorkItem(
             Kind kind,
             RepoRef repo,
@@ -90,7 +94,8 @@ public record WorkItem(
                 family,
                 assignees,
                 createdAt,
-                ReviewDecision.UNKNOWN);
+                ReviewDecision.UNKNOWN,
+                Optional.empty());
     }
 
     /** An item whose creation time was not read: it counts as created when it was last updated. */
@@ -167,7 +172,7 @@ public record WorkItem(
     public WorkItem withShown(String newTitle, boolean newDraft, List<String> newLabels, Map<String, Integer> colors) {
         return new WorkItem(
                 kind, repo, number, newTitle, author, state, newDraft, branch, newLabels, updatedAt, url, colors,
-                pinned, family, assignees, createdAt, review);
+                pinned, family, assignees, createdAt, review, checks);
     }
 
     /** The item once it was merged, closed or reopened. */
@@ -189,7 +194,8 @@ public record WorkItem(
                 family,
                 assignees,
                 createdAt,
-                review);
+                review,
+                checks);
     }
 
     /** The item once its assignees changed. */
@@ -211,7 +217,8 @@ public record WorkItem(
                 family,
                 logins,
                 createdAt,
-                review);
+                review,
+                checks);
     }
 
     /** The pull request with the review decision GitHub gave. */
@@ -233,7 +240,31 @@ public record WorkItem(
                 family,
                 assignees,
                 createdAt,
-                value);
+                value,
+                checks);
+    }
+
+    /** The pull request with where GitHub says the checks of its head commit stand. */
+    public WorkItem withChecks(CheckRollup value) {
+        return new WorkItem(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees,
+                createdAt,
+                review,
+                Optional.of(value));
     }
 
     /** Whether {@code login} is among the assignees. GitHub logins ignore case. */

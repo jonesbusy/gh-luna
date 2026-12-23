@@ -226,6 +226,12 @@
   shows first; `onCheckRollups` merges the answer by hash, and a failed read is not reported. The mark is GitHub's
   `state`; `n/m` counts as passed what `Check.Outcome.passed` does (success, neutral, skipped, stale), and the
   commit view counts its checks with the same rule (`CheckRollup.of`).
+- The checks of the pull requests in a list come in the query of their review decisions (`WorkClient.readReviewChunk`),
+  as each pull request's own `statusCheckRollup`, with the same fields and parsing (`PullClient.ROLLUP_FIELDS`,
+  `PullClient.rollup`). Do not read them through `commits(last: 1)`: measured on 100 pull requests of a large
+  repository, it takes about 3 to 7 s, against 1 to 3 s.
+  A repository's list is reported again as each query answers, the first rows first, so they never wait for the last
+  pages.
 - The files of a repository that is not cloned are in `ContentClient`, read-only: the branch's last commit (`GET
   .../commits?per_page=1&sha={branch}`, a query because a branch name may hold a `/`), its tree (`GET
   .../git/trees/{tree sha}?recursive=1`, blobs only, `truncated` past GitHub's limit), then the README (`GET
@@ -266,8 +272,8 @@
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `PagedList`
   reports the saved copy first, then GitHub's answer. Repository, pull request, issue and release lists send
   `If-None-Match`, because a 304 reuses the body. Search has no ETag: a search read within `WorkClient.SEARCH_WINDOW` is reused, and `r` always
-  asks. `WorkClient.dashboard` runs the four searches, reports their rows, then asks the review decisions of all of
-  them in one read, reused searches included. The decisions are saved per list, and once for the dashboard
+  asks. `WorkClient.dashboard` runs the four searches, reports their rows, then asks the review decisions and the
+  checks of all of them in one read, reused searches included. The decisions are saved per list, and once for the dashboard
   (`WorkClient.saveReviews`). The account folder is a hash of the token: never write the token, or a URL with a token
   in it, to the cache.
 

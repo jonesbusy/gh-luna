@@ -24,7 +24,7 @@ open pull requests you already reviewed. GitHub stops listing a pull request as 
 another review, it moves back to *Review requested*.
 Each item shows in one tile only, so a review request you assign to yourself with `i` moves to *Assigned to you*, and
 `u` there takes you off it again. Each row shows the item's labels and its author in their own columns, and an open
-pull request its [review decision](#review-decision). Enter opens a pull request or an issue directly.
+pull request its [checks](#pull-request-checks) and its [review decision](#review-decision). Enter opens a pull request or an issue directly.
 
 Items nobody updated in the month before the list was read are [stale](configuration.md#stale-items) and hidden at
 first; `h` shows them.
@@ -48,6 +48,18 @@ The dashboard shows its rows first, then asks for the decisions of all its tiles
 list, so the next launch shows the last ones at once and replaces them when GitHub answers.
 `review:approved`, `review:changes_requested`, `review:required` and `review:none` filter on it (see
 [Filtering and sorting](configuration.md#filtering-and-sorting)).
+
+### Pull request checks
+
+In the same two lists, each open pull request shows after its title where the checks of its head commit stand, with the
+marks and the count of the [commit lists](#commit-checks): `✓ 4/4` (green) when they passed, `✗ 3/4` (red) when one
+failed, `⋯ 1/3` (yellow) while one still runs or a required check has not reported. On a narrow terminal, 80 columns
+for instance, the mark shows without the count, and the mark goes last, after the author, the labels and the review.
+
+The column stays empty for an issue, a closed or merged pull request, and a pull request with no check. It takes its
+cells only when a row of the list has checks. The checks come with the review decisions, in the same GraphQL request
+(`statusCheckRollup`), so they show, are saved and are replaced together, with no request of their own. On a large repository the first rows
+show theirs before those of the later pages are read. `r` reads them again.
 
 ## Inbox
 
@@ -126,8 +138,8 @@ the background.
   further back than 9,900, and the last row says so. `/` and `S` work on the ones loaded; a filter that matches
   nothing says how far back it looked, and `↓` reads older ones. `Enter` while typing the filter asks GitHub's search
   for the same keyword over the whole list, and shows what it finds beside the loaded matches (see
-  [Searching GitHub](configuration.md#searching-github)). A pull request row shows its labels, author,
-  [review decision](#review-decision) and branch in their own columns, an issue row its labels; the *Selected* tile
+  [Searching GitHub](configuration.md#searching-github)). A pull request row shows its
+  [checks](#pull-request-checks), labels, author, [review decision](#review-decision) and branch in their own columns, an issue row its labels; the *Selected* tile
   under the list names every label. `c` on
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too, its saved copy and
   first page at once (each tab on its
