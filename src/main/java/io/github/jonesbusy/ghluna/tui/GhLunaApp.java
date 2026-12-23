@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
+import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -537,6 +538,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-issue-change").start(() -> performIssue(run));
             case AppModel.Effect.LoadBranches load ->
                 Thread.ofVirtual().name("gh-luna-branches").start(() -> loadBranches(load));
+            case AppModel.Effect.LoadBranchPulls load ->
+                Thread.ofVirtual().name("gh-luna-branch-pulls").start(() -> loadBranchPulls(load));
             case AppModel.Effect.CountLostCommits count ->
                 Thread.ofVirtual().name("gh-luna-lost-commits").start(() -> countLostCommits(count));
             case AppModel.Effect.EditFile edit -> {
@@ -1420,10 +1423,20 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadBranches(AppModel.Effect.LoadBranches load) {
         try {
             List<GitBranch> branches = git.branches(load.checkout());
-            post(() -> model.onBranches(load.requestId(), branches));
+            post(() -> run(model.onBranches(load.requestId(), branches)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onBranchesFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadBranchPulls(AppModel.Effect.LoadBranchPulls load) {
+        try {
+            List<BranchPull> found = pulls.branchPulls(load.repos(), load.branches(), load.owners());
+            post(() -> model.onBranchPulls(load.requestId(), load.branches(), found));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onBranchPullsFailure(load.requestId(), message));
         }
     }
 

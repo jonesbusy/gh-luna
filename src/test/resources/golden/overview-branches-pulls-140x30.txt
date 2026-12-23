@@ -1,0 +1,30 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                                           v1.2.3
+╭ Local clone ───────────────────────────────────────────────────────╮╭ GitHub ────────────────────────────────────── watch asking GitHub ─╮
+│ Path      /work/gh-luna                                            ││ Fork      not a fork                                               │
+│ Branch    main, up to date with origin/main                        ││ Default   main                                                     │
+│ Changes   none                                                     ││ Topics    asking GitHub                                            │
+╰────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────╯
+╭ Files 2 ─────────────────────────────────────────────╮╭ README ──────────────────────────────────────────────────────────────────────────╮
+│ ▶ src/                                               ││ ⋯ Reading the README                                                             │
+│ README.md                                            ││                                                                                  │
+│              ╭ Switch, create or delete a branch ────────────────────────────────────────────────────────────────────────╮               │
+│              │ branch  ▏  is: pr: remote:                                                                                │               │
+│              │› feat/branch-picker-cleanup  #343 ◆ merged local · origin ! gone                                          │               │
+│              │  feat/pull-closing-links     #346 ● open   origin                                                         │               │
+│              │  local-only                                local                                                          │               │
+│              │  main                                      current · origin · upstream                                    │               │
+│              │  spike                       #12 ✗ closed  worktree · origin                                              │               │
+│              │ ────────────────────────────────────────────────────────────────────────────────────────────────────────  │               │
+│              │ #343 Filter the branch picker by remote or gone and mark every branch shown                               │               │
+│              │ merged into main 3h ago · ✓ nothing new since                                                             │               │
+│              │ enter switch · space mark · del delete · esc close                                                        │               │
+│              ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯               │
+│                                                      ││                                                                                  │
+│                                                      ││                                                                                  │
+│                                                      ││                                                                                  │
+│                                                      ││                                                                                  │
+│                                                      ││                                                                                  │
+│                                                      ││                                                                                  │
+╰──────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  switch  space  mark  ctrl+a  mark all  ↑↓  choose  del  delete  esc  close                                                 ✓ 13:00

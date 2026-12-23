@@ -4,17 +4,17 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
-│ Fork      not a fork                                                         │
-│ Defaul╭ Switch, create or delete a branch ───────────────────────────╮       │
-│ Topics│ branch  ▏  is: remote:                                       │       │
-╰───────│› feature/login   local · origin ! gone                       │───────╯
-╭ Files │  local-only      local                                       │───────╮
-│ ▶ src/│  main            current · origin · upstream                 │       │
-│ README│  renovate/maven  origin                                      │       │
+╭ GitHub╭ Switch, create or delete a branch ───────────────────────────╮itHub ─╮
+│ Fork  │ branch  ▏  is: pr: remote:                                   │       │
+│ Defaul│› feature/login   local · origin ! gone                       │       │
+│ Topics│  local-only      local                                       │       │
+╰───────│  main            current · origin · upstream                 │───────╯
+╭ Files │  renovate/maven  origin                                      │───────╮
+│ ▶ src/│ ───────────────────────────────────────────────────────────  │       │
+│ README│⋯ Asking GitHub for the pull requests                         │       │
+│       │                                                              │       │
 │       │ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

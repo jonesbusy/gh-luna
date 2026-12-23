@@ -84,7 +84,15 @@ class BranchesTest {
     @Test
     void theQualifiersNameEveryRemoteOfTheList() {
         assertEquals(
-                List.of("is:gone", "is:local", "remote:origin", "remote:upstream"),
+                List.of(
+                        "is:gone",
+                        "is:local",
+                        "pr:merged",
+                        "pr:open",
+                        "pr:closed",
+                        "pr:none",
+                        "remote:origin",
+                        "remote:upstream"),
                 picker("").qualifiers());
         assertEquals("remote:", FilterQuery.complete("rem", picker("").qualifiers()));
         assertEquals(

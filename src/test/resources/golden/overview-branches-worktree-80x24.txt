@@ -5,15 +5,15 @@
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
-│ Fork      not a fork                                                         │
-│ Default   main                                                               │
-│ Topics╭ Switch, create or delete a branch ───────────────────────────╮       │
-╰───────│ branch  ▏  is: remote:origin                                 │───────╯
-╭ Files │› side  worktree · origin                                     │───────╮
-│ ▶ src/│  main  current · origin                                      │       │
-│ README│ enter switch · space mark · del delete · esc close           │       │
+│ Fork  ╭ Switch, create or delete a branch ───────────────────────────╮       │
+│ Defaul│ branch  ▏  is: pr: remote:origin                             │       │
+│ Topics│› side  worktree · origin                                     │       │
+╰───────│  main  current · origin                                      │───────╯
+╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
+│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
+│ README│                                                              │       │
+│       │ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

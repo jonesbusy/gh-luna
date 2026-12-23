@@ -308,7 +308,14 @@ class GitTest {
                         new GitBranch("feature/login", false, List.of("origin"), false),
                         GitBranch.local("local-only"),
                         new GitBranch("main", true, List.of("origin"), false)),
-                git.branches(clone));
+                untipped(git.branches(clone)));
+        // Every branch starts at the one commit the source has
+        assertEquals(
+                1,
+                git.branches(clone).stream()
+                        .map(branch -> branch.tip().orElseThrow())
+                        .distinct()
+                        .count());
         assertTrue(git.hasUpstream(clone));
     }
 
@@ -344,6 +351,27 @@ class GitTest {
     }
 
     @Test
+    void aBranchReadsTheTipOfItsLocalBranchOrElseOfItsFirstRemote() {
+        List<GitBranch> branches = Git.parseBranches(
+                List.of(
+                        "refs/heads/a\t\t\taaa",
+                        "refs/remotes/origin/a\t\t\tbbb",
+                        "refs/remotes/origin/b\t\t\tccc",
+                        "refs/remotes/upstream/b\t\t\tddd"),
+                "/work/clone");
+        assertEquals(Optional.of("aaa"), branches.get(0).tip());
+        assertEquals(Optional.of("ccc"), branches.get(1).tip());
+    }
+
+    /** The branches without their tips, which name commits a test cannot know before it runs. */
+    private static List<GitBranch> untipped(List<GitBranch> branches) {
+        return branches.stream()
+                .map(branch -> new GitBranch(
+                        branch.name(), branch.local(), branch.remotes(), branch.gone(), branch.worktree()))
+                .toList();
+    }
+
+    @Test
     void aBranchWhoseRemoteBranchWasDeletedReadsAsGoneAfterAFetch() throws Exception {
         Path source = source();
         run(source, "branch", "feature");
@@ -357,7 +385,7 @@ class GitTest {
 
         assertEquals(
                 new GitBranch("feature", true, List.of(), true),
-                git.branches(clone).getFirst());
+                untipped(git.branches(clone)).getFirst());
     }
 
     @Test
@@ -433,10 +461,10 @@ class GitTest {
         String message = git.deleteBranch(clone, new BranchDeletion("feature", true, Optional.of("origin")));
 
         assertEquals("Deleted feature locally and on origin.", message);
-        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), untipped(git.branches(clone)));
         Path other = dir.resolve("other");
         git.clone(source.toString(), other);
-        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(other));
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), untipped(git.branches(other)));
     }
 
     @Test
@@ -452,7 +480,7 @@ class GitTest {
 
         assertEquals(
                 "Deleted work locally.", git.deleteBranch(clone, new BranchDeletion("work", true, Optional.empty())));
-        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), untipped(git.branches(clone)));
     }
 
     @Test
@@ -593,7 +621,7 @@ class GitTest {
                                 new BranchDeletion("b", true, Optional.empty()))));
 
         assertTrue(partly.getMessage().startsWith("deleted 1 of 2 branches, missing left"), partly.getMessage());
-        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), untipped(git.branches(clone)));
     }
 
     @Test
@@ -620,7 +648,7 @@ class GitTest {
         assertTrue(
                 partly.getMessage().startsWith("deleted " + count + " of " + (count + 1) + " branches, missing left"),
                 partly.getMessage());
-        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), git.branches(clone));
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), untipped(git.branches(clone)));
         assertEquals(
                 List.of("main"),
                 git.branches(source).stream().map(GitBranch::name).toList());
@@ -681,7 +709,7 @@ class GitTest {
         assertThrows(
                 IOException.class,
                 () -> git.deleteBranch(clone, new BranchDeletion("solo", true, Optional.of("origin"))));
-        assertTrue(git.branches(clone).contains(GitBranch.local("solo")));
+        assertTrue(untipped(git.branches(clone)).contains(GitBranch.local("solo")));
     }
 
     @Test

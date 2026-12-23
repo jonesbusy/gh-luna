@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub╭ Switch, create or delete a branch ───────────────────────────╮itHub ─╮
+│ Fork  │ branch  ▏  is: pr: remote:                                   │       │
+│ Defaul│› feat/branch-picke... #343 ◆ merged local · origin ! gone    │       │
+│ Topics│  feat/pull-closing... #346 ● open   origin                   │       │
+╰───────│  local-only                         local                    │───────╯
+╭ Files │  main                               current · origin · ups...│───────╮
+│ ▶ src/│  spike                #12 ✗ closed  worktree · origin        │       │
+│ README│ ───────────────────────────────────────────────────────────  │       │
+│       │ #343 Filter the branch picker by remote or gone and mark...  │       │
+│       │ merged into main 3h ago · ✓ nothing new since                │       │
+│       │ enter switch · space mark · del delete · esc close           │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  switch  space  mark  ctrl+a  mark all  del  delete  esc  close ✓ 13:00
