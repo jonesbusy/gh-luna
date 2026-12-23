@@ -68,7 +68,17 @@ public final class DiffText {
         FAILED
     }
 
-    public record Row(String text, Kind kind) {}
+    /**
+     * A row of the layout. {@code name} is the width of the name column before a fact of the commit, which the view
+     * draws as a label: 0 on any other row. On a {@link Kind#PASSED}, {@link Kind#PENDING} or {@link Kind#FAILED} row,
+     * the symbol right after it carries the state, and only it takes the state's colour.
+     */
+    public record Row(String text, Kind kind, int name) {
+
+        public Row(String text, Kind kind) {
+            this(text, kind, 0);
+        }
+    }
 
     /** GitHub's words for the two sides of a diff: the file before the change, and after it. */
     public enum Side {
@@ -730,11 +740,18 @@ public final class DiffText {
         }
     }
 
-    /** A fact under its name, the wrapped lines lined up after the names. */
+    /**
+     * A fact under its name, the wrapped lines lined up after the names. A state's kind stays on the first line only,
+     * the one that starts with its symbol.
+     */
     private static void fact(String name, String text, Kind kind, int room, List<Row> rows) {
         int width = Math.min(FACT_NAME, Math.max(0, room / 3));
         String first = name.isEmpty() ? " ".repeat(width) : padded(name, width);
-        CommentText.wrap(text, first, " ".repeat(width), room).forEach(part -> rows.add(new Row(part, kind)));
+        List<String> parts = CommentText.wrap(text, first, " ".repeat(width), room);
+        for (int index = 0; index < parts.size(); index++) {
+            boolean state = kind == Kind.PASSED || kind == Kind.PENDING || kind == Kind.FAILED;
+            rows.add(new Row(parts.get(index), index > 0 && state ? Kind.FACT : kind, width));
+        }
     }
 
     private static String padded(String name, int width) {

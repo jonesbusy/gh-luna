@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.tamboui.buffer.Buffer;
+import dev.tamboui.style.Modifier;
+import dev.tamboui.style.Style;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -173,6 +176,59 @@ class CommitViewTest {
                 SHA,
                 assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA))
                         .text());
+    }
+
+    /** The style of the cell at {@code offset} in the first place {@code text} shows on screen. */
+    private static Style styleAt(Buffer buffer, String text, int offset) {
+        for (int y = 0; y < buffer.height(); y++) {
+            StringBuilder row = new StringBuilder();
+            for (int x = 0; x < buffer.width(); x++) {
+                row.append(buffer.get(x, y).symbol());
+            }
+            int at = row.indexOf(text);
+            if (at >= 0) {
+                return buffer.get(at + offset, y).style();
+            }
+        }
+        throw new AssertionError("Not on screen: " + text + "\n" + Frames.toPlainText(buffer));
+    }
+
+    @Test
+    void onlyTheSymbolOfACheckOrASignatureTakesItsColourAndTheNameIsALabel() {
+        List<Effect> effects = new ArrayList<>();
+        AppModel model = opened(effects);
+        model.onCommitDiff(
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+        model.onCommitChecks(find(effects, Effect.LoadCommitChecks.class).requestId(), CHECKS);
+        Theme theme = Theme.RGB;
+        Buffer buffer =
+                Frames.render(new AppView(theme, "1.2.3", TestClock.FIXED).render(model.state(), 80, 40), 80, 40);
+
+        assertEquals(theme.label(), styleAt(buffer, "Checks     ✗ build", 0), "the fact's name is a label");
+        assertEquals(theme.label(), styleAt(buffer, "Signature  !", 0));
+        assertEquals(theme.label(), styleAt(buffer, "Author     Alice", 0), "as every other fact's name");
+        assertEquals(Optional.of(theme.error()), styleAt(buffer, "✗ build", 0).fg());
+        assertEquals(Optional.of(theme.success()), styleAt(buffer, "✓ lint", 0).fg());
+        assertEquals(
+                Optional.of(theme.warning()), styleAt(buffer, "! Unverified", 0).fg());
+        assertEquals(Optional.empty(), styleAt(buffer, "✓ lint", 2).fg(), "the check's name stays plain");
+        assertEquals(Optional.empty(), styleAt(buffer, "! Unverified", 2).fg());
+        assertEquals(Optional.of(theme.success()), styleAt(buffer, "+new", 0).fg(), "an added line stays green");
+    }
+
+    @Test
+    void withoutColourAFailedCheckStillStandsOutAndKeepsItsSymbol() {
+        List<Effect> effects = new ArrayList<>();
+        AppModel model = opened(effects);
+        model.onCommitDiff(
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+        model.onCommitChecks(find(effects, Effect.LoadCommitChecks.class).requestId(), CHECKS);
+        Buffer buffer =
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24);
+
+        assertTrue(styleAt(buffer, "✗ build", 0).addModifiers().contains(Modifier.BOLD));
+        assertTrue(styleAt(buffer, "Checks", 0).addModifiers().contains(Modifier.DIM), "the name is dim");
+        assertTrue(styleAt(buffer, "✗ build", 2).addModifiers().isEmpty(), "the check's name is plain");
     }
 
     @Test
