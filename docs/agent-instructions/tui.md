@@ -2,7 +2,7 @@
 
 ## Screens
 
-- Dashboard (outside a clone, or `d`), inbox (`N`), repository list (`p`), and repository tabs (overview, pull
+- Dashboard (outside a clone, or `d`), inbox (`N`), feed (`F`), repository list (`p`), and repository tabs (overview, pull
   requests, issues, actions, releases).
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
@@ -128,6 +128,11 @@
   come back with the `LINKED` part read again. `RelationText` words the question and the result. Esc goes back to the tab, or to the dashboard when
   the pull request was opened from there. Tab and Shift+Tab leave the pull request for the repository tabs, since Esc is
   contextual and can send you home.
+- The feed (`Screen.FEED`, state in `Feed`) takes every key in `AppModel.feedCommand`. `F` is `Command.FORKS`, which
+  the model turns into the feed on the dashboard and the inbox. A row is a `FeedGroup`: the same verb, repository, actor
+  and subject within `FeedGroup.TOGETHER`, or one repository's stars or forks. `openFromFeed` switches on
+  `FeedEvent.Subject`; what it opens has `home` set to the feed. A push opens `RepoPopup.History` on the commit it ended
+  on, since its branch may be gone. `Effect.LoadFeed` answers twice: `onFeed`, then `onFeedTitles`.
 - The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`, and `RepoWork.onItemList()` is false on
   it: it has no marks. It keeps its own filter (`RepoWork.filter()` reaches it, with `ActionsTab.QUALIFIERS`) and its
   own order (`RunSort`). Its read-only popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a run),

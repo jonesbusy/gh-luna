@@ -27,6 +27,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `1` – `5` | Repository overview, pull requests, issues, actions, releases |
 | `d` | Dashboard |
 | `N` | Inbox |
+| `F` | Dashboard and inbox: the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help (clearing its typed word first) or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
@@ -178,6 +179,8 @@ browser either: `o` does.
 - **Inbox:** open a pull request or an issue on its screen (`Esc` comes back), or a release over its repository's
   releases tab (`Esc` shows the list of releases, `Esc` again comes back). Any other thread opens with `o` only. The
   thread stays unread.
+- **Feed:** open the pull request, issue or release of the event, the commits of a push or a new branch, or the
+  repository. `Esc` leads back to the feed. A deleted branch, a discussion and a wiki say why nothing opens.
 - **Releases tab:** show the release's notes and files (`Tab` moves between them, `O` copies the chosen file's link,
   `o` opens the release on GitHub).
 

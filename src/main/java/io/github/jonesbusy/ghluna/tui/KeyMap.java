@@ -738,6 +738,29 @@ public final class KeyMap {
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("tab", "feed"));
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
+    /**
+     * Status bar of the feed.
+     *
+     * @param openable whether Enter has something to open for the event under the cursor
+     * @param dismissable whether Esc has a note to clear
+     */
+    public static List<Hint> feedHints(boolean openable, boolean dismissable) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("↑↓", "move"));
+        if (openable) {
+            hints.add(new Hint("enter", "open"));
+        }
+        if (dismissable) {
+            hints.add(new Hint("esc", "dismiss"));
+        }
+        hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("tab", "repos"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
@@ -849,10 +872,10 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** A pull request or an issue opened from the inbox: Esc goes back there, and its hint says so. */
-    public static List<Hint> backToInbox(List<Hint> hints) {
+    /** A pull request or an issue opened from the inbox or the feed: Esc goes back there, and its hint says so. */
+    public static List<Hint> backTo(String home, List<Hint> hints) {
         return hints.stream()
-                .map(hint -> hint.label().equals("back to dashboard") ? new Hint(hint.key(), "back to inbox") : hint)
+                .map(hint -> hint.label().equals("back to dashboard") ? new Hint(hint.key(), "back to " + home) : hint)
                 .toList();
     }
 
@@ -1646,7 +1669,7 @@ public final class KeyMap {
                             new Hint("← →", "Fold or unfold a group or folder"),
                             new Hint("tab", "Next tab; shift+tab goes back"),
                             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
-                            new Hint("d N p", "Dashboard, inbox, or the repository list"),
+                            new Hint("d N F p", "Dashboard, inbox, feed, repository list"),
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"))),
@@ -1921,6 +1944,7 @@ public final class KeyMap {
         if (event.isChar('f')) {
             return Command.UPSTREAM;
         }
+        // F lists the forks of a repository, and shows the feed on the dashboard and the inbox
         if (event.isChar('F')) {
             return Command.FORKS;
         }

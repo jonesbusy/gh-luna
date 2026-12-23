@@ -35,6 +35,8 @@ import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.github.DoctorClient;
+import io.github.jonesbusy.ghluna.github.FeedClient;
+import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
@@ -142,6 +144,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final ActionsClient actions;
     private final ReleasesClient releases;
     private final NotificationsClient notifications;
+    private final FeedClient feed;
     private final ContentClient contents;
     private final DoctorClient doctor;
     private final AppView view;
@@ -172,6 +175,7 @@ public final class GhLunaApp extends ToolkitApp {
             ActionsClient actions,
             ReleasesClient releases,
             NotificationsClient notifications,
+            FeedClient feed,
             ContentClient contents,
             DoctorClient doctor,
             AppView view) {
@@ -185,6 +189,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.actions = actions;
         this.releases = releases;
         this.notifications = notifications;
+        this.feed = feed;
         this.contents = contents;
         this.doctor = doctor;
         this.view = view;
@@ -764,6 +769,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-new-issue").start(() -> createIssue(create));
             case AppModel.Effect.LoadInbox load ->
                 Thread.ofVirtual().name("gh-luna-inbox").start(() -> loadInbox(load));
+            case AppModel.Effect.LoadFeed load ->
+                Thread.ofVirtual().name("gh-luna-feed").start(() -> loadFeed(load));
             case AppModel.Effect.RunInbox triage ->
                 Thread.ofVirtual().name("gh-luna-inbox-change").start(() -> performInbox(triage));
             case AppModel.Effect.RunBulk bulk ->
@@ -2269,6 +2276,30 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             post(() -> model.onInboxFailure(load.requestId(), message));
         }
+    }
+
+    private void loadFeed(AppModel.Effect.LoadFeed load) {
+        List<FeedEvent> events;
+        try {
+            events = feed.received();
+        } catch (SignInRequired needed) {
+            post(() -> model.onFeedSignIn(load.requestId()));
+            return;
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onFeedFailure(load.requestId(), message));
+            return;
+        }
+        post(() -> model.onFeed(load.requestId(), events));
+        Map<String, String> titles;
+        try {
+            titles = feed.titles(events);
+        } catch (IOException | RuntimeException failure) {
+            // The rows then name the branch of a pull request instead: no reason to call the feed unread
+            titles = Map.of();
+        }
+        Map<String, String> found = titles;
+        post(() -> model.onFeedTitles(load.requestId(), found));
     }
 
     /**

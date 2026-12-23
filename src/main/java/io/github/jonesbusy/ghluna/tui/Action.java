@@ -106,6 +106,8 @@ public sealed interface Action {
         SHOW_DASHBOARD,
         /** N: the inbox, the signed-in user's GitHub notifications. */
         SHOW_INBOX,
+        /** The feed: a click on its tab, or F on the dashboard and the inbox. */
+        SHOW_FEED,
         TAB_OVERVIEW,
         TAB_PULLS,
         TAB_ISSUES,
