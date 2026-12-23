@@ -31,7 +31,8 @@ confirm it.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`L`, then `b` to pick the branch, with how far each is ahead of and
-  behind the default branch), cloned or not, with a graph of its branches and merges (`g` hides it), and compare two branches or tags there (`c`): the commits one has that the
+  behind the default branch), cloned or not, with a graph of its branches and merges (`g` hides it) or, in a
+  clone, of every branch and tag git has (`Tab`, offline too), and compare two branches or tags there (`c`): the commits one has that the
   other lacks, and the diff of the whole range. Every list of commits read from GitHub shows each commit's checks as
   GitHub does (`✓ 4/4`, `✗ 3/4`, `⋯` while they run). The history counts each commit's comments; its diff shows them, each
   under its line, `c` comments on the commit or on the line under the cursor, and `e` and `Delete` edit or delete your

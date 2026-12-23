@@ -16,6 +16,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
@@ -681,6 +682,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-commit-comment").start(() -> commentOnCommit(comment));
             case AppModel.Effect.LoadHistory load ->
                 Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
+            case AppModel.Effect.LoadCloneGraph load ->
+                Thread.ofVirtual().name("gh-luna-clone-graph").start(() -> loadCloneGraph(load));
             case AppModel.Effect.LoadGitHubBranches load ->
                 Thread.ofVirtual().name("gh-luna-github-branches").start(() -> loadGitHubBranches(load));
             case AppModel.Effect.LoadCompare load ->
@@ -2022,6 +2025,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onHistoryFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadCloneGraph(AppModel.Effect.LoadCloneGraph load) {
+        try {
+            GitLog page = git.log(load.checkout(), load.only(), load.skip());
+            post(() -> model.onCloneGraph(load.requestId(), page));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onCloneGraphFailure(load.requestId(), message));
         }
     }
 

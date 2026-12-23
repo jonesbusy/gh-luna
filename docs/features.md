@@ -176,6 +176,14 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   request, and the rows already read keep theirs when the next 100 commits arrive: a parent not read yet leaves its
   lane open. The graph takes at most a fifth of the width: a row with more lanes ends with `…`, and the line above
   the list says how many show (`graph cut to 7 of 12 lanes`). `g` hides the graph, or shows it again.
+- <a id="clone-graph"></a>**Commits of a clone:** in a clone, `Tab` in the commit history shows the other side: the
+  commits git has here, of every local and remote branch and every tag together, pushed or not, as
+  `git log --graph --all` does. Each commit names the branches and tags on it (`HEAD→main`, `origin/main`,
+  `tag:v1.0.0`; `+2` counts the ones that do not fit). `b` lists one branch or tag only (type to filter), `Enter`
+  shows the commit's diff read with git (a merge against its first parent), `y` copies its hash, `o` opens it on
+  GitHub and `Tab` goes back to GitHub's history. It is read 200 commits at a time, without the network: `L` opens
+  it directly when GitHub cannot be reached. Stashes and git's internal refs are left out. A shallow clone marks the
+  commits where its history stops with `! cut`.
 - **Commit view:** the diff of a commit read from GitHub (from a pull request's commits, the history, a comparison, or
   blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the
   committer when someone else committed it (GitHub's `web-flow` for a commit made on the web, say), the co-authors

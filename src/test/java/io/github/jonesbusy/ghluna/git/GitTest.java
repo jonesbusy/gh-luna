@@ -125,6 +125,112 @@ class GitTest {
         assertThrows(IOException.class, () -> git.show(source, "--output=/tmp/x"));
     }
 
+    /** main and feat/x from one commit, merged on main, with a tag, a remote branch and a stash. */
+    private Path merged() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "-c", "feat/x");
+        Files.writeString(source.resolve("x.txt"), "x\n");
+        run(source, "add", ".");
+        run(source, "commit", "--quiet", "-m", "on x");
+        run(source, "switch", "--quiet", "main");
+        Files.writeString(source.resolve("README.md"), "one\ntwo\n");
+        run(source, "commit", "--quiet", "-am", "on main");
+        run(source, "merge", "--quiet", "--no-ff", "-m", "merge x", "feat/x");
+        run(source, "tag", "v1");
+        run(source, "update-ref", "refs/remotes/origin/main", "HEAD~1");
+        run(source, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+        Files.writeString(source.resolve("README.md"), "stashed\n");
+        run(source, "stash", "--quiet");
+        return source;
+    }
+
+    private static List<String> headlines(GitLog log) {
+        return log.commits().stream()
+                .map(io.github.jonesbusy.ghluna.github.Commit::headline)
+                .toList();
+    }
+
+    @Test
+    void logListsEveryBranchAndTagWithTheirNamesAndLeavesTheStashOut() throws Exception {
+        Path source = merged();
+
+        GitLog log = git.log(source, Optional.empty(), 0);
+
+        assertEquals(4, log.commits().size());
+        assertEquals("merge x", log.commits().getFirst().headline());
+        assertEquals("first", log.commits().getLast().headline());
+        assertEquals(2, log.commits().getFirst().parents().size());
+        assertEquals("test", log.commits().getFirst().author());
+        assertTrue(log.commits().getFirst().authoredAt().isAfter(java.time.Instant.EPOCH));
+        List<GitLog.Ref> onHead = log.names().get(head(source));
+        assertTrue(onHead.contains(new GitLog.Ref(GitLog.Kind.LOCAL, "main", true)), onHead.toString());
+        assertTrue(onHead.contains(new GitLog.Ref(GitLog.Kind.TAG, "v1", false)), onHead.toString());
+        assertEquals(
+                List.of("main", "feat/x", "origin/main", "v1"),
+                log.refs().stream()
+                        .sorted(java.util.Comparator.comparing(GitLog.Ref::kind).thenComparing(ref -> !ref.head()))
+                        .map(GitLog.Ref::name)
+                        .toList());
+        assertFalse(log.more());
+        assertEquals(java.util.Set.of(), log.cut());
+    }
+
+    @Test
+    void logOfOneBranchLeavesTheOthersOutAndSkipsWhatWasRead() throws Exception {
+        Path source = merged();
+        GitLog.Ref branch = new GitLog.Ref(GitLog.Kind.LOCAL, "feat/x", false);
+
+        assertEquals(List.of("on x", "first"), headlines(git.log(source, Optional.of(branch), 0)));
+        assertEquals(List.of("first"), headlines(git.log(source, Optional.of(branch), 1)));
+    }
+
+    @Test
+    void logOfADetachedHeadNamesIt() throws Exception {
+        Path source = source();
+        run(source, "switch", "--quiet", "--detach");
+        Files.writeString(source.resolve("README.md"), "two\n");
+        run(source, "commit", "--quiet", "-am", "on no branch");
+
+        GitLog log = git.log(source, Optional.empty(), 0);
+
+        assertEquals(List.of("on no branch", "first"), headlines(log));
+        assertEquals(
+                List.of(new GitLog.Ref(GitLog.Kind.HEAD, "HEAD", true)),
+                log.names().get(head(source)));
+    }
+
+    @Test
+    void logOfARepositoryWithoutACommitIsEmpty() throws Exception {
+        Path empty = Files.createDirectories(dir.resolve("empty"));
+        run(empty, "init", "--quiet");
+
+        GitLog log = git.log(empty, Optional.empty(), 0);
+
+        assertEquals(List.of(), log.commits());
+        assertEquals(List.of(), log.refs());
+    }
+
+    @Test
+    void logOfAShallowCloneSaysWhereItsHistoryIsCut() throws Exception {
+        Path source = merged();
+        Path clone = dir.resolve("shallow");
+        run(dir, "clone", "--quiet", "--depth", "1", source.toUri().toString(), clone.toString());
+
+        GitLog log = git.log(clone, Optional.empty(), 0);
+
+        assertEquals(List.of("merge x"), headlines(log));
+        assertEquals(java.util.Set.of(head(clone)), log.cut());
+    }
+
+    @Test
+    void showOfAMergeGivesWhatItBroughtToItsFirstParent() throws Exception {
+        Path source = merged();
+
+        assertEquals(
+                List.of("x.txt"),
+                git.show(source, head(source)).stream().map(FileDiff::path).toList());
+    }
+
     @Test
     void filesListTheWorkingTreeWithoutGitOrIgnoredFiles() throws Exception {
         Path clone = dir.resolve("clone");

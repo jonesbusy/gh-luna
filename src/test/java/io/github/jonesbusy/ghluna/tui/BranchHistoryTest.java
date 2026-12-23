@@ -86,13 +86,13 @@ class BranchHistoryTest {
     }
 
     @Test
-    void withoutADefaultBranchNothingIsAskedAndANoteSaysWhy() {
+    void withoutADefaultBranchTheCloneShowsItsOwnCommits() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean(), new RepoInfo.Unavailable("offline"));
 
-        assertEquals(Effect.NONE, model.update(Command.HISTORY));
+        assertInstanceOf(Effect.LoadCloneGraph.class, model.update(Command.HISTORY));
 
-        assertTrue(model.state().open().work().popup().isEmpty());
-        assertTrue(model.state().open().note().orElseThrow().text().contains("default branch"));
+        assertInstanceOf(
+                RepoPopup.CloneGraph.class, model.state().open().work().popup().orElseThrow());
     }
 
     @Test

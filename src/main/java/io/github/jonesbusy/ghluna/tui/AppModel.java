@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
@@ -663,6 +664,12 @@ public final class AppModel {
             REMOTES,
             WORKTREES
         }
+
+        /**
+         * The commits of the clone from {@code only} back, or of every branch and tag, after the first {@code skip},
+         * reported through {@link #onCloneGraph}. Read-only, without the network.
+         */
+        record LoadCloneGraph(long requestId, Path checkout, Optional<GitLog.Ref> only, int skip) implements Effect {}
 
         /** The diff of a stash, reported through {@link #onStashDiff}. Read-only. */
         record LoadStashDiff(long requestId, Path checkout, GitStash stash) implements Effect {}
@@ -4558,6 +4565,11 @@ public final class AppModel {
                     setRepoPopup(Optional.of(history.with(
                             history.commits().withDiff(history.commits().diff().map(change)))));
                 }
+                if (state.open().work().popup().orElse(null) instanceof RepoPopup.CloneGraph clone
+                        && clone.commits().diff().filter(which).isPresent()) {
+                    setRepoPopup(Optional.of(clone.with(
+                            clone.commits().withDiff(clone.commits().diff().map(change)))));
+                }
                 if (state.open().work().popup().orElse(null) instanceof RepoPopup.Compare compare
                         && compare.commits().diff().filter(which).isPresent()) {
                     setRepoPopup(Optional.of(compare.with(
@@ -5035,6 +5047,11 @@ public final class AppModel {
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
             return setRepoPopup(Optional.of(topics.withFilter(topics.filter() + text)));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.CloneGraph clone
+                && clone.picking().isPresent()) {
+            return setRepoPopup(
+                    Optional.of(clone.pickerFiltered(clone.picking().get().filter() + text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.FindFile find) {
             return setRepoPopup(Optional.of(find.withFilter(find.filter() + text)));
@@ -8518,6 +8535,7 @@ public final class AppModel {
                     case RepoPopup.RerunJob ignored -> false;
                     case RepoPopup.Watch watch -> watch.requestId() == requestId;
                     case RepoPopup.History history -> history.commits().requestId() == requestId;
+                    case RepoPopup.CloneGraph clone -> clone.waitsFor(requestId);
                     case RepoPopup.Compare compare -> compare.requestId() == requestId;
                     case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
                     case RepoPopup.Tags tags -> tags.requestId() == requestId;
@@ -8557,6 +8575,7 @@ public final class AppModel {
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
             case RepoPopup.History history -> historyCommand(history, command);
+            case RepoPopup.CloneGraph clone -> cloneGraphCommand(clone, command);
             case RepoPopup.Compare compare -> compareCommand(compare, command);
             case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
             case RepoPopup.Tags tags -> tagsCommand(tags, command);
@@ -8593,11 +8612,15 @@ public final class AppModel {
 
     /**
      * The key L on the overview: the commits of the default branch, newest first, read from GitHub. A repository that is
-     * not cloned lists the branch whose files the overview shows.
+     * not cloned lists the branch whose files the overview shows. A clone shows its own commits when GitHub did not
+     * answer.
      */
     private Effect openHistory() {
         OpenRepo open = state.open();
         Optional<String> branch = open.path().isEmpty() ? shownBranch() : RepoPlan.defaultBranch(open);
+        if (branch.isEmpty() && open.path().isPresent()) {
+            return openCloneGraph(Optional.empty(), Optional.empty());
+        }
         if (branch.isEmpty()) {
             setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
             return Effect.NONE;
@@ -8690,6 +8713,8 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
+            case NEXT_TAB, PREVIOUS_TAB ->
+                state.open().path().isPresent() ? openCloneGraph(Optional.empty(), Optional.of(history)) : Effect.NONE;
             case BRANCHES -> openGitHubBranches(Optional.of(history));
             case CHANGE_SCOPE ->
                 pickCompareSide(history, new RepoPopup.Comparing(true, history.branch(), Optional.empty()));
@@ -8728,6 +8753,137 @@ public final class AppModel {
         long id = nextId();
         setRepoPopup(Optional.of(moved.reading(id)));
         return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+    }
+
+    /** Tab in the history of a clone, or L without GitHub: the commits git has, of {@code only} or of every ref. */
+    private Effect openCloneGraph(Optional<GitLog.Ref> only, Optional<RepoPopup.History> back) {
+        long id = nextId();
+        setOpen(state.open().withNote(Optional.empty()));
+        setRepoPopup(Optional.of(RepoPopup.CloneGraph.loading(id, only, graphShown, back)));
+        return new Effect.LoadCloneGraph(id, state.open().path().orElseThrow(), only, 0);
+    }
+
+    /**
+     * The commits of the clone: as in the history, Enter opens the diff of the one under the cursor and a move onto the
+     * last one reads more. b chooses one branch or tag, Tab goes to GitHub's history.
+     */
+    private Effect cloneGraphCommand(RepoPopup.CloneGraph clone, Command command) {
+        PullPopup.Commits commits = clone.commits();
+        String repoUrl = "https://github.com/" + state.open().repo().fullName();
+        if (commits.diff().isPresent()) {
+            PullPopup.Diff shown = commits.diff().get();
+            return switch (command) {
+                case NEXT_TAB, PREVIOUS_TAB -> Effect.NONE;
+                case OPEN_BROWSER ->
+                    shown.commit()
+                            .map(commit -> browse(atLines(repoUrl + "/commit/" + commit.sha(), shown, false)))
+                            .orElse(Effect.NONE);
+                default ->
+                    diffCommand(
+                            shown,
+                            command,
+                            false,
+                            diff -> setRepoPopup(Optional.of(clone.with(commits.withDiff(Optional.of(diff))))),
+                            () -> setRepoPopup(Optional.of(clone.with(commits.withDiff(Optional.empty())))));
+            };
+        }
+        if (clone.picking().isPresent()) {
+            return pickRefCommand(clone, clone.picking().get(), command);
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case NEXT_TAB, PREVIOUS_TAB -> {
+                if (clone.back().isPresent()) {
+                    yield backTo(clone.back()
+                            .map(history -> history.withGraphShown(graphShown))
+                            .map(RepoPopup.class::cast));
+                }
+                yield RepoPlan.defaultBranch(state.open())
+                        .map(this::openHistory)
+                        .orElse(Effect.NONE);
+            }
+            case BRANCHES -> clone.refs().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(clone.pickerFiltered("")));
+            case COPILOT -> {
+                graphShown = !clone.graphShown();
+                yield setRepoPopup(Optional.of(clone.withGraphShown(graphShown)));
+            }
+            case MOVE_UP -> moveCloneGraph(clone, -1);
+            case MOVE_DOWN -> moveCloneGraph(clone, 1);
+            case PAGE_UP -> moveCloneGraph(clone, -DEFAULT_PAGE_ROWS);
+            case PAGE_DOWN -> moveCloneGraph(clone, DEFAULT_PAGE_ROWS);
+            case HOME -> moveCloneGraph(clone, -FAR);
+            case END -> moveCloneGraph(clone, FAR);
+            case COPY_SHA -> copySha(commits.chosen());
+            case OPEN -> {
+                Optional<Commit> commit = commits.chosen();
+                if (commit.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                setRepoPopup(Optional.of(
+                        clone.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit.get()))))));
+                yield new Effect.LoadLocalCommitDiff(
+                        id, state.open().path().orElseThrow(), commit.get().sha());
+            }
+            case OPEN_BROWSER ->
+                commits.chosen()
+                        .map(commit -> browse(repoUrl + "/commit/" + commit.sha()))
+                        .orElse(Effect.NONE);
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The branch or tag picker over the clone's commits: typing filters, Enter lists the one under the cursor alone. */
+    private Effect pickRefCommand(RepoPopup.CloneGraph clone, RepoPopup.RefPicker picker, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(clone.pickerMoved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(clone.pickerMoved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(clone.pickerMoved(-page)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(clone.pickerMoved(page)));
+            case HOME -> setRepoPopup(Optional.of(clone.pickerMoved(-FAR)));
+            case END -> setRepoPopup(Optional.of(clone.pickerMoved(FAR)));
+            case BACKSPACE ->
+                picker.filter().isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(clone.pickerFiltered(withoutLast(picker.filter()))));
+            case CLOSE_OVERLAY ->
+                setRepoPopup(Optional.of(
+                        picker.filter().isEmpty() ? clone.picking(Optional.empty()) : clone.pickerFiltered("")));
+            case OPEN -> {
+                List<Optional<GitLog.Ref>> choices = clone.choices();
+                if (choices.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                Optional<GitLog.Ref> chosen = choices.get(clone.pickerCursor());
+                yield chosen.equals(clone.only())
+                        ? setRepoPopup(Optional.of(clone.picking(Optional.empty())))
+                        : openCloneGraph(chosen, clone.back());
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect moveCloneGraph(RepoPopup.CloneGraph clone, int delta) {
+        RepoPopup.CloneGraph moved = clone.with(clone.commits().moved(delta));
+        if (!moved.wantsMore()) {
+            return setRepoPopup(Optional.of(moved));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(moved.reading(id)));
+        return new Effect.LoadCloneGraph(
+                id, state.open().path().orElseThrow(), clone.only(), clone.pages() * GitLog.PAGE);
+    }
+
+    /** A page of the clone's commits, for the graph that asked for it: its first page or the next one. */
+    public void onCloneGraph(long requestId, GitLog page) {
+        updateRepoPopup(requestId, RepoPopup.CloneGraph.class, clone -> clone.withPage(page));
+    }
+
+    public void onCloneGraphFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.CloneGraph.class, clone -> clone.withFailure(message));
     }
 
     /**
@@ -9454,10 +9610,16 @@ public final class AppModel {
     }
 
     private Optional<RepoPopup.History> updateHistory(long requestId, UnaryOperator<RepoPopup.History> change) {
+        // The page of a history left for the clone's commits is kept with it: Tab goes back to it as it is
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.CloneGraph clone
+                && clone.back().filter(history -> history.waitsFor(requestId)).isPresent()) {
+            setRepoPopup(Optional.of(clone.withBack(change.apply(clone.back().get()))));
+            return Optional.empty();
+        }
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.History history
-                && (history.reading().equals(Optional.of(requestId))
-                        || (history.pages() == 0 && history.commits().requestId() == requestId))) {
+                && history.waitsFor(requestId)) {
             RepoPopup.History changed = change.apply(history);
             setRepoPopup(Optional.of(changed));
             return Optional.of(changed);

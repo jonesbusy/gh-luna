@@ -24,6 +24,7 @@ import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
@@ -278,7 +279,16 @@ public final class AppView {
                         case RepoPopup.File file ->
                             fileDialog(file, state.open().links(file.path(), file.commit()), width, height, now);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
-                        case RepoPopup.History history -> historyDialog(history, width, height);
+                        case RepoPopup.History history ->
+                            historyDialog(history, state.open().path().isPresent(), width, height);
+                        case RepoPopup.CloneGraph clone ->
+                            clone.picking().isPresent()
+                                    ? refPickerDialog(clone, clone.picking().get(), width, height)
+                                    : cloneGraphDialog(
+                                            clone,
+                                            RepoPlan.defaultBranch(state.open()).isPresent(),
+                                            width,
+                                            height);
                         case RepoPopup.Compare compare -> compareDialog(compare, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
                         case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
@@ -5029,7 +5039,19 @@ public final class AppView {
                                     width,
                                     KeyMap.COMMIT_DIFF_HINTS,
                                     history.commits().diff())
-                            : KeyMap.HISTORY_HINTS;
+                            : state.open().path().isPresent()
+                                    ? KeyMap.withCloneTab(KeyMap.HISTORY_HINTS)
+                                    : KeyMap.HISTORY_HINTS;
+                case RepoPopup.CloneGraph clone ->
+                    clone.commits().diff().isPresent()
+                            ? diffHints(
+                                    width,
+                                    KeyMap.COMMIT_DIFF_HINTS,
+                                    clone.commits().diff())
+                            : clone.picking().isPresent()
+                                    ? KeyMap.REF_PICK_HINTS
+                                    : KeyMap.cloneGraphHints(
+                                            RepoPlan.defaultBranch(state.open()).isPresent());
                 case RepoPopup.Compare compare ->
                     compare.commits().diff().isPresent()
                             ? diffHints(
@@ -8949,7 +8971,7 @@ public final class AppView {
                 " #" + pull.number(),
                 newestOnly ? " (newest " + PullClient.PAGE_LIMIT + ")" : "",
                 Optional.empty(),
-                Optional.empty(),
+                CommitExtras.NONE,
                 " Commits ",
                 " enter diff · tab all files · o browser · esc close",
                 width,
@@ -8960,7 +8982,7 @@ public final class AppView {
      * The commits of a branch, newest first, or the diff of one. The list says when GitHub has more, which a move onto
      * the last commit reads.
      */
-    private Element historyDialog(RepoPopup.History history, int width, int height) {
+    private Element historyDialog(RepoPopup.History history, boolean cloned, int width, int height) {
         PullPopup.Commits popup = history.commits();
         if (popup.diff().isPresent()) {
             PullPopup.Diff diff = popup.diff().get();
@@ -8991,11 +9013,14 @@ public final class AppView {
                 " " + refName(history.branch()),
                 history.more() ? " so far" : "",
                 last,
-                Optional.of(history.graph()).filter(ignored -> history.graphShown()),
-                " History ",
-                readerTextWidth(width) < 56
-                        ? " enter diff · b branch · g graph · esc close"
-                        : " enter diff · b branch · c compare · g graph · esc close",
+                CommitExtras.graph(Optional.of(history.graph()).filter(ignored -> history.graphShown())),
+                cloned ? " History on GitHub " : " History ",
+                " enter diff"
+                        + (cloned ? " · tab clone" : "")
+                        + " · b branch"
+                        + (readerTextWidth(width) < 72 ? "" : " · c compare")
+                        + (readerTextWidth(width) < 56 ? "" : " · g graph")
+                        + " · esc close",
                 width,
                 height);
     }
@@ -9003,6 +9028,155 @@ public final class AppView {
     /** A ref as a title shows it: the short hash of a commit, any other name whole. */
     private static String refName(String ref) {
         return ref.matches("[0-9a-f]{40}") ? ref.substring(0, 7) : ref;
+    }
+
+    /**
+     * What only some lists of commits show.
+     *
+     * @param source who is asked for the commits
+     * @param names the branches and tags on each commit, by its hash
+     * @param cut the commits after which a shallow clone has no history
+     */
+    private record CommitExtras(
+            String source, Optional<CommitGraph> graph, Map<String, List<GitLog.Ref>> names, Set<String> cut) {
+
+        static final CommitExtras NONE = graph(Optional.empty());
+
+        static CommitExtras graph(Optional<CommitGraph> graph) {
+            return new CommitExtras("GitHub", graph, Map.of(), Set.of());
+        }
+    }
+
+    /** The commits of the clone, with the names on them: every branch and tag together, or one of them. */
+    private Element cloneGraphDialog(RepoPopup.CloneGraph clone, boolean onGitHub, int width, int height) {
+        PullPopup.Commits popup = clone.commits();
+        String subject = clone.only()
+                .map(ref -> ref.kind() == GitLog.Kind.TAG ? "tag " + ref.name() : ref.name())
+                .orElse("every branch and tag");
+        if (popup.diff().isPresent()) {
+            PullPopup.Diff diff = popup.diff().get();
+            return diffDialog(
+                    diff,
+                    " this clone"
+                            + diff.commit()
+                                    .map(commit -> " · " + commit.shortSha())
+                                    .orElse(""),
+                    diff.commit()
+                            .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
+                            .orElse(" Diff "),
+                    List.of("↑↓ line", "space range", "o browser", "y copy sha", "←→ file", "esc back"),
+                    false,
+                    "Asking git for the changed files",
+                    width,
+                    height);
+        }
+        Optional<Line> last = clone.reading().isPresent()
+                ? Optional.of(pending("Asking git for more commits"))
+                : clone.more()
+                        ? Optional.of(line("  More in the clone: move down to read them", theme.label()))
+                        : clone.cut().isEmpty() || popup.commits().isEmpty()
+                                ? Optional.empty()
+                                : Optional.of(line(
+                                        "  Shallow clone: the commits before the ones marked ! cut are not here",
+                                        Style.EMPTY.fg(theme.warning())));
+        return commitList(
+                popup,
+                " " + subject + (clone.cut().isEmpty() ? "" : " · shallow clone"),
+                clone.more() ? " so far" : "",
+                last,
+                new CommitExtras(
+                        "git",
+                        Optional.of(clone.graph()).filter(ignored -> clone.graphShown()),
+                        clone.names(),
+                        clone.cut()),
+                " History of this clone ",
+                " enter diff" + (onGitHub ? " · tab GitHub" : "") + " · b branch"
+                        + (readerTextWidth(width) < 56 ? "" : " · g graph") + " · esc close",
+                width,
+                height);
+    }
+
+    /** The branches and tags on a commit in {@code room} columns, as git names them; {@code +2} counts the ones cut. */
+    private List<Span> refSpans(List<GitLog.Ref> names, boolean cut, int room) {
+        List<Span> spans = new ArrayList<>();
+        int used = 0;
+        if (cut) {
+            spans.add(Span.styled("! cut ", Style.EMPTY.fg(theme.warning()).bold()));
+            used += 6;
+        }
+        for (int index = 0; index < names.size(); index++) {
+            GitLog.Ref ref = names.get(index);
+            int rest = names.size() - index - 1;
+            int free = room - used - (rest > 0 ? 4 : 0) - 1;
+            String text = refWord(ref);
+            // The first name always shows, cut when it must be
+            if (CharWidth.of(text) > free && index > 0 || free < 4) {
+                spans.add(Span.styled("+" + (rest + 1) + " ", theme.label()));
+                break;
+            }
+            text = CharWidth.of(text) > free ? fit(text, free).stripTrailing() : text;
+            spans.add(Span.styled(text, refStyle(ref)));
+            spans.add(Span.raw(" "));
+            used += CharWidth.of(text) + 1;
+        }
+        return spans;
+    }
+
+    private static String refWord(GitLog.Ref ref) {
+        if (ref.kind() == GitLog.Kind.TAG) {
+            return "tag:" + ref.name();
+        }
+        return ref.head() && ref.kind() != GitLog.Kind.HEAD ? "HEAD→" + ref.name() : ref.name();
+    }
+
+    private Style refStyle(GitLog.Ref ref) {
+        Color colour = switch (ref.kind()) {
+            case HEAD -> theme.accent();
+            case LOCAL -> theme.localBranch();
+            case REMOTE -> theme.reference();
+            case TAG -> theme.warning();
+        };
+        return ref.head() ? Style.EMPTY.fg(colour).bold() : Style.EMPTY.fg(colour);
+    }
+
+    /** The branches and tags of the clone, to list the commits of one: every one of them together comes first. */
+    private Element refPickerDialog(RepoPopup.CloneGraph clone, RepoPopup.RefPicker picker, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 60);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(Line.from(
+                Span.styled(" ref  ", theme.label()),
+                Span.styled(
+                        picker.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+        List<Optional<GitLog.Ref>> choices = clone.choices();
+        if (choices.isEmpty()) {
+            rows.add(lineElement(line(" No branch or tag matches.", theme.label())));
+        }
+        int room = Math.max(1, readerRows(height) - 2);
+        int cursor = clone.pickerCursor();
+        int start = windowStart(choices.size(), cursor, room);
+        for (int index = start; index < Math.min(choices.size(), start + room); index++) {
+            Optional<GitLog.Ref> choice = choices.get(index);
+            String what = choice.map(ref -> switch (ref.kind()) {
+                                case HEAD, LOCAL -> ref.head() ? " checked out" : " local";
+                                case REMOTE -> " remote";
+                                case TAG -> " tag";
+                            })
+                            .orElse("")
+                    + (choice.equals(clone.only()) ? " · shown" : "");
+            String name = choice.map(GitLog.Ref::name).orElse("Every branch and tag");
+            int nameRoom = Math.max(4, inner - 2 - what.length());
+            rows.add(lineElement(selectable(
+                    List.of(
+                            marker(index == cursor),
+                            Span.styled(
+                                    CharWidth.of(name) > nameRoom ? fit(name, nameRoom) : name,
+                                    choice.map(this::refStyle).orElse(Style.EMPTY.bold())),
+                            Span.styled(what, theme.label())),
+                    index == cursor,
+                    inner)));
+        }
+        rows.add(lineElement(line(" enter list its commits · esc back", theme.label())));
+        return listDialog(" Branches and tags of this clone ", rows, inner, width, height);
     }
 
     /**
@@ -9060,7 +9234,7 @@ public final class AppView {
                 refs + standing,
                 unread > 0 ? " of " + compare.comparison().orElseThrow().total() : "",
                 last,
-                Optional.empty(),
+                CommitExtras.NONE,
                 " Compare ",
                 " enter diff · v files · c base · b head · esc back",
                 width,
@@ -9072,14 +9246,14 @@ public final class AppView {
      *
      * @param more said after the count
      * @param last a row under the commits, such as the read of the next page
-     * @param graph the lanes drawn before the hashes, where the list has a graph
+     * @param extras what only some lists show: the graph, the branches and tags
      */
     private Element commitList(
             PullPopup.Commits popup,
             String subject,
             String more,
             Optional<Line> last,
-            Optional<CommitGraph> graph,
+            CommitExtras extras,
             String title,
             String keys,
             int width,
@@ -9095,9 +9269,10 @@ public final class AppView {
             elements.add(lineElement(line(subject, theme.label())));
             before.add(popup.failure()
                     .map(message -> failure("Cannot read the commits: " + message))
-                    .orElseGet(() -> pending("Asking GitHub for the commits")));
+                    .orElseGet(() -> pending("Asking " + extras.source() + " for the commits")));
         } else {
             List<Commit> commits = popup.commits().get();
+            Optional<CommitGraph> graph = extras.graph();
             int laneCap = graphLanes(inner);
             int lanes = graph.map(drawn -> Math.min(drawn.width(), laneCap)).orElse(0);
             String cut = graph.filter(drawn -> drawn.width() > laneCap)
@@ -9151,8 +9326,19 @@ public final class AppView {
                 spans.addAll(List.of(
                         Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
                         checksMark(rollups.getOrDefault(commit.sha(), CheckRollup.NONE), " ", checksWidth),
-                        signatures ? signMark(commit) : Span.raw(""),
-                        Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
+                        signatures ? signMark(commit) : Span.raw("")));
+                // The names take at most half of the headline's column, so it still says what the commit is
+                List<Span> names = refSpans(
+                        extras.names().getOrDefault(commit.sha(), List.of()),
+                        extras.cut().contains(commit.sha()),
+                        headlineWidth / 2);
+                int left = headlineWidth
+                        - names.stream()
+                                .mapToInt(name -> CharWidth.of(name.content()))
+                                .sum();
+                spans.addAll(names);
+                spans.addAll(List.of(
+                        Span.raw(pad(fit(commit.headline(), left - 1), left)),
                         commentWidth == 0
                                 ? Span.raw("")
                                 : Span.styled(

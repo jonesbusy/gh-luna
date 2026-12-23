@@ -554,6 +554,33 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The history of a clone: Tab shows the commits git has, of every branch. */
+    public static List<Hint> withCloneTab(List<Hint> hints) {
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(2, new Hint("tab", "clone"));
+        return List.copyOf(next);
+    }
+
+    /** The commits of a clone: Tab shows GitHub's history, where GitHub named the default branch. */
+    public static List<Hint> cloneGraphHints(boolean onGitHub) {
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("↑↓", "move"), new Hint("enter", "diff")));
+        if (onGitHub) {
+            hints.add(new Hint("tab", "GitHub"));
+        }
+        hints.addAll(List.of(
+                new Hint("b", "branch"),
+                new Hint("g", "graph"),
+                new Hint("y", "copy sha"),
+                new Hint("o", "browser"),
+                new Hint("esc", "close"),
+                new Hint("q", "quit")));
+        return List.copyOf(hints);
+    }
+
+    /** The branches and tags of a clone, over its commits. */
+    public static final List<Hint> REF_PICK_HINTS =
+            List.of(new Hint("enter", "list"), new Hint("↑↓", "choose"), new Hint("esc", "back"));
+
     /** Two refs compared: Enter shows a commit's diff, v the whole diff, c and b pick the base and the head again. */
     public static final List<Hint> COMPARE_HINTS = List.of(
             new Hint("↑↓", "move"),

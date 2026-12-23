@@ -327,7 +327,7 @@ class CompareRefsTest {
         model.update(Command.CLOSE_OVERLAY);
         RepoPopup.History history = assertInstanceOf(RepoPopup.History.class, popup(model));
         assertEquals("feat/picker", history.branch());
-        assertEquals(KeyMap.withCopyLink(KeyMap.HISTORY_HINTS), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withCopyLink(KeyMap.withCloneTab(KeyMap.HISTORY_HINTS)), AppView.hintsFor(model.state()));
 
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().work().popup().isEmpty());

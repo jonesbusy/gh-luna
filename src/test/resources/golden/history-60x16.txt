@@ -1,5 +1,5 @@
  ◆ oc...    Overview   Pulls   Issues   Actions   Releases
-╭ ╭ History ─────────────────────────────────────────────╮─╮
+╭ ╭ History on GitHub ───────────────────────────────────╮─╮
 │ │ main · 20 commits so far                             │ │
 │ │  ● 0000006           ✓ Change n... alice        6h   │ │
 │ │  ● 0000007             Change n... bob          7h   │ │
@@ -11,6 +11,6 @@
 ╰─│  ● 0000013             Change n... bob         13h   │─╯
 ╭ │  ● 0000014           ! Change n... alice       14h   │─╮
 │ │   Not signed                                         │ │
-╰─│ enter diff · b branch · g graph · esc close          │─╯
+╰─│ enter diff · tab clone · b branch · esc close        │─╯
  m╰──────────────────────────────────────────────────────╯
-  ↑↓  move  enter  diff  b  branch  esc  close  q  quit    ✓
+  ↑↓  move  enter  diff  tab  clone  esc  close  q  quit   ✓

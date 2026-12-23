@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ History of this clone ───────────────────────────────╮─╮
+│ │ every branch and tag · shallow clone · 7 commits     │ │
+│ │› ●     f2      feat/g... Change f2 alice       now   │ │
+│ │  │ ○─╮ m1      HE... +1 Change m1  alice       now   │ │
+╰─│  │ │ ● x1      Change x1           alice       now   │─╯
+╭ │  ● │ │ f1      Change f1           alice       now   │─╮
+│ │  ●─╯ │ b2      Change b2           alice       now   │ │
+│ │  ●───╯ a1      tag:v1... Change a1 alice       now   │ │
+│ │  ●     a0      ! cut Change a0     alice       now   │ │
+╰─│  Shallow clone: the commits before the ones marked...│─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+╰─│ enter diff · tab GitHub · b branch · esc close       │─╯
+ m╰──────────────────────────────────────────────────────╯
+  ↑↓  move  enter  diff  tab  GitHub  esc  close  q  quit  ✓
