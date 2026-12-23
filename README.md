@@ -56,7 +56,7 @@ confirm it.
   20 of them at once (`space` marks, `*` unstars). Clean up branches, several at
   once, here and on the remote, filtered by remote, gone or the state of their pull request (`is:gone`, `-remote:upstream`, `pr:merged`), see whether each one's pull request was merged, mark them all at once (`Ctrl+A`), update the default branch without leaving yours, or pull your own. Stash and unstash
   changes (`z`), list, add and remove remotes and block pushes to one (`E`), pick the remote a push goes to, and list,
-  add, open and remove worktrees (`Y`). Pick any of a repository's forks in a popup (`F`, yours and your organisations' first). From the list, sync forks, delete your forks or the clones of
+  add, open and remove worktrees, several at once (`Y`). Pick any of a repository's forks in a popup (`F`, yours and your organisations' first). From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, change visibility, star or unstar, on one repository or up to 20 marked
   ones.
 - **Pull requests:** the author's association with the repository (first-time contributor, member, ...), reviews and who is asked for one, checks, diff (with the files in conflict with the base branch, and a cursor that opens a line or a range on GitHub with `o`, review threads under their lines, `c` to post a review comment on a line or a range, or `e` and `Delete` on your own, `R` to reply in a thread, `x` to resolve it, and `v` to mark a file as viewed), commits (each with its own diff and whether GitHub verifies its signature), comments (`e` edits your own), and the issues they close (`K` links or unlinks one by hand, as GitHub's Development sidebar does). Write a review (`w`: comment, approve or request changes, with a summary and the line comments kept for it), approve (or withdraw your approval or change request), merge (with auto-merge),
@@ -88,7 +88,8 @@ confirm it.
   are looked up on GitHub, so an old item is offered too.
 - **Paste:** `Ctrl+V` pastes the system's clipboard where you type, and the middle button the primary selection in an
   editor, besides the terminal's own paste.
-- **GitHub Actions:** browse runs by job and step, read job logs divided by step and opened at the first error, re-run
+- **GitHub Actions:** browse runs by job and step, read job logs divided by step and opened at the first error, follow a
+  job that runs until its log opens, re-run
   a job, start `workflow_dispatch` workflows, and approve the runs of a fork's pull request that wait for a maintainer,
   after a warning.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
@@ -151,7 +152,7 @@ Then:
 | --- | --- |
 | `↑` `↓` / `Enter` | Move and open |
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
-| `F` | On the dashboard or the inbox: the activity feed (`c` there: yours, or an organisation's) |
+| `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |

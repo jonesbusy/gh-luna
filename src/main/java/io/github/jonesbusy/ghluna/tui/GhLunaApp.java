@@ -741,6 +741,10 @@ public final class GhLunaApp extends ToolkitApp {
                 });
             case AppModel.Effect.LoadJobLog load ->
                 Thread.ofVirtual().name("gh-luna-log").start(() -> loadJobLog(load));
+            case AppModel.Effect.ReadJob read ->
+                Thread.ofVirtual().name("gh-luna-job").start(() -> readJob(read));
+            case AppModel.Effect.WaitJob wait ->
+                Thread.ofVirtual().name("gh-luna-job-wait").start(() -> waitJob(wait));
             case AppModel.Effect.LoadDispatch load ->
                 Thread.ofVirtual().name("gh-luna-dispatch-form").start(() -> loadDispatch(load));
             case AppModel.Effect.Dispatch dispatch ->
@@ -2225,7 +2229,10 @@ public final class GhLunaApp extends ToolkitApp {
         boolean ok;
         String message;
         try {
-            message = git.change(change.checkout(), change.change());
+            message = git.change(
+                    change.checkout(),
+                    change.change(),
+                    (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total)));
             ok = true;
         } catch (IOException | RuntimeException failure) {
             message = "Not done: " + messageOf(failure);
@@ -2598,6 +2605,28 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             post(() -> model.onJobLogFailure(load.requestId(), message));
         }
+    }
+
+    /** Reads a job that runs again, for the log that follows it: the model answers with the next read, or with its log. */
+    private void readJob(AppModel.Effect.ReadJob read) {
+        try {
+            RunJob job = actions.job(read.repo(), read.jobId());
+            post(() -> run(model.onJob(read.requestId(), job)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onJobLogFailure(read.requestId(), message));
+        }
+    }
+
+    /** Waits before the next read of a followed job: the model decides then whether its log is still open. */
+    private void waitJob(AppModel.Effect.WaitJob wait) {
+        try {
+            Thread.sleep(wait.delay());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        post(() -> run(model.onJobDue(wait.requestId(), wait.jobId())));
     }
 
     private void loadChecks(AppModel.Effect.LoadPull load, String headSha, Optional<String> base) {

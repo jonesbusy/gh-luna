@@ -579,6 +579,15 @@ public final class AppModel {
         record LoadJobLog(long requestId, RepoRef repo, long jobId, List<RunJob.Step> steps) implements Effect {}
 
         /**
+         * One job read again while its log is followed, reported through {@link #onJob} or {@link #onJobLogFailure}.
+         * Read-only.
+         */
+        record ReadJob(long requestId, RepoRef repo, long jobId) implements Effect {}
+
+        /** Waits {@code delay} before the next read of a followed job, then reports through {@link #onJobDue}. */
+        record WaitJob(long requestId, long jobId, Duration delay) implements Effect {}
+
+        /**
          * The latest releases of a repository, reported through {@link #onReleases} as their pages arrive. {@code pages}
          * is how many pages to read: as many as the tab already holds, so a refresh does not drop the releases read by
          * scrolling. Read-only.
@@ -1561,6 +1570,9 @@ public final class AppModel {
         }
         if (state.screen() == Screen.INBOX) {
             return inboxCommand(command, pageRows);
+        }
+        if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
+            return sourceChooserCommand(command, pageRows);
         }
         if (state.screen() == Screen.FEED) {
             return feedCommand(command, pageRows);
@@ -7434,7 +7446,12 @@ public final class AppModel {
         }
         long id = nextId();
         CloneChange change = list.proposed().get();
-        setList(popup, list.started(id));
+        RepoPopup started = withList(popup, list.started(id));
+        if (started instanceof RepoPopup.Worktrees worktrees && change instanceof CloneChange.RemoveWorktrees remove) {
+            started = worktrees.withProgress(Optional.of(
+                    new RepoPopup.Worktrees.Progress(0, remove.worktrees().size())));
+        }
+        setRepoPopup(Optional.of(started));
         return new Effect.ChangeClone(id, checkout.get(), change);
     }
 
@@ -7587,7 +7604,8 @@ public final class AppModel {
 
     /**
      * The worktrees: Enter opens the one under the cursor on the overview, a types a branch to add one for (Tab
-     * completes it), Delete removes one, P prunes the ones whose folder is gone. Each change asks first.
+     * completes it), space and Ctrl+A mark the ones to remove, Delete removes the marked ones (or the one under the
+     * cursor), P prunes the ones whose folder is gone. Each change asks first, once for all of them.
      */
     private Effect worktreesCommand(RepoPopup.Worktrees worktrees, Command command) {
         RepoPopup.ListState<GitWorktree> list = worktrees.list();
@@ -7646,28 +7664,20 @@ public final class AppModel {
                 }
                 yield openWorktree(selected.get());
             }
+            case MARK -> markWorktree(worktrees, list, selected);
+            case MARK_ALL -> markAllWorktrees(worktrees, list);
             case DELETE -> {
-                if (selected.isEmpty()) {
+                List<GitWorktree> targets = worktrees.targets();
+                if (targets.isEmpty()) {
                     yield Effect.NONE;
                 }
-                GitWorktree worktree = selected.get();
-                if (worktree.main()) {
-                    yield refuse(worktrees, list, "The main worktree is the clone itself: gh-luna does not remove it");
+                for (GitWorktree worktree : targets) {
+                    Optional<String> refusal = worktreeRefusal(worktrees, worktree);
+                    if (refusal.isPresent()) {
+                        yield refuse(worktrees, list, refusal.get());
+                    }
                 }
-                if (worktrees.isHere(worktree)) {
-                    yield refuse(worktrees, list, "The overview shows this worktree: open another one first");
-                }
-                if (worktree.locked().isPresent()) {
-                    yield refuse(
-                            worktrees,
-                            list,
-                            worktree.path() + " is locked"
-                                    + (worktree.locked().get().isBlank()
-                                            ? ""
-                                            : " (" + worktree.locked().get() + ")")
-                                    + ": unlock it with git worktree unlock first");
-                }
-                yield propose(worktrees, list, new CloneChange.RemoveWorktree(worktree));
+                yield propose(worktrees, list, new CloneChange.RemoveWorktrees(targets));
             }
             case PUSH ->
                 list.list().stream().anyMatch(worktree -> worktree.prunable().isPresent())
@@ -7679,6 +7689,61 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             default -> Effect.NONE;
         };
+    }
+
+    /** Why {@code worktree} cannot be removed, or nothing: the main one, the one on screen and a locked one are kept. */
+    private static Optional<String> worktreeRefusal(RepoPopup.Worktrees worktrees, GitWorktree worktree) {
+        if (worktree.main()) {
+            return Optional.of("The main worktree is the clone itself: gh-luna does not remove it");
+        }
+        if (worktrees.isHere(worktree)) {
+            return Optional.of("The overview shows this worktree: open another one first");
+        }
+        if (worktree.locked().isPresent()) {
+            return Optional.of(worktree.path() + " is locked"
+                    + (worktree.locked().get().isBlank()
+                            ? ""
+                            : " (" + worktree.locked().get() + ")")
+                    + ": unlock it with git worktree unlock first");
+        }
+        return Optional.empty();
+    }
+
+    /** Space: marks the worktree under the cursor, or unmarks it. A worktree that cannot go is refused with why. */
+    private Effect markWorktree(
+            RepoPopup.Worktrees worktrees, RepoPopup.ListState<GitWorktree> list, Optional<GitWorktree> selected) {
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        GitWorktree worktree = selected.get();
+        if (!worktrees.isMarked(worktree)) {
+            Optional<String> refusal = worktreeRefusal(worktrees, worktree);
+            if (refusal.isPresent()) {
+                return refuse(worktrees, list, refusal.get());
+            }
+        }
+        return setRepoPopup(Optional.of(worktrees.withMarks(List.of(worktree), !worktrees.isMarked(worktree))));
+    }
+
+    /**
+     * Ctrl+A: marks every worktree that can go, or unmarks them when all of them are marked. When none can go, says why
+     * for the first.
+     */
+    private Effect markAllWorktrees(RepoPopup.Worktrees worktrees, RepoPopup.ListState<GitWorktree> list) {
+        if (list.list().isEmpty()) {
+            return Effect.NONE;
+        }
+        List<GitWorktree> removable = list.list().stream()
+                .filter(worktree -> worktreeRefusal(worktrees, worktree).isEmpty())
+                .toList();
+        if (removable.isEmpty()) {
+            return refuse(
+                    worktrees,
+                    list,
+                    worktreeRefusal(worktrees, list.list().getFirst()).orElseThrow());
+        }
+        boolean all = removable.stream().allMatch(worktrees::isMarked);
+        return setRepoPopup(Optional.of(worktrees.withMarks(removable, !all)));
     }
 
     /** The overview moves to another worktree of the same repository, and reads it. */
@@ -7710,10 +7775,7 @@ public final class AppModel {
     }
 
     public void onWorktrees(long requestId, List<GitWorktree> worktrees, List<String> branches) {
-        updateRepoPopup(
-                requestId,
-                RepoPopup.Worktrees.class,
-                popup -> popup.with(popup.list().withItems(worktrees)).withBranches(branches));
+        updateRepoPopup(requestId, RepoPopup.Worktrees.class, popup -> popup.arrived(worktrees, branches));
     }
 
     public void onCloneReadFailure(long requestId, String message) {
@@ -7766,13 +7828,27 @@ public final class AppModel {
             case RepoPopup.Remotes ignored -> Effect.CloneList.REMOTES;
             default -> Effect.CloneList.WORKTREES;
         };
-        setList(popup.get(), list.get().rereading(id, new Note(ok, message)));
+        RepoPopup current = popup.get();
+        if (current instanceof RepoPopup.Worktrees worktrees) {
+            current = worktrees.withProgress(Optional.empty());
+        }
+        setRepoPopup(Optional.of(withList(current, list.get().rereading(id, new Note(ok, message)))));
         List<Effect> effects = new ArrayList<>();
         effects.add(new Effect.ReadClone(id, state.open().path().orElseThrow(), kind));
         if (!isBusy(state.open())) {
             effects.add(reloadRepo());
         }
         return new Effect.Batch(effects);
+    }
+
+    /** How many of a worktree removal have ended, while git runs it. Dropped unless the popup still waits for it. */
+    public void onCloneProgress(long requestId, int done, int total) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Worktrees worktrees
+                && worktrees.list().running().filter(id -> id == requestId).isPresent()) {
+            setRepoPopup(
+                    Optional.of(worktrees.withProgress(Optional.of(new RepoPopup.Worktrees.Progress(done, total)))));
+        }
     }
 
     // Branch picker and file viewer
@@ -9967,10 +10043,13 @@ public final class AppModel {
                             long id = nextId();
                             setRepoPopup(Optional.of(
                                     run.withLog(Optional.of(LogView.loading(id, job.name(), job.url(), run.step())))));
-                            // The steps read while the job ran are older than its log
-                            List<RunJob.Step> steps = job.outcome() == Check.Outcome.PENDING ? List.of() : job.steps();
+                            // A job that runs has no log yet: its steps are followed until it finishes
+                            if (job.outcome() == Check.Outcome.PENDING) {
+                                return (Effect)
+                                        new Effect.ReadJob(id, state.open().repo(), job.id());
+                            }
                             return (Effect)
-                                    new Effect.LoadJobLog(id, state.open().repo(), job.id(), steps);
+                                    new Effect.LoadJobLog(id, state.open().repo(), job.id(), job.steps());
                         })
                         .orElse(Effect.NONE);
             case OPEN_BROWSER -> browse(run.url());
@@ -10318,6 +10397,12 @@ public final class AppModel {
     /** GitHub creates the run of a dispatch a moment after it answers. */
     static final Duration DISPATCH_DELAY = Duration.ofSeconds(4);
 
+    /**
+     * Between two reads of a job whose log is followed: a few reads an hour, well within GitHub's limit, and none once
+     * the job has finished or its view is closed.
+     */
+    static final Duration FOLLOW_INTERVAL = Duration.ofSeconds(10);
+
     /** GitHub refused the run: the form comes back as it was, with GitHub's reason. */
     public void onDispatchRefused(long requestId, String message) {
         runningDispatch(requestId)
@@ -10384,6 +10469,10 @@ public final class AppModel {
                             long id = nextId();
                             setPopup(Optional.of(checks.withLog(
                                     Optional.of(LogView.loading(id, check.name(), check.url(), OptionalInt.empty())))));
+                            if (check.outcome() == Check.Outcome.PENDING) {
+                                return (Effect) new Effect.ReadJob(
+                                        id, state.open().repo(), check.jobId().get());
+                            }
                             return (Effect) new Effect.LoadJobLog(
                                     id, state.open().repo(), check.jobId().get(), List.of());
                         })
@@ -10442,8 +10531,11 @@ public final class AppModel {
         if (command == Command.OPEN_BROWSER) {
             return browse(log.url());
         }
-        LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
         int visible = AppView.readerRows(height);
+        if (log.live().isPresent()) {
+            return followedCommand(log, command, visible, set);
+        }
+        LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
         int last = layout.rows().size() - visible;
         int scroll = log.scroll();
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
@@ -10455,6 +10547,19 @@ public final class AppModel {
             case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextStep(scroll), last)));
             default -> Effect.NONE;
         };
+    }
+
+    /** The steps of a job that runs: End follows the step that runs again, the other keys scroll them. */
+    private Effect followedCommand(LogView log, Command command, int visible, Function<Optional<LogView>, Effect> set) {
+        if (command == Command.END) {
+            return set.apply(Optional.of(log.resumed(visible)));
+        }
+        int last = Math.max(0, log.live().get().steps().size() - visible);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            return set.apply(Optional.of(log.scrolledTo(log.scroll() + step.getAsInt(), last)));
+        }
+        return Effect.NONE;
     }
 
     private static Effect browse(String url) {
@@ -10572,6 +10677,49 @@ public final class AppModel {
 
     public void onJobLogFailure(long requestId, String message) {
         updateLog(requestId, view -> view.withFailure(message));
+    }
+
+    /**
+     * A job read while its log is followed. A job that still runs is read again later, while its log is open; one that
+     * has finished has its log asked, with the steps it just read.
+     */
+    public Effect onJob(long requestId, RunJob job) {
+        if (state.open() == null || openLog(requestId).isEmpty()) {
+            return Effect.NONE;
+        }
+        if (job.outcome() == Check.Outcome.PENDING) {
+            int visible = AppView.readerRows(height);
+            updateLog(requestId, view -> view.following(job, visible));
+            return new Effect.WaitJob(requestId, job.id(), FOLLOW_INTERVAL);
+        }
+        updateLog(requestId, LogView::asking);
+        return new Effect.LoadJobLog(requestId, state.open().repo(), job.id(), job.steps());
+    }
+
+    /** The wait before the next read of a followed job is over: the job is read again while its log is open. */
+    public Effect onJobDue(long requestId, long jobId) {
+        if (state.open() == null) {
+            return Effect.NONE;
+        }
+        return openLog(requestId)
+                .filter(view -> view.live().isPresent())
+                .map(view -> (Effect) new Effect.ReadJob(requestId, state.open().repo(), jobId))
+                .orElse(Effect.NONE);
+    }
+
+    /** The log open under {@code requestId}, on the run popup or the checks popup. */
+    private Optional<LogView> openLog(long requestId) {
+        RepoWork work = state.open().work();
+        if (work.popup().orElse(null) instanceof RepoPopup.Run run) {
+            Optional<LogView> log = run.log().filter(view -> view.requestId() == requestId);
+            if (log.isPresent()) {
+                return log;
+            }
+        }
+        if (work.pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.Checks checks) {
+            return checks.log().filter(view -> view.requestId() == requestId);
+        }
+        return Optional.empty();
     }
 
     private void updateLog(long requestId, UnaryOperator<LogView> change) {
@@ -13039,7 +13187,7 @@ public final class AppModel {
             case START_FILTER -> startFilter();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case CHANGE_SCOPE -> showSource(nextSource());
+            case CHANGE_SCOPE -> openSources();
             case MOVE_UP -> move(-1);
             case MOVE_DOWN -> move(1);
             case PAGE_UP -> move(-pageRows);
@@ -13130,18 +13278,41 @@ public final class AppModel {
         return loadFeed();
     }
 
+    /** {@code c} on the feed: the popup lists the sources, its cursor and mark on the one shown. */
+    private Effect openSources() {
+        Feed feed = state.feed();
+        int shown = Feed.choices(feed.source(), state.picker().organisations()).indexOf(feed.source());
+        setFeed(feed.withChooser(Optional.of(Math.max(0, shown))));
+        return Effect.NONE;
+    }
+
     /**
-     * The source after the one shown, as {@code c} cycles them: what you follow, your own activity, the repository
-     * shown, then each of your organisations.
+     * The source popup takes the keys while it is open: it moves, shows the source under the cursor or closes, nothing
+     * else. Enter reads only that source, and reads nothing when it is the one shown.
      */
-    private FeedSource nextSource() {
-        FeedSource shown = state.feed().source();
-        List<FeedSource> sources = new ArrayList<>(List.of(FeedSource.RECEIVED, FeedSource.MINE));
-        if (shown instanceof FeedSource.Repository) {
-            sources.add(shown);
+    private Effect sourceChooserCommand(Command command, int pageRows) {
+        Feed feed = state.feed();
+        List<FeedSource> sources = Feed.choices(feed.source(), state.picker().organisations());
+        int cursor = feed.choosing().orElseThrow();
+        int last = sources.size() - 1;
+        switch (command) {
+            case QUIT -> {
+                return Effect.QUIT;
+            }
+            case MOVE_UP -> setFeed(feed.withChooser(Optional.of(Math.max(cursor - 1, 0))));
+            case MOVE_DOWN -> setFeed(feed.withChooser(Optional.of(Math.min(cursor + 1, last))));
+            case PAGE_UP -> setFeed(feed.withChooser(Optional.of(Math.max(cursor - pageRows, 0))));
+            case PAGE_DOWN -> setFeed(feed.withChooser(Optional.of(Math.min(cursor + pageRows, last))));
+            case HOME -> setFeed(feed.withChooser(Optional.of(0)));
+            case END -> setFeed(feed.withChooser(Optional.of(last)));
+            case CLOSE_OVERLAY -> setFeed(feed.withChooser(Optional.empty()));
+            case OPEN -> {
+                setFeed(feed.withChooser(Optional.empty()));
+                return showSource(sources.get(cursor));
+            }
+            default -> {}
         }
-        state.picker().organisations().forEach(org -> sources.add(new FeedSource.Organisation(org)));
-        return sources.get((sources.indexOf(shown) + 1) % sources.size());
+        return Effect.NONE;
     }
 
     /** Reads the feed. The events already on screen stay until GitHub's answer replaces them. */

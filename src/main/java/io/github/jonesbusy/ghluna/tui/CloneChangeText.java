@@ -1,10 +1,16 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.CloneChange;
+import io.github.jonesbusy.ghluna.git.GitWorktree;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /** The words of the confirmation for a change to the clone's stashes, remotes or worktrees. */
 final class CloneChangeText {
+
+    /** How many worktrees the confirmation names before it says how many more. */
+    private static final int LISTED = 5;
 
     private CloneChangeText() {}
 
@@ -32,9 +38,11 @@ final class CloneChangeText {
             case CloneChange.AddWorktree add ->
                 "Add a worktree for " + (add.create() ? "the new branch " : "") + add.branch() + " in " + add.path()
                         + "?";
-            case CloneChange.RemoveWorktree remove ->
-                "Remove the worktree " + remove.worktree().path() + " ("
-                        + remove.worktree().what() + ")?";
+            case CloneChange.RemoveWorktrees remove ->
+                remove.worktrees().size() == 1
+                        ? "Remove the worktree " + remove.worktrees().getFirst().path() + " ("
+                                + remove.worktrees().getFirst().what() + ")?"
+                        : "Remove " + remove.worktrees().size() + " worktrees?";
             case CloneChange.PruneWorktrees ignored -> "Prune the worktrees whose folders are gone?";
         };
     }
@@ -61,8 +69,13 @@ final class CloneChangeText {
                         add.create()
                                 ? "The branch starts at the commit checked out here."
                                 : "The folder is beside the clone, so gh-luna lists the clone once.");
-            case CloneChange.RemoveWorktree ignored ->
-                Optional.of("Its folder is deleted. The branch it had stays in the clone.");
+            case CloneChange.RemoveWorktrees remove ->
+                Optional.of(
+                        "Their folders are deleted with the ignored files in them too (target/, a .env). The branches"
+                                + " they had stay in the clone."
+                                + (remove.worktrees().size() > 1
+                                        ? " A worktree with changes is skipped, and the others still go."
+                                        : ""));
             default -> Optional.empty();
         };
     }
@@ -70,6 +83,23 @@ final class CloneChangeText {
     static boolean dangerous(CloneChange change) {
         return change instanceof CloneChange.DropStash
                 || change instanceof CloneChange.RemoveRemote
-                || change instanceof CloneChange.RemoveWorktree;
+                || change instanceof CloneChange.RemoveWorktrees;
+    }
+
+    /** The worktrees a removal takes, the first few and how many more, one line each, for the confirmation. */
+    static List<String> listed(CloneChange change) {
+        if (!(change instanceof CloneChange.RemoveWorktrees remove)
+                || remove.worktrees().size() < 2) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        List<GitWorktree> worktrees = remove.worktrees();
+        for (GitWorktree worktree : worktrees.subList(0, Math.min(LISTED, worktrees.size()))) {
+            lines.add(worktree.path() + " (" + worktree.what() + ")");
+        }
+        if (worktrees.size() > LISTED) {
+            lines.add("and " + (worktrees.size() - LISTED) + " more");
+        }
+        return List.copyOf(lines);
     }
 }

@@ -267,6 +267,14 @@ public final class KeyMap {
             new Hint("esc", "back"),
             new Hint("q", "quit"));
 
+    /** The steps of a job that still runs: End follows the step that runs again. */
+    public static final List<Hint> FOLLOW_HINTS = List.of(
+            new Hint("↑↓", "scroll"),
+            new Hint("end", "follow"),
+            new Hint("o", "browser"),
+            new Hint("esc", "back"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> BRANCH_HINTS = List.of(
             new Hint("enter", "switch"),
             new Hint("space", "mark"),
@@ -689,6 +697,10 @@ public final class KeyMap {
 
     public static final List<Hint> SORT_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "sort"), new Hint("esc", "close"));
+
+    /** The source popup of the feed, opened with c: Enter shows the source under the cursor. */
+    public static final List<Hint> SOURCE_HINTS =
+            List.of(new Hint("↑↓", "choose"), new Hint("enter", "show"), new Hint("esc", "close"));
 
     public static final List<Hint> DOCTOR_HINTS = List.of(
             new Hint("esc", "close"),
@@ -1681,15 +1693,22 @@ public final class KeyMap {
     }
 
     /** The worktrees. */
-    public static List<Hint> worktreeHints(boolean onWorktree, boolean prunable) {
+    public static List<Hint> worktreeHints(boolean onWorktree, boolean prunable, int marked) {
         List<Hint> hints = new ArrayList<>();
         if (onWorktree) {
             hints.add(new Hint("enter", "open"));
+            hints.add(new Hint("space", "mark"));
         }
-        hints.add(new Hint("a", "add"));
-        if (onWorktree) {
+        // The count of the marked worktrees is what Delete removes: it stays in a narrow bar
+        if (marked > 0) {
+            hints.add(new Hint("del", "remove " + marked));
+        } else if (onWorktree) {
             hints.add(new Hint("del", "remove"));
         }
+        if (onWorktree) {
+            hints.add(new Hint("ctrl+a", "mark all"));
+        }
+        hints.add(new Hint("a", "add"));
         if (prunable) {
             hints.add(new Hint("P", "prune"));
         }
@@ -1783,7 +1802,7 @@ public final class KeyMap {
                     "Inbox and feed",
                     List.of(
                             new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
-                            new Hint("c A", "Feed: next source; overview: its activity"))));
+                            new Hint("c A", "Feed: choose a source; overview: its activity"))));
 
     /** The number of shortcuts in {@code sections}. */
     public static int hintCount(List<HelpSection> sections) {
@@ -1907,6 +1926,10 @@ public final class KeyMap {
         // The relationships popup removes the row under the cursor with it, and a commit's diff the comment under it
         if (event.isKey(KeyCode.DELETE)) {
             return Command.DELETE;
+        }
+        // Ctrl+A marks every row that can be marked: the branch picker and the worktrees popup; the others ignore it
+        if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('a')) {
+            return Command.MARK_ALL;
         }
         if (event.hasCtrl() || event.hasAlt()) {
             return Command.NONE;
