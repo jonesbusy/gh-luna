@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RunApproval;
+import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -189,6 +190,10 @@ public sealed interface RepoPopup {
 
         RerunJob started(long id) {
             return new RerunJob(back, job, Optional.empty(), Optional.of(id));
+        }
+
+        RerunJob withBack(Run value) {
+            return new RerunJob(value, job, failure, running);
         }
 
         /** Whether the confirmation waits for Enter: nothing failed or runs. */
@@ -2437,6 +2442,7 @@ public sealed interface RepoPopup {
      * @param unfolded the names of the jobs whose steps show: a new attempt gives the jobs other ids
      * @param stepsShown whether the jobs and their steps show, rather than the run itself
      * @param log the log of a job, over the jobs and steps until Esc closes it
+     * @param artifacts what the run uploaded, listed after its jobs
      */
     record Run(
             long requestId,
@@ -2447,12 +2453,60 @@ public sealed interface RepoPopup {
             OptionalInt step,
             Set<String> unfolded,
             boolean stepsShown,
-            Optional<LogView> log)
+            Optional<LogView> log,
+            Artifacts artifacts)
             implements RepoPopup {
 
         public Run {
             jobs = jobs.map(List::copyOf);
             unfolded = Set.copyOf(unfolded);
+        }
+
+        /**
+         * The artifacts of a run, read beside its jobs.
+         *
+         * @param list by name; empty while GitHub is asked
+         * @param failure why GitHub could not list them
+         * @param cursor the artifact under the cursor; empty while the cursor is on a job
+         */
+        record Artifacts(Optional<List<RunArtifact>> list, Optional<String> failure, OptionalInt cursor) {
+
+            static final Artifacts LOADING = new Artifacts(Optional.empty(), Optional.empty(), OptionalInt.empty());
+
+            public Artifacts {
+                list = list.map(List::copyOf);
+            }
+
+            List<RunArtifact> rows() {
+                return list.orElse(List.of());
+            }
+
+            Optional<RunArtifact> selected() {
+                return cursor.isPresent() ? Optional.of(rows().get(cursor.getAsInt())) : Optional.empty();
+            }
+
+            Artifacts at(OptionalInt value) {
+                return new Artifacts(list, failure, value);
+            }
+
+            /** Artifacts read again keep the cursor on its artifact, or near where it was. */
+            Artifacts with(List<RunArtifact> value) {
+                OptionalInt next = OptionalInt.empty();
+                if (selected().isPresent() && !value.isEmpty()) {
+                    long id = selected().get().id();
+                    int index = value.stream().map(RunArtifact::id).toList().indexOf(id);
+                    next = OptionalInt.of(index >= 0 ? index : Math.min(cursor.getAsInt(), value.size() - 1));
+                }
+                return new Artifacts(Optional.of(value), Optional.empty(), next);
+            }
+
+            Artifacts failed(String message) {
+                return new Artifacts(list, Optional.of(message), cursor);
+            }
+        }
+
+        Run withArtifacts(Artifacts value) {
+            return new Run(requestId, run, jobs, failure, cursor, step, unfolded, stepsShown, log, value);
         }
 
         /** A row of the run: a job, or one of its steps. */
@@ -2468,7 +2522,8 @@ public sealed interface RepoPopup {
                     OptionalInt.empty(),
                     Set.of(),
                     false,
-                    Optional.empty());
+                    Optional.empty(),
+                    Artifacts.LOADING);
         }
 
         /**
@@ -2500,7 +2555,8 @@ public sealed interface RepoPopup {
                     OptionalInt.empty(),
                     open,
                     stepsShown,
-                    log);
+                    log,
+                    artifacts);
         }
 
         /** Jobs read again keep the cursor on its job and its step, and the same jobs unfolded. */
@@ -2518,30 +2574,41 @@ public sealed interface RepoPopup {
             int steps = value.isEmpty() ? 0 : value.get(kept).steps().size();
             OptionalInt keptStep = step.isPresent() && step.getAsInt() < steps ? step : OptionalInt.empty();
             return new Run(
-                    requestId, run, Optional.of(value), Optional.empty(), kept, keptStep, unfolded, stepsShown, log);
+                    requestId,
+                    run,
+                    Optional.of(value),
+                    Optional.empty(),
+                    kept,
+                    keptStep,
+                    unfolded,
+                    stepsShown,
+                    log,
+                    artifacts);
         }
 
         Run withFailure(String message) {
-            return new Run(requestId, run, jobs, Optional.of(message), cursor, step, unfolded, stepsShown, log);
+            return new Run(
+                    requestId, run, jobs, Optional.of(message), cursor, step, unfolded, stepsShown, log, artifacts);
         }
 
         Run requesting(long id) {
-            return new Run(id, run, jobs, Optional.empty(), cursor, step, unfolded, stepsShown, log);
+            return new Run(id, run, jobs, Optional.empty(), cursor, step, unfolded, stepsShown, log, artifacts);
         }
 
         Run withRun(WorkflowRun value) {
-            return new Run(requestId, value, jobs, failure, cursor, step, unfolded, stepsShown, log);
+            return new Run(requestId, value, jobs, failure, cursor, step, unfolded, stepsShown, log, artifacts);
         }
 
         /** Opens the jobs and their steps, on the job under the cursor with its steps showing. */
         Run openSteps() {
             Run open = unfold();
-            return new Run(requestId, run, jobs, failure, cursor, OptionalInt.empty(), open.unfolded(), true, log);
+            return new Run(
+                    requestId, run, jobs, failure, cursor, OptionalInt.empty(), open.unfolded(), true, log, artifacts);
         }
 
         /** Goes back to the run, on the job whose steps were read last. */
         Run closeSteps() {
-            return new Run(requestId, run, jobs, failure, cursor, OptionalInt.empty(), unfolded, false, log);
+            return new Run(requestId, run, jobs, failure, cursor, OptionalInt.empty(), unfolded, false, log, artifacts);
         }
 
         /** The jobs in order, each followed by its steps when they show and it is unfolded. */
@@ -2559,14 +2626,43 @@ public sealed interface RepoPopup {
             return rows;
         }
 
+        /** Moves over the jobs and their steps or, on the run itself, over its jobs then its artifacts. */
         Run moved(int delta) {
+            if (!stepsShown) {
+                return movedOnRun(delta);
+            }
             List<Row> rows = rows();
             if (rows.isEmpty()) {
                 return this;
             }
             int at = Math.max(0, rows.indexOf(new Row(cursor, step)));
             Row next = rows.get(Math.clamp((long) at + delta, 0, rows.size() - 1));
-            return new Run(requestId, run, jobs, failure, next.job(), next.step(), unfolded, stepsShown, log);
+            return new Run(
+                    requestId, run, jobs, failure, next.job(), next.step(), unfolded, stepsShown, log, artifacts);
+        }
+
+        private Run movedOnRun(int delta) {
+            int jobCount = jobs.map(List::size).orElse(0);
+            int size = jobCount + artifacts.rows().size();
+            if (size == 0) {
+                return this;
+            }
+            int at = artifacts.cursor().isPresent()
+                    ? jobCount + artifacts.cursor().getAsInt()
+                    : jobCount == 0 ? -1 : cursor;
+            int next = Math.clamp((long) at + delta, 0, size - 1);
+            boolean onJob = next < jobCount;
+            return new Run(
+                    requestId,
+                    run,
+                    jobs,
+                    failure,
+                    onJob ? next : cursor,
+                    step,
+                    unfolded,
+                    stepsShown,
+                    log,
+                    artifacts.at(onJob ? OptionalInt.empty() : OptionalInt.of(next - jobCount)));
         }
 
         /** Shows the steps of the job under the cursor. */
@@ -2575,7 +2671,7 @@ public sealed interface RepoPopup {
                     .map(job -> {
                         Set<String> open = new HashSet<>(unfolded);
                         open.add(job.name());
-                        return new Run(requestId, run, jobs, failure, cursor, step, open, stepsShown, log);
+                        return new Run(requestId, run, jobs, failure, cursor, step, open, stepsShown, log, artifacts);
                     })
                     .orElse(this);
         }
@@ -2587,23 +2683,42 @@ public sealed interface RepoPopup {
                         Set<String> open = new HashSet<>(unfolded);
                         open.remove(job.name());
                         return new Run(
-                                requestId, run, jobs, failure, cursor, OptionalInt.empty(), open, stepsShown, log);
+                                requestId,
+                                run,
+                                jobs,
+                                failure,
+                                cursor,
+                                OptionalInt.empty(),
+                                open,
+                                stepsShown,
+                                log,
+                                artifacts);
                     })
                     .orElse(this);
         }
 
         Run withLog(Optional<LogView> value) {
-            return new Run(requestId, run, jobs, failure, cursor, step, unfolded, stepsShown, value);
+            return new Run(requestId, run, jobs, failure, cursor, step, unfolded, stepsShown, value, artifacts);
         }
 
-        /** The job under the cursor, or the job of the step under it. */
+        /** The job under the cursor, or the job of the step under it; none on an artifact. */
         Optional<RunJob> selected() {
+            if (artifacts.cursor().isPresent()) {
+                return Optional.empty();
+            }
             List<RunJob> list = jobs.orElse(List.of());
             return list.isEmpty() ? Optional.empty() : Optional.of(list.get(Math.min(cursor, list.size() - 1)));
         }
 
-        /** Where GitHub shows the run or, among the jobs and steps, the job under the cursor at the step under it. */
+        /**
+         * Where GitHub shows the run or, among the jobs and steps, the job under the cursor at the step under it. On an
+         * artifact, where GitHub serves its archive to a signed-in browser.
+         */
         String url() {
+            if (artifacts.selected().filter(artifact -> !artifact.expired()).isPresent()
+                    && !run.url().isBlank()) {
+                return run.url() + "/artifacts/" + artifacts.selected().get().id();
+            }
             Optional<RunJob> job = stepsShown ? selected() : Optional.empty();
             if (job.isEmpty()) {
                 return run.url();

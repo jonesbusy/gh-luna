@@ -332,6 +332,26 @@ public class ActionsClient {
         return jobs;
     }
 
+    /** Blocking. Every artifact a run uploaded, whichever attempt did, by name. */
+    public List<RunArtifact> artifacts(RepoRef repo, long runId) throws IOException {
+        List<RunArtifact> artifacts = new ArrayList<>();
+        http.every(
+                        "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/artifacts",
+                        "artifacts",
+                        PAGE_LIMIT,
+                        LIST_PAGES)
+                .forEach(node -> artifacts.add(new RunArtifact(
+                        node.path("id").asLong(),
+                        text(node, "name"),
+                        node.path("size_in_bytes").asLong(),
+                        node.path("expired").asBoolean(),
+                        instant(node, "expires_at"))));
+        artifacts.sort(
+                Comparator.comparing((RunArtifact artifact) -> artifact.name().toLowerCase(Locale.ROOT))
+                        .thenComparing(RunArtifact::id));
+        return artifacts;
+    }
+
     static RunJob job(JsonNode node) {
         String status = text(node, "status");
         String conclusion = text(node, "conclusion");

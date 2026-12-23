@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.JobLog;
+import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
@@ -127,11 +128,30 @@ class ActionsTest {
         return model;
     }
 
-    /** A run open over the tab, its jobs read. */
+    static List<RunArtifact> artifacts() {
+        return List.of(
+                new RunArtifact(71, "coverage", 1_900_000, false, NOW.plus(Duration.ofDays(6))),
+                new RunArtifact(72, "test-reports", 76_748, true, NOW.minus(Duration.ofDays(1))));
+    }
+
+    /** Enter on a run of the tab: its jobs and its artifacts are asked together. */
+    private static Effect.LoadJobs openRun(AppModel model) {
+        Effect.Batch reads = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
+        Effect.LoadArtifacts artifacts =
+                assertInstanceOf(Effect.LoadArtifacts.class, reads.effects().get(1));
+        Effect.LoadJobs jobs =
+                assertInstanceOf(Effect.LoadJobs.class, reads.effects().getFirst());
+        assertEquals(jobs.runId(), artifacts.runId());
+        assertEquals(jobs.requestId(), artifacts.requestId());
+        return jobs;
+    }
+
+    /** A run open over the tab, its jobs and artifacts read. */
     static AppModel onRunScreen() {
         AppModel model = onActions();
-        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        Effect.LoadJobs load = openRun(model);
         model.onJobs(load.requestId(), jobs());
+        model.onArtifacts(load.requestId(), artifacts());
         return model;
     }
 
@@ -210,7 +230,7 @@ class ActionsTest {
     @Test
     void enterOnARunReadsItsJobsWithTheCursorOnTheFirstFailure() {
         AppModel model = onActions();
-        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        Effect.LoadJobs load = openRun(model);
         assertEquals(103, load.runId());
 
         model.onJobs(load.requestId(), jobs());
@@ -317,6 +337,108 @@ class ActionsTest {
                 model.state().open().work().actions().selected().orElseThrow().state());
     }
 
+    private static String screen(AppModel model) {
+        return Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24));
+    }
+
+    @Test
+    void theCursorGoesFromTheJobsToTheArtifactsWhichHaveNoLogNorRerun() {
+        AppModel model = onRunScreen();
+        model.update(Command.MOVE_DOWN);
+
+        assertEquals(
+                "coverage", runPopup(model).artifacts().selected().orElseThrow().name());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertFalse(runPopup(model).stepsShown());
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+        assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("enter", "steps")));
+
+        model.update(Command.MOVE_UP);
+        assertEquals("test", runPopup(model).selected().orElseThrow().name());
+        model.update(Command.END);
+        assertEquals(
+                "test-reports",
+                runPopup(model).artifacts().selected().orElseThrow().name());
+        model.update(Command.HOME);
+        assertEquals("lint", runPopup(model).selected().orElseThrow().name());
+    }
+
+    @Test
+    void oOnAnArtifactOpensItsArchiveAndTheRunOnceItExpired() {
+        AppModel model = onRunScreen();
+        model.update(Command.MOVE_DOWN);
+        String run = "https://github.com/octocat/gh-luna/actions/runs/103";
+        assertEquals(new Effect.OpenUrl(run + "/artifacts/71"), model.update(Command.OPEN_BROWSER));
+
+        model.update(Command.MOVE_DOWN);
+        assertEquals(new Effect.OpenUrl(run), model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
+    void aRefreshKeepsTheCursorOnItsArtifact() {
+        AppModel model = onRunScreen();
+        model.update(Command.MOVE_DOWN);
+        Effect.Batch refresh = assertInstanceOf(Effect.Batch.class, model.update(Command.REFRESH));
+        Effect.LoadArtifacts load =
+                assertInstanceOf(Effect.LoadArtifacts.class, refresh.effects().get(2));
+        RunArtifact added = new RunArtifact(73, "a-new-one", 10, false, Instant.EPOCH);
+
+        model.onArtifacts(
+                load.requestId(), List.of(added, artifacts().get(0), artifacts().get(1)));
+        assertEquals(
+                "coverage", runPopup(model).artifacts().selected().orElseThrow().name());
+
+        model.onArtifacts(load.requestId(), List.of());
+        assertEquals("test", runPopup(model).selected().orElseThrow().name(), "back on the job once none is left");
+    }
+
+    @Test
+    void theArtifactsNotReadLeaveTheJobsAndSayWhy() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = openRun(model);
+        assertTrue(screen(model).contains("Asking GitHub for the artifacts"));
+
+        model.onArtifactsFailure(load.requestId(), "Server Error");
+        model.onJobs(load.requestId(), jobs());
+
+        assertEquals("test", runPopup(model).selected().orElseThrow().name());
+        assertTrue(screen(model).contains("Cannot read the artifacts: Server Error"), screen(model));
+    }
+
+    @Test
+    void artifactsThatArriveBehindARerunShowOnceItIsClosed() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = openRun(model);
+        model.onJobs(load.requestId(), jobs());
+        model.update(Command.REPLY);
+        assertInstanceOf(RepoPopup.RerunJob.class, popup(model).orElseThrow());
+
+        model.onArtifacts(load.requestId(), artifacts());
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(2, runPopup(model).artifacts().rows().size());
+    }
+
+    @Test
+    void theArtifactsOfALargeRunAreReachedPastItsJobs() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = openRun(model);
+        List<RunJob> many = new ArrayList<>();
+        for (int index = 0; index < 60; index++) {
+            many.add(jobs().getFirst());
+        }
+        model.onJobs(load.requestId(), many);
+        model.onArtifacts(load.requestId(), artifacts());
+        assertTrue(screen(model).contains("2 artifacts"), "counted on top, as their rows are out of sight");
+        assertFalse(screen(model).contains("coverage"));
+
+        model.update(Command.END);
+
+        assertTrue(screen(model).contains("› test-reports"), screen(model));
+    }
+
     @Test
     void theArrowsShowAndHideTheStepsOfAJob() {
         AppModel model = onRun();
@@ -382,7 +504,7 @@ class ActionsTest {
     @Test
     void theLogOfARunningJobReadsItsStepsAgain() {
         AppModel model = onActions();
-        Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
+        Effect.LoadJobs load = openRun(model);
         RunJob done = jobs().get(1);
         RunJob running = new RunJob(
                 done.id(),

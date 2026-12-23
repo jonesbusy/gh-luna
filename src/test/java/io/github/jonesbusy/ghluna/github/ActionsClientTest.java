@@ -14,6 +14,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -282,6 +283,23 @@ class ActionsClientTest {
         assertEquals("in progress", second.state());
         assertEquals(Optional.empty(), second.took(), "a running run has no length yet");
         assertEquals(1, second.attempt());
+    }
+
+    @Test
+    void theArtifactsOfARunComeByNameWithTheirSizeAndExpiry() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs/11/artifacts?per_page=100", 200, """
+                {"total_count":2,"artifacts":[
+                 {"id":72,"name":"reports","size_in_bytes":76748,"expired":true,"expires_at":"2026-12-01T10:00:00Z"},
+                 {"id":71,"name":"Coverage","size_in_bytes":10,"expired":false,"expires_at":null}]}""");
+
+        List<RunArtifact> artifacts = client().artifacts(REPO, 11);
+
+        assertEquals(
+                List.of(
+                        new RunArtifact(71, "Coverage", 10, false, Instant.EPOCH),
+                        new RunArtifact(72, "reports", 76748, true, Instant.parse("2026-12-01T10:00:00Z"))),
+                artifacts);
+        assertFalse(artifacts.getFirst().expiredAt(Instant.now()), "GitHub did not say when");
     }
 
     @Test

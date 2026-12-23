@@ -68,6 +68,7 @@ import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.RunApproval;
+import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SearchLimited;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
@@ -725,6 +726,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-workflows").start(() -> loadWorkflows(load));
             case AppModel.Effect.LoadJobs load ->
                 Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
+            case AppModel.Effect.LoadArtifacts load ->
+                Thread.ofVirtual().name("gh-luna-artifacts").start(() -> loadArtifacts(load));
             case AppModel.Effect.LoadRun load ->
                 Thread.ofVirtual().name("gh-luna-run").start(() -> loadRun(load));
             case AppModel.Effect.LoadReleases load ->
@@ -2490,6 +2493,21 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onJobsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadArtifacts(AppModel.Effect.LoadArtifacts load) {
+        try {
+            if (!load.delay().isZero()) {
+                Thread.sleep(load.delay());
+            }
+            List<RunArtifact> artifacts = actions.artifacts(load.repo(), load.runId());
+            post(() -> model.onArtifacts(load.requestId(), artifacts));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onArtifactsFailure(load.requestId(), message));
         }
     }
 

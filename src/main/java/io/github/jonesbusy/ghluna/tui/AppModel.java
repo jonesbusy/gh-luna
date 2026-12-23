@@ -54,6 +54,7 @@ import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
+import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -570,6 +571,9 @@ public final class AppModel {
                 this(requestId, repo, runId, Duration.ZERO);
             }
         }
+
+        /** The artifacts of a workflow run, reported through {@link #onArtifacts}. Read-only. */
+        record LoadArtifacts(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {}
 
         /** One workflow run read again, reported through {@link #onRun}. Read-only. */
         record LoadRun(long requestId, RepoRef repo, long runId) implements Effect {}
@@ -9907,7 +9911,7 @@ public final class AppModel {
         return new Effect.LoadWorkflows(id, state.open().repo());
     }
 
-    /** Enter on a run: the run itself, with its jobs read from GitHub each time. */
+    /** Enter on a run: the run itself, with its jobs and artifacts read from GitHub each time. */
     private Effect openRun() {
         Optional<WorkflowRun> run = state.open().work().actions().selected();
         if (run.isEmpty()) {
@@ -9915,7 +9919,9 @@ public final class AppModel {
         }
         long id = nextId();
         setRepoPopup(Optional.of(RepoPopup.Run.loading(id, run.get())));
-        return new Effect.LoadJobs(id, state.open().repo(), run.get().id());
+        return new Effect.Batch(List.of(
+                new Effect.LoadJobs(id, state.open().repo(), run.get().id()),
+                new Effect.LoadArtifacts(id, state.open().repo(), run.get().id(), Duration.ZERO)));
     }
 
     private Effect workflowsCommand(RepoPopup.Workflows workflows, Command command) {
@@ -9988,8 +9994,10 @@ public final class AppModel {
                 setRepoPopup(Optional.of(run.requesting(id)));
                 RepoRef repo = state.open().repo();
                 long runId = run.run().id();
-                yield new Effect.Batch(
-                        List.of(new Effect.LoadJobs(id, repo, runId), new Effect.LoadRun(id, repo, runId)));
+                yield new Effect.Batch(List.of(
+                        new Effect.LoadJobs(id, repo, runId),
+                        new Effect.LoadRun(id, repo, runId),
+                        new Effect.LoadArtifacts(id, repo, runId, Duration.ZERO)));
             }
             case CLOSE_OVERLAY -> setRepoPopup(run.stepsShown() ? Optional.of(run.closeSteps()) : Optional.empty());
             default -> Effect.NONE;
@@ -10040,7 +10048,9 @@ public final class AppModel {
         setRepoPopup(Optional.of(back.requesting(id)));
         // Read too early, the jobs and the run would still show the attempt that finished
         Effect jobs = new Effect.LoadJobs(id, state.open().repo(), back.run().id(), DISPATCH_DELAY);
-        return new Effect.Batch(List.of(jobs, loadRunsLater()));
+        Effect artifacts =
+                new Effect.LoadArtifacts(id, state.open().repo(), back.run().id(), DISPATCH_DELAY);
+        return new Effect.Batch(List.of(jobs, loadRunsLater(), artifacts));
     }
 
     /** GitHub refused the re-run: the confirmation stays, with GitHub's reason, until Esc goes back to the run. */
@@ -10555,22 +10565,39 @@ public final class AppModel {
 
     /** The jobs of a run: the first read puts the cursor on the first failed job, a reread keeps it. */
     public void onJobs(long requestId, List<RunJob> jobs) {
-        updateRepoPopup(
-                requestId,
-                RepoPopup.Run.class,
-                run -> run.jobs().isPresent() ? run.withJobsKept(jobs) : run.withJobs(jobs));
+        updateRun(requestId, run -> run.jobs().isPresent() ? run.withJobsKept(jobs) : run.withJobs(jobs));
     }
 
     /** A run read again with its jobs: the popup and the tab under it show it as it is now. */
     public void onRun(long requestId, WorkflowRun run) {
-        updateRepoPopup(requestId, RepoPopup.Run.class, popup -> {
+        updateRun(requestId, popup -> {
             setActions(state.open().work().actions().withRun(run));
             return popup.withRun(run);
         });
     }
 
     public void onJobsFailure(long requestId, String message) {
-        updateRepoPopup(requestId, RepoPopup.Run.class, run -> run.withFailure(message));
+        updateRun(requestId, run -> run.withFailure(message));
+    }
+
+    public void onArtifacts(long requestId, List<RunArtifact> artifacts) {
+        updateRun(requestId, run -> run.withArtifacts(run.artifacts().with(artifacts)));
+    }
+
+    public void onArtifactsFailure(long requestId, String message) {
+        updateRun(requestId, run -> run.withArtifacts(run.artifacts().failed(message)));
+    }
+
+    /** The run popup, also while the re-run of one of its jobs waits over it: Esc shows what was read meanwhile. */
+    private void updateRun(long requestId, UnaryOperator<RepoPopup.Run> change) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.RerunJob rerun
+                && rerun.back().requestId() == requestId) {
+            RepoPopup.Run back = change.apply(rerun.back());
+            setRepoPopup(Optional.of(rerun.withBack(back)));
+            return;
+        }
+        updateRepoPopup(requestId, RepoPopup.Run.class, change);
     }
 
     /** The log of a job, for the run or the checks popup that asked for it, from its first error. */

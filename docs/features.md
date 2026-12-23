@@ -828,9 +828,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   selected run in full underneath (event, actor, length, attempt). `w` lists every workflow of the repository (a
   disabled one says why) to show the runs of one only; Esc shows every workflow again. Enter opens a run.
 - **A run:** its outcome, length, attempt, event, actor, branch, commit and workflow file, then all its jobs, however
-  many a matrix makes, the cursor on the first one that failed. Enter on a job opens the jobs and their steps, `o` the
-  run on GitHub, and `r` reads the run and its jobs again. The summary a job writes (`$GITHUB_STEP_SUMMARY`) is not
-  shown: GitHub's API does not return it, so `o` is the way to read it.
+  many a matrix makes, the cursor on the first one that failed, and its artifacts. Enter on a job opens the jobs and
+  their steps, `o` the run on GitHub, and `r` reads the run, its jobs and its artifacts again. The summary a job writes
+  (`$GITHUB_STEP_SUMMARY`) is not shown: GitHub's API does not return it, so `o` is the way to read it.
+- **Artifacts:** under the jobs of a run, by name, with the size of each archive and when it expires. `o` on one opens
+  its archive in your browser, which downloads it once you are signed in to GitHub; on an expired one it opens the run.
 - **Jobs and steps:** Esc goes back to the run. `→` shows the steps of the job under the cursor and `←` hides them; the
   jobs that failed or still run show theirs from the start. Each step has its outcome and how long it took, or
   `skipped`. The cursor goes on the steps too: Enter opens the job's log at that step, and `o` shows the step on GitHub.

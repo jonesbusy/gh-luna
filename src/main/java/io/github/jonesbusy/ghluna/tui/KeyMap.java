@@ -257,6 +257,14 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** An artifact of a run: o has the browser download it. */
+    public static final List<Hint> RUN_ARTIFACT_HINTS = List.of(
+            new Hint("↑↓", "move"),
+            new Hint("o", "browser"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     /** The jobs and steps of a run: the arrows show or hide the steps of a job. */
     public static final List<Hint> RUN_STEP_HINTS = List.of(
             new Hint("↑↓", "move"),
