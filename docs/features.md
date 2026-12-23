@@ -295,12 +295,14 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   refuse (anything but lowercase letters, digits and hyphens, up to 50) is not offered. GitHub lets only the
   repository's admins change its topics: a refusal is shown as it words it. `Esc` clears the filter, then closes.
 - **Files on GitHub:** the overview of a repository that is not cloned shows the files of the default branch, or of
-  the branch picked with `b`, as a tree read from GitHub: the arrows move and open folders as in a clone. The tile
-  names the branch and says when GitHub cut a very large tree short. From 100 columns the README sits beside the
+  the branch picked with `b`, as a tree read from GitHub: the arrows move and open folders as in a clone. The root and the
+  README show first, and the folders fill in behind them: the tile says *reading more* until then, and so does `/`. The
+  tile names the branch. GitHub cuts a very large tree short: gh-luna then reads it folder by folder, with at most
+  100 calls so as not to spend your rate limit, and the tile says so when files are still missing after that. From 100 columns the README sits beside the
   files, as in a clone (see the README under [Local clones](#local-clones)). Enter on a file shows it, read-only, with syntax colours;
   on a Markdown file, laid out (see Markdown under [Local clones](#local-clones)). Files over 1 MB, binary files and files that are not UTF-8 are not shown, as
   in a clone. The tree, the files and the README are read at one commit, so a file opened later matches the tree. `o`
-  in the viewer opens the file on GitHub; `r` reads the branch again. `/` finds a file of the branch by name and `-`
+  in the viewer opens the file on GitHub; `r` reads the branch again, its files only if it has moved. `/` finds a file of the branch by name and `-`
   closes every folder, as in a clone (see the file navigator under [Local clones](#local-clones)); the text search
   needs a clone.
 - **Blame:** `b` in the file viewer, of a clone or of a branch on GitHub, shows who last changed each line: the

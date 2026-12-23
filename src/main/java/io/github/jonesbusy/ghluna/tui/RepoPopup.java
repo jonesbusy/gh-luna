@@ -3898,19 +3898,30 @@ public sealed interface RepoPopup {
      *
      * @param paths every file of the tree
      * @param found the paths that match the filter, best first
+     * @param reading whether more files of the branch are being read from GitHub
      */
-    record FindFile(List<String> paths, String filter, FileFinder.Found found, int cursor) implements RepoPopup {
+    record FindFile(List<String> paths, String filter, FileFinder.Found found, int cursor, boolean reading)
+            implements RepoPopup {
 
         public FindFile {
             paths = List.copyOf(paths);
         }
 
-        static FindFile of(List<String> paths) {
-            return new FindFile(paths, "", FileFinder.find(paths, ""), 0);
+        static FindFile of(List<String> paths, boolean reading) {
+            return new FindFile(paths, "", FileFinder.find(paths, ""), 0, reading);
+        }
+
+        /** The tree grew while the name was typed: the cursor stays on its file while it is found. */
+        FindFile withPaths(List<String> value, boolean more) {
+            FileFinder.Found next = FileFinder.find(value, filter);
+            Optional<String> shown = selected().map(FileFinder.Match::path);
+            int at =
+                    next.matches().stream().map(FileFinder.Match::path).toList().indexOf(shown.orElse(""));
+            return new FindFile(value, filter, next, Math.max(0, at), more);
         }
 
         FindFile withFilter(String value) {
-            return new FindFile(paths, value, FileFinder.find(paths, value), 0);
+            return new FindFile(paths, value, FileFinder.find(paths, value), 0, reading);
         }
 
         public int clampedCursor() {
@@ -3919,7 +3930,7 @@ public sealed interface RepoPopup {
 
         FindFile moved(int delta) {
             int last = Math.max(0, found.matches().size() - 1);
-            return new FindFile(paths, filter, found, Math.min(Math.max(clampedCursor() + delta, 0), last));
+            return new FindFile(paths, filter, found, Math.min(Math.max(clampedCursor() + delta, 0), last), reading);
         }
 
         public Optional<FileFinder.Match> selected() {

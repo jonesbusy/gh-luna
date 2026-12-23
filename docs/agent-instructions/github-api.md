@@ -3,8 +3,8 @@
 ## Read-only by design
 
 - Every call goes through `GitHubHttp` (`java.net.http.HttpClient`, REST and GraphQL): one HTTP client, one place for
-  the headers, a timeout on each call (`GitHubHttp.TIMEOUT`), a 401 as `RejectedTokenException`, GitHub's own
-  `message` in the error, and a redirect back to the API (a renamed repository) followed once. There is no GitHub
+  the headers, a timeout on each call (`GitHubHttp.TIMEOUT`), gzip (Java's client neither asks for it nor unpacks
+  it), a 401 as `RejectedTokenException`, GitHub's own `message` in the error, and a redirect back to the API (a renamed repository) followed once. There is no GitHub
   client library: do not add one. Local clones go through the `git` command (`Git`, `Processes`), never a Java git
   library. Reviews, which GitHub
   lists oldest first, are read whole, pages side by side (`GitHubHttp.newest`, up to `PullClient.REVIEW_PAGES`, the
@@ -248,10 +248,13 @@
   A repository's list is reported again as each query answers, the first rows first, so they never wait for the last
   pages.
 - The files of a repository that is not cloned are in `ContentClient`, read-only: the branch's last commit (`GET
-  .../commits?per_page=1&sha={branch}`, a query because a branch name may hold a `/`), its tree (`GET
-  .../git/trees/{tree sha}?recursive=1`, blobs only, `truncated` past GitHub's limit), then the README (`GET
-  .../readme?ref={sha}`, a 404 when there is none) and one file (`GET .../contents/{path}?ref={sha}`), both at that
-  commit. A file is refused past `CloneFiles.MAX_BYTES`, as binary or as not UTF-8 by `CloneFiles.text`, the check a
+  .../commits?per_page=1&sha={branch}`, a query because a branch name may hold a `/`), then side by side
+  its root (`GET .../git/trees/{tree sha}`, shown first), its whole tree (the same with `?recursive=1`, blobs only) and
+  the README (`GET .../readme?ref={sha}`, a 404 when there is none). A tree GitHub answers `truncated` is completed
+  folder by folder, `ContentClient.FOLDER_CALLS` calls at most: do not raise it lightly, nor guess the missing folders
+  from the order of the entries, which GitHub does not document. A reload whose last commit is the one on screen does
+  not read the tree again. A file is `GET .../contents/{path}?ref={sha}`, at that
+  same commit, and is refused past `CloneFiles.MAX_BYTES`, as binary or as not UTF-8 by `CloneFiles.text`, the check a
   clone's file goes through. The blame of a file is GraphQL `blame(path:)` on the commit (`ContentClient.blame`): REST
   has none. In a clone it is `git blame --porcelain` (`Git.blame`, parsed by `GitBlame`), and a commit's diff `git
   show` (`Git.show`, a full sha only).

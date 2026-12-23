@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.github.ContentClient.Extent;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -20,6 +21,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +36,10 @@ class ContentClientTest {
     private static final String SHA = "0123456789abcdef0123456789abcdef01234567";
     private static final String TREE_SHA = "fedcba9876543210fedcba9876543210fedcba98";
     private static final String HEAD = "GET /repos/octocat/gh-luna/commits?per_page=1";
-    private static final String TREE = "GET /repos/octocat/gh-luna/git/trees/" + TREE_SHA + "?recursive=1";
+    private static final String TREES = "GET /repos/octocat/gh-luna/git/trees/";
+    private static final String ROOT = TREES + TREE_SHA;
+    private static final String TREE = ROOT + "?recursive=1";
+    private static final String README = "GET /repos/octocat/gh-luna/readme?ref=" + SHA;
 
     private record Reply(int status, String body) {}
 
@@ -57,6 +64,7 @@ class ContentClientTest {
                 out.write(bytes);
             }
         });
+        server.setExecutor(Executors.newCachedThreadPool());
         server.start();
     }
 
@@ -82,43 +90,194 @@ class ContentClientTest {
                 + Base64.getMimeEncoder().encodeToString(bytes).replace("\r\n", "\\n") + "\"}";
     }
 
-    @Test
-    void theTreeOfTheDefaultBranchListsItsFilesAtItsLastCommit() throws IOException {
-        replies.put(HEAD, new Reply(200, head()));
-        replies.put(TREE, new Reply(200, """
-                        {"sha":"%s","truncated":false,"tree":[
-                         {"path":"src","type":"tree"},
-                         {"path":"src/App.java","type":"blob","size":120},
-                         {"path":"README.md","type":"blob","size":40},
-                         {"path":"vendor/lib","type":"commit"}]}
-                        """.formatted(TREE_SHA)));
+    /** What a read gave, in order. */
+    private static final class Given implements ContentClient.Answers {
+        private final List<ContentClient.Tree> trees = Collections.synchronizedList(new ArrayList<>());
+        private final List<String> failures = Collections.synchronizedList(new ArrayList<>());
+        private final List<Optional<ContentClient.Readme>> readmes = Collections.synchronizedList(new ArrayList<>());
+        private final List<String> order = Collections.synchronizedList(new ArrayList<>());
 
-        ContentClient.Tree tree = client().tree(REPO, Optional.empty());
+        @Override
+        public void tree(ContentClient.Tree tree) {
+            order.add("tree");
+            trees.add(tree);
+        }
 
-        assertEquals(SHA, tree.commit());
-        assertEquals(List.of("src/App.java", "README.md"), tree.paths());
-        assertFalse(tree.truncated());
+        @Override
+        public void treeFailure(Exception failure) {
+            order.add("tree failure");
+            failures.add(failure.getMessage());
+        }
+
+        @Override
+        public void readme(Optional<ContentClient.Readme> readme) {
+            order.add("readme");
+            readmes.add(readme);
+        }
+
+        @Override
+        public void readmeFailure(Exception failure) {
+            order.add("readme failure");
+            failures.add(failure.getMessage());
+        }
+
+        private List<Extent> extents() {
+            return trees.stream().map(ContentClient.Tree::extent).toList();
+        }
+    }
+
+    private Given read(Optional<String> ref, Optional<String> known, boolean blank) {
+        Given given = new Given();
+        client().read(REPO, ref, known, blank, given);
+        return given;
+    }
+
+    private Given first() {
+        return read(Optional.empty(), Optional.empty(), true);
+    }
+
+    private static String entry(String path, String type) {
+        return "{\"path\":\"" + path + "\",\"type\":\"" + type + "\",\"sha\":\"sha-" + path + "\"}";
+    }
+
+    private static Reply tree(boolean truncated, String... entries) {
+        return new Reply(200, "{\"truncated\":" + truncated + ",\"tree\":[" + String.join(",", entries) + "]}");
+    }
+
+    private void folder(String path, boolean recursive, Reply reply) {
+        replies.put(TREES + "sha-" + path + (recursive ? "?recursive=1" : ""), reply);
     }
 
     @Test
-    void aBranchWithASlashIsAskedAsAQueryAndATruncatedTreeSaysSo() throws IOException {
+    void theRootComesFirstThenEveryFileOfTheLastCommit() {
+        replies.put(HEAD, new Reply(200, head()));
+        replies.put(ROOT, tree(false, entry("src", "tree"), entry("README.md", "blob"), entry("lib", "commit")));
+        replies.put(
+                TREE,
+                tree(
+                        false,
+                        entry("src", "tree"),
+                        entry("src/App.java", "blob"),
+                        entry("README.md", "blob"),
+                        entry("lib", "commit")));
+        replies.put(README, new Reply(200, file("# gh-luna\n")));
+
+        Given given = first();
+
+        assertEquals(
+                List.of(
+                        new ContentClient.Tree(SHA, List.of("README.md"), List.of("src"), Extent.READING),
+                        new ContentClient.Tree(SHA, List.of("src/App.java", "README.md"), List.of(), Extent.WHOLE)),
+                given.trees);
+        assertEquals(List.of(Optional.of(new ContentClient.Readme("README.md", "# gh-luna\n"))), given.readmes);
+        assertEquals("tree", given.order.getFirst(), "the root names the commit the README opens at");
+        assertEquals(4, requests.size());
+    }
+
+    @Test
+    void aBranchWithASlashIsAskedAsAQuery() {
         replies.put(HEAD + "&sha=feat%2Fpicker", new Reply(200, head()));
-        replies.put(TREE, new Reply(200, "{\"truncated\":true,\"tree\":[{\"path\":\"a\",\"type\":\"blob\"}]}"));
+        replies.put(TREE, tree(false, entry("a", "blob")));
 
-        ContentClient.Tree tree = client().tree(REPO, Optional.of("feat/picker"));
+        Given given = read(Optional.of("feat/picker"), Optional.empty(), false);
 
-        assertTrue(tree.truncated());
-        assertEquals(List.of("a"), tree.paths());
+        assertEquals(List.of("a"), given.trees.getFirst().paths());
+    }
+
+    @Test
+    void aTreeCutShortIsCompletedFromItsFoldersAndTheirsWhenTheyAreCutToo() {
+        replies.put(HEAD, new Reply(200, head()));
+        replies.put(ROOT, tree(false, entry("big", "tree"), entry("small", "tree"), entry("pom.xml", "blob")));
+        replies.put(TREE, tree(true, entry("big/a", "blob")));
+        folder("small", true, tree(false, entry("s", "blob")));
+        folder("big", true, tree(true, entry("a", "blob")));
+        folder("big", false, tree(false, entry("a", "blob"), entry("deep", "tree")));
+        folder("deep", true, tree(false, entry("d", "blob")));
+
+        Given given = first();
+
+        assertEquals(List.of(Extent.READING, Extent.READING, Extent.WHOLE), given.extents());
+        assertEquals(List.of("big", "small"), given.trees.get(1).folders(), "the folders not read yet stay listed");
+        assertEquals(
+                Set.of("pom.xml", "small/s", "big/a", "big/deep/d"),
+                Set.copyOf(given.trees.getLast().paths()));
+        assertEquals(4, given.trees.getLast().paths().size(), "no file is listed twice");
+    }
+
+    @Test
+    void aTreeWithTooManyFoldersStaysCutShortRatherThanSpendTheRateLimit() {
+        String[] folders = IntStream.range(0, 5000)
+                .mapToObj(index -> entry("f" + index, "tree"))
+                .toArray(String[]::new);
+        replies.put(HEAD, new Reply(200, head()));
+        replies.put(ROOT, tree(false, folders));
+        replies.put(TREE, tree(true, entry("f0/a", "blob")));
+
+        Given given = first();
+
+        assertEquals(Extent.CUT, given.trees.getLast().extent());
+        assertEquals(List.of("f0/a"), given.trees.getLast().paths());
+        assertTrue(requests.size() <= 5, "no folder is read: " + requests.size());
+    }
+
+    @Test
+    void aFolderThatCannotBeReadLeavesWhatWasReadAsUnfinished() {
+        replies.put(HEAD, new Reply(200, head()));
+        replies.put(ROOT, tree(false, entry("src", "tree"), entry("pom.xml", "blob")));
+        replies.put(TREE, tree(true, entry("pom.xml", "blob")));
+        folder("src", true, new Reply(403, "{\"message\":\"API rate limit exceeded\"}"));
+
+        Given given = first();
+
+        assertEquals(Extent.UNFINISHED, given.trees.getLast().extent());
+        assertEquals(List.of("pom.xml"), given.trees.getLast().paths());
+        assertEquals(List.of("src"), given.trees.getLast().folders());
+    }
+
+    @Test
+    void theReadmeAndTheRootStayWhenTheWholeTreeCannotBeRead() {
+        replies.put(HEAD, new Reply(200, head()));
+        replies.put(ROOT, tree(false, entry("pom.xml", "blob")));
+        replies.put(TREE, new Reply(502, ""));
+        replies.put(README, new Reply(200, file("# gh-luna\n")));
+
+        Given given = first();
+
+        assertEquals(List.of(Extent.READING, Extent.UNFINISHED), given.extents());
+        assertEquals(List.of(), given.failures);
+        assertTrue(given.readmes.getFirst().isPresent());
+    }
+
+    @Test
+    void aReloadGivesOnlyTheLastTreeSoTheOneOnScreenNeverShrinks() {
+        replies.put(HEAD, new Reply(200, head()));
+        replies.put(ROOT, tree(false, entry("src", "tree")));
+        replies.put(TREE, tree(true, entry("src/a", "blob")));
+        folder("src", true, tree(false, entry("a", "blob"), entry("b", "blob")));
+
+        Given given = read(Optional.empty(), Optional.of("another commit"), false);
+
+        assertEquals(List.of(Extent.WHOLE), given.extents());
+        assertEquals(List.of("tree", "readme"), given.order);
+    }
+
+    @Test
+    void aBranchThatHasNotMovedIsNotListedAgain() {
+        replies.put(HEAD, new Reply(200, head()));
+
+        Given given = read(Optional.empty(), Optional.of(SHA), false);
+
+        assertEquals(List.of("readme"), given.order);
+        assertEquals(List.of(HEAD, README), requests);
     }
 
     @Test
     void anEmptyRepositoryAndAnUnknownBranchAreSaidInWords() {
         replies.put(HEAD, new Reply(409, "{\"message\":\"Git Repository is empty.\"}"));
-        IOException empty = assertThrows(IOException.class, () -> client().tree(REPO, Optional.empty()));
-        assertEquals("The repository is empty: it has no files yet", empty.getMessage());
 
-        IOException unknown = assertThrows(IOException.class, () -> client().tree(REPO, Optional.of("gone")));
-        assertEquals("No branch or tag named gone", unknown.getMessage());
+        assertEquals(List.of("The repository is empty: it has no files yet"), first().failures);
+        assertEquals(
+                List.of("No branch or tag named gone"), read(Optional.of("gone"), Optional.empty(), true).failures);
     }
 
     @Test
@@ -160,14 +319,6 @@ class ContentClientTest {
     }
 
     @Test
-    void theReadmeComesWithItsPathAndIsEmptyWhenThereIsNone() throws IOException {
-        replies.put("GET /repos/octocat/gh-luna/readme?ref=" + SHA, new Reply(200, file("# gh-luna\n")));
-
-        assertEquals(Optional.of(new ContentClient.Readme("README.md", "# gh-luna\n")), client().readme(REPO, SHA));
-        assertEquals(Optional.empty(), client().readme(REPO, "abc"));
-    }
-
-    @Test
     void theBlameOfAFileAtTheCommitNamesEachRangeWithItsAuthorsLogin() throws IOException {
         replies.put("POST /graphql", new Reply(200, """
                         {"data":{"repository":{"object":{"blame":{"ranges":[
@@ -198,8 +349,9 @@ class ContentClientTest {
     void theTokenNeverAppearsInAFailure() {
         replies.put(HEAD, new Reply(500, "{\"message\":\"boom\"}"));
 
-        IOException failure = assertThrows(IOException.class, () -> client().tree(REPO, Optional.empty()));
+        List<String> failures = first().failures;
 
-        assertFalse(failure.getMessage().contains(TOKEN.value()));
+        assertEquals(1, failures.size());
+        assertFalse(failures.getFirst().contains(TOKEN.value()));
     }
 }

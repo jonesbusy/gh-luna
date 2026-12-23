@@ -45,7 +45,19 @@ public record FileTree(Node root, Set<String> expanded, int cursor, Set<String> 
 
     /** New paths from the clone: the open folders are kept, and the cursor stays on its file while it is listed. */
     public FileTree withPaths(List<String> paths) {
+        return withPaths(paths, List.of());
+    }
+
+    /** As {@link #withPaths(List)}, with {@code folders} listed even when none of their files is known yet. */
+    public FileTree withPaths(List<String> paths, List<String> folders) {
         Builder top = new Builder();
+        for (String folder : folders) {
+            Builder at = top;
+            for (String name : folder.split("/")) {
+                at = at.children.computeIfAbsent(name, key -> new Builder());
+                at.directory = true;
+            }
+        }
         for (String path : paths) {
             Builder at = top;
             String[] names = path.split("/");
