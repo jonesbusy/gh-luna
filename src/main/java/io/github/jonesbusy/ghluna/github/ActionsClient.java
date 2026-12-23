@@ -92,6 +92,11 @@ public class ActionsClient {
         return runs;
     }
 
+    /** Blocking. One run as it is now, also when it is too old to be among the latest ones. */
+    public WorkflowRun run(RepoRef repo, long runId) throws IOException {
+        return run(http.send("GET", "/repos/" + repo.fullName() + "/actions/runs/" + runId, Optional.empty()));
+    }
+
     /**
      * Blocking. What a GitHub Actions badge says, as GitHub draws it: {@code passing} or {@code failing} for the latest
      * completed run of its workflow on its branch (the default branch unless the badge names one), or
@@ -201,7 +206,9 @@ public class ActionsClient {
                 Instant.EPOCH.equals(started) ? instant(node, "created_at") : started,
                 instant(node, "updated_at"),
                 text(node, "html_url"),
-                node.path("head_repository").path("full_name").asText(""));
+                node.path("head_repository").path("full_name").asText(""),
+                text(node, "head_sha"),
+                text(node, "path"));
     }
 
     /**

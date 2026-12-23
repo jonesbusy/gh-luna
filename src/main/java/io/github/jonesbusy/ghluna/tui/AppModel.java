@@ -571,6 +571,9 @@ public final class AppModel {
             }
         }
 
+        /** One workflow run read again, reported through {@link #onRun}. Read-only. */
+        record LoadRun(long requestId, RepoRef repo, long runId) implements Effect {}
+
         /**
          * The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only.
          *
@@ -9904,7 +9907,7 @@ public final class AppModel {
         return new Effect.LoadWorkflows(id, state.open().repo());
     }
 
-    /** Enter on a run: its jobs and their steps, read from GitHub each time. */
+    /** Enter on a run: the run itself, with its jobs read from GitHub each time. */
     private Effect openRun() {
         Optional<WorkflowRun> run = state.open().work().actions().selected();
         if (run.isEmpty()) {
@@ -9964,6 +9967,9 @@ public final class AppModel {
             case OPEN ->
                 run.selected()
                         .map(job -> {
+                            if (!run.stepsShown()) {
+                                return setRepoPopup(Optional.of(run.openSteps()));
+                            }
                             long id = nextId();
                             setRepoPopup(Optional.of(
                                     run.withLog(Optional.of(LogView.loading(id, job.name(), job.url(), run.step())))));
@@ -9974,17 +9980,18 @@ public final class AppModel {
                         })
                         .orElse(Effect.NONE);
             case OPEN_BROWSER -> browse(run.url());
-            case UNFOLD -> setRepoPopup(Optional.of(run.unfold()));
-            case FOLD -> setRepoPopup(Optional.of(run.fold()));
+            case UNFOLD -> run.stepsShown() ? setRepoPopup(Optional.of(run.unfold())) : Effect.NONE;
+            case FOLD -> run.stepsShown() ? setRepoPopup(Optional.of(run.fold())) : Effect.NONE;
             case REPLY -> run.selected().map(job -> proposeRerunJob(run, job)).orElse(Effect.NONE);
             case REFRESH -> {
                 long id = nextId();
                 setRepoPopup(Optional.of(run.requesting(id)));
-                // The run itself comes with the runs: its status shows in the popup's header
-                yield new Effect.Batch(List.of(
-                        new Effect.LoadJobs(id, state.open().repo(), run.run().id()), loadRuns()));
+                RepoRef repo = state.open().repo();
+                long runId = run.run().id();
+                yield new Effect.Batch(
+                        List.of(new Effect.LoadJobs(id, repo, runId), new Effect.LoadRun(id, repo, runId)));
             }
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            case CLOSE_OVERLAY -> setRepoPopup(run.stepsShown() ? Optional.of(run.closeSteps()) : Optional.empty());
             default -> Effect.NONE;
         };
     }
@@ -10552,6 +10559,14 @@ public final class AppModel {
                 requestId,
                 RepoPopup.Run.class,
                 run -> run.jobs().isPresent() ? run.withJobsKept(jobs) : run.withJobs(jobs));
+    }
+
+    /** A run read again with its jobs: the popup and the tab under it show it as it is now. */
+    public void onRun(long requestId, WorkflowRun run) {
+        updateRepoPopup(requestId, RepoPopup.Run.class, popup -> {
+            setActions(state.open().work().actions().withRun(run));
+            return popup.withRun(run);
+        });
     }
 
     public void onJobsFailure(long requestId, String message) {

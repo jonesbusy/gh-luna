@@ -2427,14 +2427,16 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * One workflow run: its jobs, the steps of the unfolded ones, and over them the log of a job once Enter opened it.
+     * One workflow run: its facts and its jobs, over them the jobs with the steps of the unfolded ones once Enter opened
+     * one, and over these the log of a job.
      *
      * @param requestId id of the read of the jobs: an answer with another id is dropped
      * @param jobs empty while GitHub is asked
      * @param cursor the job under the cursor
      * @param step the step of that job under the cursor, by its place in the job; empty on the job itself
      * @param unfolded the names of the jobs whose steps show: a new attempt gives the jobs other ids
-     * @param log the log of a job, over the run until Esc closes it
+     * @param stepsShown whether the jobs and their steps show, rather than the run itself
+     * @param log the log of a job, over the jobs and steps until Esc closes it
      */
     record Run(
             long requestId,
@@ -2444,6 +2446,7 @@ public sealed interface RepoPopup {
             int cursor,
             OptionalInt step,
             Set<String> unfolded,
+            boolean stepsShown,
             Optional<LogView> log)
             implements RepoPopup {
 
@@ -2464,6 +2467,7 @@ public sealed interface RepoPopup {
                     0,
                     OptionalInt.empty(),
                     Set.of(),
+                    false,
                     Optional.empty());
         }
 
@@ -2487,7 +2491,16 @@ public sealed interface RepoPopup {
             if (!value.isEmpty()) {
                 open.add(value.get(first).name());
             }
-            return new Run(requestId, run, Optional.of(value), Optional.empty(), first, OptionalInt.empty(), open, log);
+            return new Run(
+                    requestId,
+                    run,
+                    Optional.of(value),
+                    Optional.empty(),
+                    first,
+                    OptionalInt.empty(),
+                    open,
+                    stepsShown,
+                    log);
         }
 
         /** Jobs read again keep the cursor on its job and its step, and the same jobs unfolded. */
@@ -2504,28 +2517,40 @@ public sealed interface RepoPopup {
             }
             int steps = value.isEmpty() ? 0 : value.get(kept).steps().size();
             OptionalInt keptStep = step.isPresent() && step.getAsInt() < steps ? step : OptionalInt.empty();
-            return new Run(requestId, run, Optional.of(value), Optional.empty(), kept, keptStep, unfolded, log);
+            return new Run(
+                    requestId, run, Optional.of(value), Optional.empty(), kept, keptStep, unfolded, stepsShown, log);
         }
 
         Run withFailure(String message) {
-            return new Run(requestId, run, jobs, Optional.of(message), cursor, step, unfolded, log);
+            return new Run(requestId, run, jobs, Optional.of(message), cursor, step, unfolded, stepsShown, log);
         }
 
         Run requesting(long id) {
-            return new Run(id, run, jobs, Optional.empty(), cursor, step, unfolded, log);
+            return new Run(id, run, jobs, Optional.empty(), cursor, step, unfolded, stepsShown, log);
         }
 
         Run withRun(WorkflowRun value) {
-            return new Run(requestId, value, jobs, failure, cursor, step, unfolded, log);
+            return new Run(requestId, value, jobs, failure, cursor, step, unfolded, stepsShown, log);
         }
 
-        /** The jobs in order, each followed by its steps when it is unfolded. */
+        /** Opens the jobs and their steps, on the job under the cursor with its steps showing. */
+        Run openSteps() {
+            Run open = unfold();
+            return new Run(requestId, run, jobs, failure, cursor, OptionalInt.empty(), open.unfolded(), true, log);
+        }
+
+        /** Goes back to the run, on the job whose steps were read last. */
+        Run closeSteps() {
+            return new Run(requestId, run, jobs, failure, cursor, OptionalInt.empty(), unfolded, false, log);
+        }
+
+        /** The jobs in order, each followed by its steps when they show and it is unfolded. */
         List<Row> rows() {
             List<Row> rows = new ArrayList<>();
             List<RunJob> list = jobs.orElse(List.of());
             for (int job = 0; job < list.size(); job++) {
                 rows.add(new Row(job, OptionalInt.empty()));
-                if (unfolded.contains(list.get(job).name())) {
+                if (stepsShown && unfolded.contains(list.get(job).name())) {
                     for (int index = 0; index < list.get(job).steps().size(); index++) {
                         rows.add(new Row(job, OptionalInt.of(index)));
                     }
@@ -2541,7 +2566,7 @@ public sealed interface RepoPopup {
             }
             int at = Math.max(0, rows.indexOf(new Row(cursor, step)));
             Row next = rows.get(Math.clamp((long) at + delta, 0, rows.size() - 1));
-            return new Run(requestId, run, jobs, failure, next.job(), next.step(), unfolded, log);
+            return new Run(requestId, run, jobs, failure, next.job(), next.step(), unfolded, stepsShown, log);
         }
 
         /** Shows the steps of the job under the cursor. */
@@ -2550,7 +2575,7 @@ public sealed interface RepoPopup {
                     .map(job -> {
                         Set<String> open = new HashSet<>(unfolded);
                         open.add(job.name());
-                        return new Run(requestId, run, jobs, failure, cursor, step, open, log);
+                        return new Run(requestId, run, jobs, failure, cursor, step, open, stepsShown, log);
                     })
                     .orElse(this);
         }
@@ -2561,13 +2586,14 @@ public sealed interface RepoPopup {
                     .map(job -> {
                         Set<String> open = new HashSet<>(unfolded);
                         open.remove(job.name());
-                        return new Run(requestId, run, jobs, failure, cursor, OptionalInt.empty(), open, log);
+                        return new Run(
+                                requestId, run, jobs, failure, cursor, OptionalInt.empty(), open, stepsShown, log);
                     })
                     .orElse(this);
         }
 
         Run withLog(Optional<LogView> value) {
-            return new Run(requestId, run, jobs, failure, cursor, step, unfolded, value);
+            return new Run(requestId, run, jobs, failure, cursor, step, unfolded, stepsShown, value);
         }
 
         /** The job under the cursor, or the job of the step under it. */
@@ -2576,9 +2602,9 @@ public sealed interface RepoPopup {
             return list.isEmpty() ? Optional.empty() : Optional.of(list.get(Math.min(cursor, list.size() - 1)));
         }
 
-        /** Where GitHub shows the job under the cursor, at the step under it, or the run without jobs. */
+        /** Where GitHub shows the run or, among the jobs and steps, the job under the cursor at the step under it. */
         String url() {
-            Optional<RunJob> job = selected();
+            Optional<RunJob> job = stepsShown ? selected() : Optional.empty();
             if (job.isEmpty()) {
                 return run.url();
             }

@@ -45,7 +45,9 @@ class RunApprovalTest {
                 AT,
                 AT,
                 "https://github.com/octocat/gh-luna/actions/runs/" + id,
-                "newcomer/gh-luna");
+                "newcomer/gh-luna",
+                "",
+                "");
     }
 
     static RunApproval approval(Optional<List<String>> workflowFiles) {

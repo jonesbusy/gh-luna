@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+╭ ╭ CI #103 ─────────────────────────────────────────────────────────────────╮─╮
+│ │ ✗ Fix the parser                                                         │ │
+│ │ failure · push · main · 5m ago · took 3m 15s                             │ │
+│ │  ▸ ✓ lint                                                           40s  │ │
+│ │› ▾ ✗ test                                                        2m 30s  │ │
+│ │      ✓ Set up job                                                    2s  │ │
+│ │      ✗ Run ./mvnw verify                                         2m 20s  │ │
+│ │      – Upload reports                                           skipped  │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ enter log · ←→ steps · R re-run · o browser · r refresh · esc back       │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  move  ←→  steps  enter  log  R  re-run  esc  back  q  quit        ✓ 13:00

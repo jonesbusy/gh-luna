@@ -45,7 +45,10 @@ class ActionsTest {
                 state,
                 started,
                 outcome == Check.Outcome.PENDING ? started : started.plusSeconds(195),
-                "https://github.com/octocat/gh-luna/actions/runs/" + id);
+                "https://github.com/octocat/gh-luna/actions/runs/" + id,
+                "octocat/gh-luna",
+                "abc1234def5678",
+                ".github/workflows/" + workflow.toLowerCase(java.util.Locale.ROOT) + ".yml");
     }
 
     static List<WorkflowRun> runs() {
@@ -124,10 +127,18 @@ class ActionsTest {
         return model;
     }
 
-    static AppModel onRun() {
+    /** A run open over the tab, its jobs read. */
+    static AppModel onRunScreen() {
         AppModel model = onActions();
         Effect.LoadJobs load = assertInstanceOf(Effect.LoadJobs.class, model.update(Command.OPEN));
         model.onJobs(load.requestId(), jobs());
+        return model;
+    }
+
+    /** The jobs and steps of a run, on its failed job. */
+    static AppModel onRun() {
+        AppModel model = onRunScreen();
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "the jobs read for the run have their steps");
         return model;
     }
 
@@ -235,6 +246,11 @@ class ActionsTest {
         model.update(Command.CLOSE_OVERLAY);
         run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
         assertTrue(run.log().isEmpty());
+        assertTrue(run.stepsShown());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(runPopup(model).stepsShown(), "the run, before its tab");
+        assertEquals("test", runPopup(model).selected().orElseThrow().name());
 
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(popup(model).isEmpty());
@@ -243,6 +259,62 @@ class ActionsTest {
 
     private static RepoPopup.Run runPopup(AppModel model) {
         return assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+    }
+
+    @Test
+    void aRunShowsItsJobsWithoutTheirStepsAndEnterOpensTheOneUnderTheCursor() {
+        AppModel model = onRunScreen();
+        assertEquals(2, runPopup(model).rows().size(), "the failed job shows no step here");
+        assertTrue(AppView.hintsFor(model.state())
+                .containsAll(List.of(new KeyMap.Hint("enter", "steps"), new KeyMap.Hint("esc", "close"))));
+
+        model.update(Command.FOLD);
+        model.update(Command.MOVE_UP);
+        model.update(Command.OPEN);
+
+        assertTrue(runPopup(model).stepsShown());
+        assertEquals("lint", runPopup(model).selected().orElseThrow().name());
+        assertEquals(java.util.Set.of("lint", "test"), runPopup(model).unfolded());
+        assertTrue(AppView.hintsFor(model.state())
+                .containsAll(List.of(new KeyMap.Hint("enter", "log"), new KeyMap.Hint("esc", "back"))));
+    }
+
+    @Test
+    void enterOnARunWhoseJobsAreNotReadDoesNothing() {
+        AppModel model = onActions();
+        model.update(Command.OPEN);
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+
+        assertFalse(runPopup(model).stepsShown());
+    }
+
+    @Test
+    void oOnARunOpensTheRunRatherThanAJob() {
+        Effect.OpenUrl open =
+                assertInstanceOf(Effect.OpenUrl.class, onRunScreen().update(Command.OPEN_BROWSER));
+
+        assertEquals("https://github.com/octocat/gh-luna/actions/runs/103", open.url());
+    }
+
+    @Test
+    void aRefreshReadsTheRunAgainForThePopupAndTheTab() {
+        AppModel model = onRunScreen();
+        Effect.Batch refresh = assertInstanceOf(Effect.Batch.class, model.update(Command.REFRESH));
+        Effect.LoadRun load =
+                assertInstanceOf(Effect.LoadRun.class, refresh.effects().get(1));
+        assertEquals(103, load.runId());
+        assertTrue(runPopup(model).jobs().isPresent(), "the jobs stay until the answer");
+        WorkflowRun passed = run(103, "CI", "Fix the parser", Check.Outcome.PASSING, "success", 5);
+
+        model.onRun(load.requestId() - 1, passed);
+        assertEquals("failure", runPopup(model).run().state(), "an older answer is dropped");
+        model.onRun(load.requestId(), passed);
+
+        assertEquals("success", runPopup(model).run().state());
+        assertEquals(
+                "success",
+                model.state().open().work().actions().selected().orElseThrow().state());
     }
 
     @Test
@@ -322,6 +394,7 @@ class ActionsTest {
                 done.url(),
                 done.steps());
         model.onJobs(load.requestId(), List.of(running));
+        model.update(Command.OPEN);
 
         Effect.LoadJobLog log = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
 
@@ -572,7 +645,12 @@ class ActionsTest {
 
     @Test
     void actionsRun80x24() throws IOException {
-        ScreensGoldenTest.assertGolden("actions-run-80x24.txt", onRun(), 80, 24);
+        ScreensGoldenTest.assertGolden("actions-run-80x24.txt", onRunScreen(), 80, 24);
+    }
+
+    @Test
+    void actionsRunSteps80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("actions-run-steps-80x24.txt", onRun(), 80, 24);
     }
 
     @Test

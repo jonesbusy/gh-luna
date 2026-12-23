@@ -152,24 +152,24 @@
 - The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`, and `RepoWork.onItemList()` is false on
   it: it has no marks. It keeps its own filter (`RepoWork.filter()` reaches it, with `ActionsTab.QUALIFIERS`) and its
   own order (`RunSort`). Its read-only popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a run),
-  which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). `Run.rows()` lists its jobs and the steps
-  of the `unfolded` ones; `cursor` is the job and `step` the step in it. A log is laid out by `LogText`, as
-  `DiffText` lays out a diff, and opens at its first error, or in the step it was opened on. `LogSteps` finds where each
-  step starts in it from the steps' times and the runner's own lines, since the log does not name them. A diff's `Layout.anchors` gives the line of a patch each
-  row shows (`DiffText.Anchor`: side, number, GitHub's `position`, hunk); `PullPopup.Diff.cursor` and `mark` choose
-  rows, and `Layout.lines` turns them into the lines a GitHub comment or link takes, or none when a range leaves its
-  hunk. A commit's diff read from GitHub outside a pull request carries `PullPopup.CommitComments` (read by
-  `Effect.LoadCommitComments` beside the files, matched by their own request id); `DiffText` puts each line comment
-  under its line. `c` there opens `RepoPopup.CommitCompose`, which keeps the popup it came from in `back` and returns
-  to it, cursor and all, after Esc or the post. `Layout.notes` names the comment each comment row shows; Delete on
-  the user's own (`CommitComments.mine`, by the login read when the diff opened) sets `CommitComments.deletion`, which
-  takes the keys of the diff until Enter or Esc. `RepoPopup.Dispatch` (`t`) is the run-workflow form: it
-  follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
-  `RepoPopup.RerunJob` (`R` on a finished job in `RepoPopup.Run`) keeps the run popup in `back`: it is proposed until
-  Enter, and Esc or GitHub's acceptance goes back to the run. `RepoPopup.ApproveRun` (`a` on a run that
-  `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is
-  proposed until Enter. Both approvals word their confirmation with `RunApprovalText`, red when the pull request changes
-  `.github/`.
+  which shows the run and its jobs, then the jobs with their steps once Enter opens one (`Run.stepsShown`), then the log
+  of a job (`Run.log`); Esc closes them one at a time (`RepoPopup.readOnly()`). `Run.rows()` lists its jobs and, with
+  `stepsShown`, the steps of the `unfolded` ones; `cursor` is the job and `step` the step in it. A log is laid out by
+  `LogText`, as `DiffText` lays out a diff, and opens at its first error, or in the step it was opened on. `LogSteps`
+  finds where each step starts in it from the steps' times and the runner's own lines, since the log does not name them.
+  A diff's `Layout.anchors` gives the line of a patch each row shows (`DiffText.Anchor`: side, number, GitHub's
+  `position`, hunk); `PullPopup.Diff.cursor` and `mark` choose rows, and `Layout.lines` turns them into the lines a
+  GitHub comment or link takes, or none when a range leaves its hunk. A commit's diff read from GitHub outside a pull
+  request carries `PullPopup.CommitComments` (read by `Effect.LoadCommitComments` beside the files, matched by their own
+  request id); `DiffText` puts each line comment under its line. `c` there opens `RepoPopup.CommitCompose`, which keeps
+  the popup it came from in `back` and returns to it, cursor and all, after Esc or the post. `Layout.notes` names the
+  comment each comment row shows; Delete on the user's own (`CommitComments.mine`, by the login read when the diff
+  opened) sets `CommitComments.deletion`, which takes the keys of the diff until Enter or Esc. `RepoPopup.Dispatch`
+  (`t`) is the run-workflow form: it follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the
+  confirmation sends). `RepoPopup.RerunJob` (`R` on a finished job in `RepoPopup.Run`) keeps the run popup in `back`: it
+  is proposed until Enter, and Esc or GitHub's acceptance goes back to the run. `RepoPopup.ApproveRun` (`a` on a run
+  that `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is proposed until Enter. Both approvals
+  word their confirmation with `RunApprovalText`, red when the pull request changes `.github/`.
 - `W` (`Command.WATCH`; `w` stays `RESET`) on a pull request or an issue proposes `PullPlan.subscriptionToggle` of
   `DetailScreen.subscription`, and `KeyMap.withSubscription` puts it in the status bar. On any other repository tab it
   opens `RepoPopup.Watch` (`Effect.LoadWatch`): `Watch.CHOICES` in GitHub's order, Enter on another state sets
