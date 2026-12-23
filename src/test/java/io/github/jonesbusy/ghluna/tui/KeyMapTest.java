@@ -729,8 +729,8 @@ class KeyMapTest {
 
     @Test
     void aThreadOpenedFromTheInboxGoesBackThere() {
-        List<KeyMap.Hint> hints =
-                KeyMap.backToInbox(List.of(new KeyMap.Hint("esc", "back to dashboard"), new KeyMap.Hint("q", "quit")));
+        List<KeyMap.Hint> hints = KeyMap.backTo(
+                "inbox", List.of(new KeyMap.Hint("esc", "back to dashboard"), new KeyMap.Hint("q", "quit")));
         assertEquals(List.of(new KeyMap.Hint("esc", "back to inbox"), new KeyMap.Hint("q", "quit")), hints);
     }
 

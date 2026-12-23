@@ -5,7 +5,7 @@
 │   ● #5  │← →         Fold or unfold a group or folder              │s     3h │
 ╰─────────│tab         Next tab; shift+tab goes back                 │─────────╯
 ╭ Review r│1 to 5      Overview, pulls, issues, actions, releases    │─────────╮
-│ None    │d N p       Dashboard, inbox, or the repository list      │         │
+│ None    │d N F p     Dashboard, inbox, feed, repository list       │         │
 ╰─────────│esc         Close, or leave a repository (back home)      │─────────╯
 ╭ Assigned│? q         Help; quit after a question (ctrl+c: at once) │─────────╮
 │   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │

@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Repositories                           v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
 ╭ Doctor ──────────────────────────────────────────────────────────────────────╮
 │Account                                                                       │
 │Token          from gh auth token · OAuth token · ***                         │

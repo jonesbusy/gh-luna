@@ -23,6 +23,7 @@ import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.github.Family;
+import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -630,6 +631,12 @@ public final class AppModel {
          */
         record LoadInbox(long requestId, boolean unreadOnly) implements Effect {}
 
+        /**
+         * The activity feed, reported through {@link #onFeed}, {@link #onFeedFailure} or {@link #onFeedSignIn}, then the
+         * titles its events lack through {@link #onFeedTitles}. Read-only.
+         */
+        record LoadFeed(long requestId) implements Effect {}
+
         /** Runs a confirmed change on inbox threads, one by one, reported through {@link #onInboxDone}. */
         record RunInbox(long requestId, InboxOperation operation, List<Notification> threads) implements Effect {
 
@@ -902,6 +909,7 @@ public final class AppModel {
                     picker,
                     dashboard,
                     Inbox.initial(),
+                    Feed.initial(),
                     KeyHelp.CLOSED);
         } else if (startup.enclosing().isPresent() && !startup.forcePicker()) {
             LocalClone clone = startup.enclosing().get();
@@ -912,9 +920,10 @@ public final class AppModel {
                     picker,
                     dashboard,
                     Inbox.initial(),
+                    Feed.initial(),
                     KeyHelp.CLOSED);
         } else {
-            state = new AppState(home, home, null, picker, dashboard, Inbox.initial(), KeyHelp.CLOSED);
+            state = new AppState(home, home, null, picker, dashboard, Inbox.initial(), Feed.initial(), KeyHelp.CLOSED);
         }
     }
 
@@ -936,7 +945,7 @@ public final class AppModel {
         return switch (state.screen()) {
             case REPOSITORY -> new Effect.Batch(List.of(picker, reloadRepo()));
             case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard(false), loadInbox()));
-            case INBOX, PICKER -> picker;
+            case INBOX, FEED, PICKER -> picker;
         };
     }
 
@@ -1002,6 +1011,7 @@ public final class AppModel {
                     setInbox(inbox.withTriage(inbox.triage().withNote(Optional.empty())));
                 }
             }
+            case FEED -> setFeed(state.feed().withNote(Optional.empty()));
             case REPOSITORY -> {
                 // The note shows above the pull requests and the issues, not on an open item
                 OpenRepo open = state.open();
@@ -1285,6 +1295,13 @@ public final class AppModel {
                 setInbox(inbox.withCursor(pick.index()));
                 yield open();
             }
+            case FEED -> {
+                if (pick.index() >= state.feed().rows().size()) {
+                    yield Effect.NONE;
+                }
+                setFeed(state.feed().withCursor(pick.index()));
+                yield open();
+            }
             case PICKER -> {
                 PickerState picker = state.picker();
                 if (picker.context().open() || pick.index() >= picker.rows().size()) {
@@ -1457,6 +1474,9 @@ public final class AppModel {
         if (state.screen() == Screen.INBOX) {
             return inboxCommand(command, pageRows);
         }
+        if (state.screen() == Screen.FEED) {
+            return feedCommand(command, pageRows);
+        }
         if (readmeFocused()) {
             Optional<Effect> handled = readmeCommand(command);
             if (handled.isPresent()) {
@@ -1468,6 +1488,7 @@ public final class AppModel {
             case REFRESH -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
             case SHOW_INBOX -> showInbox();
+            case SHOW_FEED -> showFeed();
             case TAB_OVERVIEW -> selectTab(Section.OVERVIEW);
             case TAB_PULLS -> selectTab(Section.PULLS);
             case TAB_ISSUES -> selectTab(Section.ISSUES);
@@ -1594,7 +1615,8 @@ public final class AppModel {
             // command() answers V and O before any screen sees them
             case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR -> Effect.NONE;
             case UPSTREAM -> upstream();
-            case FORKS -> forks();
+            // On a repository or the list, F shows its forks; the dashboard has none
+            case FORKS -> state.screen() == Screen.DASHBOARD ? showFeed() : forks();
             case START_FILTER -> onFiles() && !state.helpVisible() ? openFinder() : startFilter();
             case COLLAPSE_ALL -> {
                 if (onFiles()) {
@@ -4704,7 +4726,7 @@ public final class AppModel {
                     }
                 };
             }
-            case DASHBOARD, INBOX -> {
+            case DASHBOARD, INBOX, FEED -> {
                 return Effect.NONE;
             }
         }
@@ -4732,7 +4754,7 @@ public final class AppModel {
                         ? Optional.empty()
                         : Optional.of(open.repo());
             }
-            case DASHBOARD, INBOX -> Optional.empty();
+            case DASHBOARD, INBOX, FEED -> Optional.empty();
         };
         if (repo.isEmpty()) {
             return Effect.NONE;
@@ -4816,6 +4838,7 @@ public final class AppModel {
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
                 state.inbox(),
+                state.feed(),
                 KeyHelp.CLOSED);
         return reloadRepo();
     }
@@ -4844,6 +4867,7 @@ public final class AppModel {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
                 }
             }
+            case FEED -> {}
             case REPOSITORY -> {
                 // Enter ends the typing and would also confirm what waits behind it
                 if (!proposalWaits()) {
@@ -5062,7 +5086,7 @@ public final class AppModel {
      */
     private Optional<ListFilter> focusedFilter() {
         return switch (state.screen()) {
-            case PICKER -> Optional.empty();
+            case FEED, PICKER -> Optional.empty();
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
             case INBOX -> Optional.of(state.inbox().filter());
@@ -5075,7 +5099,7 @@ public final class AppModel {
 
     private void setFocusedFilter(ListFilter filter) {
         switch (state.screen()) {
-            case PICKER -> {}
+            case FEED, PICKER -> {}
             case DASHBOARD ->
                 setDashboard(state.dashboard().withFilter(state.dashboard().focus(), filter));
             case INBOX -> setInbox(state.inbox().withFilter(filter));
@@ -5369,6 +5393,10 @@ public final class AppModel {
                 setInbox(state.inbox().moved(delta));
                 yield Effect.NONE;
             }
+            case FEED -> {
+                setFeed(state.feed().moved(delta));
+                yield Effect.NONE;
+            }
             case REPOSITORY -> {
                 RepoWork work = state.open().work();
                 if (work.detailOpen()) {
@@ -5414,6 +5442,7 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.inbox(),
+                state.feed(),
                 state.help());
         return state.dashboard().loaded() ? Effect.NONE : loadDashboard(false);
     }
@@ -5427,13 +5456,14 @@ public final class AppModel {
                     state.picker(),
                     state.dashboard(),
                     state.inbox(),
+                    state.feed(),
                     KeyHelp.CLOSED);
         }
         return Effect.NONE;
     }
 
     /**
-     * Tab and Shift+Tab move along the tab strip in the header: the three start pages, or the tabs of the open
+     * Tab and Shift+Tab move along the tab strip in the header: the four start pages, or the tabs of the open
      * repository. On a pull request, they first leave it for those tabs, as Esc does without going home. Nothing moves
      * while a dialog or the help is open, so a stray Tab never hides what is asked.
      */
@@ -5463,8 +5493,9 @@ public final class AppModel {
                 yield selectTab(forward ? section.next() : section.previous());
             }
             case DASHBOARD -> forward ? showInbox() : showPicker();
-            case INBOX -> forward ? showPicker() : showDashboard();
-            case PICKER -> state.picker().context().open() ? Effect.NONE : forward ? showDashboard() : showInbox();
+            case INBOX -> forward ? showFeed() : showDashboard();
+            case FEED -> forward ? showPicker() : showInbox();
+            case PICKER -> state.picker().context().open() ? Effect.NONE : forward ? showDashboard() : showFeed();
         };
     }
 
@@ -5495,6 +5526,7 @@ public final class AppModel {
             case REPOSITORY -> openFromRepository();
             case DASHBOARD -> openFromDashboard();
             case INBOX -> openFromInbox();
+            case FEED -> openFromFeed();
             case PICKER -> openFromPicker();
         };
     }
@@ -5718,6 +5750,7 @@ public final class AppModel {
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
                 state.inbox(),
+                state.feed(),
                 KeyHelp.CLOSED);
         return reloadRepo();
     }
@@ -5742,7 +5775,7 @@ public final class AppModel {
     }
 
     /**
-     * Opens a pull request or an issue on its own screen, from the dashboard or the inbox, where Esc comes back. Its
+     * Opens a pull request or an issue on its own screen, from the dashboard, the inbox or the feed, where Esc comes back. Its
      * repository replaces the open one.
      */
     private Effect openDetail(RepoRef repo, int number, boolean pull, Screen from) {
@@ -5752,7 +5785,8 @@ public final class AppModel {
                 : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
         PickerState picker = state.picker();
         OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
-        state = new AppState(Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), KeyHelp.CLOSED);
+        state = new AppState(
+                Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), state.feed(), KeyHelp.CLOSED);
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
@@ -5783,6 +5817,7 @@ public final class AppModel {
         Optional<String> url = switch (state.screen()) {
             case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
             case INBOX -> state.inbox().selected().map(Notification::url);
+            case FEED -> state.feed().selected().map(group -> group.newest().url());
             case REPOSITORY -> openedUrl(state.open());
             case PICKER ->
                 pickedRepository()
@@ -5824,6 +5859,8 @@ public final class AppModel {
         } else if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
             setInbox(inbox.withTriage(inbox.triage().withNote(Optional.of(note))));
+        } else if (state.screen() == Screen.FEED) {
+            setFeed(state.feed().withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY && state.open().work().detailOpen()) {
             updateDetail(detail -> detail.withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY) {
@@ -6654,6 +6691,7 @@ public final class AppModel {
             case PICKER -> load();
             case DASHBOARD -> state.dashboard().progress().busy() ? Effect.NONE : loadDashboard(true);
             case INBOX -> state.inbox().loading() ? Effect.NONE : loadInbox();
+            case FEED -> state.feed().loading() ? Effect.NONE : loadFeed();
             case REPOSITORY -> {
                 if (isBusy(state.open())) {
                     yield Effect.NONE;
@@ -11343,6 +11381,7 @@ public final class AppModel {
                     state.picker(),
                     state.dashboard(),
                     state.inbox(),
+                    state.feed(),
                     KeyHelp.CLOSED);
         }
         return Effect.NONE;
@@ -12200,6 +12239,10 @@ public final class AppModel {
         state = state.withInbox(inbox);
     }
 
+    private void setFeed(Feed feed) {
+        state = state.withFeed(feed);
+    }
+
     /** A key that edits a text of several lines, or null for another key. Enter starts a new line. */
     private static TextEdit edited(TextEdit edit, Command command, int width, int page) {
         return switch (command) {
@@ -12366,7 +12409,14 @@ public final class AppModel {
         }
         if (state.screen() == Screen.REPOSITORY) {
             state = new AppState(
-                    state.home(), state.home(), state.open(), picker, state.dashboard(), state.inbox(), KeyHelp.CLOSED);
+                    state.home(),
+                    state.home(),
+                    state.open(),
+                    picker,
+                    state.dashboard(),
+                    state.inbox(),
+                    state.feed(),
+                    KeyHelp.CLOSED);
             // Started on a repository, the dashboard has not searched yet
             if (state.screen() == Screen.DASHBOARD && !state.dashboard().loaded()) {
                 return loadDashboard(false);
@@ -12403,6 +12453,7 @@ public final class AppModel {
             // R replies on a pull request; here, as elsewhere, it refreshes
             case REFRESH, REPLY -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
+            case SHOW_FEED, FORKS -> showFeed();
             case SHOW_PICKER -> showPicker();
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
@@ -12469,6 +12520,7 @@ public final class AppModel {
                 state.picker(),
                 state.dashboard(),
                 state.inbox(),
+                state.feed(),
                 state.help());
         return state.inbox().asked() ? Effect.NONE : loadInbox();
     }
@@ -12502,7 +12554,7 @@ public final class AppModel {
             return refuseInbox(WAIT);
         }
         if (thread.subject() == Notification.Subject.RELEASE) {
-            return openReleaseThread(thread.repo(), thread.release().getAsLong());
+            return openRelease(thread.repo(), thread.release().getAsLong(), Screen.INBOX);
         }
         return openDetail(
                 thread.repo(),
@@ -12512,17 +12564,17 @@ public final class AppModel {
     }
 
     /**
-     * Opens the releases tab of {@code repo}, with the inbox as its home, and reads its releases. Once they are listed,
+     * Opens the releases tab of {@code repo}, with the inbox or the feed as its home, and reads its releases. Once they are listed,
      * {@link #onReleases} puts the cursor on the release {@code id} names and opens it over the tab: Esc closes it onto
-     * the tab, and Esc again goes back to the inbox. Its repository replaces the open one.
+     * the tab, and Esc again goes back there. Its repository replaces the open one.
      */
-    private Effect openReleaseThread(RepoRef repo, long id) {
+    private Effect openRelease(RepoRef repo, long id, Screen from) {
         RepoWork work = RepoWork.initial().withSection(Section.RELEASES);
         work = work.withReleases(work.releases().targeting(OptionalLong.of(id)));
         PickerState picker = state.picker();
         OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
         state = new AppState(
-                Screen.REPOSITORY, Screen.INBOX, open, picker, state.dashboard(), state.inbox(), KeyHelp.CLOSED);
+                Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), state.feed(), KeyHelp.CLOSED);
         Effect repository = reloadRepo();
         return new Effect.Batch(List.of(repository, loadReleases()));
     }
@@ -12602,6 +12654,137 @@ public final class AppModel {
         setInbox(inbox.applied(result, new Note(result.allOk(), result.summary())));
         boolean listed = result.operation() != InboxOperation.UNSUBSCRIBE;
         return listed && result.anySucceeded() ? loadInbox() : Effect.NONE;
+    }
+
+    // Feed
+
+    /** Every key on the feed: it only moves, opens and reads, so any other key does nothing. */
+    private Effect feedCommand(Command command, int pageRows) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case REFRESH, REPLY -> refresh();
+            case SHOW_DASHBOARD -> showDashboard();
+            case SHOW_INBOX -> showInbox();
+            // P pushes on the overview only, and shows the repository list elsewhere
+            case SHOW_PICKER, PUSH -> showPicker();
+            case NEXT_TAB -> cycleTab(true);
+            case PREVIOUS_TAB -> cycleTab(false);
+            case TOGGLE_HELP -> {
+                state = state.withHelp(KeyHelp.opened());
+                yield Effect.NONE;
+            }
+            case CLOSE_OVERLAY -> {
+                setFeed(state.feed().withNote(Optional.empty()));
+                yield Effect.NONE;
+            }
+            case MOVE_UP -> move(-1);
+            case MOVE_DOWN -> move(1);
+            case PAGE_UP -> move(-pageRows);
+            case PAGE_DOWN -> move(pageRows);
+            case HOME -> move(-FAR);
+            case END -> move(FAR);
+            case OPEN -> open();
+            case OPEN_BROWSER -> openInBrowser();
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The key F on the dashboard and the inbox: the feed becomes the home, and it is read the first time it is shown. */
+    private Effect showFeed() {
+        if (state.screen() == Screen.PICKER && state.picker().context().open()) {
+            return Effect.NONE;
+        }
+        state = new AppState(
+                Screen.FEED,
+                Screen.FEED,
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                state.help());
+        return state.feed().asked() ? Effect.NONE : loadFeed();
+    }
+
+    /** Reads the feed. The events already on screen stay until GitHub's answer replaces them. */
+    private Effect loadFeed() {
+        long id = nextId();
+        setFeed(state.feed().requesting(id));
+        return new Effect.LoadFeed(id);
+    }
+
+    /**
+     * Enter on the feed: opens what the event is about on its own screen, where Esc leads back to the feed. A deleted
+     * branch, and a page gh-luna has no screen for, say so and stay on the feed.
+     */
+    private Effect openFromFeed() {
+        Optional<FeedGroup> selected = state.feed().selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        setFeed(state.feed().withNote(Optional.empty()));
+        if (changeRunsInOpenRepo()) {
+            return feedNote(new Note(false, WAIT));
+        }
+        FeedEvent event = selected.get().newest();
+        return switch (event.subject()) {
+            case FeedEvent.Subject.Item item -> openDetail(event.repo(), item.number(), item.pull(), Screen.FEED);
+            case FeedEvent.Subject.Release release -> openRelease(event.repo(), release.id(), Screen.FEED);
+            case FeedEvent.Subject.Commits commits -> {
+                Effect repository = openOverview(event.repo(), Screen.FEED);
+                yield new Effect.Batch(List.of(repository, openHistory(commits.ref())));
+            }
+            case FeedEvent.Subject.Repository repository -> openOverview(repository.repo(), Screen.FEED);
+            case FeedEvent.Subject.Deleted deleted ->
+                feedNote(Note.info("The " + deleted.what() + " was deleted: there is nothing to open"));
+            case FeedEvent.Subject.Page ignored ->
+                feedNote(Note.info("gh-luna has no screen for this: o opens it in your browser"));
+        };
+    }
+
+    private Effect feedNote(Note note) {
+        setFeed(state.feed().withNote(Optional.of(note)));
+        return Effect.NONE;
+    }
+
+    /** Opens the overview of {@code repo}, in place of the open repository. Esc goes back to {@code from}. */
+    private Effect openOverview(RepoRef repo, Screen from) {
+        PickerState picker = state.picker();
+        state = new AppState(
+                Screen.REPOSITORY,
+                from,
+                OpenRepo.of(repo, localClone(repo), picker.root()),
+                picker,
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                KeyHelp.CLOSED);
+        return reloadRepo();
+    }
+
+    public void onFeed(long requestId, List<FeedEvent> events) {
+        if (requestId == state.feed().requestId()) {
+            setFeed(state.feed().withEvents(events, now()));
+        }
+    }
+
+    /** The titles the events lack, read after them; none when GitHub refused them. */
+    public void onFeedTitles(long requestId, Map<String, String> titles) {
+        if (requestId == state.feed().requestId()) {
+            setFeed(state.feed().withTitles(titles));
+        }
+    }
+
+    public void onFeedFailure(long requestId, String message) {
+        if (requestId == state.feed().requestId()) {
+            setFeed(state.feed().withFailure(message, now()));
+        }
+    }
+
+    public void onFeedSignIn(long requestId) {
+        if (requestId == state.feed().requestId()) {
+            setFeed(state.feed().needingSignIn(now()));
+        }
     }
 
     // Fork and delete on the repository list

@@ -13,8 +13,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The whole screen. {@code home} is the start page Tab switches between and Esc returns to: the dashboard, the inbox
- * or the repository picker.
+ * The whole screen. {@code home} is the start page Tab switches between and Esc returns to: the dashboard, the inbox,
+ * the feed or the repository picker.
  */
 public record AppState(
         Screen screen,
@@ -23,6 +23,7 @@ public record AppState(
         PickerState picker,
         Dashboard dashboard,
         Inbox inbox,
+        Feed feed,
         KeyHelp help,
         Optional<Upstream> upstream,
         Optional<Reader> reader,
@@ -40,6 +41,7 @@ public record AppState(
             PickerState picker,
             Dashboard dashboard,
             Inbox inbox,
+            Feed feed,
             KeyHelp help,
             Optional<Upstream> upstream,
             Optional<Reader> reader,
@@ -54,6 +56,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -72,6 +75,7 @@ public record AppState(
             PickerState picker,
             Dashboard dashboard,
             Inbox inbox,
+            Feed feed,
             KeyHelp help,
             Optional<Upstream> upstream,
             Optional<Reader> reader,
@@ -85,6 +89,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -101,6 +106,7 @@ public record AppState(
             PickerState picker,
             Dashboard dashboard,
             Inbox inbox,
+            Feed feed,
             KeyHelp help) {
         this(
                 screen,
@@ -109,6 +115,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 Optional.empty(),
                 Optional.empty(),
@@ -212,6 +219,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -230,6 +238,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -248,6 +257,7 @@ public record AppState(
                 value,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -266,6 +276,7 @@ public record AppState(
                 picker,
                 value,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -283,6 +294,26 @@ public record AppState(
                 open,
                 picker,
                 dashboard,
+                value,
+                feed,
+                help,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased,
+                doctor);
+    }
+
+    AppState withFeed(Feed value) {
+        return new AppState(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
                 value,
                 help,
                 upstream,
@@ -302,6 +333,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 value,
                 upstream,
                 reader,
@@ -320,6 +352,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 value,
                 reader,
@@ -338,6 +371,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -364,6 +398,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -382,6 +417,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 value,
@@ -401,6 +437,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -419,6 +456,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -438,6 +476,7 @@ public record AppState(
                 picker,
                 dashboard,
                 inbox,
+                feed,
                 help,
                 upstream,
                 reader,
@@ -451,6 +490,7 @@ public record AppState(
     public enum Screen {
         DASHBOARD,
         INBOX,
+        FEED,
         PICKER,
         REPOSITORY
     }
@@ -521,7 +561,7 @@ public record AppState(
                 open == null || !open.work().onItemList() || open.work().detailOpen()
                         ? Optional.empty()
                         : open.work().bulk().shownLabels();
-            case INBOX, PICKER -> Optional.empty();
+            case INBOX, FEED, PICKER -> Optional.empty();
         };
     }
 
@@ -633,6 +673,7 @@ public record AppState(
             case PICKER -> picker.filtering();
             case DASHBOARD -> dashboard.typing();
             case INBOX -> inbox.typing();
+            case FEED -> false;
             case REPOSITORY ->
                 open != null
                         && !open.work().detailOpen()

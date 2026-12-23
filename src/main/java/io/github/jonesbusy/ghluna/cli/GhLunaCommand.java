@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.DoctorClient;
+import io.github.jonesbusy.ghluna.github.FeedClient;
 import io.github.jonesbusy.ghluna.github.NotificationsClient;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
@@ -72,6 +73,9 @@ public class GhLunaCommand implements Callable<Integer> {
     NotificationsClient notifications;
 
     @Inject
+    FeedClient feed;
+
+    @Inject
     ContentClient contents;
 
     @Inject
@@ -130,6 +134,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         actions,
                         releases,
                         notifications,
+                        feed,
                         contents,
                         doctor,
                         new AppView(Theme.detect(System::getenv), VersionProvider.version()))

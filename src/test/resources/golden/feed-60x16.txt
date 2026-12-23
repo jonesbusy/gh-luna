@@ -1,0 +1,16 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories
+╭ Feed 8 events ───────────────────────────────────────────╮
+│ › hubot      merged     #42 Show t... octocat/gh...   5m │
+│   monalisa   pushed ×2  to main       octocat/do...  10m │
+│   hubot      commented  #7 Shell i... octocat/do...   1h │
+│   mona... +1 starred ×2               octocat/gh...   2h │
+│   hubot      released   v1.2.0        octocat/gh...   1d │
+│   hubot      deleted    branch fea... octocat/gh...   1d │
+│   GitHub lists nothing older: 300 events at most, fro... │
+╰──────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────╮
+│ #42 Show the activity feed                               │
+│ hubot merged · octocat/gh-luna · 5m ago                  │
+│ https://github.com/octocat/gh-luna/events/1              │
+╰──────────────────────────────────────────────────────────╯
+  ↑↓  move  enter  open  o  browser  ?  help  q  quit      ✓

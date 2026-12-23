@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox 2   Repositories                         v1.2.3
+ ◆ gh-luna    Dashboard   Inbox 2   Feed   Repositories                  v1.2.3
 ╭ Inbox 2 · 2 unread ──────────────────────────────────────────────────────────╮
 │ › ● pull    #42    Add the inbox           review    octocat/gh-luna      3h │
 │   ● issue   #7     Shell is slow           mention   octocat/dotfiles     5h │

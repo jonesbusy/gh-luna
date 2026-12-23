@@ -41,6 +41,7 @@ import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.Family;
+import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
@@ -218,6 +219,7 @@ public final class AppView {
         Element body = switch (state.screen()) {
             case DASHBOARD -> dashboard(state.dashboard(), bodyRows, inner, now);
             case INBOX -> inbox(state.inbox(), bodyRows, inner, now);
+            case FEED -> feed(state.feed(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
             case REPOSITORY -> repository(state.open(), state.picker().login(), bodyRows, width, now);
         };
@@ -331,7 +333,7 @@ public final class AppView {
     // Header
 
     /**
-     * The band at the top: the app, then the tab strip Tab moves along. At home that is the three start pages, the inbox
+     * The band at the top: the app, then the tab strip Tab moves along. At home that is the four start pages, the inbox
      * with its unread count; in a repository, its name and its tabs.
      */
     private Element header(AppState state, int width) {
@@ -358,27 +360,26 @@ public final class AppView {
             tabs.add(tab(
                     "Inbox" + inboxCount(state.inbox()), state.screen() == Screen.INBOX, Action.Command.SHOW_INBOX));
             tabs.add(Span.styled(" ", theme.band()));
+            tabs.add(tab("Feed", state.screen() == Screen.FEED, Action.Command.SHOW_FEED));
+            tabs.add(Span.styled(" ", theme.band()));
             tabs.add(tab("Repositories", state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
         }
         String right = "v" + version + " ";
         int tabsWidth = Line.from(tabs).width();
         // The tabs are what Tab moves along, so they keep their room: the version goes first, then the name shrinks
-        boolean showVersion = state.screen() != Screen.REPOSITORY
-                || width
-                                - CharWidth.of(brand)
-                                - tabsWidth
-                                - 3
-                                - CharWidth.of(state.open().repo().fullName())
-                        >= right.length();
+        int name = state.screen() == Screen.REPOSITORY
+                ? 3 + CharWidth.of(state.open().repo().fullName())
+                : 0;
+        boolean showVersion = width - CharWidth.of(brand) - tabsWidth - name >= right.length();
         List<Span> spans = new ArrayList<>();
         spans.add(Span.styled(brand, theme.brand()));
         if (state.screen() == Screen.REPOSITORY) {
             int room = width - CharWidth.of(brand) - tabsWidth - 3 - (showVersion ? right.length() : 0);
-            String name = state.open().repo().fullName();
+            String repository = state.open().repo().fullName();
             // The tabs are never cut: with too little room left, the name goes
-            if (CharWidth.of(name) <= room || room >= 4) {
+            if (CharWidth.of(repository) <= room || room >= 4) {
                 spans.add(Span.styled(
-                        CharWidth.of(name) > room ? fit(name, room).strip() : name,
+                        CharWidth.of(repository) > room ? fit(repository, room).strip() : repository,
                         theme.band().bold()));
                 spans.add(Span.styled("   ", theme.band()));
             }
@@ -2644,6 +2645,137 @@ public final class AppView {
                                 theme.label())),
                 link(thread.url()));
         return fitted("Selected", "", false, lines);
+    }
+
+    // Feed
+
+    /** The feed: what was reported, the events, then the one under the cursor in full. */
+    private Column feed(Feed feed, int bodyRows, int inner, Instant now) {
+        List<Element> parts = new ArrayList<>();
+        Line status = feedStatus(feed);
+        int free = bodyRows;
+        if (!status.isEmpty()) {
+            parts.add(cut(Text.from(status)).length(1));
+            free -= 1;
+        }
+        Optional<FeedGroup> selected = feed.selected();
+        boolean showDetail = selected.isPresent() && free - DETAIL_ROWS >= 1 + TILE_ROWS;
+        int room = Math.max(1, free - (showDetail ? DETAIL_ROWS : 0) - TILE_ROWS);
+        List<FeedGroup> rows = feed.rows();
+        List<Line> lines = new ArrayList<>();
+        if (rows.isEmpty()) {
+            lines.add(feedEmpty(feed));
+        } else {
+            int cursor = feed.clampedCursor();
+            // The last line is no event: it says the list ends where GitHub stops, and shows with the last event
+            int size = rows.size() + 1;
+            int start = windowStart(size, cursor == rows.size() - 1 && room > 1 ? cursor + 1 : cursor, room);
+            for (int index = start; index < Math.min(size, start + room); index++) {
+                lines.add(
+                        index == rows.size()
+                                ? line("  " + FEED_END, theme.label())
+                                : MouseMap.picking(
+                                        feedRow(feed, rows.get(index), index == cursor, inner, now),
+                                        Optional.empty(),
+                                        index));
+            }
+        }
+        String events = feed.groups().isEmpty() ? "" : plural(String.valueOf(feed.events()), "event");
+        parts.add(tile("Feed", events + (feed.loading() ? " ⋯" : ""), true, lines(lines))
+                .fill());
+        selected.ifPresent(group -> {
+            if (showDetail) {
+                parts.add(feedDetail(feed, group, now));
+            }
+        });
+        return column(parts.toArray(Element[]::new)).fill();
+    }
+
+    private static final String FEED_END = "GitHub lists nothing older: 300 events at most, from the last 30 days";
+
+    private Line feedStatus(Feed feed) {
+        if (feed.note().isPresent()) {
+            return Line.from(Span.raw(" ")).append(noteLine(feed.note().get()));
+        }
+        if (feed.signIn()) {
+            return Line.from(
+                    Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.raw("Sign in to see your feed: run gh auth login, or set GH_TOKEN, then press r."));
+        }
+        return feed.failure()
+                .map(message -> Line.from(Span.raw(" ")).append(failure(message)))
+                .orElse(Line.empty());
+    }
+
+    /** What the list shows instead of events. */
+    private Line feedEmpty(Feed feed) {
+        if (feed.groups().isEmpty()) {
+            return feed.loading() || !feed.asked()
+                    ? pending("Asking GitHub for the activity you follow")
+                    : line("Not read: r tries again", theme.label());
+        }
+        return line("No activity in the last 30 days from the people and repositories you follow.", theme.label());
+    }
+
+    /** Who, what they did and how many times, to what, in which repository, and when. */
+    private Line feedRow(Feed feed, FeedGroup group, boolean selected, int inner, Instant now) {
+        boolean narrow = inner < FEED_NARROW;
+        int actorWidth = narrow ? 11 : inner >= WIDE ? 22 : 17;
+        int verbWidth = narrow ? 11 : 14;
+        int repoWidth = Math.min(28, Math.max(12, inner / 4));
+        int aboutWidth = Math.max(1, inner - 2 - actorWidth - verbWidth - repoWidth - AGE_WIDTH);
+        FeedEvent event = group.newest();
+        int others = group.actors().size() - 1;
+        return selectable(
+                List.of(
+                        marker(selected),
+                        Span.raw(counted(event.actor(), others == 0 ? "" : " +" + others, actorWidth)),
+                        Span.styled(
+                                counted(feedVerb(event), group.size() == 1 ? "" : " ×" + group.size(), verbWidth),
+                                theme.label()),
+                        Span.raw(fit(feed.about(event), aboutWidth - 1) + " "),
+                        Span.styled(fit(event.repo().fullName(), repoWidth - 1) + " ", theme.label()),
+                        Span.styled(padLeft(age(event.at(), now), AGE_WIDTH), ageStyle(event.at(), now))),
+                selected,
+                inner);
+    }
+
+    /** Under this width inside the tile, the feed's columns shrink so that the subject keeps some room. */
+    private static final int FEED_NARROW = 70;
+
+    /** {@code text} cut so that the count after it always shows, in {@code width} cells with a space at the end. */
+    private static String counted(String text, String count, int width) {
+        int room = Math.max(1, width - 1 - CharWidth.of(count));
+        return fit((CharWidth.of(text) > room ? fit(text, room) : text) + count, width - 1) + " ";
+    }
+
+    /** The verb in a word the column has room for; the selected tile says it whole. */
+    private static String feedVerb(FeedEvent event) {
+        return event.verb().equals("requested changes") ? "changes" : event.verb();
+    }
+
+    private Element feedDetail(Feed feed, FeedGroup group, Instant now) {
+        FeedEvent event = group.newest();
+        String about = feed.about(event);
+        List<String> actors = group.actors();
+        String who = actors.size() <= 3
+                ? String.join(", ", actors)
+                : String.join(", ", actors.subList(0, 3)) + " and " + (actors.size() - 3) + " more";
+        String times = group.size() == 1 ? "" : " " + group.size() + " times since " + ago(group.oldest(), now);
+        return fitted(
+                "Selected",
+                "",
+                false,
+                List.of(
+                        line(about.isEmpty() ? event.repo().fullName() : about, Style.EMPTY.bold()),
+                        line(
+                                String.join(
+                                        " · ",
+                                        who + " " + event.verb() + times,
+                                        event.repo().fullName(),
+                                        ago(event.at(), now)),
+                                theme.label()),
+                        link(event.url())));
     }
 
     // Dashboard
@@ -5124,6 +5256,16 @@ public final class AppView {
                     inbox.unreadOnly(),
                     inbox.triage().escapable());
         }
+        if (state.screen() == Screen.FEED) {
+            Feed feed = state.feed();
+            return KeyMap.feedHints(
+                    feed.selected()
+                            .map(group -> group.newest().subject())
+                            .filter(subject -> !(subject instanceof FeedEvent.Subject.Deleted
+                                    || subject instanceof FeedEvent.Subject.Page))
+                            .isPresent(),
+                    feed.note().isPresent());
+        }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
             if (open.work().pull().isPresent()) {
@@ -5136,12 +5278,12 @@ public final class AppView {
                                 .isPresent();
                 List<KeyMap.Hint> hints =
                         KeyMap.withCheckOut(pullHints(pull, state.picker().login()), checkOut);
-                return state.home() == Screen.INBOX ? KeyMap.backToInbox(hints) : hints;
+                return backHome(state.home(), hints);
             }
             if (open.work().issue().isPresent()) {
                 List<KeyMap.Hint> hints =
                         issueHints(open.work().issue().get(), state.picker().login());
-                return state.home() == Screen.INBOX ? KeyMap.backToInbox(hints) : hints;
+                return backHome(state.home(), hints);
             }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
@@ -5164,6 +5306,7 @@ public final class AppView {
                     switch (state.home()) {
                         case DASHBOARD -> "dashboard";
                         case INBOX -> "inbox";
+                        case FEED -> "feed";
                         case PICKER, REPOSITORY -> "repos";
                     },
                     open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true),
@@ -5244,6 +5387,15 @@ public final class AppView {
         return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, selected.isPresent(), changes);
     }
 
+    /** The hints of an item opened from the inbox or the feed name that screen after Esc. */
+    private static List<KeyMap.Hint> backHome(Screen home, List<KeyMap.Hint> hints) {
+        return switch (home) {
+            case INBOX -> KeyMap.backTo("inbox", hints);
+            case FEED -> KeyMap.backTo("feed", hints);
+            case DASHBOARD, PICKER, REPOSITORY -> hints;
+        };
+    }
+
     /** {@code narrow} is what a terminal under {@link #NARROW} columns shows: the symbol alone, one column, so the keys keep their room. */
     private record StatusLabel(String text, String narrow, Style style) {
 
@@ -5276,6 +5428,10 @@ public final class AppView {
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
             return readLabel(inbox.loading(), inbox.doneAt(), inbox.failure().isPresent() || inbox.signIn());
+        }
+        if (state.screen() == Screen.FEED) {
+            Feed feed = state.feed();
+            return readLabel(feed.loading(), feed.doneAt(), feed.failure().isPresent() || feed.signIn());
         }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
@@ -8809,7 +8965,7 @@ public final class AppView {
             String title = diff.commit()
                     .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
                     .orElse(" Diff ");
-            String subject = " " + history.branch()
+            String subject = " " + refName(history.branch())
                     + diff.commit()
                             .map(commit -> " · " + commit.shortSha() + signedWord(commit))
                             .orElse("");
@@ -8830,13 +8986,18 @@ public final class AppView {
                         : Optional.empty();
         return commitList(
                 popup,
-                " " + history.branch(),
+                " " + refName(history.branch()),
                 history.more() ? " so far" : "",
                 last,
                 " History ",
                 " enter diff · b branch · c compare · esc close",
                 width,
                 height);
+    }
+
+    /** A ref as a title shows it: the short hash of a commit, any other name whole. */
+    private static String refName(String ref) {
+        return ref.matches("[0-9a-f]{40}") ? ref.substring(0, 7) : ref;
     }
 
     /**

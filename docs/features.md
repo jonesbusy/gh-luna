@@ -4,6 +4,7 @@
 
 - [Dashboard](#dashboard)
 - [Inbox](#inbox)
+- [Feed](#feed)
 - [Repositories](#repositories)
 - [Local clones](#local-clones)
 - [Pull requests](#pull-requests)
@@ -88,6 +89,26 @@ the background.
 - **Limits:** gh-luna reads the latest 50 threads. The inbox needs a classic token with the `notifications` or `repo`
   scope, which `gh auth login` grants: GitHub refuses notifications to fine-grained tokens. See
   [authentication](configuration.md#authentication).
+
+## Feed
+
+The activity of the people you follow and of the repositories you watch, newest first: the events GitHub sends you
+(`GET /users/{username}/received_events`). `F` opens it from the dashboard or the inbox, and so does `Tab`. It is read
+the first time you open it, and again with `r`; nothing is polled in the background. The feed only reads.
+
+- **Rows:** who, what they did, to what (a pull request, an issue, a branch, a release), in which repository, and when.
+  The *Selected* tile under the list shows the whole event and its link. GitHub sends pull request events without a
+  title, so the titles follow the rows, with one GraphQL request for up to 100 pull requests. A pull request whose title
+  cannot be read shows its branch instead.
+- **Grouping:** the same thing done again within an hour takes one row with a count (`pushed ×3`): one person's pushes
+  to a branch, or their comments or reviews on one item. Stars and forks are grouped by repository, whoever made them
+  (`octocat +2`). The row stands where its newest event does, and Enter and `o` open that one.
+- **Opening:** Enter opens a pull request or an issue on its screen, a release over its repository's
+  [releases tab](#releases), the commits of a push or of a new branch over the repository's overview, and for a star or
+  a fork the repository or the fork itself. `Esc` leads back to the feed. A deleted branch says there is nothing to open.
+  A discussion or a wiki has no screen here: `o` opens it in your browser, as it does any event.
+- **Limits:** GitHub lists 300 events at most, from the last 30 days, and the end of the list says so. It publishes
+  events late, from 30 seconds to 6 hours after they happened.
 
 ## Repositories
 
