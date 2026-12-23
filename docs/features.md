@@ -500,6 +500,12 @@ the background.
   opens the linked issue; with several, or one in another repository, it lists them to choose from (`o` there opens
   one on GitHub). `Esc` comes back to the pull request. An issue in another repository opens in gh-luna with its
   repository, which replaces the open one until `Esc` brings it back.
+- **Link an issue by hand:** `K` lists the issues the pull request closes. `a` links one by hand, as GitHub's
+  Development sidebar does: type a number, words of its title, or `owner/name#12`, and `Enter` proposes the issue under
+  the cursor (GraphQL `addCloseIssueReferences`). `Delete` proposes unlinking the one under the cursor
+  (`removeCloseIssueReferences`). GitHub keeps a link made by a closing keyword in the description, so gh-luna refuses
+  to unlink one and says to edit the description instead. Only an issue can be linked: GitHub has no link from one
+  pull request to another, so mention it in the description or a comment instead (`Depends on #12`), and `J` lists it.
 - **Mentions:** `J` also lists the mentions, which GitHub shows as their own entries in the timeline rather than in the
   sidebar: each pull request or issue that mentions this one (`mentioned in`, GitHub's "mentioned this" entries, read
   with the linked items from its timeline), then each one the description or a comment mentions (`mentions`: a short
@@ -845,7 +851,8 @@ The full list of writes:
   `resolveReviewThread` and `unresolveReviewThread`), mark a file as viewed or unmark it (GraphQL `markFileAsViewed`
   and `unmarkFileAsViewed`, seen by you only), and submit a review with a summary, an event (comment, approve, request
   changes) and its pending line comments (`POST /repos/{repo}/pulls/{number}/reviews` with `commit_id`, `event`,
-  `body` and `comments`).
+  `body` and `comments`). Link an issue it closes by hand, or unlink one linked by hand (GraphQL
+  `addCloseIssueReferences` and `removeCloseIssueReferences`).
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
   reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).

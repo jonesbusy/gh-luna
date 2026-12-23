@@ -1561,7 +1561,7 @@ public final class AppModel {
                         ? proposeList(ListPlan.Key.VISIBILITY)
                         : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
             case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
-            case RELATIONS -> popupAllowed() && issueOpen() ? openRelations() : Effect.NONE;
+            case RELATIONS -> popupAllowed() && (issueOpen() || pullOpen()) ? openRelations() : Effect.NONE;
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : onOverview() ? openCommit() : Effect.NONE;
             case PUSH -> {
                 if (repoIssueList()) {
@@ -3858,20 +3858,24 @@ public final class AppModel {
     }
 
     /** The linked items popup: Enter opens the one under the cursor here, o on GitHub. */
-    /** The key K on an issue: its parent, sub-issues and dependencies, once GitHub has listed them. */
+    /**
+     * The key K: an issue's parent, sub-issues and dependencies, or the issues a pull request closes, once GitHub has
+     * listed them.
+     */
     private Effect openRelations() {
-        IssueScreen issue = state.open().work().issue().orElseThrow();
-        if (issue.linked().isEmpty()) {
-            String reason = issue.failure(IssueScreen.Part.LINKED)
-                    .map(message -> "Cannot read the linked issues: " + message)
+        DetailScreen detail = state.open().work().detail().orElseThrow();
+        if (detail.linked().isEmpty()) {
+            Optional<String> failure = detail instanceof PullScreen pull
+                    ? pull.failure(PullScreen.Part.LINKED)
+                    : ((IssueScreen) detail).failure(IssueScreen.Part.LINKED);
+            String reason = failure.map(message -> "Cannot read the linked issues: " + message)
                     .orElse("Still asking GitHub for the linked issues");
-            updateIssue(current -> current.withNote(Optional.of(new Note(false, reason))));
+            updateDetail(current -> current.withNote(Optional.of(new Note(false, reason))));
             return Effect.NONE;
         }
         return openEditor(ignored -> {
             setReader(Optional.empty());
-            updateIssue(current -> current.withPopup(Optional.of(PullPopup.Relations.of())));
-            return Effect.NONE;
+            return setPopup(Optional.of(PullPopup.Relations.of()));
         });
     }
 
@@ -3881,10 +3885,10 @@ public final class AppModel {
      * one under the cursor. The popup waits behind the confirmation.
      */
     private Effect relationsCommand(PullPopup.Relations relations, Command command) {
-        IssueScreen issue = state.open().work().issue().orElseThrow();
-        List<Linked> rows = PullPopup.Relations.rows(issue.linked());
+        DetailScreen detail = state.open().work().detail().orElseThrow();
+        List<Linked> rows = PullPopup.Relations.rows(detail.linked());
         if (relations.add().isPresent()) {
-            return addRelationCommand(relations, relations.add().get(), issue, rows, command);
+            return addRelationCommand(relations, relations.add().get(), detail, rows, command);
         }
         int size = rows.size();
         Optional<Linked> chosen =
@@ -3895,7 +3899,11 @@ public final class AppModel {
             case MOVE_DOWN -> setPopup(Optional.of(relations.moved(1, size)));
             case HOME, PAGE_UP -> setPopup(Optional.of(relations.moved(-FAR, size)));
             case END, PAGE_DOWN -> setPopup(Optional.of(relations.moved(FAR, size)));
-            case APPROVE -> setPopup(Optional.of(relations.withAdd(Optional.of(PullPopup.Relations.Add.of()))));
+            case APPROVE ->
+                setPopup(Optional.of(relations.withAdd(Optional.of(
+                        detail instanceof PullScreen
+                                ? PullPopup.Relations.Add.closing()
+                                : PullPopup.Relations.Add.of()))));
             case DELETE, BACKSPACE ->
                 chosen.map(row -> proposeRelation(
                                 relations, new PullChange.Relate(state.open().repo(), false, row, Optional.empty())))
@@ -3914,10 +3922,10 @@ public final class AppModel {
     private Effect addRelationCommand(
             PullPopup.Relations relations,
             PullPopup.Relations.Add add,
-            IssueScreen issue,
+            DetailScreen detail,
             List<Linked> rows,
             Command command) {
-        List<Linked> candidates = relationCandidates(add, issue, rows);
+        List<Linked> candidates = relationCandidates(add, detail, rows);
         PullPopup.Title query = add.query();
         return switch (command) {
             case CLOSE_OVERLAY -> setPopup(Optional.of(relations.withAdd(Optional.empty())));
@@ -3939,6 +3947,7 @@ public final class AppModel {
                 }
                 Linked other = candidates.get(add.clampedCursor(candidates.size()));
                 if (other.relation() == Linked.Relation.DUPLICATE_OF
+                        && detail instanceof IssueScreen issue
                         && issue.head()
                                 .filter(head -> head.state() != WorkItem.State.OPEN)
                                 .isPresent()) {
@@ -3959,9 +3968,9 @@ public final class AppModel {
     }
 
     /** What the add form offers now: the typed reference, then the issues the issues tab read. */
-    private List<Linked> relationCandidates(PullPopup.Relations.Add add, IssueScreen issue, List<Linked> rows) {
+    private List<Linked> relationCandidates(PullPopup.Relations.Add add, DetailScreen detail, List<Linked> rows) {
         OpenRepo open = state.open();
-        return add.candidates(open.repo(), issue.number(), open.work().issues().allRows(), rows);
+        return add.candidates(open.repo(), detail.number(), open.work().issues().allRows(), rows);
     }
 
     private Effect setAdd(PullPopup.Relations relations, PullPopup.Relations.Add add) {
@@ -11208,6 +11217,16 @@ public final class AppModel {
         if (result.operation() == PullOperation.CHECK_OUT) {
             return reloadRepo();
         }
+        // The relationships stay open, without the change, whether it worked or not
+        if (result.operation() == PullOperation.RELATE) {
+            updatePullNumbered(
+                    result.number(),
+                    pull -> pull.popup()
+                            .filter(PullPopup.Relations.class::isInstance)
+                            .map(relations -> pull.withPopup(
+                                    Optional.of(((PullPopup.Relations) relations).withChange(Optional.empty()))))
+                            .orElse(pull));
+        }
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
         }
@@ -11244,8 +11263,10 @@ public final class AppModel {
             case REACT -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS));
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
             case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
-            // Only an issue has relationships or is pinned
-            case RELATE, PIN, UNPIN -> Effect.NONE;
+            // The issues it closes are read again: the popup shows the change once GitHub lists it
+            case RELATE -> loadPull(EnumSet.of(PullScreen.Part.LINKED));
+            // Only an issue is pinned
+            case PIN, UNPIN -> Effect.NONE;
             // The head says whether the conversation is locked, so z offers the other change
             case LOCK, UNLOCK -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The head says whether the user is subscribed, so W offers the other change

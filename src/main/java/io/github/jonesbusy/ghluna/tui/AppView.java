@@ -5029,7 +5029,10 @@ public final class AppView {
                 case PullPopup.Update ignored -> KeyMap.UPDATE_HINTS;
                 case PullPopup.Lock ignored -> KeyMap.LOCK_HINTS;
                 case PullPopup.Relations relations ->
-                    relations.writing() ? KeyMap.RELATION_ADD_HINTS : KeyMap.RELATIONS_HINTS;
+                    relations
+                            .add()
+                            .map(add -> add.switchable() ? KeyMap.RELATION_ADD_HINTS : KeyMap.CLOSING_ADD_HINTS)
+                            .orElse(KeyMap.RELATIONS_HINTS);
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
                         yield KeyMap.LOG_HINTS;
@@ -5802,8 +5805,7 @@ public final class AppView {
                 checks.log().isPresent()
                         ? logDialog(checks.log().get(), width, height)
                         : checksDialog(checks, (PullScreen) detail, width, height);
-            // Only an issue has relationships
-            case PullPopup.Relations relations -> relationsDialog(relations, (IssueScreen) detail, open, width, height);
+            case PullPopup.Relations relations -> relationsDialog(relations, detail, open, width, height);
         };
     }
 
@@ -8451,11 +8453,12 @@ public final class AppView {
     private static final int RELATION_WIDTH = 11;
 
     /**
-     * The relationships of an issue, one row each, or the add form: the relation Tab picks, the issue typed, then what
-     * Enter can add.
+     * The relationships of an issue, or the issues a pull request closes, one row each, or the add form: the relation
+     * Tab picks (an issue only), the issue typed, then what Enter can add.
      */
     private Element relationsDialog(
-            PullPopup.Relations relations, IssueScreen issue, AppState.OpenRepo open, int width, int height) {
+            PullPopup.Relations relations, DetailScreen issue, AppState.OpenRepo open, int width, int height) {
+        boolean pull = issue instanceof PullScreen;
         int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
         int inner = dialogWidth - 4;
         RepoRef from = open.repo();
@@ -8465,11 +8468,17 @@ public final class AppView {
         String title;
         if (relations.add().isPresent()) {
             PullPopup.Relations.Add add = relations.add().get();
-            title = " Add to #" + issue.number() + " ";
-            elements.add(lineElement(Line.from(
-                    Span.styled(" " + pad("Relation", LABEL_WIDTH), theme.label()),
-                    Span.styled("‹ " + relationWord(add.relation()) + " ›", Style.EMPTY.bold()),
-                    Span.styled("  tab changes it", theme.label()))));
+            title = pull ? " Link an issue to #" + issue.number() + " " : " Add to #" + issue.number() + " ";
+            elements.add(lineElement(
+                    add.switchable()
+                            ? Line.from(
+                                    Span.styled(" " + pad("Relation", LABEL_WIDTH), theme.label()),
+                                    Span.styled("‹ " + relationWord(add.relation()) + " ›", Style.EMPTY.bold()),
+                                    Span.styled("  tab changes it", theme.label()))
+                            : Line.from(
+                                    Span.styled(" " + pad("Relation", LABEL_WIDTH), theme.label()),
+                                    Span.styled(relationWord(add.relation()), Style.EMPTY.bold()),
+                                    Span.styled("  merging #" + issue.number() + " closes it", theme.label()))));
             List<Span> query =
                     new ArrayList<>(List.of(Span.styled(" " + pad("Issue", LABEL_WIDTH - 1), theme.label())));
             query.addAll(titleLine(add.query(), inner - LABEL_WIDTH - 1, true).spans());
@@ -8496,19 +8505,24 @@ public final class AppView {
             }
             elements.add(lines(window(lines, cursor, Math.max(1, room - 3))));
             elements.add(lineElement(Line.empty()));
-            elements.add(lineElement(padded(Line.from(
-                    Span.styled(" tab ", theme.keyChip()),
-                    Span.styled(" relation   ", theme.keyLabel()),
+            List<Span> addChips = new ArrayList<>();
+            if (add.switchable()) {
+                addChips.addAll(
+                        List.of(Span.styled(" tab ", theme.keyChip()), Span.styled(" relation   ", theme.keyLabel())));
+            }
+            addChips.addAll(List.of(
                     Span.styled(" enter ", theme.keyChip()),
                     Span.styled(" add   ", theme.keyLabel()),
                     Span.styled(" esc ", theme.keyChip()),
-                    Span.styled(" back", theme.keyLabel())))));
+                    Span.styled(" back", theme.keyLabel())));
+            elements.add(lineElement(padded(Line.from(addChips))));
         } else {
-            title = " Relationships of #" + issue.number() + " ";
+            title = pull ? " Issues #" + issue.number() + " closes " : " Relationships of #" + issue.number() + " ";
             int cursor = relations.clampedCursor(rows.size());
             List<Line> lines = new ArrayList<>();
             if (rows.isEmpty()) {
-                lines.add(line(" No parent, sub-issue or dependency yet", theme.label()));
+                lines.add(
+                        line(pull ? " Closes no issue yet" : " No parent, sub-issue or dependency yet", theme.label()));
             }
             int referenceWidth = rows.stream()
                     .mapToInt(item -> CharWidth.of(item.reference(from)))
@@ -8550,7 +8564,7 @@ public final class AppView {
 
     /** The rows the relationships popup takes inside its border, as tall as its content up to the screen. */
     private static int relationsHeight(
-            PullPopup.Relations relations, List<Linked> rows, IssueScreen issue, AppState.OpenRepo open, int room) {
+            PullPopup.Relations relations, List<Linked> rows, DetailScreen issue, AppState.OpenRepo open, int room) {
         if (relations.add().isEmpty()) {
             return Math.min(Math.max(1, rows.size()), room) + 2;
         }

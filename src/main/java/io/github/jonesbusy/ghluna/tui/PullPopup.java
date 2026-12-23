@@ -1845,7 +1845,8 @@ public sealed interface PullPopup {
 
     /**
      * The relationships popup of an issue: its parent, sub-issues and dependencies, as GitHub listed them with the
-     * issue. Delete proposes removing the one under the cursor, {@code a} opens {@link Add}. A change only proposes,
+     * issue. On a pull request, the issues it closes when it merges: the only link GitHub makes from a pull request.
+     * Delete proposes removing the one under the cursor, {@code a} opens {@link Add}. A change only proposes,
      * and the popup waits behind the confirmation.
      *
      * @param add the form that adds one, while it is open
@@ -1853,18 +1854,22 @@ public sealed interface PullPopup {
      */
     record Relations(int cursor, Optional<Add> add, Optional<PullChange> change) implements PullPopup {
 
-        /** The relations an issue can change here: a closing pull request is linked by its keywords, not by hand. */
+        /**
+         * The relations changed here: an issue's parent, sub-issues and dependencies, and an issue a pull request
+         * closes. A closing pull request is linked from the pull request, so an issue does not list it.
+         */
         static final List<Linked.Relation> EDITABLE = List.of(
                 Linked.Relation.PARENT,
                 Linked.Relation.SUB_ISSUE,
                 Linked.Relation.BLOCKED_BY,
-                Linked.Relation.BLOCKING);
+                Linked.Relation.BLOCKING,
+                Linked.Relation.CLOSES);
 
         static Relations of() {
             return new Relations(0, Optional.empty(), Optional.empty());
         }
 
-        /** The rows the popup lists, from what GitHub links to the issue. */
+        /** The rows the popup lists, from what GitHub links to the issue or the pull request. */
         public static List<Linked> rows(Optional<List<Linked>> linked) {
             return linked.orElse(List.of()).stream()
                     .filter(item -> EDITABLE.contains(item.relation()))
@@ -1921,7 +1926,20 @@ public sealed interface PullPopup {
                 return new Add(relation, Title.of(""), 0);
             }
 
+            /** The add form of a pull request: the issue it closes is the one relation it has. */
+            static Add closing() {
+                return of(Linked.Relation.CLOSES);
+            }
+
+            /** Whether Tab picks the relation: on a pull request there is only one. */
+            public boolean switchable() {
+                return CHOICES.contains(relation);
+            }
+
             Add switched(int delta) {
+                if (!switchable()) {
+                    return this;
+                }
                 int index = Math.floorMod(CHOICES.indexOf(relation) + delta, CHOICES.size());
                 return new Add(CHOICES.get(index), query, 0);
             }

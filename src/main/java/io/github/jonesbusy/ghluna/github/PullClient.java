@@ -2042,10 +2042,15 @@ public class PullClient {
     /**
      * Blocking. Adds or removes how the issue {@code other} relates to issue {@code number}: a parent, a sub-issue, an
      * issue it is blocked by or one it blocks, or the issue it duplicates, which closes it. GitHub's calls take issue
-     * ids, read first; a pull request is refused. Setting a parent on an issue that has one replaces it.
+     * ids, read first; a pull request is refused. Setting a parent on an issue that has one replaces it. With {@link
+     * Linked.Relation#CLOSES}, {@code number} is a pull request and the issue is one it closes ({@link #closingLink}).
      */
     public void relate(RepoRef repo, int number, Linked.Relation relation, RepoRef otherRepo, int other, boolean add)
             throws IOException {
+        if (relation == Linked.Relation.CLOSES) {
+            closingLink(repo, number, otherRepo, other, add);
+            return;
+        }
         if (relation == Linked.Relation.DUPLICATE_OF) {
             if (!add) {
                 throw new IllegalArgumentException("Reopen the issue to take back a duplicate");
@@ -2060,10 +2065,50 @@ public class PullClient {
             case PARENT -> subIssue(otherRepo, other, self, add, true);
             case BLOCKED_BY -> blockedBy(repo, number, otherId, add);
             case BLOCKING -> blockedBy(otherRepo, other, self, add);
-            case CLOSES, CLOSED_BY -> throw new IllegalArgumentException("GitHub links a pull request by its keywords");
+            case CLOSES -> throw new IllegalStateException("A closing link is made from the pull request");
+            case CLOSED_BY -> throw new IllegalArgumentException("Link the pull request from the pull request");
             case MENTIONED_IN, MENTIONS -> throw new IllegalArgumentException("A mention is made in a comment");
             case DUPLICATE_OF -> throw new IllegalStateException("A duplicate closes the issue");
         }
+    }
+
+    /**
+     * Blocking. Links issue {@code issue} to pull request {@code number} by hand, as GitHub's Development sidebar does:
+     * merging the pull request then closes it. Without {@code add}, removes such a link. GitHub's mutation leaves a link
+     * made by a closing keyword in the description, and says nothing, so that one is refused here first.
+     */
+    public void closingLink(RepoRef repo, int number, RepoRef issueRepo, int issue, boolean add) throws IOException {
+        String issueId = issueNode(issueRepo, issue).path("node_id").asText("");
+        if (issueId.isEmpty()) {
+            throw new IOException("GitHub gave no id for #" + issue);
+        }
+        String pullId = nodeId(repo, number);
+        String reference = (issueRepo.equals(repo) ? "" : issueRepo.fullName()) + "#" + issue;
+        if (!add) {
+            boolean byHand = connection(
+                            repo,
+                            number,
+                            "pullRequest",
+                            "closingIssuesReferences",
+                            ", userLinkedOnly: true",
+                            null,
+                            LINKED_FIELDS)
+                    .stream()
+                    .anyMatch(node -> node.path("number").asInt(0) == issue
+                            && issueRepo.fullName().equalsIgnoreCase(text(node.path("repository"), "nameWithOwner")));
+            if (!byHand) {
+                throw new IOException(reference + " is linked by a keyword in the description of #" + number
+                        + ": edit the description to unlink it");
+            }
+        }
+        String mutation = add ? "addCloseIssueReferences" : "removeCloseIssueReferences";
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("issue", issueId);
+        variables.putArray("pulls").add(pullId);
+        graphql(
+                "mutation($issue: ID!, $pulls: [ID!]!) { " + mutation
+                        + "(input: {issueId: $issue, pullRequestIds: $pulls}) { clientMutationId } }",
+                variables);
     }
 
     /**
