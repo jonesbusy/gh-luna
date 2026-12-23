@@ -177,6 +177,13 @@
   .../threads/{id}/subscription`). A thread id must be digits before it goes in a path. A 403 or 404 on the list is
   `InboxRefused`, which says that fine-grained tokens cannot read notifications. There is no "mark unread" and no undo
   of "done" in the API: do not fake one.
+- The commit activity is read only, in `ActivityClient`: the last year from `GET /repos/{repo}/stats/participation` (the
+  52 weekly totals of `all`, oldest first) and the whole history from `GET /repos/{repo}/stats/contributors` (one entry
+  per contributor, at most 100: `Activity.contributorsCut` says so), two separate calls. GitHub answers `202` with `{}`
+  while it computes them: the read is asked again after `ActivityClient.PAUSE`, up to `ActivityClient.TRIES`, then
+  `Read.NotReady`, which is neither an error nor an empty activity. A `204`, or an empty list, is an empty repository.
+  The wait blocks, so the caller runs it off the UI thread and cancels it by interrupting. `stats/contributors` leaves
+  out merge commits, so its totals can differ from the participation's: `Activity` says so.
 - The feed is read only, in `FeedClient`: `GET /users/{login}/received_events` (or, by `FeedSource`, the user's
   `/events`, `/repos/{repo}/events`, and `/users/{login}/events/orgs/{org}` falling back to `/orgs/{org}/events` on a
   403 or 404), 100 events a page, `FeedClient.PAGES`
