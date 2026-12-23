@@ -827,8 +827,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Actions tab (`4`):** the latest 30 workflow runs, newest first: outcome, workflow, title, branch and age, and the
   selected run in full underneath (event, actor, length, attempt). `w` lists every workflow of the repository (a
   disabled one says why) to show the runs of one only; Esc shows every workflow again. Enter on a run lists all its
-  jobs, however many a matrix makes, the
-  cursor on the first one that failed, with the steps of the job under the cursor.
+  jobs, however many a matrix makes, the cursor on the first one that failed.
+- **Jobs and steps:** in a run, `→` shows the steps of the job under the cursor and `←` hides them; the jobs that failed
+  or still run show theirs from the start. Each step has its outcome and how long it took, or `skipped`. The cursor goes
+  on the steps too: Enter opens the job's log at that step, and `o` shows the step on GitHub.
 - **Re-run a job:** `R` in a run proposes to run the job under the cursor again, as a new attempt of the run on the same
   commit, and `Enter` confirms. The run and its jobs are read again a few seconds after GitHub accepts it, once the
   new attempt has started; `r` follows it as it runs.
@@ -842,9 +844,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   request from the fork's branch, then asks for confirmation with the same warning as the
   [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull
   request matches, the confirmation says so.
-- **Job logs:** opened at the first error. Timestamps, terminal colours and every other escape sequence are removed,
-  a group (usually a step) starts with `▸`, an error with `✗` and a warning with `!`. `←` `→` jump between groups, and `o` opens the job on
-  GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
+- **Job logs:** opened at the first error, of the job or of the step you chose. Each step of the job has a heading with
+  its outcome and how long it took (`━━ ✓ Check out · 2s`), `←` `→` jump between them, and the line on top says which
+  step you are in. GitHub's log does not name the steps: gh-luna places them by their times, so a heading can be a few
+  lines off when two steps share a second. Timestamps, terminal colours and every other escape sequence are removed, a
+  group starts with `▸`, an error with `✗` and a warning with `!`. `o` opens the job on GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
   last 50,000 lines. gh-luna never cancels a workflow, and re-runs only the one job or check you confirm.
 
 ## Releases

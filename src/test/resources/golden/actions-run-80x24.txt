@@ -2,8 +2,8 @@
 ╭ ╭ CI #103 ─────────────────────────────────────────────────────────────────╮─╮
 │ │ ✗ Fix the parser                                                         │ │
 │ │ failure · push · main · 5m ago · took 3m 15s                             │ │
-│ │  ✓ lint                                                             40s  │ │
-│ │› ✗ test                                                          2m 30s  │ │
+│ │  ▸ ✓ lint                                                           40s  │ │
+│ │› ▾ ✗ test                                                        2m 30s  │ │
 │ │      ✓ Set up job                                                    2s  │ │
 │ │      ✗ Run ./mvnw verify                                         2m 20s  │ │
 │ │      – Upload reports                                           skipped  │ │
@@ -19,6 +19,6 @@
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ enter log · R re-run · o browser · r refresh · esc close                 │ │
+│ │ enter log · ←→ steps · R re-run · o browser · r refresh · esc close      │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  move  enter  log  R  re-run  o  browser  esc  close  q  quit      ✓ 13:00
+  ↑↓  move  ←→  steps  enter  log  R  re-run  esc  close  q  quit       ✓ 13:00

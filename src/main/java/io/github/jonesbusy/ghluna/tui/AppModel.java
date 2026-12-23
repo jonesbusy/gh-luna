@@ -571,8 +571,12 @@ public final class AppModel {
             }
         }
 
-        /** The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only. */
-        record LoadJobLog(long requestId, RepoRef repo, long jobId) implements Effect {}
+        /**
+         * The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only.
+         *
+         * @param steps the steps of the job when they are known, read beside the log when empty
+         */
+        record LoadJobLog(long requestId, RepoRef repo, long jobId, List<RunJob.Step> steps) implements Effect {}
 
         /**
          * The latest releases of a repository, reported through {@link #onReleases} as their pages arrive. {@code pages}
@@ -9961,14 +9965,17 @@ public final class AppModel {
                 run.selected()
                         .map(job -> {
                             long id = nextId();
-                            setRepoPopup(
-                                    Optional.of(run.withLog(Optional.of(LogView.loading(id, job.name(), job.url())))));
+                            setRepoPopup(Optional.of(
+                                    run.withLog(Optional.of(LogView.loading(id, job.name(), job.url(), run.step())))));
+                            // The steps read while the job ran are older than its log
+                            List<RunJob.Step> steps = job.outcome() == Check.Outcome.PENDING ? List.of() : job.steps();
                             return (Effect)
-                                    new Effect.LoadJobLog(id, state.open().repo(), job.id());
+                                    new Effect.LoadJobLog(id, state.open().repo(), job.id(), steps);
                         })
                         .orElse(Effect.NONE);
-            case OPEN_BROWSER ->
-                browse(run.selected().map(RunJob::url).orElse(run.run().url()));
+            case OPEN_BROWSER -> browse(run.url());
+            case UNFOLD -> setRepoPopup(Optional.of(run.unfold()));
+            case FOLD -> setRepoPopup(Optional.of(run.fold()));
             case REPLY -> run.selected().map(job -> proposeRerunJob(run, job)).orElse(Effect.NONE);
             case REFRESH -> {
                 long id = nextId();
@@ -10375,10 +10382,10 @@ public final class AppModel {
                 selected.filter(check -> check.jobId().isPresent())
                         .map(check -> {
                             long id = nextId();
-                            setPopup(Optional.of(
-                                    checks.withLog(Optional.of(LogView.loading(id, check.name(), check.url())))));
+                            setPopup(Optional.of(checks.withLog(
+                                    Optional.of(LogView.loading(id, check.name(), check.url(), OptionalInt.empty())))));
                             return (Effect) new Effect.LoadJobLog(
-                                    id, state.open().repo(), check.jobId().get());
+                                    id, state.open().repo(), check.jobId().get(), List.of());
                         })
                         .orElse(Effect.NONE);
             case OPEN_BROWSER -> selected.map(check -> browse(check.url())).orElse(Effect.NONE);
@@ -10424,7 +10431,7 @@ public final class AppModel {
         return proposePull(PullOperation.RERUN_CHECK);
     }
 
-    /** The log of a job takes the keys while it is open: it scrolls, jumps between groups, or closes. */
+    /** The log of a job takes the keys while it is open: it scrolls, jumps between steps, or closes. */
     private Effect logCommand(LogView log, Command command, Function<Optional<LogView>, Effect> set) {
         if (command == Command.QUIT) {
             return Effect.QUIT;
@@ -10444,8 +10451,8 @@ public final class AppModel {
             return set.apply(Optional.of(log.scrolledTo(scroll + step.getAsInt(), last)));
         }
         return switch (command) {
-            case FOLD -> set.apply(Optional.of(log.scrolledTo(layout.previousGroup(scroll), last)));
-            case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextGroup(scroll), last)));
+            case FOLD -> set.apply(Optional.of(log.scrolledTo(layout.previousStep(scroll), last)));
+            case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextStep(scroll), last)));
             default -> Effect.NONE;
         };
     }
@@ -10553,10 +10560,14 @@ public final class AppModel {
 
     /** The log of a job, for the run or the checks popup that asked for it, from its first error. */
     public void onJobLog(long requestId, JobLog log) {
-        List<LogText.Line> lines = LogText.parse(log.lines());
+        List<LogText.Line> lines = LogText.parse(log);
         int textWidth = AppView.readerTextWidth(width);
         int visible = AppView.readerRows(height);
-        updateLog(requestId, view -> view.withLines(lines, log.dropped(), textWidth, visible));
+        List<String> steps = log.steps().stream()
+                .map(RunJob.Step::name)
+                .map(TerminalText::withoutEscapes)
+                .toList();
+        updateLog(requestId, view -> view.withLines(lines, steps, log.dropped(), textWidth, visible));
     }
 
     public void onJobLogFailure(long requestId, String message) {

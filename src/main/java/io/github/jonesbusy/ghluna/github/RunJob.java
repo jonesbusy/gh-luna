@@ -24,11 +24,34 @@ public record RunJob(
         steps = List.copyOf(steps);
     }
 
-    /** One step of a job. */
-    public record Step(int number, String name, Check.Outcome outcome, String state, Optional<Duration> took) {}
+    /**
+     * One step of a job.
+     *
+     * @param startedAt to the second, or {@link Instant#EPOCH} when it has not started
+     * @param completedAt to the second, or {@link Instant#EPOCH} when it has not finished
+     */
+    public record Step(
+            int number, String name, Check.Outcome outcome, String state, Instant startedAt, Instant completedAt) {
+
+        /** GitHub gives a skipped step a start and an end too. */
+        public boolean skipped() {
+            return SKIPPED.equals(state);
+        }
+
+        /** How long it ran, once it finished. */
+        public Optional<Duration> took() {
+            return RunJob.took(outcome, state, startedAt, completedAt);
+        }
+    }
+
+    private static final String SKIPPED = "skipped";
 
     /** How long it ran, once it finished. */
     public Optional<Duration> took() {
-        return outcome == Check.Outcome.PENDING ? Optional.empty() : Check.between(startedAt, completedAt);
+        return took(outcome, state, startedAt, completedAt);
+    }
+
+    private static Optional<Duration> took(Check.Outcome outcome, String state, Instant start, Instant end) {
+        return outcome == Check.Outcome.PENDING || SKIPPED.equals(state) ? Optional.empty() : Check.between(start, end);
     }
 }

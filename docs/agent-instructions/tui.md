@@ -152,8 +152,10 @@
 - The actions tab (`Section.ACTIONS`, state in `ActionsTab`) is not a `Pane`, and `RepoWork.onItemList()` is false on
   it: it has no marks. It keeps its own filter (`RepoWork.filter()` reaches it, with `ActionsTab.QUALIFIERS`) and its
   own order (`RunSort`). Its read-only popups are `RepoPopup.Workflows` (`w`) and `RepoPopup.Run` (Enter on a run),
-  which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). A log is laid out by `LogText`, as
-  `DiffText` lays out a diff, and opens at its first error. A diff's `Layout.anchors` gives the line of a patch each
+  which holds the log of a job once Enter opens it (`RepoPopup.readOnly()`). `Run.rows()` lists its jobs and the steps
+  of the `unfolded` ones; `cursor` is the job and `step` the step in it. A log is laid out by `LogText`, as
+  `DiffText` lays out a diff, and opens at its first error, or in the step it was opened on. `LogSteps` finds where each
+  step starts in it from the steps' times and the runner's own lines, since the log does not name them. A diff's `Layout.anchors` gives the line of a patch each
   row shows (`DiffText.Anchor`: side, number, GitHub's `position`, hunk); `PullPopup.Diff.cursor` and `mark` choose
   rows, and `Layout.lines` turns them into the lines a GitHub comment or link takes, or none when a range leaves its
   hunk. A commit's diff read from GitHub outside a pull request carries `PullPopup.CommitComments` (read by
