@@ -8,11 +8,11 @@
 │ Fork  │ branch  ▏  is: pr: remote:origin                             │       │
 │ Defaul│  ● feature/login   local · origin ! gone                     │       │
 │ Topics│  ● local-only      local                                     │       │
-╰───────│    main            current · origin                          │───────╯
-╭ Files │› ● renovate/maven  origin                                    │───────╮
-│ ▶ src/│ ───────────────────────────────────────────────────────────  │       │
-│ README│⋯ Asking GitHub for the pull requests                         │       │
-│       │                                                              │       │
+│ Commit│    main            current · origin                          │       │
+╰───────│› ● renovate/maven  origin                                    │───────╯
+╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
+│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
+│ README│                                                              │       │
 │       │ space mark · del delete 3 marked · esc close                 │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

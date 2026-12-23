@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Defa╭ Git details ─────────────────────────────────────────────────────╮     │
 │ Topi│ Statistics  Config                                               │     │
-╰─────│ From GitHub, on main                                             │─────╯
-╭ File│ Commits        none yet                                          │─────╮
-│ ▶ sr│ Branches       0                                                 │     │
-│ READ│ Tags           8                                                 │     │
-│     │ tab config · esc close                                           │     │
+│ Comm│ From GitHub, on main                                             │     │
+╰─────│ Commits        none yet                                          │─────╯
+╭ File│ Branches       0                                                 │─────╮
+│ ▶ sr│ Tags           8                                                 │     │
+│ READ│ tab config · esc close                                           │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │
 │                                                                              │

@@ -51,7 +51,7 @@ confirm it.
   git config that applies in a clone, its secrets masked (`Tab`).
   Create a branch, commit the files you mark, push, and open a pull request from it. List the tags (`T`), create one
   on any commit and push it, or straight on GitHub without a clone, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website (a click
-  opens it, `o` the repository on GitHub), topics and stars on the overview, with how you watch it, add or remove a topic (`L`), and star or unstar the
+  opens it, `o` the repository on GitHub), topics and stars on the overview, with a graph of its commits per week over the last year and how you watch it, add or remove a topic (`L`), and star or unstar the
   repository (`*`). List the repositories you starred with the `starred` scope (`c` in the list), and unstar up to
   20 of them at once (`space` marks, `*` unstars). Clean up branches, several at
   once, here and on the remote, filtered by remote, gone or the state of their pull request (`is:gone`, `-remote:upstream`, `pr:merged`), see whether each one's pull request was merged, mark them all at once (`Ctrl+A`), update the default branch without leaving yours, or pull your own. Stash and unstash

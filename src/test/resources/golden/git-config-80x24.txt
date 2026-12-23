@@ -8,9 +8,9 @@
 │ │ Statistics  Config                                                       │ │
 │ │ 5 settings git applies in this clone · ✗ overridden                      │ │
 │ │    user.email        me@work.example                          local      │ │
-╰─│› ✗ user.email        me@home.example                          global     │─╯
-╭ │    core.bare         true                                     local      │─╮
-│ │    credential.helper ***                                      system     │ │
+│ │› ✗ user.email        me@home.example                          global     │ │
+╰─│    core.bare         true                                     local      │─╯
+╭ │    credential.helper ***                                      system     │─╮
 │ │    remote.origin.url https://***@github.com/octocat/gh-lun... local      │ │
 │ │ global · /home/me/.gitconfig · overridden by a later value               │ │
 │ │ / filter · y copy · tab statistics · esc close                           │ │

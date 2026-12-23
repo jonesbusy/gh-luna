@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Topics│ ? Delete the tag v1.1.0 locally and on origin?               │       │
-╰───────│ ✗ A release on GitHub uses v1.1.0: it turns into a draft.    │───────╯
-╭ Files │ ! A workflow or a release that follows the tag no longer     │───────╮
-│ ▶ src/│ finds it on the remote.                                      │       │
-│ README│                                                              │       │
-│       │  enter  confirm    esc  cancel                               │       │
+│ Commit│ ✗ A release on GitHub uses v1.1.0: it turns into a draft.    │       │
+╰───────│ ! A workflow or a release that follows the tag no longer     │───────╯
+╭ Files │ finds it on the remote.                                      │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

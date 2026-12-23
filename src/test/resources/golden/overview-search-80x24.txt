@@ -8,9 +8,9 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ ╭ Search the files ────────────────────────────────────────────────────────╮ │
-╰─│ text  render▏  3 matches                                                 │─╯
-╭ │  src/App.java:3                      render(screen);                     │─╮
-│ │› src/App.java:12                     void render(Screen screen) {        │ │
+│ │ text  render▏  3 matches                                                 │ │
+╰─│  src/App.java:3                      render(screen);                     │─╯
+╭ │› src/App.java:12                     void render(Screen screen) {        │─╮
 │ │  README.md:8                         It can Render nothing yet.          │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

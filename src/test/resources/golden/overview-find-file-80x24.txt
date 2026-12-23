@@ -8,12 +8,12 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ ╭ Find a file ─────────────────────────────────────────────────────────────╮ │
-╰─│ file  appv▏  3 of 5 files                                                │─╯
-╭ │› src/main/java/demo/AppView.java                                         │─╮
-│ │  src/main/java/demo/App.java                                             │ │
+│ │ file  appv▏  3 of 5 files                                                │ │
+╰─│› src/main/java/demo/AppView.java                                         │─╯
+╭ │  src/main/java/demo/App.java                                             │─╮
 │ │  src/test/java/demo/AppTest.java                                         │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ pom.xml                                                                      │
 │                                                                              │
 │                                                                              │
 │                                                                              │

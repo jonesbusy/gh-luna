@@ -8,11 +8,11 @@
 │ Fork  ╭ Branches on GitHub ──────────────────────────────────────────╮       │
 │ Defaul│ branch  ▏                                                    │       │
 │ Topics│  feat/picker  3 ahead · 1 behind                             │       │
-╰───────│› main         default · shown                                │───────╯
-╭ Files │  fix/typo     12 behind                                      │───────╮
-│ ▶ src/│  docs/old     even with main                                 │       │
-│ README│  orphan       no shared history                              │       │
-│       │ The 100 latest only: type a full name to list another        │       │
+│ Commit│› main         default · shown                                │       │
+╰───────│  fix/typo     12 behind                                      │───────╯
+╭ Files │  docs/old     even with main                                 │───────╮
+│ ▶ src/│  orphan       no shared history                              │       │
+│ README│ The 100 latest only: type a full name to list another        │       │
 │       │ enter history · esc back                                     │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

@@ -8,9 +8,9 @@
 │ │                                                                          │ │
 │ │ ▾ github-actions (1)                                                     │ │
 │ │   │ ▾ .github/workflows/ci.yml (2)                                       │ │
-╰─│   │   • actions/checkout v7.0.1                                          │─╯
-╭ │   │   • actions/setup-java v6.3.0                                        │─╮
-│ │   │                                                                      │ │
+│ │   │   • actions/checkout v7.0.1                                          │ │
+╰─│   │   • actions/setup-java v6.3.0                                        │─╯
+╭ │   │                                                                      │─╮
 │ │ ▾ maven (1)                                                              │ │
 │ │   │ ▾ pom.xml (2)                                                        │ │
 │ │   │   • io.quarkus.platform:quarkus-bom 4.0.2                            │ │

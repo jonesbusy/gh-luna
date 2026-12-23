@@ -183,7 +183,9 @@
   while it computes them: the read is asked again after `ActivityClient.PAUSE`, up to `ActivityClient.TRIES`, then
   `Read.NotReady`, which is neither an error nor an empty activity. A `204`, or an empty list, is an empty repository.
   The wait blocks, so the caller runs it off the UI thread and cancels it by interrupting. `stats/contributors` leaves
-  out merge commits, so its totals can differ from the participation's: `Activity` says so.
+  out merge commits, so its totals can differ from the participation's: `Activity` says so. `lastYear` first asks for the
+  default branch's head (`GET /repos/{repo}/commits?per_page=1`) and keeps each count in memory by path, head and week
+  (`ActivityClient.once`): a `NotReady` is never kept, and a head that cannot be read only means that nothing is.
 - The feed is read only, in `FeedClient`: `GET /users/{login}/received_events` (or, by `FeedSource`, the user's
   `/events`, `/repos/{repo}/events`, and `/users/{login}/events/orgs/{org}` falling back to `/orgs/{org}/events` on a
   403 or 404), 100 events a page, `FeedClient.PAGES`

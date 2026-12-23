@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Defa╭ Delete a tag ────────────────────────────────────────────────────╮     │
 │ Topi│ tag  v1.1.0                                                      │     │
-╰─────│› Delete locally                                                  │─────╯
-╭ File│  Delete on origin                                                │─────╮
-│ ▶ sr│  Delete locally and on origin                                    │     │
-│ READ│ enter delete, after a confirmation · esc back                    │     │
-│     ╰──────────────────────────────────────────────────────────────────╯     │
+│ Comm│› Delete locally                                                  │     │
+╰─────│  Delete on origin                                                │─────╯
+╭ File│  Delete locally and on origin                                    │─────╮
+│ ▶ sr│ enter delete, after a confirmation · esc back                    │     │
+│ READ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │
 │                                                                              │
 │                                                                              │

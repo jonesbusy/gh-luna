@@ -8,11 +8,11 @@
 │ Fork  ╭ Switch, create or delete a branch ───────────────────────────╮       │
 │ Defaul│ branch  feat▏                                                │       │
 │ Topics│  feature/login   local                                       │       │
-╰───────│› feature/logout  local                                       │───────╯
-╭ Files │  + new branch feat                                           │───────╮
-│ ▶ src/│ ───────────────────────────────────────────────────────────  │       │
-│ README│⋯ Asking GitHub for the pull requests                         │       │
-│       │                                                              │       │
+│ Commit│› feature/logout  local                                       │       │
+╰───────│  + new branch feat                                           │───────╯
+╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
+│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
+│ README│                                                              │       │
 │       │ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

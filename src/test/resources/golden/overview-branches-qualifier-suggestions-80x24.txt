@@ -8,11 +8,11 @@
 │ Fork  │› ● feature/login   local · origin ! gone                     │       │
 │ Defaul│  ● fix/typo        local ! gone                              │       │
 │ Topics│  ● local-only      local                                     │       │
-╰───────│    main            current · origin · upstream               │───────╯
-╭ Files │    renovate/maven  upstream                                  │───────╮
-│ ▶ src/│  ● spike           local · origin                            │       │
-│ README│ ───────────────────────────────────────────────────────────  │       │
-│       │⋯ Asking GitHub for the pull requests                         │       │
+│ Commit│    main            current · origin · upstream               │       │
+╰───────│    renovate/maven  upstream                                  │───────╯
+╭ Files │  ● spike           local · origin                            │───────╮
+│ ▶ src/│ ───────────────────────────────────────────────────────────  │       │
+│ README│⋯ Asking GitHub for the pull requests                         │       │
 │       │                                                              │       │
 │       │ space mark · del delete 4 marked · esc close                 │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │

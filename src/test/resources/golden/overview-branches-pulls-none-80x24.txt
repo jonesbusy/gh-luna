@@ -8,11 +8,11 @@
 │ Fork  │ branch  ▏  is: pr: remote:                                   │       │
 │ Defaul│  feat/branch-picke... #343 ◆ merged local · origin ! gone    │       │
 │ Topics│  feat/pull-closing... #346 ● open   origin                   │       │
-╰───────│› local-only                         local                    │───────╯
-╭ Files │  main                               current · origin · ups...│───────╮
-│ ▶ src/│  spike                #12 ✗ closed  worktree · origin        │       │
-│ README│ ───────────────────────────────────────────────────────────  │       │
-│       │ No pull request from this branch.                            │       │
+│ Commit│› local-only                         local                    │       │
+╰───────│  main                               current · origin · ups...│───────╯
+╭ Files │  spike                #12 ✗ closed  worktree · origin        │───────╮
+│ ▶ src/│ ───────────────────────────────────────────────────────────  │       │
+│ README│ No pull request from this branch.                            │       │
 │       │                                                              │       │
 │       │ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │

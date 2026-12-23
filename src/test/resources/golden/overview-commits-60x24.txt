@@ -1,0 +1,24 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                  │
+│ Branch    main, up to date with origin/main              │
+│ Changes   none                                           │
+╰──────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                     │
+│ Default   main                                           │
+│ Topics    asking GitHub                                  │
+│ Commits   861 in the last year   ▁▇▅▃▄▆▇▃▃█▆▅▄▆▃▁▃       │
+╰──────────────────────────────────────────────────────────╯
+╭ Files 2 ─────────────────────────────────────────────────╮
+│ ▶ src/                                                   │
+│ README.md                                                │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  esc  back  b  branch  ?  help  q  quit                   ✓

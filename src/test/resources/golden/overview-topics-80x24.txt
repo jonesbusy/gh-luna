@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Topics    java · terminal-ui · github                                        │
+│ Commits   asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -8,9 +8,9 @@
 │ Fork      fork of jenkins-infra/gh-luna                                      │
 │ ╭ Remotes ─────────────────────────────────────────────────────────────────╮ │
 │ │› origin   git@github.com:octocat/gh-luna.git                             │ │
-╰─│  work     https://github.com/work/gh-luna.git                            │─╯
-╭ │   push git@github.com:work/gh-luna.git                                   │─╮
-│ │  release  ✗ blocked git@github.com:release/gh-luna.git                   │ │
+│ │  work     https://github.com/work/gh-luna.git                            │ │
+╰─│   push git@github.com:work/gh-luna.git                                   │─╯
+╭ │  release  ✗ blocked git@github.com:release/gh-luna.git                   │─╮
 │ │  + upstream the parent of this fork                                      │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

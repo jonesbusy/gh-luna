@@ -8,11 +8,11 @@
 │ Fork  ╭ Base to compare feat/picker with ────────────────────────────╮       │
 │ Defaul│ ref  ▏                                                       │       │
 │ Topics│  feat/picker  · head                                         │       │
-╰───────│› main         default                                        │───────╯
-╭ Files │  fix/typo                                                    │───────╮
-│ ▶ src/│  v1.1.0       tag                                            │       │
-│ README│  v1.0.0       tag                                            │       │
-│       │ enter compare · esc back                                     │       │
+│ Commit│› main         default                                        │       │
+╰───────│  fix/typo                                                    │───────╯
+╭ Files │  v1.1.0       tag                                            │───────╮
+│ ▶ src/│  v1.0.0       tag                                            │       │
+│ README│ enter compare · esc back                                     │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

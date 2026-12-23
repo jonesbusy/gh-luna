@@ -8,9 +8,9 @@
 │ │  ●─╯ b1      Change b1                             alice           now   │ │
 │ │  ●   a0      Change a0                             alice           now   │ │
 │ │  More on GitHub: move down to read them                                  │ │
+│ │                                                                          │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

@@ -8,9 +8,9 @@
 │ │                                                                          │ │
 │ │ ┃ Tip                                                                    │ │
 │ │ ┃ • Press R on the overview to read the README.                          │ │
-╰─│                                                                          │─╯
-╭ │ ┃ Important                                                              │─╮
-│ │ ┃ Nothing is written without a confirmation.                             │ │
+│ │                                                                          │ │
+╰─│ ┃ Important                                                              │─╯
+╭ │ ┃ Nothing is written without a confirmation.                             │─╮
 │ │                                                                          │ │
 │ │ ┃ Warning                                                                │ │
 │ │ ┃ A token is never shown.                                                │ │

@@ -8,9 +8,9 @@
 │ │  ●─╯ │ b2      Change b2                           alice           now   │ │
 │ │  ●───╯ a1      tag:v1.0.0 Change a1                alice           now   │ │
 │ │  ●     a0      ! cut Change a0                     alice           now   │ │
-╰─│  Shallow clone: the commits before the ones marked ! cut are not here    │─╯
+│ │  Shallow clone: the commits before the ones marked ! cut are not here    │ │
+╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

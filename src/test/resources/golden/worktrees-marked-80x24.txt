@@ -8,9 +8,9 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ ╭ Worktrees ───────────────────────────────────────────────────────────────╮ │
-╰─│  ● main                main /work/gh-luna                                │─╯
-╭ │  ✓ feat/x              /work/gh-luna.worktrees/feat-x                    │─╮
-│ │› ✓ feat/y              /work/gh-luna.worktrees/feat-y                    │ │
+│ │  ● main                main /work/gh-luna                                │ │
+╰─│  ✓ feat/x              /work/gh-luna.worktrees/feat-x                    │─╯
+╭ │› ✓ feat/y              /work/gh-luna.worktrees/feat-y                    │─╮
 │ │    ccccccc (detached)  ✗ gone /tmp/old                                   │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

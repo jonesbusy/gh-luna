@@ -8,9 +8,9 @@
 │ Fork      not a fork                                                         │
 │ ╭ Stashes ─────────────────────────────────────────────────────────────────╮ │
 │ │› + stash 3 changed files                                                 │ │
-╰─│  stash@{0} main half done                                           2h   │─╯
-╭ │  stash@{1} feat/y Try another layout                                3d   │─╮
-│ │                                                                          │ │
+│ │  stash@{0} main half done                                           2h   │ │
+╰─│  stash@{1} feat/y Try another layout                                3d   │─╯
+╭ │                                                                          │─╮
 │ │ Message  wip▏                                                            │ │
 │ │ ☑ untracked files too (tab)                                              │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │

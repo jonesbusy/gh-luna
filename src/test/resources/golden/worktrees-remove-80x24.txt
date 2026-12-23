@@ -8,11 +8,11 @@
 │ Fork  │ ? Remove 2 worktrees?                                        │       │
 │ Defaul│ /work/gh-luna.worktrees/feat-x (feat/x)                      │       │
 │ Topics│ /work/gh-luna.worktrees/feat-y (feat/y)                      │       │
-╰───────│ Their folders are deleted with the ignored files in them     │───────╯
-╭ Files │ too (target/, a .env). The branches they had stay in the     │───────╮
-│ ▶ src/│ clone. A worktree with changes is skipped, and the others    │       │
-│ README│ still go.                                                    │       │
-│       │                                                              │       │
+│ Commit│ Their folders are deleted with the ignored files in them     │       │
+╰───────│ too (target/, a .env). The branches they had stay in the     │───────╯
+╭ Files │ clone. A worktree with changes is skipped, and the others    │───────╮
+│ ▶ src/│ still go.                                                    │       │
+│ README│                                                              │       │
 │       │  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

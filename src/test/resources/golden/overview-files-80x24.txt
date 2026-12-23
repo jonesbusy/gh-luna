@@ -8,6 +8,7 @@
 │ Fork      fork of upstream/gh-luna                                           │
 │ Default   main                                                               │
 │ Topics    asking GitHub                                                      │
+│ Commits   asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 6 ─────────────────────────────────────────────────────────────────────╮
 │ ▼ src/                                                                       │
@@ -16,7 +17,6 @@
 │ └─▶ test/                                                                    │
 │ README.md                                                                    │
 │ pom.xml                                                                      │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

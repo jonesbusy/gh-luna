@@ -41,6 +41,7 @@ class ActivityClientTest {
     private static final RepoRef REPO = new RepoRef("octocat", "gh-luna");
     private static final String PARTICIPATION = "GET /repos/octocat/gh-luna/stats/participation";
     private static final String CONTRIBUTORS = "GET /repos/octocat/gh-luna/stats/contributors";
+    private static final String COMMITS = "GET /repos/octocat/gh-luna/commits";
     private static final Duration NO_PAUSE = Duration.ZERO;
 
     /** The answers of one path, in order: the last one repeats once the list is spent. */
@@ -127,9 +128,38 @@ class ActivityClientTest {
                 assertReady(client(NO_PAUSE).lastYear(REPO)).weeks().getLast();
 
         assertEquals(7, last.commits());
-        assertEquals(1, requests.size());
+        assertEquals(List.of(COMMITS, PARTICIPATION), requests);
         assertFalse(last.start().isAfter(LocalDate.now(ZoneOffset.UTC)));
         assertEquals(DayOfWeek.SUNDAY, last.start().getDayOfWeek());
+    }
+
+    @Test
+    void theLastYearIsCountedOncePerHeadCommit() throws IOException {
+        answer(COMMITS, head("aaa"), head("aaa"), head("bbb"));
+        answer(PARTICIPATION, new Reply(200, fiftyTwo(7)), new Reply(200, fiftyTwo(8)));
+        ActivityClient client = client(NO_PAUSE);
+
+        Activity first = assertReady(client.lastYear(REPO));
+        assertEquals(first, assertReady(client.lastYear(REPO)));
+        assertEquals(List.of(COMMITS, PARTICIPATION, COMMITS), requests);
+
+        assertEquals(8, assertReady(client.lastYear(REPO)).weeks().getLast().commits());
+    }
+
+    @Test
+    void aCountNotReadyIsAskedAgainForTheSameHeadCommit() throws IOException {
+        answer(COMMITS, head("aaa"));
+        answer(PARTICIPATION, new Reply(202, "{}"));
+        ActivityClient client = client(NO_PAUSE);
+        assertInstanceOf(ActivityClient.Read.NotReady.class, client.lastYear(REPO));
+
+        answer(PARTICIPATION, new Reply(200, fiftyTwo(7)));
+
+        assertEquals(7, assertReady(client.lastYear(REPO)).weeks().getLast().commits());
+    }
+
+    private static Reply head(String sha) {
+        return new Reply(200, "[{\"sha\":\"" + sha + "\"}]");
     }
 
     @Test
@@ -152,7 +182,7 @@ class ActivityClientTest {
         ActivityClient.Read read = client(NO_PAUSE).lastYear(REPO);
 
         assertInstanceOf(ActivityClient.Read.NotReady.class, read);
-        assertEquals(ActivityClient.TRIES, requests.size());
+        assertEquals(ActivityClient.TRIES, Collections.frequency(requests, PARTICIPATION));
     }
 
     @Test

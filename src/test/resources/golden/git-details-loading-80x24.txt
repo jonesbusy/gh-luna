@@ -8,11 +8,11 @@
 │ Fork│ From this clone, on main                                         │     │
 │ Defa│ Commits        ⋯                                                 │     │
 │ Topi│ First commit   ⋯                                                 │     │
-╰─────│ Latest commit  2026-12-12 · 3h ago                               │─────╯
-╭ File│ Contributors   ⋯                                                 │─────╮
-│ ▶ sr│ Branches       3 local, 17 remote                                │     │
-│ READ│ Tags           8                                                 │     │
-│     │ Size on disk   12.3 MiB                                          │     │
+│ Comm│ Latest commit  2026-12-12 · 3h ago                               │     │
+╰─────│ Contributors   ⋯                                                 │─────╯
+╭ File│ Branches       3 local, 17 remote                                │─────╮
+│ ▶ sr│ Tags           8                                                 │     │
+│ READ│ Size on disk   12.3 MiB                                          │     │
 │     │ Hash           SHA-1 · refs stored as files                      │     │
 │     │ tab config · esc close                                           │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
